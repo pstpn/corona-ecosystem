@@ -158,6 +158,7 @@ legend{padding:0}
 .picker>button:hover,.picker>a:hover,.picker .selected{background:#ffffff0c;color:var(--paper)}
 .picker>button b,.person b,.account-id b{display:block;overflow-wrap:anywhere}
 .picker small{margin-top:3px}
+.qr{width:min(100%,360px);height:auto;margin:20px auto;background:#fff;border-radius:8px;image-rendering:pixelated}
 .invite-preview{text-align:center;padding:12px}
 .invite-preview .space-tag{width:64px;height:64px;border-radius:21px;font-size:26px}
 .colors{display:flex;gap:14px;flex-wrap:wrap;margin:5px 0 22px}

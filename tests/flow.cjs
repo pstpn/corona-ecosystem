@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
-const {chromium}=require('playwright');
+const engine=process.env.BROWSER||'chromium';
+const platform=require('playwright')[engine];
 const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const {performance}=require('node:perf_hooks');
@@ -14,12 +15,12 @@ async function flow(){
  run=spawn(bin,['-listen','127.0.0.1:0','-data',data],{stdio:['ignore','pipe','inherit']});
  const [buf]=await once(run.stdout,'data');
  const host=buf.toString().match(/http:\/\/[^\s]+/)[0];
- browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']});
+ browser=await platform.launch(engine==='chromium'?{channel:process.env.CHROME_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']}:{});
  const a=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
- const b=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ const b=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:engine!=='firefox'});
  const errors=[];
  for(const p of [a,b]){
-  p.setDefaultTimeout(7500);
+  p.setDefaultTimeout(12000);
   p.on('pageerror',err=>{errors.push(err.message);console.error(err.message)});
   p.on('console',m=>{if(m.type()==='warning'&&!m.text().includes('WebGL'))console.log(m.text().slice(0,120))});
  }
@@ -89,14 +90,21 @@ async function flow(){
  await a.getByRole('heading',{name:'Other group'}).waitFor();
  await action(a,'switch');await a.getByText('Yellow room',{exact:true}).last().click();
  await a.getByRole('heading',{name:'Yellow room'}).waitFor();
+ await action(a,'members');await action(a,'direct');
+ await a.waitForSelector('.room-title');await a.fill('.composer textarea','Our one-to-one thread');await a.click('.send-btn');
+ await a.getByText('Our one-to-one thread').waitFor();
+ await action(a,'members');await action(a,'pause-direct');await a.waitForSelector('#paused-chat');
+ await action(a,'members');await action(a,'pause-direct');await a.waitForSelector('.composer');
+ await action(a,'switch');await a.locator('dialog').getByText('Yellow room',{exact:true}).click();
+ await a.waitForSelector('.room-title');
  await action(a,'members');await action(a,'remove');await action(a,'confirm-remove');
- await b.getByText('No spaces yet',{exact:true}).waitFor();
+ await b.getByRole('heading',{name:'Mara',exact:true}).waitFor();
  await action(b,'settings');await action(b,'logout');
  await b.waitForSelector('[data-action=login]');await action(b,'login');
  await fill(b,{handle:'niki',password:'playwright test passphrase'});await submit(b);
- await b.getByText('No spaces yet',{exact:true}).waitFor();
+ await b.getByRole('heading',{name:'Mara',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
- console.log('Drive download, archive, channels, isolation, removal and sign-in passed');
+ console.log('One-to-one conversations, Drive download, archive, channels, isolation, removal and sign-in passed');
 }
 (async()=>{
  try{await flow()}catch(e){

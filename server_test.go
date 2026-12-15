@@ -221,6 +221,7 @@ func TestRestartAndCookies(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.db.Close()
+	s.secure = true
 	rq := httptest.NewRequest("GET", prefix+"/me", nil)
 	rq.AddCookie(cookies[0])
 	w = httptest.NewRecorder()

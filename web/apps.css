@@ -104,6 +104,8 @@
 .chat-context .btn{margin-top:14px;align-self:start}
 .chat-context .file-row{gap:12px;padding-block:10px}
 .chat-context .file-row b{font-size:.87rem}
+#direct-list h3{margin:8px 10px 12px;color:var(--sub);font-size:.84rem}
+#paused-chat{text-align:center;padding:12px}
 .side-footer{margin-top:auto;border-top:1px solid var(--line);padding-top:16px}
 .conversation{display:flex;flex-direction:column;min-height:0;background:#0e0c0b}
 .chat-head{min-height:75px;border-bottom:1px solid var(--line);padding:0 20px 0 30px}

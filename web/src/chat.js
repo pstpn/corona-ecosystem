@@ -3,23 +3,34 @@ const room=()=>S.rooms.find(r=>r.id===S.rid);
 const chatPath=()=>base()+'/rooms/'+S.rid;
 const draftKey=()=>['draft',S.user.id,S.sid,S.rid].join('.');
 const emojis=['👍','❤️','🔥','🙌','😂','✅'];
+function directList(){
+ const list=S.spaces.filter(sp=>sp.peer);
+ return (list.length?'<h3>Direct</h3>':'')+list.map(sp=>`<button data-action="direct-space" data-id="${sp.id}" class="channel ${S.sid===sp.id?'selected':''}">${avatar({id:sp.peer,name:sp.name},27)}<span class="grow trim">${esc(sp.name)}</span>${statusBadge(sp.unread)}</button>`).join('');
+}
+function applyPause(){
+ const input=$('.composer');if(!input)return;
+ input.hidden=!!S.space.paused;
+ const paused=$('#paused-chat');paused.hidden=!S.space.paused;
+ if(S.space.paused)paused.textContent=S.space.pausedByMe?'You paused this conversation. Open members to resume.':'The conversation is paused.';
+}
 function chatPanel(){
  const current=room();
  return `<div class="chat-layout">
   <aside class="room-column">
-   ${rowTitle('Chat',tool('new-room','Create channel','plus'))}
+   ${rowTitle('Chat',S.space.peer?tool('switch','Switch space','spaces'):tool('new-room','Create channel','plus'))}
    <nav class="picker" id="room-list" aria-label="Channels">${S.rooms.map(channelLink).join('')}</nav>
+   <div class="picker" id="direct-list">${directList()}</div>
    <div class="side-footer">${button('members','Members','people','bare')}${isOwner()?button('invite','Invite','invite','bare'):''}</div>
   </aside>
   <div class="conversation">
     <header class="chat-head">
-      <button class="room-title" data-action="rooms">${icon('hash')}<h1 class="trim">${esc(current.name)}</h1>${icon('down',15)}</button>
+      <button class="room-title" data-action="rooms">${icon(S.space.peer?'lock':'hash')}<h1 class="trim">${esc(S.space.peer?S.space.name:current.name)}</h1>${icon('down',15)}</button>
       <div class="inline">${tool('search-chat','Search this channel','search')}${tool('new-event','Plan an event','events')}${tool('members','Show members','people')}</div>
     </header>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="Search messages" placeholder="Search in #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">Search</button>${tool('clear-search','Close search','close')}</form></div>
     <div id="log" tabindex="0" role="log" aria-label="Channel messages"></div>
     <div class="composer-wrap">
-      <div id="reply-bar"></div>
+      <p class="hint" id="paused-chat" hidden></p><div id="reply-bar"></div>
       <form class="composer" data-form="message">
        ${tool('upload','Share a file','plus')}
        <textarea name="text" aria-label="Message" maxlength="8000" rows="1" placeholder="Message #${esc(current.name)}">${esc(saved.get(draftKey()))}</textarea>
@@ -149,7 +160,7 @@ async function sendMessage(form){
 }
 const chatActions={
  'new-room':()=>show('Create a channel',form('new-room',field('Channel name','name',{max:48,hint:'weekend-plans'})+'<p class="hint">Everyone in this space can read this channel.</p>','Create channel')),
- rooms:()=>show('Channels',`<div id="channel-picker" class="picker">${S.rooms.map(channelLink).join('')}</div>`+button('new-room','Create channel','plus')),
+ rooms:()=>S.space.peer?switcher():show('Channels',`<div id="channel-picker" class="picker">${S.rooms.map(channelLink).join('')}</div><div class="picker">${directList()}</div>`+button('new-room','Create channel','plus')),
  room:id=>go('chat',S.sid,id),
  older:()=>loadMessages('older'),
  'search-chat':()=>{$('#searchbar').hidden=false;$('#searchbar input').focus()},

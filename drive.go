@@ -161,7 +161,7 @@ func (s *server) deleteFile(c request) error {
 	return ok(c.w)
 }
 func (s *server) export(c request) error {
-	if !c.owner {
+	if !c.owner && !c.pair {
 		return forbidden()
 	}
 	s.storageMu.RLock()

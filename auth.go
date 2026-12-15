@@ -65,17 +65,26 @@ func (s *server) authSlot(r *http.Request) (func(), error) {
 		return nil, fail(429, "Please try again in a moment.")
 	}
 }
-func token(r *http.Request) string {
+func (s *server) cookieName() string {
+	if s.demo {
+		return "corona_demo"
+	}
+	if s.secure {
+		return "__Host-corona"
+	}
+	return "corona_session"
+}
+func (s *server) token(r *http.Request) string {
 	if v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		return v
 	}
-	if cookie, err := r.Cookie("corona_session"); err == nil {
+	if cookie, err := r.Cookie(s.cookieName()); err == nil {
 		return cookie.Value
 	}
 	return ""
 }
 func (s *server) identity(r *http.Request) (int64, error) {
-	key := token(r)
+	key := s.token(r)
 	if key == "" {
 		return 0, fail(401, "Sign in to continue.")
 	}
@@ -102,7 +111,7 @@ func (s *server) session(c request, uid int64) error {
 	if c.r.Header.Get("X-Corona-Client") == "native" {
 		result["token"] = raw
 	} else {
-		http.SetCookie(c.w, &http.Cookie{Name: "corona_session", Value: raw, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode, Path: "/", Expires: expires, MaxAge: 30 * 86400})
+		http.SetCookie(c.w, &http.Cookie{Name: s.cookieName(), Value: raw, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode, Path: "/", Expires: expires, MaxAge: 30 * 86400})
 	}
 	return send(c.w, result)
 }
@@ -111,7 +120,12 @@ func (s *server) status(c request) error {
 	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM users)").Scan(&ready); err != nil {
 		return err
 	}
-	return send(c.w, obj{"name": "Corona", "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
+	_, loginErr := s.identity(c.r)
+	localTest := ""
+	if s.demo && c.r.TLS == nil && c.r.Header.Get("X-Corona-Client") == "native" {
+		localTest = s.pairCode
+	}
+	return send(c.w, obj{"name": "Corona", "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
 }
 
 type credentials struct{ Name, Handle, Password, Invite, Space, Setup string }
@@ -152,6 +166,9 @@ func (s *server) register(c request) error {
 		return err
 	}
 	if !ready {
+		if s.pairCode != "" && c.r.TLS != nil {
+			return fail(403, "Create the first account on the host computer.")
+		}
 		if s.setup != "" && subtle.ConstantTimeCompare([]byte(v.Setup), []byte(s.setup)) != 1 {
 			return fail(403, "Check the setup code printed on the server.")
 		}
@@ -206,11 +223,11 @@ func (s *server) login(c request) error {
 	return s.session(c, uid)
 }
 func (s *server) logout(c request) error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE token=?", digest(token(c.r)))
+	_, err := s.db.Exec("DELETE FROM sessions WHERE token=?", digest(s.token(c.r)))
 	if err != nil {
 		return err
 	}
-	http.SetCookie(c.w, &http.Cookie{Name: "corona_session", Value: "", HttpOnly: true, Secure: s.secure, Path: "/", MaxAge: -1})
+	http.SetCookie(c.w, &http.Cookie{Name: s.cookieName(), Value: "", HttpOnly: true, Secure: s.secure, Path: "/", MaxAge: -1})
 	return ok(c.w)
 }
 func (s *server) profile(c request) error {
@@ -268,7 +285,7 @@ func (s *server) changePassword(c request) error {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return fail(409, "Your passphrase already changed. Sign in again.")
 	}
-	if _, err = tx.Exec("DELETE FROM sessions WHERE user=? AND token<>?", c.uid, digest(token(c.r))); err != nil {
+	if _, err = tx.Exec("DELETE FROM sessions WHERE user=? AND token<>?", c.uid, digest(s.token(c.r))); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

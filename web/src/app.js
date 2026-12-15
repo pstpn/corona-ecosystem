@@ -12,7 +12,7 @@ function network(online){
 }
 async function loadIdentity(){
  const data=await api('/me');
- S.user=data.user;S.spaces=data.spaces;
+ S.user=data.user;S.spaces=data.spaces;S.nearby=data.nearby||"";
 }
 function listen(){
  if(stream||!S.user)return;
@@ -26,7 +26,10 @@ function listen(){
    if(connected)reconnect();connected=true;return;
   }
   if(update.kind==='removed'||update.kind==='space'||update.kind==='members')return reconnect();
-  if(update.space!==S.sid)return;
+  if(update.space!==S.sid){
+    if(['message','events','files'].includes(update.kind))loadIdentity().then(updateOtherSpaces).catch(report);
+    return;
+  }
   if(update.kind==='message'&&S.app==='chat'&&update.room===S.rid&&!S.query){
    loadMessages('new').catch(report);return
   }
@@ -34,6 +37,12 @@ function listen(){
   clearTimeout(refreshTimer);
   refreshTimer=setTimeout(()=>refreshSpace().catch(report),85);
  };
+}
+function updateOtherSpaces(){
+ const unread=S.spaces.filter(sp=>sp.id!==S.sid).reduce((n,sp)=>n+sp.unread,0);
+ const control=$('.switch');if(control){$('.unread',control)?.remove();control.insertAdjacentHTML('beforeend',statusBadge(unread))}
+ const links=$('#direct-list');if(links)links.innerHTML=directList();
+ if(S.app!=='home')document.title=(unread?'('+unread+') ':'')+products[S.app]+(S.space?' · '+S.space.name:'')+' · Corona';
 }
 async function reconnect(){
  try{
@@ -63,10 +72,12 @@ async function refreshSpace(){
   $('#room-list').innerHTML=S.rooms.map(channelLink).join('');
   if($('#channel-picker'))$('#channel-picker').innerHTML=S.rooms.map(channelLink).join('');
   $('.chat-context').innerHTML=contextPanel();
+  applyPause();
   await loadMessages('refresh');
  }else if(S.app==='drive')renderFiles();
  else if(S.app==='events')renderEvents();
  else renderScreen();
+ updateOtherSpaces();
  const shown=$('.event-detail',modal);if(modal.open&&shown)eventDetail(Number(shown.dataset.event));
 }
 function renderScreen(){
@@ -84,26 +95,30 @@ function renderScreen(){
  if(S.app==='chat'){
   const log=$('#log');
   log.onscroll=()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<60)markRead()};
-  resizeComposer();
+  resizeComposer();applyPause();
  }
 }
 async function go(app,sid=S.sid,rid=0,replace=false,detail=null){
  const seq=++turn;++historyTurn;closeModal();
- orbit?.destroy();orbit=null;
  if(app==='home'||!S.user){
-  S.app='home';window.history[replace?'replaceState':'pushState']({},'','/');landing();
+  orbit?.destroy();orbit=null;S.app='home';window.history[replace?'replaceState':'pushState']({},'','/');landing();
   if(app!=='home')account(S.info.needsSetup?'setup':'login');
   return;
  }
  if(!Object.hasOwn(products,app))app='spaces';
  if(sid&&!S.spaces.some(g=>g.id===sid)){notify('Join this space to open the link.');detail=null}
- S.sid=S.spaces.find(g=>g.id===sid)?.id||S.spaces.find(g=>g.id===Number(saved.get('current:'+S.user.id)))?.id||S.spaces[0]?.id||0;
- S.app=app;S.rid=rid;S.query='';S.messages=[];S.more=false;S.reply=null;S.filter='';S.selectedDate=0;S.past=false;
- S.space=null;S.members=[];S.rooms=[];S.events=[];S.responses=[];S.files=[];
- if(S.sid){
-  saved.set('current:'+S.user.id,String(S.sid));await snapshot();
- }
+ const target=S.spaces.find(g=>g.id===sid)?.id||S.spaces.find(g=>g.id===Number(saved.get('current:'+S.user.id)))?.id||S.spaces[0]?.id||0;
+ const data=target?await api('/spaces/'+target):{space:null,members:[],rooms:[],events:[],responses:[],files:[]};
  if(seq!==turn)return;
+ ++snapshotTurn;
+ orbit?.destroy();orbit=null;
+ S.sid=target;
+ S.app=app;S.rid=data.rooms.find(r=>r.id===rid)?.id||data.rooms[0]?.id||0;S.query='';S.messages=[];S.more=false;S.reply=null;S.filter='';S.selectedDate=0;S.past=false;
+ for(const k of ['space','members','events','rooms','files','responses'])S[k]=data[k];
+ if(S.sid){
+  saved.set('current:'+S.user.id,String(S.sid));
+  S.spaces=S.spaces.map(sp=>sp.id===S.sid?S.space:sp);
+ }
  const url=new URL('/'+app,location.origin);
  if(S.sid)url.searchParams.set('space',S.sid);
  if(app==='chat'&&S.rid)url.searchParams.set('room',S.rid);
@@ -112,7 +127,7 @@ async function go(app,sid=S.sid,rid=0,replace=false,detail=null){
  document.title=products[app]+(S.space?' · '+S.space.name:'')+' · Corona';
  $('link[rel=manifest]').href='/'+app+'.webmanifest';
  root.innerHTML=shell();
- renderScreen();listen();
+ renderScreen();updateOtherSpaces();listen();
  if(app==='chat'&&S.space)await loadMessages();
  if(detail?.type==='file')fileDetail(detail.id);else if(detail?.type==='event')eventDetail(detail.id);
 }
@@ -148,7 +163,7 @@ async function route(){
 async function start(){
  try{
   S.info=await api('/status');
-  try{await loadIdentity()}catch(err){if(err.code!==401)throw err}
+  if(S.info.signedIn)try{await loadIdentity()}catch(err){if(err.code!==401)throw err}
   await route();
   if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
  }catch(err){
@@ -165,8 +180,18 @@ const actions={
  switch:switcher,'switch-to':id=>go(S.app,id),settings,members:manage,invite,
  'invite-register':id=>account('register',id),'invite-login':id=>account('login',id),
  'new-space':()=>groupForm(false),'edit-space':()=>groupForm(true),'create-link':createLink,
+ 'show-pair':showPair,'copy-pair':()=>copy(S.nearby),
+ 'copy-nearby-invite':()=>copy(S.nearby+'#'+S.outgoing.split('#')[1]),
  'copy-link':()=>copy(S.outgoing),'copy-code':()=>copy(S.outgoing.split('#')[1]),
  'share-link':()=>navigator.share({title:'Corona · '+S.space.name,url:S.outgoing}),
+ direct:async id=>{
+   const result=await post(base()+'/direct',{user:id});
+   await loadIdentity();await go('chat',result.id);
+ },
+ 'pause-direct':async()=>{
+   await post(base()+'/pause',{paused:!S.space.pausedByMe});closeModal();await refreshSpace();
+ },
+ 'direct-space':id=>go('chat',id),
  revoke:()=>confirmAction('Revoke invites?','All unused links for this space will stop working.','Revoke','confirm-revoke'),
  'confirm-revoke':async()=>{await api(base()+'/invites','DELETE');closeModal();notify('Invitations revoked')},
  remove:id=>confirmAction('Remove '+person(id).name+'?','They will lose access. Their messages and files will stay in this space.','Remove','confirm-remove',id),

@@ -1,0 +1,246 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import VisionKit
+
+extension Color {
+    static let ember = Color(red:1,green:0.59,blue:0.34)
+    static let coal = Color(red:0.051,green:0.043,blue:0.039)
+    static let raised = Color(red:0.113,green:0.096,blue:0.088)
+    static let quiet = Color(red:0.76,green:0.71,blue:0.67)
+}
+
+struct Brand: View {
+    var body: some View {
+        HStack(spacing:8) {
+            Canvas {context,size in
+                context.translateBy(x:size.width/2,y:size.height/2)
+                for _ in 0..<30 {
+                    var path=Path()
+                    path.move(to:.init(x:0.8,y:-6))
+                    path.addLine(to:.init(x:-2.3,y:-14))
+                    context.stroke(path, with:.foreground,lineWidth:1.2)
+                    context.rotate(by:.degrees(12))
+                }
+            }.frame(width:30,height:30)
+            Text("Corona").font(.title2.weight(.semibold)).tracking(-0.7)
+        }
+    }
+}
+
+struct Avatar: View {
+    let name:String
+    let id:Int
+    var size:CGFloat=36
+    var body: some View{
+        let color:[Color]=[.ember,.mint,.cyan,.purple,.pink,.yellow]
+        let tint=color[id % color.count]
+        let letters=name.split(separator:" ").prefix(2).compactMap(\.first)
+        Text(String(letters).uppercased()).font(.caption.bold()).lineLimit(1)
+            .foregroundStyle(tint).frame(width:size,height:size).background(tint.opacity(0.17),in:Circle()).accessibilityHidden(true)
+    }
+}
+
+@main
+struct CoronaApp: App {
+    @StateObject private var hub=Hub()
+    @Environment(\.scenePhase) private var phase
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if hub.session==nil { SignIn() } else { Products() }
+            }
+            .environmentObject(hub)
+            .tint(.ember).preferredColorScheme(.dark)
+            .task(id:(phase == .active ? "1":"0")+(hub.session?.token ?? "")) {
+                if phase == .active { await hub.stream() }
+            }
+            .alert("Corona",isPresented:Binding(get:{hub.error != nil && hub.sheet==nil},set:{if !$0{Task{@MainActor in hub.error=nil}}})) {
+                Button("OK"){}
+            } message: {Text(hub.error ?? "")}
+        }
+    }
+}
+enum Sheet: Identifiable {
+    case space,channel,invite,members,account,join,link(String),event(Gathering),plan,share(URL),edit(Post),editGroup
+    var id:String {
+        switch self {
+        case .space:return "space"
+        case .channel:return "channel"
+        case .invite:return "invite"
+        case .members:return "members"
+        case .account:return "account"
+        case .join:return "join"
+        case .link:return "link"
+        case .event(let event):return "event\(event.id)"
+        case .plan:return "plan"
+        case .share(let url):return url.absoluteString
+        case .edit(let post):return "edit\(post.id)"
+        case .editGroup:return "edit-group"
+        }
+    }
+}
+struct SignIn:View {
+    @EnvironmentObject var hub: Hub
+    @State private var address=""
+    @State private var scanning=false
+    @State private var health:Health?
+    @State private var name=""
+    @State private var handle=""
+    @State private var password=""
+    @State private var invite=""
+    @State private var group=""
+    @State private var setup=""
+    @State private var registering=false
+    @State private var working=false
+    @FocusState private var addressFocused:Bool
+    private var creating:Bool{registering || health?.needsSetup==true}
+    var body:some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:15) {
+                    if health==nil {
+                        Glow().accessibilityHidden(true).frame(height:265)
+                        Text("A space of\nyour own.").font(.system(.largeTitle,design:.default,weight:.medium)).tracking(-1.3)
+                        Text("Enter your server address, an invitation link or a Nearby code from someone you trust.").foregroundStyle(Color.quiet)
+                        entry("Server or invitation",value:$address,kind:.URL).keyboardType(.URL).focused($addressFocused).onSubmit{connect()}
+                        Primary("Continue",system:"arrow.right"){connect()}.disabled(working||address.isEmpty)
+                        if DataScannerViewController.isSupported{
+                            Button("Scan a code",systemImage:"qrcode.viewfinder"){scanning=true}
+                                .frame(maxWidth:.infinity,minHeight:44)
+                        }
+                        #if targetEnvironment(simulator)
+                        Button("Local test server") {address="http://127.0.0.1:7480";connect()}.frame(maxWidth:.infinity,minHeight:44)
+                        #endif
+                    } else if let health {
+                        Button {self.health=nil;password="";invite=""}label:{Label(Service(origin:address).endpoint,systemImage:"chevron.left").lineLimit(1)}
+                        Text(health.demo ? "Explore Corona":health.needsSetup ? "Start a space":registering ? "Join the group":"Welcome back").font(.largeTitle.bold())
+                        if health.demo {
+                            Glow().frame(height:220).accessibilityHidden(true)
+                            Text("Try a sample group. Changes disappear when the demo server stops.").foregroundStyle(Color.quiet)
+                            Primary("Open demo",system:"arrow.right"){authenticate(demo:true)}
+                        }else{
+                            if creating {
+                                if health.setupCodeRequired{entry("Server setup code",value:$setup)}
+                                if health.needsSetup {entry("Space name",value:$group)}
+                                else{entry("Invitation code",value:$invite)}
+                                entry("Your name",value:$name,kind:.name)
+                            }
+                            entry("Handle",value:$handle,kind:.username)
+                            SecureField(creating ? "Passphrase, 10+ characters":"Passphrase",text:$password)
+                                .textContentType(creating ? .newPassword:.password).submitLabel(.done).padding().background(Color.raised,in:RoundedRectangle(cornerRadius:15))
+                            if creating && !password.isEmpty && password.count<10 {
+                                Text("Use at least 10 characters.").font(.footnote).foregroundStyle(Color.ember)
+                            }
+                            Primary(creating ? "Create account":"Sign in",system:"arrow.right"){authenticate(demo:false)}
+                                .disabled(working||password.isEmpty||handle.isEmpty||(creating&&(password.count<10 || name.isEmpty)))
+                            if !health.needsSetup {
+                                Button(registering ? "I already have an account":"Use an invitation"){registering.toggle()}.frame(maxWidth:.infinity,minHeight:44)
+                            }
+                        }
+                    }
+                    if working{ProgressView().frame(maxWidth:.infinity)}
+                }.frame(maxWidth:510,alignment:.leading).padding(24).frame(maxWidth:.infinity)
+            }.background(Color.coal).scrollDismissesKeyboard(.interactively)
+             .toolbar{ToolbarItem(placement:.principal){Brand().fixedSize()}}
+             .sheet(isPresented:$scanning) {
+                 NavigationStack{
+                    CodeReader(found:{value in address=value;scanning=false},cancelled:{
+                        scanning=false;hub.error="Camera unavailable. Paste the connection code instead."
+                    }).navigationTitle("Scan a Corona code").navigationBarTitleDisplayMode(.inline)
+                     .toolbar{Button("Cancel"){scanning=false}}
+                 }
+             }
+        }
+    }
+    func entry(_ title:String,value:Binding<String>,kind:UITextContentType?=nil)->some View {
+        TextField(title,text:value).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(kind)
+        .padding().background(Color.raised,in:RoundedRectangle(cornerRadius:15))
+    }
+    func connect(){
+        working=true;addressFocused=false
+        hub.run {
+            defer{working=false}
+            let (origin,code)=try Service.address(address)
+            let status:Health=try await Service(origin:origin).fetch("/status")
+            guard status.name=="Corona" else{throw AppIssue("Check the server address.")}
+            address=origin;invite=code;health=status;registering = !code.isEmpty
+            #if targetEnvironment(simulator)
+            if origin=="http://127.0.0.1:7480",status.demo,let local=status.localTest,!local.isEmpty {
+                address=try Service.address(local).0
+            }
+            #endif
+        }
+    }
+    func authenticate(demo:Bool){
+        working=true
+        hub.run {
+            defer{working=false}
+            try await hub.signIn(address,path:demo ? "/demo":creating ? "/register":"/login",
+                fields:["name":name,"handle":handle,"password":password,"space":group,"invite":invite,"setup":setup])
+            if !creating && !invite.isEmpty && !demo {
+                let joined:NewID=try await hub.api.fetch("/join","POST",["invite":invite])
+                try await hub.reload(joined.id)
+            }
+        }
+    }
+}
+struct Primary:View {
+    let text:String
+    let system:String
+    let action:()->Void
+    init(_ text:String,system:String,action:@escaping ()->Void){self.text=text;self.system=system;self.action=action}
+    var body:some View{
+        Button(action:action){
+            HStack{Text(text);Image(systemName:system)}.font(.headline).frame(maxWidth:.infinity,minHeight:42)
+        }.buttonStyle(.borderedProminent).tint(.ember).foregroundStyle(Color.coal).buttonBorderShape(.capsule)
+    }
+}
+struct Products:View{
+    @EnvironmentObject var h:Hub
+    @State private var pick=false
+    var body:some View {
+        TabView(selection:$h.tab) {
+            NavigationStack{Spaces()}.tabItem{Label("Spaces",systemImage:"circle.hexagongrid")}.tag(0)
+            NavigationStack{Chat()}.tabItem{Label("Chat",systemImage:"bubble.left.and.bubble.right")}.tag(1)
+            NavigationStack{Drive()}.tabItem{Label("Drive",systemImage:"folder")}.tag(2)
+            NavigationStack{Events()}.tabItem{Label("Events",systemImage:"calendar")}.tag(3)
+        }.onChange(of:h.tab){_,v in
+            if v==1 {h.run{try await h.refreshChat()}}
+            else if v==0 {h.run{try await h.reload()}}
+        }
+        .safeAreaInset(edge:.top){
+            if !h.online {
+                HStack {Label("Reconnecting…",systemImage:"wifi.slash");Spacer();Button("Sign out"){h.logout()}}
+                    .padding(12).background(Color.raised)
+            }
+        }
+        .environment(\.uploadAction,{pick=true})
+        .fileImporter(isPresented:$pick,allowedContentTypes:[.item]){result in
+            h.run{
+                let target=h.tab==1 ? h.room : h.group?.rooms.first?.id ?? 0
+                h.busy=true;defer{h.busy=false}
+                try await h.upload(result.get(),to:target)
+            }
+        }
+        .overlay(alignment:.top){if h.busy{ProgressView().padding().background(.ultraThinMaterial,in:Circle())}}
+        .sheet(item:$h.sheet){route in
+            if case .share(let url)=route {Share(url:url)}
+            else{Panel(route:route).environmentObject(h)}
+        }
+    }
+}
+struct UploadKey:EnvironmentKey{static let defaultValue:()->Void = {}}
+extension EnvironmentValues{
+    var uploadAction:()->Void{get{self[UploadKey.self]}set{self[UploadKey.self]=newValue}}
+}
+struct Share:UIViewControllerRepresentable{
+    let url:URL
+    func makeUIViewController(context:Context)->UIActivityViewController{
+        let controller=UIActivityViewController(activityItems:[url],applicationActivities:nil)
+        controller.completionWithItemsHandler={_,_,_,_ in
+            if url.isFileURL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path) { try? FileManager.default.removeItem(at:url) }
+        }
+        return controller
+    }
+    func updateUIViewController(_ controller:UIActivityViewController,context:Context){}
+}

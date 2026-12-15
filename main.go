@@ -42,19 +42,21 @@ const maxUpload = 64 << 20
 
 type obj = map[string]any
 type server struct {
-	db          *sql.DB
-	dir         string
-	demo        bool
-	secure      bool
-	setup       string
-	authMu      sync.Mutex
-	storageMu   sync.RWMutex
-	listenersMu sync.Mutex
-	listeners   map[chan update]bool
-	limitMu     sync.Mutex
-	attempts    map[string][]time.Time
-	hashSlots   chan struct{}
-	shutdown    chan struct{}
+	db           *sql.DB
+	dir          string
+	demo         bool
+	secure       bool
+	loopbackOnly bool
+	pairCode     string
+	setup        string
+	authMu       sync.Mutex
+	storageMu    sync.RWMutex
+	listenersMu  sync.Mutex
+	listeners    map[chan update]bool
+	limitMu      sync.Mutex
+	attempts     map[string][]time.Time
+	hashSlots    chan struct{}
+	shutdown     chan struct{}
 }
 type problem struct {
 	code int
@@ -170,10 +172,10 @@ func openServer(dir string) (*server, error) {
 }
 
 type request struct {
-	w        http.ResponseWriter
-	r        *http.Request
-	uid, sid int64
-	owner    bool
+	w                   http.ResponseWriter
+	r                   *http.Request
+	uid, sid            int64
+	owner, pair, paused bool
 }
 type endpoint func(request) error
 
@@ -191,7 +193,11 @@ func (s *server) routes() http.Handler {
 				if c.sid <= 0 {
 					err = missing()
 				} else {
-					err = s.db.QueryRow("SELECT owner=? FROM spaces JOIN members ON members.space=spaces.id WHERE spaces.id=? AND members.user=?", c.uid, c.sid, c.uid).Scan(&c.owner)
+					err = s.db.QueryRow(`SELECT owner=? AND d.space IS NULL,d.space IS NOT NULL, coalesce(d.loPaused OR d.hiPaused,0)
+ FROM spaces s JOIN members m ON m.space=s.id LEFT JOIN direct d ON d.space=s.id WHERE s.id=? AND m.user=?`, c.uid, c.sid, c.uid).Scan(&c.owner, &c.pair, &c.paused)
+					if err == nil && c.paused && method != "GET" && method != "DELETE" && !strings.HasSuffix(path, "/pause") && !strings.HasSuffix(path, "/read") {
+						err = fail(409, "This conversation is paused.")
+					}
 					if errors.Is(err, sql.ErrNoRows) {
 						err = forbidden()
 					}
@@ -222,6 +228,7 @@ func (s *server) routes() http.Handler {
 	route("POST", "/login", false, s.login)
 	route("POST", "/logout", true, s.logout)
 	route("GET", "/me", true, s.me)
+	route("GET", "/pair", true, s.pairing)
 	route("PATCH", "/me", true, s.profile)
 	route("POST", "/password", true, s.changePassword)
 	route("POST", "/join", true, s.join)
@@ -230,6 +237,8 @@ func (s *server) routes() http.Handler {
 	route("POST", "/spaces", true, s.createSpace)
 	const base = "/spaces/{s}"
 	route("GET", base, true, s.snapshot)
+	route("POST", base+"/direct", true, s.directChat)
+	route("POST", base+"/pause", true, s.pauseChat)
 	route("PATCH", base, true, s.updateSpace)
 	route("POST", base+"/invites", true, s.invite)
 	route("DELETE", base+"/invites", true, s.revoke)
@@ -257,6 +266,16 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /", website())
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.loopbackOnly && r.TLS == nil {
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			if !net.ParseIP(strings.Trim(host, "[]")).IsLoopback() && !strings.EqualFold(host, "localhost") {
+				http.Error(w, "Open this local server by its loopback address.", http.StatusMisdirectedRequest)
+				return
+			}
+		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
@@ -330,6 +349,7 @@ func main() {
 	cert := flag.String("cert", "", "TLS certificate file")
 	key := flag.String("key", "", "TLS private key file")
 	dev := flag.Bool("allow-http", false, "Permit HTTP on a trusted test network")
+	nearbyAddr := flag.String("nearby", "", "Optional native HTTPS address on one private IPv4 interface")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
@@ -356,6 +376,7 @@ func main() {
 	}
 	defer s.db.Close()
 	s.demo = *demo
+	s.loopbackOnly = local && !*proxy && *cert == ""
 	s.secure = *cert != "" || *proxy
 	if s.demo {
 		if err = s.seed(); err != nil {
@@ -370,12 +391,28 @@ func main() {
 			fmt.Println("One-time setup code:", s.setup)
 		}
 	}
+	var link *nearby
+	if *nearbyAddr != "" {
+		if !s.loopbackOnly {
+			log.Fatal("Nearby requires a loopback-only browser listener.")
+		}
+		link, err = openNearby(*dir, *nearbyAddr, *demo)
+		if err != nil {
+			log.Fatal(err)
+		}
+		s.pairCode = link.code
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h := &http.Server{Addr: *listen, Handler: s.routes(), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 70 * time.Second, MaxHeaderBytes: 32768}
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatal(err)
+	}
+	var wifi *http.Server
+	if link != nil {
+		wifi = link.serve(h.Handler)
+		fmt.Println("Nearby active on", link.listener.Addr(), ". Copy the pairing code in Account.")
 	}
 	scheme := "http"
 	if *cert != "" {
@@ -393,6 +430,9 @@ func main() {
 		close(s.shutdown)
 		timeout, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
+		if wifi != nil {
+			wifi.Shutdown(timeout)
+		}
 		h.Shutdown(timeout)
 		close(done)
 	}()

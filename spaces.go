@@ -8,11 +8,13 @@ import (
 	"unicode/utf8"
 )
 
-const listSpaces = `SELECT s.id,s.name,s.about,s.color,s.owner,s.created,
+const listSpaces = `SELECT s.id,coalesce(peer.name,s.name) AS name,s.about,s.color,CASE WHEN d.space IS NULL THEN s.owner ELSE 0 END AS owner,s.created,
+ coalesce(peer.id,0) AS peer,coalesce(d.loPaused OR d.hiPaused,0) AS paused,
+ coalesce(CASE WHEN me.user=d.lo THEN d.loPaused ELSE d.hiPaused END,0) AS pausedByMe,
  (SELECT count(*) FROM members m WHERE m.space=s.id) AS count,
  (SELECT count(*) FROM messages msg JOIN rooms ro ON ro.id=msg.room LEFT JOIN reads rd ON rd.room=ro.id AND rd.user=me.user
  WHERE ro.space=s.id AND msg.user<>me.user AND msg.id>coalesce(rd.last,0)) AS unread
- FROM spaces s JOIN members me ON s.id=me.space WHERE me.user=?`
+ FROM spaces s JOIN members me ON s.id=me.space LEFT JOIN direct d ON d.space=s.id LEFT JOIN users peer ON peer.id=CASE WHEN d.lo=me.user THEN d.hi ELSE d.lo END WHERE me.user=?`
 
 func (s *server) me(c request) error {
 	user, err := one(s.db, "SELECT id,name,handle FROM users WHERE id=?", c.uid)
@@ -23,7 +25,7 @@ func (s *server) me(c request) error {
 	if err != nil {
 		return err
 	}
-	return send(c.w, obj{"user": user, "spaces": spaces})
+	return send(c.w, obj{"user": user, "spaces": spaces, "nearby": s.pairCode})
 }
 
 type spaceForm struct {
@@ -98,7 +100,11 @@ func (s *server) invite(c request) error {
 		return err
 	}
 	_, _ = s.db.Exec("DELETE FROM invites WHERE expires<?", millis())
-	return send(c.w, obj{"invite": raw, "expires": expires})
+	result := obj{"invite": raw, "expires": expires}
+	if s.pairCode != "" && c.r.TLS == nil {
+		result["image"], _ = qrImage(s.pairCode + "#" + raw)
+	}
+	return send(c.w, result)
 }
 func (s *server) revoke(c request) error {
 	if !c.owner {
@@ -157,6 +163,9 @@ func (s *server) join(c request) error {
 	return send(c.w, obj{"id": sid})
 }
 func (s *server) remove(c request) error {
+	if c.pair {
+		return forbidden()
+	}
 	uid := id(c.r, "user")
 	if !c.owner && c.uid != uid {
 		return forbidden()
@@ -221,6 +230,9 @@ func (s *server) snapshot(c request) error {
 	return send(c.w, obj{"space": space, "members": people, "rooms": rooms, "files": files, "events": events, "responses": responses})
 }
 func (s *server) createRoom(c request) error {
+	if c.pair {
+		return forbidden()
+	}
 	var v struct{ Name string }
 	if err := read(c.w, c.r, &v); err != nil {
 		return err

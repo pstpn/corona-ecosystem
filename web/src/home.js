@@ -44,7 +44,8 @@ const explanations={
 function learn(k='spaces'){
   const [title,copy]=explanations[k];
   show('Corona '+products[k],`<nav class="selector">${Object.keys(products).map(a=>`<button class="${a===k?'selected':''}" data-action="learn" data-id="${a}">${icon(a,26)}${products[a]}</button>`).join('')}</nav>
-  <h3>${title}</h3><p>${copy}</p>${mainCTA()}${button('guide','Server guide','info','bare')}`);
+  <h3>${title}</h3><p>${copy}</p>${mainCTA()}${S.nearby?button('show-pair','Connect my phone','globe','bare'):''}
+      ${button('guide','Server guide','info','bare')}`);
 }
 function guide(){
   show('How Corona works',`<div class="guide"><h3>One server for your group</h3>
@@ -98,7 +99,7 @@ function noSpace(){
   return blank('spaces','No spaces yet','Create a space or join one with an invitation.',`<div class="inline">${button('new-space','Create space','plus','primary')}${button('join','Join a space')}</div>`);
 }
 function switcher(){
-  show('Your spaces',`<div class="picker">${S.spaces.map(sp=>`<button data-action="switch-to" data-id="${sp.id}">${tag(sp.color,sp.name)}<span class="grow"><b>${esc(sp.name)}</b><small>${number(sp.count,'member')}</small></span>${statusBadge(sp.unread)}${sp.id===S.sid?icon('check'):''}</button>`).join('')}</div>
+  show('Your spaces',`<div class="picker">${S.spaces.map(sp=>`<button data-action="switch-to" data-id="${sp.id}">${tag(sp.color,sp.name)}<span class="grow"><b>${esc(sp.name)}</b><small>${sp.peer?'Direct conversation':number(sp.count,'member')}</small></span>${statusBadge(sp.unread)}${sp.id===S.sid?icon('check'):''}</button>`).join('')}</div>
   <div class="inline">${button('new-space','Create space','plus','primary')}${button('join','Join a space','link')}</div>`);
 }
 function groupForm(edit=false){
@@ -112,13 +113,23 @@ function settings(){
     <div class="picker">
       ${button('rename','Edit display name','edit','bare')}
       ${button('password','Change passphrase','lock','bare')}
+      ${S.nearby?button('show-pair','Connect my phone','globe','bare'):''}
       ${button('guide','Server guide','info','bare')}
       ${button('logout','Sign out','logout','bare')}
     </div>
     <p class="muted">Corona ${esc(S.info.version)}${S.info.demo?' · Your demo data resets on server restart.':''}</p>`);
 }
 function manage(){
-  show('Space members',`<div class="people-list">${S.members.map(p=>`<div class="person">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>@${esc(p.handle)}${p.id===S.space.owner?' · Owner':''}</small></div>${isOwner()&&p.id!==S.user.id?tool('remove','Remove member','close',p.id):''}</div>`).join('')}</div>
+  if(S.space.peer){
+   const peer=person(S.space.peer);
+   show('Direct conversation',`<div class="person">${avatar(peer)}<div><b>${esc(peer.name)}</b><small>@${esc(peer.handle)}</small></div></div>
+    <p>Only the two of you are members. Files and events here are separate from the group. The server operator can access stored content.</p>
+    <p>Either person can pause new messages and uploads. Your history stays available.</p>
+    <div class="picker">${button('pause-direct',S.space.pausedByMe?'Resume conversation':'Pause conversation',S.space.pausedByMe?'play':'pause','bare')}
+    <a href="${base()}/export" download>${icon('download',18)} Export conversation</a></div>`);
+   return;
+  }
+  show('Space members',`<div class="people-list">${S.members.map(p=>`<div class="person">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>@${esc(p.handle)}${p.id===S.space.owner?' · Owner':''}</small></div>${p.id!==S.user.id?tool('direct','Message '+p.name,'chat',p.id):''}${isOwner()&&p.id!==S.user.id?tool('remove','Remove member','close',p.id):''}</div>`).join('')}</div>
     ${isOwner()?`<div class="inline">${button('invite','Invite someone','invite','primary')}${button('edit-space','Edit space','edit')}</div>
     <div class="picker">${button('revoke','Revoke outstanding invitations','link','bare')}<a href="${base()}/export" download>${icon('download',18)} Export space as ZIP</a></div>`:
     button('leave','Leave space','logout','danger')}`);
@@ -128,12 +139,25 @@ function invite(){
    ${button('create-link','Create invitation link','link','primary')}`)
 }
 async function createLink(){
-  const sid=S.sid;const {invite}=await post(base()+'/invites');
+  const sid=S.sid;const {invite,image}=await post(base()+'/invites');
   if(sid!==S.sid||!modal.open)return;
   const link=location.origin+'/join#'+invite;S.outgoing=link;
+  if(S.nearby&&image){
+    show('Invite a phone',pairingCard(image,'Scan this in Corona on the same Wi-Fi. This invitation works once and expires in seven days.')+
+    '<div class="vertical">'+button('copy-nearby-invite','Copy Nearby invitation','copy','primary')+
+    button('copy-code','Copy invitation code only','link','bare')+'</div>');
+    return
+  }
   show('Invitation ready',`<p>Use this link once within seven days.</p><label class="field"><span>Invitation link</span><input readonly value="${esc(link)}" id="invite-link"></label>
-   <div class="inline">${button('copy-link','Copy link','copy','primary')}${navigator.share?button('share-link','Share','external'):''}${button('copy-code','Copy code','','bare')}</div><p class="hint">${localInviteText()}</p>`);
+   <div class="inline">${button('copy-link','Copy link','copy','primary')}${navigator.share?button('share-link','Share','external'):''}${button('copy-code','Copy code','','bare')}</div>${S.nearby?'<p class="hint">On the same Wi-Fi, paste the full Nearby invitation into the Corona phone app.</p>'+button('copy-nearby-invite','Copy Nearby invitation','globe'):''}<p class="hint">${localInviteText()}</p>`);
   $('#invite-link')?.select();
+}
+function pairingCard(image,description){
+  return '<p>'+esc(description)+'</p><img class="qr" src="'+esc(image)+'" alt="Nearby connection code">';
+}
+async function showPair(){
+ const {image}=await api('/pair');
+ show('Connect my phone',pairingCard(image,'Scan with Corona on your phone, then sign in with your existing handle. This code contains your server address and public certificate.')+'<div class="vertical">'+button('copy-pair','Copy pairing code','copy','primary')+'</div>');
 }
 function spaceScreen(){
   const sp=S.space;
@@ -152,7 +176,7 @@ function spaceScreen(){
       ${tool('motion','Pause animation','pause','','motion')}
     </section>
     <div class="space-grid">
-      <section>${rowTitle('Channels',tool('new-room','Create channel','plus'))}
+      <section>${rowTitle(sp.peer?'Direct conversation':'Channels',sp.peer?'':tool('new-room','Create channel','plus'))}
         <div class="picker">${S.rooms.map(r=>channelLink(r)).join('')}</div>
       </section>
       <section>${rowTitle('Coming up',tool('new-event','Plan an event','plus'))}
@@ -166,5 +190,5 @@ function spaceScreen(){
   </div>`;
 }
 function channelLink(r){
-  return `<button data-action="room" data-id="${r.id}" class="channel ${S.rid===r.id&&S.app==='chat'?'selected':''}">${icon('hash',19)}<span class="grow trim">${esc(r.name)}</span>${statusBadge(r.unread)}${S.app==='chat'?'':icon('right',17)}</button>`
+  return `<button data-action="room" data-id="${r.id}" class="channel ${S.rid===r.id&&S.app==='chat'?'selected':''}">${icon(S.space.peer?'lock':'hash',19)}<span class="grow trim">${esc(S.space.peer?S.space.name:r.name)}</span>${statusBadge(r.unread)}${S.app==='chat'?'':icon('right',17)}</button>`
 }
