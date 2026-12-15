@@ -37,14 +37,15 @@ func qrImage(code string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 func (s *server) pairing(c request) error {
-	if s.pairCode == "" {
+	code := s.nearbyCode()
+	if code == "" {
 		return missing()
 	}
-	qr, err := qrImage(s.pairCode)
+	qr, err := qrImage(code)
 	if err != nil {
 		return err
 	}
-	return send(c.w, obj{"code": s.pairCode, "image": qr})
+	return send(c.w, obj{"code": code, "image": qr})
 }
 func serial() (*big.Int, error) { return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 124)) }
 func issuer(dir string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
@@ -128,7 +129,7 @@ func openNearby(dir, address string, demo bool) (*nearby, error) {
 	if err != nil {
 		return nil, err
 	}
-	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	cert := tls.Certificate{Certificate: [][]byte{der, ca.Raw}, PrivateKey: key}
 	return &nearby{listener: listener, config: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		code: "corona://" + listener.Addr().String() + "/" + base64.RawURLEncoding.EncodeToString(ca.Raw)}, nil
 }

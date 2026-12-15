@@ -15,7 +15,6 @@ function callsScreen() {
    <div class="calls-cover">
     <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
     <div class="call-copy"><h1>Calls</h1>
-     <p>Talk or turn on video with up to six people.</p>
      <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="Call channel">
       ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
      </select></label>
@@ -135,7 +134,7 @@ function displayCalls() {
             return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? 'Return' : 'Join'}</strong></button>`;
           })
           .join('')
-      : `<div class="quiet-call">${icon('calls', 26)}<div><b>No active calls</b><small>Choose a channel above to start one.</small></div></div>`;
+      : `<div class="quiet-call">${icon('calls', 26)}<div><b>No active calls</b><small></small></div></div>`;
   }
   const badge = $('[data-nav="calls"]');
   if (badge) badge.classList.toggle('on-air', show.length > 0);

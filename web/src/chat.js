@@ -59,7 +59,7 @@ function contextPanel() {
   return `${rowTitle('In this space', tool('members', 'Members and settings', 'dots'))}
   <button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>
   ${upcoming ? `<h3>Next event</h3>${eventRow(upcoming)}` : ''}
-  <h3>Shared files</h3>${S.files.slice(0, 4).map(fileRow).join('') || '<p class="muted">Attachments will appear here.</p>'}
+  <h3>Shared files</h3>${S.files.slice(0, 4).map(fileRow).join('') || '<p class="muted">No files yet.</p>'}
   ${button('all-files', 'Open Drive', 'arrow', 'bare')}`;
 }
 function formatText(text) {

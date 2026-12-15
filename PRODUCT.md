@@ -14,7 +14,7 @@ For example, friends plan a photo walk in a channel. The organizer turns a messa
 - Let a group start on one computer, move its data, and switch clients.
 - Make the common actions fast, including loading a busy conversation and sending a short reply.
 - Keep the original orange ring at the entrance. Give each product a recognizable color and icon. Use motion around navigation and live voices, keeping long reading and editing surfaces still.
-- Let a Mac owner share the installer without sharing their account. Joining a group always needs its own invitation or an existing membership.
+- Give both Macs one invitation that works in the native window or local browser. Keep the installer separate from account data. Never present a loopback address as a shareable invitation.
 - Keep calls available without a third-party communications account. Respect device permission choices and offer listen-only access.
 - Keep search on the group’s own server. Expose which matches depend on term associations and when limits exclude older records.
 

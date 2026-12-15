@@ -58,6 +58,11 @@ const icon = (key, size = 20) =>
 paths.bell = '<path d="M5 10a7 7 0 0 1 14 0v5l2 2H3l2-2Zm5 10a2 2 0 0 0 4 0M12 2V1"/>';
 paths.calls = '<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 20 4 14 3 5a2 2 0 0 1 2-2Z"/>';
 paths.video = '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/>';
+paths.wifi =
+  '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.8 15.6a5.4 5.4 0 0 1 6.4 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>';
+paths.computer = '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M2 20h20"/>';
+paths.qr = '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h2v3h-2zM20 14v4m-6 3h4m3 0h.1"/>';
+paths.retry = '<path d="M4 10a8.4 8.4 0 1 1 1.6 7M4 4v6h6"/>';
 const products = { spaces: 'Spaces', chat: 'Chat', drive: 'Drive', events: 'Events', calls: 'Calls' };
 const describe = {
   spaces: 'Bring your group together',
@@ -190,6 +195,7 @@ async function api(path, method = 'GET', body) {
     init.body = raw ? body : JSON.stringify(body);
     init.headers['Content-Type'] = raw ? 'application/octet-stream' : 'application/json';
   }
+  if (path.startsWith('/local/')) init.headers['X-Corona-Local'] = '1';
   let res;
   try {
     res = await fetch(path.startsWith(apiRoot) ? path : apiRoot + path, init);
@@ -197,6 +203,10 @@ async function api(path, method = 'GET', body) {
     throw Error('Connection interrupted. Check your server and try again.');
   }
   const data = await res.json().catch(() => ({ error: 'The server returned an unexpected response.' }));
+  if (path === '/status' && res.headers.get('X-Corona-Guest') === '1' && here()) {
+    data.localGuest = true;
+    data.localDesktop = false;
+  }
   if (!res.ok || data.error) {
     if (res.status === 401 && S.user && path !== '/login') {
       disconnect();
@@ -209,19 +219,3 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 const post = (path, value = {}) => api(path, 'POST', value);
-const readInvite = (text) => {
-  const raw = text.trim();
-  try {
-    const u = new URL(raw);
-    if (u.origin !== location.origin) throw Error('Open the invitation on its own server.');
-    return u.hash.substring(1);
-  } catch (e) {
-    if (raw.includes('://')) throw e;
-  }
-  return raw.replace(/^#/, '');
-};
-function localInviteText() {
-  return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-    ? 'This link works only on this computer. To invite another Mac or phone, enable Nearby before starting the host, or use a reachable HTTPS server.'
-    : 'Anyone with this link can join once. It expires in seven days.';
-}

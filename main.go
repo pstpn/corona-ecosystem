@@ -36,13 +36,14 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.2.0"
+const version = "0.3.0"
 const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
 
 type obj = map[string]any
 type server struct {
+	desk         *localDesk
 	relay        *relaySwitch
 	relayOnly    bool
 	searches     searchPool
@@ -230,6 +231,12 @@ func (s *server) routes() http.Handler {
 		})
 	}
 	route("GET", "/status", false, s.status)
+	if s.desk != nil {
+		mux.HandleFunc("POST "+prefix+"/local/connect", s.desk.guestActions)
+		mux.HandleFunc("POST "+prefix+"/local/recents", s.desk.guestActions)
+		mux.HandleFunc("POST "+prefix+"/local/forget", s.desk.guestActions)
+		route("POST", "/local/sharing", false, s.sharing)
+	}
 	route("POST", "/register", false, s.register)
 	route("POST", "/login", false, s.login)
 	route("POST", "/logout", true, s.logout)
@@ -337,7 +344,7 @@ func website() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch path {
-		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/join", "/start", "/login", "/settings", "/guide":
+		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/guide":
 			path = "/index.html"
 		}
 		a, found := content[path]
@@ -369,6 +376,8 @@ func main() {
 	dev := flag.Bool("allow-http", false, "Permit HTTP on a trusted test network")
 	nearbyAddr := flag.String("nearby", "", "Optional native HTTPS address on one private IPv4 interface")
 	launch := flag.Bool("open", false, "Open a local browser after startup")
+	connections := flag.String("connections", "", "Optional local folder for remembered Mac connection identities")
+	wifiInterface := flag.String("wifi-interface", "", "Preferred physical Wi-Fi interface for local sharing")
 	connect := flag.Bool("connect-stdin", false, "Open a loopback-only browser connection using a Nearby code on standard input")
 	skipLocalRelay := flag.Bool("no-nearby-relay", false, "Do not start a relay automatically on the selected Nearby interface")
 	relayIP := flag.String("relay-ip", "", "Reachable IPv4 for an optional closed TURN relay")
@@ -410,7 +419,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go s.reapCalls()
 	s.demo = *demo
 	s.loopbackOnly = local && !*proxy && *cert == ""
 	s.secure = *cert != "" || *proxy
@@ -473,6 +481,14 @@ func main() {
 		}
 		s.pairCode = link.code
 	}
+	if s.loopbackOnly && !s.demo {
+		s.desk, err = newLocalDesk(*connections, *wifiInterface, os.Getenv("CORONA_CONTROL"), *skipLocalRelay)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer s.desk.close()
+	}
+	go s.reapCalls()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h := &http.Server{Addr: *listen, Handler: s.routes(), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 70 * time.Second, MaxHeaderBytes: 32768}

@@ -1,8 +1,19 @@
 # Verification notes
 
-Corona 0.2.0 · Private preview · 15 December 2026
+Corona 0.3.0 · Private preview · 15 December 2026
 
-## Tested
+## Mac and browser checks in 0.3
+
+- Tested the original failure by pasting a complete 0.2-format invitation into the local browser on a different Corona server. A new guest joined, sent a live message and reopened the same group after a full local restart. The guest retained access to their own separate workspace.
+- Tested the compact invitation, the downloadable file, clipboard handling with escaped underscores and punctuation, Cyrillic name suggestions, rejection of reused tickets, a 0.2 host with a 0.3 guest, live join confirmation and the Wi-Fi switch. Chromium, WebKit and Firefox used separate browser profiles with disposable data and simulated clipboards.
+- Tested adapter filtering, private certificate pinning, connection changes, per-server cookies, saved bookmarks, local access controls, restart, sign-out and stop sharing with the Go race detector. A separate self-check contacted a temporary test endpoint on this Mac’s physical network interface. It returned only synthetic status to this same Mac.
+- The Mac verification routine loaded both invitation formats and exercised the file and URL handlers, guest signup, search, reconnect, backup and app-only export. The launcher and server both contain Intel and Apple silicon executables.
+- Tested the entry screens at eight sizes, from 320 pixels to 1440 pixels wide, including a landscape phone. Checked the local guide at seven sizes, the tour, links, keyboard controls and automated accessibility checks on desktop and phone.
+- Upgraded disposable 0.2 data with the 0.3 host. Sessions, attachments, historical messages, events, attendance, the original certificate authority and a pending invitation survived. The original backup still opened in 0.2.
+
+The separate sessions ran on one physical Mac. No second hardware Mac, actual Telegram transfer, AirDrop recipient, VPN policy or Wi-Fi router configuration was used. All invitations and accounts in the tests came from disposable groups. The mobile packages remain at 0.2.
+
+## Base checks from the 0.2 release
 
 | Surface | Checks |
 | --- | --- |
@@ -16,7 +27,7 @@ Corona 0.2.0 · Private preview · 15 December 2026
 | Upgrade | Created a disposable 0.1 group, backed it up, opened the data with 0.2 and verified both existing sessions, a message, the original attachment, event responses and the Nearby certificate authority. Used an outstanding 0.1 invitation, searched the old content and joined a call. Restarted 0.2 to check that live call state was discarded, then reopened the untouched backup on 0.1 |
 | Portability | Built the standalone server for macOS, Linux and Windows on x64 and ARM64. Ran both Mac targets on Apple Silicon, using Rosetta for the Intel binary. Validated the base and optional relay Compose configuration |
 
-## Measuring speed
+## Earlier 0.2 measurements
 
 The message test starts a new loopback server and signs in two clients. The sender writes a message. The receiver waits for the update stream and fetches the new row. The clock stops when the second client reads the JSON. Every response is compared with the submitted text. Ten warm-up samples are discarded.
 
@@ -30,6 +41,8 @@ In a separate run, building the local search index and performing the first look
 ## Repeat the checks
 
 Install Go 1.26 and Node 22 or later. Run `bash scripts/check.sh` from the source root. Add `go test -race -count=1 ./...` on a supported development host. For a longer latency run use `ROUNDS=1000 CORONA_BINARY=./build/corona node tests/latency.cjs`. The test runner reports the architecture of Node. Inspect the executable independently when using emulation.
+
+Set `PREVIOUS_CORONA_BINARY` to the previous host executable to include the data upgrade and compatibility cases. The opt-in `CORONA_SELF_CHECK=1 go test -run TestSameMachineNetwork` checks the current Mac against its own private IPv4 interface. This is separate from the loopback-only browser suite.
 
 Make the Playwright Node module and matching engines available, then run `bash scripts/check.sh --browsers`. Use `CHROME_CHANNEL=chrome` to test an installed Chrome. During the macOS 27 Firefox check the runner needed a fresh, isolated application-data directory as described in [Playwright issue 42768](https://github.com/microsoft/playwright/issues/42768). No personal profile or real capture device is needed.
 

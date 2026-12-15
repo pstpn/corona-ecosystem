@@ -6,7 +6,7 @@
 
 The solar ring is the common visual cue. Its threads contract while held and release into the surrounding darkness. The mark reduces the same geometry to a small radial aperture. Use [the vector mark](../web/assets/mark.svg) at navigation sizes and [the app icon](../web/assets/app-1024.png) for a launcher.
 
-The web apps use Manrope, served from the local installation. Native controls use the platform type system. The iOS and Android clients draw their own curves. The browser samples the original closed filaments in WebGL 2 and falls back to 2D drawing. The Mac host shares the Swift drawing code with iOS.
+The web apps use Manrope, served from the local installation. Native controls use the platform type system. The iOS and Android clients draw their own curves. The browser samples the original closed filaments in WebGL 2 and falls back to 2D drawing. The Mac app shares the Swift drawing code with iOS.
 
 | Role | Value | Use |
 | --- | --- | --- |
@@ -38,7 +38,9 @@ The web apps use Manrope, served from the local installation. Native controls us
 
 **Search** borrows the active product color for the input. Results retain the color and icon of their destination. The first line names the item and the next line gives context. A text label distinguishes related-only matches.
 
-**Mac** separates Host, Join and Share. Host emphasizes the server state. Join confirms the destination before sign-in. Share packages only the app and hides backup controls. The app archive and group invitation are separate objects.
+**Mac** puts Open Corona and Join a space in one compact window. The ring takes the place of introductory copy. Share app, the demo and backup tools sit outside the primary flow. A guest with a saved connection can return directly to the group.
+
+**Invitations** use the same name and input behavior on desktop and in the browser. A pasted credential becomes a short Wi-Fi label. The active invitation is replaced with a confirmation after the other person joins. Help appears when a specific connection fails. The download guide puts both roles on the first screen.
 
 ## Motion and access
 

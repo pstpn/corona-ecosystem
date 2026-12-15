@@ -25,7 +25,7 @@ func (s *server) me(c request) error {
 	if err != nil {
 		return err
 	}
-	return send(c.w, obj{"user": user, "spaces": spaces, "nearby": s.pairCode})
+	return send(c.w, obj{"user": user, "spaces": spaces, "nearby": s.nearbyCode()})
 }
 
 type spaceForm struct {
@@ -101,8 +101,12 @@ func (s *server) invite(c request) error {
 	}
 	_, _ = s.db.Exec("DELETE FROM invites WHERE expires<?", millis())
 	result := obj{"invite": raw, "expires": expires}
-	if s.pairCode != "" {
-		result["image"], _ = qrImage(s.pairCode + "#" + raw)
+	if code := s.nearbyCode(); code != "" {
+		result["image"], _ = qrImage(code + "#" + raw)
+		result["nearby"] = code + "#" + raw
+		if client, e := parseGuest(code); e == nil {
+			result["mac"] = client.invitation(raw)
+		}
 	}
 	return send(c.w, result)
 }

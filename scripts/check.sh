@@ -12,9 +12,11 @@ if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then
   node tests/upgrade.cjs
 fi
 if [[ "${1:-}" = "--browsers" ]]; then
+  go test -c -o build/fixture .
   for engine in chromium webkit firefox; do
     echo "$engine"
     BROWSER=$engine node tests/flow.cjs
+    CORONA_FIXTURE="$PWD/build/fixture" BROWSER=$engine node tests/paste.cjs
   done
   node tests/find.cjs
   node tests/calls.cjs

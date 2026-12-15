@@ -136,7 +136,7 @@ func (s *server) collectCalls(now time.Time, space, user int64, session string) 
 		for key, p := range v.peers {
 			leaving := (space != 0 && space == v.space && (user == 0 || user == p.User)) || (session != "" && p.session == session)
 			if leaving || now.Sub(p.last) > callTTL {
-				s.relay.revoke(key)
+				s.activeRelay().revoke(key)
 				delete(v.peers, key)
 				changed = true
 			}
@@ -261,7 +261,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	p.last = now
 	switch in.Action {
 	case "leave":
-		s.relay.revoke(p.ID)
+		s.activeRelay().revoke(p.ID)
 		delete(v.peers, p.ID)
 		s.callChange(v, p.User)
 	case "media":
@@ -319,8 +319,8 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 }
 func (s *server) joinData(v *conversation, p *phone) obj {
 	ice := s.iceFor(p.User)
-	if s.relay != nil {
-		ice = append(ice, s.relay.permit(v.id, p.ID))
+	if relay := s.activeRelay(); relay != nil {
+		ice = append(ice, relay.permit(v.id, p.ID))
 	}
 	return obj{"relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
 }

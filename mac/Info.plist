@@ -5,11 +5,34 @@
  <key>CFBundleName</key><string>Corona</string>
  <key>CFBundleIconFile</key><string>Corona</string>
  <key>CFBundleIdentifier</key><string>org.pstpn.corona.host</string>
- <key>CFBundleVersion</key><string>2</string>
- <key>CFBundleShortVersionString</key><string>0.2.0</string>
+ <key>CFBundleVersion</key><string>3</string>
+ <key>CFBundleShortVersionString</key><string>0.3.0</string>
  <key>CFBundleExecutable</key><string>Corona</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>NSHighResolutionCapable</key><true/>
  <key>LSMinimumSystemVersion</key><string>14.0</string>
  <key>NSLocalNetworkUsageDescription</key><string>Connect to another Mac or invite phones and Macs on your chosen network for messages, files and calls.</string>
+ <key>CFBundleURLTypes</key>
+ <array><dict>
+  <key>CFBundleURLName</key><string>org.pstpn.corona.invitation</string>
+  <key>CFBundleTypeRole</key><string>Viewer</string>
+  <key>CFBundleURLSchemes</key><array><string>corona</string></array>
+ </dict></array>
+ <key>UTExportedTypeDeclarations</key>
+ <array><dict>
+  <key>UTTypeIdentifier</key><string>org.pstpn.corona.invitation</string>
+  <key>UTTypeDescription</key><string>Corona invitation</string>
+  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+  <key>UTTypeTagSpecification</key><dict>
+   <key>public.filename-extension</key><array><string>corona</string></array>
+   <key>public.mime-type</key><string>application/vnd.corona.invite</string>
+  </dict>
+ </dict></array>
+ <key>CFBundleDocumentTypes</key>
+ <array><dict>
+   <key>CFBundleTypeName</key><string>Corona invitation</string>
+   <key>CFBundleTypeRole</key><string>Viewer</string>
+   <key>LSHandlerRank</key><string>Owner</string>
+   <key>LSItemContentTypes</key><array><string>org.pstpn.corona.invitation</string></array>
+ </dict></array>
 </dict></plist>

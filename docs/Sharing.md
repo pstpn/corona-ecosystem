@@ -1,20 +1,36 @@
-# Share Corona for Mac
+# Connect two Macs
+
+Quit earlier copies of Corona. Open 0.3 on both Macs and use the same Wi-Fi.
+
+| Your Mac | The other Mac |
+| --- | --- |
+| Select **Open Corona** and open your space. | Open **Corona → Join a space** or the Join screen in the local browser. |
+| Select **Invite**. Enable **Wi-Fi sharing** if asked, then choose **Copy invite**. | Paste the complete invite. Select **Continue**, check the space name, then join or sign in. |
+
+Send the invitation privately. In the browser you can also press **⌘ V** on the welcome screen and confirm with **Continue**. The small download button beside **Copy invite** saves `Invitation.corona`, which can be sent as a file. Open it with Corona on the other Mac. It contains the same one-use invitation. The host sees when a new member joins.
+
+**Next time** keep the host awake with Corona running. If sharing is off, use **Account → Wi-Fi sharing** on the host. On the other Mac, choose the saved space. The guest browser can stay signed in for up to 30 days. If the host switches networks, ask for a new connection. Existing members can use **Account → Connect another device** and sign in again.
+
+**To stop** choose **Stop Wi-Fi sharing** in the Mac menu or **Account → Wi-Fi sharing** in the local browser. Closing the launcher window keeps a running group available in the menu bar. Quitting Corona disconnects it.
+
+## If joining fails
+
+| What you see | What to do |
+| --- | --- |
+| A link starting with `127.0.0.1` or `localhost` | Ask the host for **Invite → Copy invite**. These addresses point to the computer opening the link. |
+| A bare ticket | Use the full invite on the second Mac. Bare tickets only identify a membership on an already connected server. |
+| An old link beginning with `corona://` | The 0.3 Mac app and local browser accept complete 0.2 Wi-Fi invitations. Paste the whole message or ask for an invite file if a chat app split it. |
+| Host unavailable | Confirm that the host is awake and sharing. Make sure both Macs are on the same local network and the router allows devices to communicate. |
+| VPN or network permission | Check [Local Network access on each Mac](https://support.apple.com/en-gb/guide/mac-help/mchla4f49138/mac). Your VPN must permit local connections. On managed networks, ask the administrator. Corona leaves the VPN and firewall settings alone. |
+| Used or expired | Sign in with an existing account or ask the owner for a new invite. Each ticket is valid for seven days and works once. |
+
+New members can read the group’s existing history. Revoke unused invitations from **Members**. For a phone, choose **Invite a phone** and scan the QR code in Corona. For a different network, use the invitation from a [reachable HTTPS host](Server.md). The Mac’s local network invitation cannot reach across the internet.
 
 ## Send the app
 
-Open **Corona → Share** and wait for `Corona-Mac.zip` to appear. Choose **Share app…** for the macOS sharing menu and select AirDrop if available. To send a file later, choose **Save share ZIP** and privately transfer just `Corona-Mac.zip`. The app copies its own bundle. It leaves out the database, attachments, sessions and Nearby signing keys. A backup contains private data and should never be used as an installer.
+Open the share icon in Corona. Choose **Share app…** for AirDrop or **Save ZIP** to send `Corona-Mac.zip` privately. Send the group invitation separately. Do not send a backup.
 
-Corona 0.2 is a universal app for Intel and Apple Silicon Macs on macOS 14 or newer. This preview is locally signed. macOS can block downloaded copies. See [Apple’s guidance for opening downloaded software](https://support.apple.com/en-us/102445). For wider distribution, use a Developer ID signed and notarized archive. Do not ask recipients to disable macOS security controls.
-
-A recipient who wants an independent group can unzip the app and use **Host → Start and open**. **Explore a temporary demo** is disposable. Hosting and joining are separate actions.
-
-## Invite someone to your existing group
-
-**Same Wi-Fi.** On the host, enable **Nearby** before starting. Select the correct private address, start the server, sign in and open **Spaces → Invite → Create invitation link**. Choose **Copy Nearby invitation** and send that code directly to the intended person. A Mac user pastes the complete code into **Join**, checks the shown address and chooses **Continue**. A phone user can scan the QR code. The recipient creates an account or signs in. Both Mac apps must stay open while connected. A guest window uses a temporary browser address and forgets its local login when disconnected. To reconnect, get a connection code from **Account → Connect another device**, then use the existing handle and passphrase.
-
-**Different networks.** Run the server at a reachable HTTPS address. Send its invitation link. Recipients can open the link in a browser without installing anything or paste it into **Join**. The private network code and `127.0.0.1` links do not connect people over the internet. Use the [server guide](Server.md) for deployment and [call setup](Calls.md) for relay options.
-
-One ticket admits one person and expires after seven days. New members can read the group’s existing history. Revoke unused invitations from **Members**. Leave account and invitation links out of public posts.
+Corona 0.3 runs on Intel and Apple silicon Macs with macOS 14 or newer. This preview is locally signed. macOS can block downloaded copies. See [Apple’s guidance](https://support.apple.com/en-us/102445). For wider distribution use a Developer ID signed and notarized archive. Do not disable system security controls.
 
 ## Distribution signing
 

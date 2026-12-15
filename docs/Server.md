@@ -16,23 +16,23 @@ The Windows equivalent is `corona.exe -demo -open`. Demo mode creates a sample p
 
 For your own space, run `./corona -open` without the demo flag. Click **Create a space**, choose a handle and save your passphrase in a password manager. The default data location is the `runtime` folder in the working directory. To choose another folder, run `./corona -data /path/to/your/folder`. Stop with Control-C and wait for the process to exit before disconnecting storage.
 
-If you use the Mac application instead, choose **Start and open**. Its persistent data lives in `~/Library/Application Support/Corona/Server`. Choose **Explore a temporary demo** to try sample content separately. Quitting the Mac application stops both servers.
+In the Mac app, choose **Open Corona**. Your persistent data lives in `~/Library/Application Support/Corona/Server`. A separate **Try the demo** action lives in the menu. Quit the app to shut down the servers.
 
-## Upgrade from 0.1
+## Upgrade from 0.1 or 0.2
 
-Back up the old group and quit the original host. On Mac, open the new host under the same macOS account. For the standalone server use the existing `-data` path. Only one host should use that folder at a time. With Nearby, select the same address before starting. Check the original group, a shared attachment and an upcoming event, then try the new search. Upgrade clients to 0.2 to use search and calls. Keep the original backup until you have checked the new version.
+Back up your original group and quit the old app. Open the new Mac host under the same macOS account. For a portable server, use the original `-data` path. Only one host should use that folder at a time. Check a conversation, an attachment and an event. Keep the backup until you have verified the new version.
 
-## Connect another Mac or phone on the same network
+## Connect another Mac or phone
 
-The default server listens only on this computer. Nearby adds a second listener for the Mac, iOS and Android clients. It also starts a restricted call relay on dynamic ports of that same interface unless configured otherwise. See [voice and video](Calls.md). Enable it only on a trusted network. It uses a local certificate and works without a domain or external sign-in.
+Open **Spaces → Invite** in your browser. The first owner can turn on Wi-Fi sharing from this screen on the local host. The server chooses a physical network interface, preferring the Mac’s Wi-Fi over wired adapters. Point-to-point, tunnel and virtual interfaces are excluded from automatic selection. When several interfaces are available, choose the one both devices can use.
 
-1. With the Mac server stopped, switch on **Nearby**, select the Mac’s private Wi-Fi address, then choose **Start and open**. From the command line, substitute your current private IPv4 address in `./corona -nearby 192.168.1.23:7443 -open`. A router, VPN or guest Wi-Fi network may prevent devices from reaching each other.
-2. On the host, create or sign in to your account. Choose your avatar and **Connect another device** to see a pairing code. To add a new person instead, choose **Invite** in a group and create a one-use invitation.
-3. On another Mac use **Join** to paste the connection code or the complete **Copy Nearby invitation** value. See [Share Corona for Mac](Sharing.md). On the phone, use **Scan a code** in Corona, or paste the entire Nearby code in the server field. Verify the address before entering your passphrase. Use codes only from the server owner or an invitation you trust.
-4. Sign in with an existing account or use the invitation to create a new one. The connection code identifies the server. An invitation also authorizes joining one group and expires after one use or seven days.
-5. Keep the host running and awake. To stop sharing, quit the host or restart it with Nearby off. If the private IP changes, restart with the new IP and pair again. For a server running continuously, restart it at least every 80 days to renew the local 90-day leaf certificate.
+**For another Mac** choose **Copy invite**, or use the download icon to save an invitation file. The recipient can open it in Corona or paste the invitation into the local browser’s Join screen. **For a phone** choose **Invite a phone** and scan the QR code in Corona. A phone running version 0.2 needs the phone version of the invitation. Existing members can use **Account → Connect another device** to sign in.
 
-Nearby codes are for the apps. Do not install a certificate in your operating system or dismiss browser certificate warnings. The ordinary browser address on the host remains local. For browsers on other devices, set up HTTPS with a trusted certificate.
+The main web listener stays on loopback. A second listener runs the native API over TLS on one private IPv4 address. A closed call relay uses the same interface unless configured otherwise. See [sharing and troubleshooting](Sharing.md) and [call settings](Calls.md). In a browser on the local host, **Account → Wi-Fi sharing** lets the first owner stop sharing. A restart returns the app to local-only mode.
+
+From a terminal, use `./corona -nearby 192.168.1.23:7443 -open` with the host's actual private IPv4 address to bind a fixed listener at startup. Stop and restart without the flag to turn it off. A portable desktop host can optionally supply `-connections /path/to/private/folder` to remember guest connections across restarts. Store that folder separately from the server directory. The Mac app does this automatically.
+
+If the host address changes, enable sharing on the new network and share a new invitation or device connection code. Restart a long-running host at least every 80 days to renew the 90-day local TLS leaf certificate. No system root installation is necessary. For other browsers use trusted HTTPS.
 
 ## Reach the server over HTTPS
 
@@ -73,7 +73,7 @@ The five browser entry points are `/spaces`, `/chat`, `/drive`, `/events` and `/
 
 ## Keep a backup
 
-**Complete server backup.** In the Mac app choose **Back up**. It briefly stops the server. For other hosts stop the process, then copy the entire data directory, including `corona.db`, the `objects` folder, any SQLite side files and `nearby.pem` if present. Treat the archive as confidential. It contains account records, conversation history, uploaded files and possibly the server’s private key. Store backup media securely.
+**Complete server backup.** In the Mac app choose **… → Back up**. It disconnects active calls and Wi-Fi clients. It briefly stops the server. For other hosts stop the process, then copy the entire data directory, including `corona.db`, the `objects` folder, any SQLite side files and `nearby.pem` if present. Treat the archive as confidential. It contains account records, conversation history, uploaded files and possibly the server’s private key. Store backup media securely.
 
 **Restore.** Stop the server, keep an untouched copy of the old data, and unpack the archive into a new directory. Point `-data` at the folder containing `corona.db`. For the Mac app, use **Data folder** to locate the original folder, quit, move the original aside and place the restored `Server` folder at that location. Start the server and verify a conversation, a file and an event. Do not run two servers against the same folder.
 
@@ -83,6 +83,6 @@ The five browser entry points are `/spaces`, `/chat`, `/drive`, `/events` and `/
 
 Each group has shared history. Inviting someone grants access to earlier messages and files. Removing a member revokes further group access but cannot revoke copies they already downloaded. Direct conversations retain their own membership even after someone leaves a shared group. Either participant can pause new activity. The operator of the server can read stored content, including direct conversations. Corona does not provide end-to-end encryption or built-in disk encryption. Use storage encryption and access controls appropriate for your group.
 
-The server has no hosted password-reset service. Keep your passphrase safe. To change it while signed in, open **Account → Change passphrase** on the web. Other sessions are revoked. Login attempts are limited per connecting address. A reverse proxy shares this limit among its users. This release is intended for small, trusted groups.
+The server has no hosted password-reset service. Keep your passphrase safe. To change it while signed in, open **Account → Change password** on the web. Other sessions are revoked. Login attempts are limited per connecting address. A reverse proxy shares this limit among its users. This release is intended for small, trusted groups.
 
 The native apps keep the current server and login token locally. Use **Sign out** before sharing a device. Quitting the browser does not log you out. Browser storage caches the interface, not the group history or uploaded files.

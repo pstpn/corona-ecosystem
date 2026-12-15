@@ -3,9 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +24,11 @@ import (
 // The guest runs the local UI and forwards only the authenticated API to
 // the single host and public trust anchor from the out-of-band pairing code.
 type guest struct {
+	pin       [32]byte
+	bookmark  string
+	linkSalt  string
+	desk      *localDesk
+	local     http.Handler
 	target    *url.URL
 	transport *http.Transport
 	ticket    string
@@ -36,37 +38,6 @@ type guest struct {
 }
 
 var guestTicket = regexp.MustCompile("^[A-Za-z0-9_-]{32}$")
-
-func parseGuest(code string) (*guest, error) {
-	bad := errors.New("use a complete Nearby code from the server owner")
-	if len(code) > 4096 {
-		return nil, bad
-	}
-	u, err := url.Parse(strings.TrimSpace(code))
-	if err != nil || u.Scheme != "corona" || u.User != nil || u.RawQuery != "" || u.Opaque != "" {
-		return nil, bad
-	}
-	ip := net.ParseIP(u.Hostname())
-	port, err := strconv.Atoi(u.Port())
-	if err != nil || port < 1 || port > 65535 || ip.To4() == nil || (!ip.IsPrivate() && !ip.IsLoopback()) || ip.String() != u.Hostname() {
-		return nil, bad
-	}
-	if u.Fragment != "" && !guestTicket.MatchString(u.Fragment) {
-		return nil, bad
-	}
-	der, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(u.Path, "/"))
-	if err != nil {
-		return nil, bad
-	}
-	anchor, err := x509.ParseCertificate(der)
-	if err != nil || !anchor.IsCA || anchor.CheckSignatureFrom(anchor) != nil {
-		return nil, bad
-	}
-	roots := x509.NewCertPool()
-	roots.AddCert(anchor)
-	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 6 * time.Second, ResponseHeaderTimeout: 35 * time.Second, IdleConnTimeout: 60 * time.Second, DialContext: (&net.Dialer{Timeout: 6 * time.Second}).DialContext}
-	return &guest{target: &url.URL{Scheme: "https", Host: u.Host}, transport: tr, ticket: u.Fragment, cookie: "corona_join_" + secret(9), sessions: map[string]string{}}, nil
-}
 
 func (g *guest) handler(addr string) http.Handler {
 	p := &httputil.ReverseProxy{Transport: g.transport, FlushInterval: -1,
@@ -83,6 +54,9 @@ func (g *guest) handler(addr string) http.Handler {
 			if ck, err := pr.In.Cookie(g.cookie); err == nil {
 				g.mu.RLock()
 				credential := g.sessions[ck.Value]
+				if g.desk != nil {
+					credential = g.openSession(ck.Value)
+				}
 				g.mu.RUnlock()
 				if credential != "" {
 					pr.Out.Header.Set("Authorization", "Bearer "+credential)
@@ -101,6 +75,9 @@ func (g *guest) handler(addr string) http.Handler {
 			}
 			res.Header = headers
 			headers.Set("Cache-Control", "no-store")
+			if g.desk != nil {
+				headers.Set("X-Corona-Guest", "1")
+			}
 			headers.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 			headers.Set("X-Content-Type-Options", "nosniff")
 			if res.StatusCode != 200 {
@@ -119,14 +96,44 @@ func (g *guest) handler(addr string) http.Handler {
 				}
 				cookie := secret(32)
 				g.mu.Lock()
-				g.sessions[cookie] = value
+				if g.desk == nil {
+					g.sessions[cookie] = value
+				} else {
+					cookie = g.sealSession(value)
+				}
 				g.mu.Unlock()
-				headers.Set("Set-Cookie", (&http.Cookie{Name: g.cookie, Value: cookie, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode}).String())
+				loginCookie := &http.Cookie{Name: g.cookie, Value: cookie, HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode}
+				if g.desk != nil {
+					loginCookie.MaxAge = 30 * 24 * 3600
+					g.desk.remember(g, v["user"])
+				}
+				headers.Set("Set-Cookie", loginCookie.String())
 				delete(v, "token")
 				b, _ := json.Marshal(v)
 				res.Body = io.NopCloser(bytes.NewReader(b))
 				res.ContentLength = int64(len(b))
 				headers.Set("Content-Length", strconv.Itoa(len(b)))
+			} else if path == prefix+"/me" && g.desk != nil && res.ContentLength > 0 && res.ContentLength < 256*1024 {
+				payload, e := io.ReadAll(res.Body)
+				res.Body.Close()
+				if e != nil {
+					return e
+				}
+				res.Body = io.NopCloser(bytes.NewReader(payload))
+				var profile struct {
+					Spaces []struct {
+						Name string
+						Peer int64
+					}
+				}
+				if json.Unmarshal(payload, &profile) == nil {
+					for _, sp := range profile.Spaces {
+						if sp.Peer == 0 && valid(sp.Name, 64) {
+							g.desk.remember(g, obj{"name": sp.Name})
+							break
+						}
+					}
+				}
 			} else if path == prefix+"/logout" {
 				bearer := strings.TrimPrefix(res.Request.Header.Get("Authorization"), "Bearer ")
 				g.mu.Lock()
@@ -154,6 +161,14 @@ func (g *guest) handler(addr string) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+		if strings.HasPrefix(r.URL.Path, prefix+"/local/") {
+			if g.local == nil {
+				http.NotFound(w, r)
+				return
+			}
+			g.local.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, prefix+"/") {
 			if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 				http.Error(w, "Use the Corona window.", 403)
@@ -176,21 +191,8 @@ func connectDesktop() error {
 		return err
 	}
 	defer g.transport.CloseIdleConnections()
-	client := &http.Client{Transport: g.transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, _ := http.NewRequest("GET", g.target.String()+prefix+"/status", nil)
-	req.Header.Set("X-Corona-Client", "native")
-	res, err := client.Do(req)
-	if err != nil {
-		return errors.New("cannot establish a trusted connection to this server")
-	}
-	var status struct {
-		Name       string
-		NeedsSetup bool
-	}
-	err = json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&status)
-	res.Body.Close()
-	if err != nil || res.StatusCode != 200 || status.Name != "Corona" || status.NeedsSetup {
-		return errors.New("ask the host to finish creating the first space")
+	if err = g.check(); err != nil {
+		return err
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

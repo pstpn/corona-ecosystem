@@ -1,34 +1,29 @@
-# Corona 0.2.0
+# Corona 0.3.0
 
-A private preview for conversations, calls, shared files and events on a server you control.
+Extract the kit and open **Start.html**. The 28-second walkthrough shows both sides of a real connection between two local test sessions.
 
-## Share with another Mac
+## On the same Wi-Fi
 
-Send **Corona-Mac.zip** by AirDrop or a private file transfer. From an installed copy, open **Share → Share app…** for the macOS sharing menu or choose **Save share ZIP**. Keep the backup private. It contains account records, content and potentially server keys.
+1. Quit Corona 0.2. Open **Corona 0.3** on both Macs. Keep the existing data folder on the host.
+2. On the host, choose **Open Corona → Spaces → Invite**. Turn on Wi-Fi sharing if asked. Select **Copy invite** and send it privately.
+3. On the guest Mac, choose **Join a space → Paste → Continue**. You can paste the same invite in the local browser. Check the group name before joining.
 
-The app runs on Apple Silicon and Intel Macs with macOS 14 or later. This copy is locally signed. macOS may block a downloaded copy. See [the Mac sharing guide](Sharing.md) for signing options.
+If a messenger breaks the link, send the file from the download button beside **Copy invite**. Double-click it on the other Mac or use **Open invite file**. For VPNs and older codes, see [Connection help](Sharing.md).
 
-To bring someone into your group on the same Wi-Fi, enable **Nearby** before starting the host. Choose **Spaces → Invite → Create invitation link → Copy Nearby invitation** and privately send the code to that person. They paste it into **Join**. If your server already has a reachable HTTPS address, send its one-use invitation link. A browser can open it directly.
+The universal Mac app runs on Apple silicon and Intel Macs with macOS 14 or newer. This preview is locally signed. macOS can block downloaded copies. Share **Corona-Mac.zip** separately from the group invitation. Keep backups private.
 
-## Try Corona
-
-Extract the entire kit, then open **Start.html**. Keep the files together for the download links. On Mac, use **Explore a temporary demo** to try sample content. **Host → Start and open** starts your own persistent server. To upgrade an existing group, back up first and quit the old host before starting the new one. Keep your original data folder.
-
-Try searching for `moonrise`, opening the event and joining the channel’s call. Use another account to test two-way communication. Browser and mobile clients need a connection to the host. The server operator can access stored messages and uploads. Choose a trusted operator.
-
-## Included files
+## What's included
 
 | Item | Purpose |
 | --- | --- |
-| `Start.html` and `Corona-preview.mp4` | Offline guide and a silent 26-second walkthrough of the sample group |
-| `Corona-Mac.zip` | Universal Mac host, guest and application sharing tools |
-| `Corona-Android-preview.apk` | Development-signed preview for Android 8 or later |
-| `Corona-iOS-project.zip` | Standalone Xcode project for iOS 17 or later. Select your signing team for a physical device |
-| `Corona-iOS-Simulator.zip` | Prebuilt app for Simulator only |
-| `Servers` | Six standalone server distributions including all web apps, search and optional relay |
-| `Corona-source.zip` | Source, tests, sample files, product assets and build instructions |
-| `Server.md`, `Sharing.md`, `Calls.md` and `Search.md` | Setup, pairing, privacy, restore, calls and local indexing |
-| `Checks.md` and `NOTICE.txt` | Verification notes, scope and third-party notices |
-| `SHA256SUMS.txt` | Check file integrity after extracting with `shasum -a 256 -c SHA256SUMS.txt` on Mac |
+| `Start.html` and `Corona-join.mp4` | Offline Mac guide and silent walkthrough |
+| `Corona-Mac.zip` | Version 0.3 for both Macs |
+| `Servers` | Version 0.3 web apps and hosts for Mac, Windows and Linux |
+| `Corona-source.zip` | Source, tests and build instructions |
+| `Corona-Android-preview.apk` | Development-signed 0.2 phone client |
+| `Corona-iOS-project.zip` and `Corona-iOS-Simulator.zip` | 0.2 Xcode project and Simulator build. Device installation needs your signing team |
+| `Server.md`, `Sharing.md`, `Calls.md` and `Search.md` | Setup and technical guides |
+| `Checks.md` and `NOTICE.txt` | Verification notes and third-party notices |
+| `SHA256SUMS.txt` | Run `shasum -a 256 -c SHA256SUMS.txt` after extraction |
 
-There is no hosted Corona service or store distribution in this release. Hosting, a domain or platform signing may involve separate costs.
+For phones use **Invite a phone** and scan the QR code in Corona. For a different network use a reachable HTTPS server. The host can access stored messages and uploads.

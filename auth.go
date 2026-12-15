@@ -123,9 +123,9 @@ func (s *server) status(c request) error {
 	_, loginErr := s.identity(c.r)
 	localTest := ""
 	if s.demo && c.r.TLS == nil && c.r.Header.Get("X-Corona-Client") == "native" {
-		localTest = s.pairCode
+		localTest = s.nearbyCode()
 	}
-	return send(c.w, obj{"name": "Corona", "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
+	return send(c.w, obj{"name": "Corona", "localDesktop": s.desk != nil && c.r.TLS == nil, "wifi": s.nearbyCode() != "" && c.r.TLS == nil, "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
 }
 
 type credentials struct{ Name, Handle, Password, Invite, Space, Setup string }
@@ -166,7 +166,7 @@ func (s *server) register(c request) error {
 		return err
 	}
 	if !ready {
-		if s.pairCode != "" && c.r.TLS != nil {
+		if s.nearbyCode() != "" && c.r.TLS != nil {
 			return fail(403, "Create the first account on the host computer.")
 		}
 		if s.setup != "" && subtle.ConstantTimeCompare([]byte(v.Setup), []byte(s.setup)) != 1 {

@@ -27,7 +27,7 @@ The next paths start with `/spaces/{spaceID}`. All require membership. Authoriza
 | --- | --- | --- |
 | GET | empty | Space, people, rooms, files, events and responses |
 | PATCH | empty | Owner updates name, description and color |
-| POST | `/invites` | Owner creates one single-use ticket, valid seven days |
+| POST | `/invites` | Owner creates one single-use ticket, valid seven days. Returns `invite` and `expires`. With Wi-Fi sharing active it also returns `mac`, `nearby` and `image` |
 | DELETE | `/invites` | Revoke all outstanding tickets for the space |
 | DELETE | `/members/{user}` | Owner removes a member, or a member leaves |
 | POST | `/direct` | `user` identifies another current group member. The unique pair gets a separate space and channel |
@@ -74,13 +74,28 @@ Poll continuously during the call. A participant becomes stale after 42 seconds 
 
 ## Synchronization
 
-Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `call` refreshes the authorized roster. `removed` tells a user to refresh memberships and leave an inaccessible view.
+Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `call` refreshes the authorized roster. `sharing-off` clears local Wi-Fi controls for the host when sharing stops. `removed` tells a user to refresh memberships and leave an inaccessible view.
 
 The stream does not retain a delivery cursor. On reconnect, fetch current membership and a fresh snapshot before updating the display. Retry after network interruptions. Reuse the same per-user `client` value when retrying a message whose response was lost.
 
 ## Pairing
 
 An optional listener exposes the native API over TLS on one private IPv4 address. A pairing string contains `corona://` followed by the server’s address and port, a slash, then the URL-safe base64 DER of its public certificate authority without padding. A guest invitation adds a hash sign and the one-use ticket. An app checks the host and the supplied trust anchor for that connection. It does not install a system-wide root. The Mac guest opens a temporary loopback interface and forwards only API requests to the paired address. Its sign-in credentials stay in the local helper process behind an HTTP-only cookie. Disconnecting ends the helper. The host retains the private material in `nearby.pem`. Keep it out of source control. For users on different networks use normal trusted HTTPS instead.
+
+The Mac shortcut uses `corona://join/` plus unpadded base64url. Its binary payload contains a four-byte private IPv4 address, two-byte big-endian port, the SHA-256 digest of the local CA certificate, optionally 24 ticket bytes, then four bytes of SHA-256 over the preceding payload to detect copy mistakes. The checksum has no trust role. The 0.3 TLS listener includes its root in the chain. For compact invites the guest verifies the pinned root, CA signature, validity, leaf chain, IP address and server usage before making API requests. Full invitations use the original embedded CA and remain compatible with older hosts and phone clients. A `.corona` file contains only the invitation text.
+
+### Local desktop controls
+
+These POST requests are scoped to a loopback browser, require JSON and the `X-Corona-Local: 1` header, and check the request origin. The desktop controls are unavailable on the Wi-Fi API and public HTTPS hosts. Guest connections have a separate loopback web origin. The guest helper supplies the UI locally and only forwards requests to its pinned host. It filters headers and cookies in both directions.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `/local/sharing` | `action` is `status`, `start` or `stop`. Optional `ip` must be a current physical interface. Starting needs the first owner on the local host. Native controls may inspect or stop the current session |
+| `/local/connect` | Supply a full or compact Wi-Fi `code` or a previously saved `id`. Returns a verified local guest URL |
+| `/local/recents` | Lists saved connections by server identifier, address and display name. Excludes tickets, session salts and credentials |
+| `/local/forget` | Supply `id` to remove the saved connection and close its local window |
+
+The Mac launcher supplies a private `Connections` folder separate from the server backup. It contains a local device key and up to six host bookmarks without invitation tickets. Guest session tokens live in HTTP-only cookies sealed with AES-GCM using the local key, the server identity and a per-connection salt. Forgetting the connection discards its salt. Sign out to revoke the session at the host. Neither a password nor a bearer token is stored in the bookmark list.
 
 Server-side content is readable to an administrator. A copied invitation grants membership until used, revoked or expired. A pairing string without a ticket still requires sign-in. Never send a password as a URL component.
 

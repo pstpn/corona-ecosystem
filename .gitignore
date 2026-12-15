@@ -23,6 +23,10 @@ reports/
 runtime/
 PhoneInvite.png
 nearby.pem
+device.key
+recent.json
+recent.json.new
+*.corona
 *.db
 *.db-wal
 *.db-shm

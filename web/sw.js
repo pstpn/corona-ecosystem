@@ -1,5 +1,5 @@
 // Cache static UI only. Account data, conversations, invitations and uploads never enter this cache.
-const cacheName = 'corona-ui-v5';
+const cacheName = 'corona-ui-v7';
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const { space, room } = event.notification.data || {};
@@ -17,6 +17,8 @@ self.addEventListener('notificationclick', (event) => {
 const shell = [
   '/',
   '/base.css',
+  '/entry.css',
+  '/src/invite.js',
   '/search.css',
   '/src/search.js',
   '/apps.css',

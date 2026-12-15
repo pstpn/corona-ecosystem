@@ -23,7 +23,6 @@ const S = {
   selectedDate: 0,
   month: new Date(),
   invite: '',
-  outgoing: '',
 };
 S.month.setDate(1);
 let stream,
@@ -104,6 +103,16 @@ function listen() {
       connected = true;
       return;
     }
+    if (update.kind === 'sharing-off') {
+      if (S.info.localDesktop) {
+        S.nearby = '';
+        S.info.wifi = false;
+        if (modal.matches('.delivery-dialog[open]')) invite().catch(report);
+        else if (modal.matches('.device-sheet[open]')) closeModal();
+        else if (modal.matches('.share-settings[open]')) shareSettings();
+      }
+      return;
+    }
     if (update.kind === 'call') {
       if (update.actor && update.actor !== S.user?.id && !activeCalls.some((c) => c.room === update.room))
         signal(update).catch(() => {});
@@ -175,6 +184,8 @@ async function refreshSpace() {
   const view = turn;
   await snapshot();
   if (view !== turn || !$('#panel') || !S.space) return;
+  const pendingInvite = $('.delivery', modal);
+  if (pendingInvite?.checkAcceptance) pendingInvite.checkAcceptance();
   const tab = $('[data-nav="chat"]');
   if (tab) {
     $('.unread', tab)?.remove();
@@ -310,6 +321,10 @@ async function enter() {
   await loadIdentity();
   saved.set('browser-account', String(S.user.id));
   await go(target?.app || 'spaces', target?.sid || 0, target?.rid || 0, true, target?.detail);
+  if (S.afterLoginInvite) {
+    S.afterLoginInvite = false;
+    if (isOwner() && !S.space.peer) await invite();
+  }
 }
 async function route() {
   const app = location.pathname.slice(1) || 'home';
@@ -322,8 +337,40 @@ async function route() {
     history.replaceState({}, '', '/join');
     if (S.user) await go('spaces', sid, rid, true);
     else landing();
-    if (S.invite) await previewInvite(S.invite);
-    else join();
+    if (S.invite) {
+      try {
+        await previewInvite(S.invite);
+      } catch (error) {
+        if (error.code === 404 && S.user) {
+          S.invite = '';
+          await go('spaces', 0, 0, true);
+          notify('This invitation has already been used or expired.');
+        } else
+          invitationFailed(
+            error.code === 404
+              ? 'This invite was used or expired. Ask the host for a new one.'
+              : error.message,
+            !S.info.needsSetup
+          );
+      }
+    } else join();
+    return;
+  }
+  if (app === 'wifi' && S.user && S.info.localDesktop && S.user.id === 1) {
+    await go('spaces', sid, rid, true);
+    shareSettings();
+    return;
+  }
+  if (app === 'invite') {
+    if (S.user) {
+      await go('spaces', sid, rid, true);
+      if (isOwner() && !S.space?.peer) await invite();
+      else notify('Only a space owner can invite someone.');
+    } else {
+      S.afterLoginInvite = true;
+      landing();
+      account(S.info.needsSetup ? 'setup' : 'login');
+    }
     return;
   }
   if (app === 'guide') {
@@ -411,13 +458,13 @@ const actions = {
   'invite-login': (id) => account('login', id),
   'new-space': () => groupForm(false),
   'edit-space': () => groupForm(true),
-  'create-link': createLink,
+  welcome,
+  'wifi-invite': () => setSharing(true, true),
+  'wifi-stop': () => setSharing(false),
+  'wifi-enable': () => setSharing(true),
+  'wifi-settings': shareSettings,
   'show-pair': showPair,
   'copy-pair': () => copy(S.nearby),
-  'copy-nearby-invite': () => copy(S.nearby + '#' + S.outgoing.split('#')[1]),
-  'copy-link': () => copy(S.outgoing),
-  'copy-code': () => copy(S.outgoing.split('#')[1]),
-  'share-link': () => navigator.share({ title: 'Corona · ' + S.space.name, url: S.outgoing }),
   direct: async (id) => {
     const result = await post(base() + '/direct', { user: id });
     await loadIdentity();
@@ -476,13 +523,13 @@ const actions = {
     ),
   password: () =>
     show(
-      'Change passphrase',
+      'Change password',
       form(
         'password',
-        field('Current passphrase', 'current', { type: 'password', max: 512, auto: 'current-password' }) +
+        field('Current password', 'current', { type: 'password', max: 512, auto: 'current-password' }) +
           passField(true) +
           '<p class="hint">Other devices will be signed out.</p>',
-        'Update passphrase'
+        'Update password'
       )
     ),
   logout: async () => {
@@ -498,8 +545,18 @@ const actions = {
   },
 };
 const forms = {
-  register: async (data) => {
-    await post('/register', data);
+  register: async (data, formNode) => {
+    if (!data.handle) data.handle = handleSuggestion(data.name);
+    if (!data.handle) {
+      formNode.showHandle?.();
+      throw Error('Choose a username to sign in later.');
+    }
+    try {
+      await post('/register', data);
+    } catch (error) {
+      if (error.code === 409 || error.message.includes('handle')) formNode.showHandle?.();
+      throw error;
+    }
     await enter();
   },
   login: async (data) => {
@@ -514,7 +571,7 @@ const forms = {
     }
     await enter();
   },
-  preview: (data) => previewInvite(readInvite(data.invite)),
+  preview: routeInvite,
   rename: async (data) => {
     await api('/me', 'PATCH', data);
     await loadIdentity();
@@ -524,7 +581,7 @@ const forms = {
   password: async (data) => {
     await post('/password', data);
     closeModal();
-    notify('Passphrase changed');
+    notify('Password changed');
   },
   'new-space': async (data) => {
     data.color = Number(data.color);
@@ -615,7 +672,7 @@ document.addEventListener('submit', async (e) => {
     else report(err);
   } finally {
     delete f.dataset.busy;
-    if (btn) btn.disabled = false;
+    if (btn) btn.disabled = f.classList.contains('join-form') && !f.elements.invite.value.trim();
   }
 });
 document.addEventListener('input', (e) => {
@@ -644,6 +701,10 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || liveWindow?.open) return;
+  if (e.key === 'Escape' && !modal.open && $('.landing.auth-page')) {
+    welcome();
+    return;
+  }
   if (
     e.target.matches('.composer textarea') &&
     e.key === 'Enter' &&
@@ -665,9 +726,22 @@ document.addEventListener('dragover', (e) => {
 document.addEventListener('dragleave', (e) => {
   if (!e.relatedTarget) root.classList.remove('dropping');
 });
-document.addEventListener('drop', (e) => {
+document.addEventListener('drop', async (e) => {
   e.preventDefault();
   root.classList.remove('dropping');
+  const file = e.dataTransfer?.files?.[0];
+  if (file?.name?.toLowerCase().endsWith('.corona') && (!S.user || $('.join-form') || S.app === 'spaces')) {
+    try {
+      if (file.size > 8192) throw Error(incomplete);
+      const value = cleanInvite(await file.text());
+      if (!value.startsWith('corona://')) throw Error(incomplete);
+      if (!$('.join-form')) join();
+      $('.join-form')?.receiveCode?.(value);
+    } catch (error) {
+      report(error);
+    }
+    return;
+  }
   if (!modal.open && ['drive', 'chat'].includes(S.app)) uploadFiles([...e.dataTransfer.files]).catch(report);
 });
 window.addEventListener('storage', (e) => {

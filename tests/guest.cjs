@@ -105,11 +105,10 @@ const post = async (p, url, data = {}) => {
       };
     });
     await b.goto(guest + '/join#' + ticket.invite);
-    await b.click('[data-action=invite-register]');
-    await b.fill('dialog [name=name]', 'Anya');
-    await b.fill('dialog [name=handle]', 'anya');
-    await b.fill('dialog [name=password]', 'Temporary group passphrase');
-    await b.click('dialog .submit');
+    await b.waitForSelector('form[data-form=register]');
+    await b.fill('[name=name]', 'Anya');
+    await b.fill('[name=password]', 'Temporary group passphrase');
+    await b.click('.submit');
     await b.waitForSelector('.space-cover');
     await b.click('[data-action=lens]');
     await b.fill('.lens-query input', 'moonrise');
@@ -117,8 +116,8 @@ const post = async (p, url, data = {}) => {
     await b.click('#modal [data-action=close]');
     await b.click('[data-action=switch]');
     await b.click('[data-action=new-space]');
-    await b.fill('dialog [name=name]', 'Other Space');
-    await b.click('dialog .submit');
+    await b.fill('[name=name]', 'Other Space');
+    await b.click('.submit');
     await b.getByRole('heading', { name: 'Other Space' }).waitFor();
     await a.goto(host + '/chat?space=1&room=1');
     await a.click('[data-action=video]');

@@ -12,9 +12,16 @@ const data = fs.mkdtempSync(path.join(os.tmpdir(), 'corona-flow-'));
 let run, browser;
 async function flow() {
   const bin = path.resolve(process.env.CORONA_BINARY || './corona');
-  run = spawn(bin, ['-listen', '127.0.0.1:0', '-data', data], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const [buf] = await once(run.stdout, 'data');
-  const host = buf.toString().match(/http:\/\/[^\s]+/)[0];
+  run = spawn(bin, ['-listen', '127.0.0.1:0', '-data', data, '-nearby', '127.0.0.1:0'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const host = await new Promise((resolve, reject) => {
+    run.stdout.on('data', (chunk) => {
+      const address = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
+      if (address) resolve(address[0]);
+    });
+    run.once('exit', () => reject(Error('Host stopped')));
+  });
   browser = await platform.launch(
     engine === 'chromium'
       ? { channel: process.env.CHROME_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader'] }
@@ -43,22 +50,34 @@ async function flow() {
       .first()
       .click();
   const nav = (p, name) => p.click('[data-nav="' + name + '"]');
-  const submit = (p) => p.click('#modal .submit');
+  const submit = (p) => p.locator('.submit:visible').first().click();
   const fill = async (p, fields) => {
-    for (const [k, v] of Object.entries(fields)) await p.fill('dialog [name="' + k + '"]', v);
+    for (const [k, v] of Object.entries(fields)) await p.fill('[name="' + k + '"]', v);
   };
-  const identity = (name) => ({ name, handle: name.toLowerCase(), password: 'playwright test passphrase' });
+  const identity = (name) => ({ name, password: 'playwright test passphrase' });
+  await a.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copied = text;
+        },
+      },
+    })
+  );
   await a.goto(host);
   await action(a, 'setup');
   await fill(a, { space: 'Yellow room', ...identity('Mara') });
   await submit(a);
   await a.getByRole('heading', { name: 'Yellow room' }).waitFor();
   await action(a, 'invite');
-  await action(a, 'create-link');
-  const link = await a.inputValue('#invite-link');
+  await a.click('.copy-invitation');
+  const link = await a.evaluate(() => window.copied);
+  assert(link.startsWith('corona://join/'));
   await a.keyboard.press('Escape');
-  await b.goto(link);
-  await action(b, 'invite-register');
+  await b.goto(host + '/join');
+  await b.fill('input[name=invite]', link);
+  await submit(b);
+  await b.waitForSelector('form[data-form=register]');
   await fill(b, identity('Niki'));
   await submit(b);
   await b.getByRole('heading', { name: 'Yellow room' }).waitFor();
