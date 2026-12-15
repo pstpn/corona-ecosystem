@@ -28,7 +28,7 @@
   header,.sheet-head{justify-content:space-between}
   header{padding:clamp(21px,4vh,58px) 0 0}
   .logo{gap:10px;font-size:clamp(24px,2.2vw,34px);font-weight:730;letter-spacing:-.06em}
-  .logo img{width:1.23em}
+  .logo img{width:1.23em;height:1.23em}
   nav{font-size:.902rem;font-weight:640;gap:29px}
   nav button:last-child>span::first-letter{text-transform:uppercase}nav button:last-child{border:1px solid #fff4;padding:0 20px;border-radius:28px;min-height:48px}
   nav button:last-child:hover{border-color:var(--tone)}
@@ -81,7 +81,7 @@
   .panel details p{font-size:.875rem}
   #movie{width:min(1480px,96vw);background:#090706}
   #movie .sheet-head{background:#090706}
-  video{display:block;width:100%;max-height:calc(100dvh - 110px)}
+  video{display:block;width:100%;height:auto;max-height:calc(100dvh - 110px)}
   @keyframes open{from{opacity:0;transform:translateY(10px)}}
   @media(max-width:1120px){
    .wrap{padding-inline:5vw}
@@ -145,7 +145,7 @@
 <main><section class="wrap" aria-label="Corona for Mac" data-enter>
   <div id="orbit" aria-hidden="true"></div>
   <header>
-    <div class="logo"><img src="{{mark}}" alt="">Corona</div>
+    <div class="logo"><img src="{{mark}}" width="40" height="40" alt="">Corona</div>
     <nav aria-label="Help and downloads">
       <button data-panel="help" aria-label="Wi-Fi help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.8 15.6a5 5 0 0 1 6.4 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg><span>Wi-Fi help</span></button>
       <button data-panel="devices"><span><span class="full">Other </span>downloads</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -207,7 +207,7 @@
 </template>
 <dialog id="movie" aria-labelledby="movie-label">
  <div class="sheet-head"><h2 id="movie-label">Host and guest</h2><button class="round" aria-label="Close video" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
- <video src="Corona-join.mp4" controls playsinline muted preload="metadata"></video>
+ <video data-source="Corona-join.mp4" width="1792" height="860" controls playsinline muted preload="none"></video>
 </dialog>
 <script>{{lightJS}}
 {{motionJS}}
@@ -233,7 +233,7 @@ function panel(key){
  openSheet(get('sheet'));
 }
 for(const button of document.querySelectorAll('[data-panel]'))button.onclick=()=>panel(button.dataset.panel);
-get('watch').onclick=()=>{openSheet(movie);player.currentTime=0;player.play().catch(()=>{})};
+get('watch').onclick=()=>{openSheet(movie);if(!player.hasAttribute('src'))player.src=player.dataset.source;else player.currentTime=0;player.play().catch(()=>{})};
 if(location.hash)panel(location.hash.slice(1));
 </script>
 </body></html>

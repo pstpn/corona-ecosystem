@@ -154,13 +154,33 @@ function makeLight(canvas, target = canvas, options = {}) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
+// CPU path for systems without WebGL. Cache the harmonics of the circle
+// once, then rotate the three waves per strand instead of per sample.
 function drawFallback(canvas, target = canvas) {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true });
+  const tau = Math.PI * 2;
+  const count = 140,
+    steps = 152;
+  const basis = Array.from({ length: steps }, (_, j) => {
+    const a = (tau * j) / steps;
+    return {
+      x: Math.cos(a),
+      y: Math.sin(a),
+      s2: Math.sin(2 * a),
+      c2: Math.cos(2 * a),
+      c3: Math.cos(3 * a),
+      s3: Math.sin(3 * a),
+      s7: Math.sin(7 * a),
+      c7: Math.cos(7 * a),
+    };
+  });
   return (t, x, y, f, p) => {
-    const w = target.clientWidth,
-      h = target.clientHeight,
-      m = w < h;
-    if (!w || !h || !ctx) return;
+    const width = target.clientWidth,
+      height = target.clientHeight;
+    if (!width || !height || !ctx) return;
+    const density = Math.min(1, 640 / Math.max(width, height));
+    const w = Math.round(width * density),
+      h = Math.round(height * density);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -171,22 +191,26 @@ function drawFallback(canvas, target = canvas) {
     ctx.rotate(-0.43 + x * 0.2);
     ctx.scale(1, 0.8 + y * 0.1);
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 320; i++) {
+    const radius = Math.min(w, h) * (1 - f * 0.22 + p * 0.17);
+    ctx.lineWidth = Math.max(0.68, density);
+    ctx.strokeStyle = 'rgba(255,87,23,' + (0.177 + f * 0.115) + ')';
+    for (let i = 0; i < count; i++) {
+      const v = (i * tau) / count;
+      const a = v + t * 0.3,
+        b = 4 * v - t * 0.6,
+        c = 8 * v + t;
+      const ca = 0.088 * Math.cos(a),
+        sa = 0.088 * Math.sin(a);
+      const cb = 0.055 * Math.cos(b),
+        sb = 0.055 * Math.sin(b);
+      const cc = 0.02 * Math.cos(c),
+        sc = 0.02 * Math.sin(c);
       ctx.beginPath();
-      for (let j = 0; j <= 300; j++) {
-        const a = (2 * Math.PI * j) / 300,
-          v = i * 0.01963,
-          a1 = a * 2 + v + t * 0.3;
-        const r =
-          Math.min(w, h) *
-          (0.347 +
-            0.088 * Math.sin(a1) +
-            0.055 * Math.cos(3 * a + v * 4 - t * 0.6) +
-            0.02 * Math.sin(a * 7 + v * 8 + t)) *
-          (1 - f * 0.22 + p * 0.17);
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      for (const q of basis) {
+        const r = radius * (0.347 + q.s2 * ca + q.c2 * sa + q.c3 * cb - q.s3 * sb + q.s7 * cc + q.c7 * sc);
+        ctx.lineTo(q.x * r, q.y * r);
       }
-      ctx.strokeStyle = 'rgba(255,87,23,' + (0.085 + f * 0.08) + ')';
+      ctx.closePath();
       ctx.stroke();
     }
     ctx.restore();
