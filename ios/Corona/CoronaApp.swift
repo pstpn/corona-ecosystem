@@ -49,7 +49,24 @@ struct CoronaApp: App {
   var body: some Scene {
     WindowGroup {
       Group {
-        if hub.session == nil { SignIn() } else { Products() }
+        if hub.session == nil {
+          SignIn()
+        } else if !hub.online && hub.group == nil {
+          VStack(alignment: .leading, spacing: 18) {
+            Brand()
+            Spacer()
+            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.ember)
+            Text("Waiting for your server").font(.largeTitle.weight(.medium))
+            Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
+            Text(
+              "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
+            ).foregroundStyle(Color.quiet)
+            Spacer()
+            Button("Sign out", action: hub.logout).frame(minHeight: 44)
+          }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
+        } else {
+          Products()
+        }
       }
       .environmentObject(hub)
       .tint(.ember).preferredColorScheme(.dark)

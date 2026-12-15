@@ -89,7 +89,29 @@ class MainActivity : ComponentActivity() {
                     onPauseOrDispose { hub.stop() }
                 }
                 Surface(Modifier.fillMaxSize(), color = Coal) {
-                    if (hub.service == null) SignIn(hub) else Workspace(hub)
+                    if (hub.service == null) SignIn(hub)
+                    else if (!hub.online && hub.space.id == 0L) {
+                        Column(
+                            Modifier.safeDrawingPadding()
+                                .verticalScroll(rememberScrollState())
+                                .padding(26.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            Brand()
+                            Spacer(Modifier.height(64.dp))
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Warm)
+                            Text(
+                                "Waiting for your server",
+                                style = MaterialTheme.typography.headlineLarge,
+                            )
+                            Text(hub.client.endpoint, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically.",
+                                color = Quiet,
+                            )
+                            TextButton(onClick = hub::logout) { Text("Sign out") }
+                        }
+                    } else Workspace(hub)
                 }
                 if (hub.problem.isNotEmpty()) {
                     AlertDialog(

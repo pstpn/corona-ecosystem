@@ -358,9 +358,10 @@ fun Chat(h: Hub) {
     LaunchedEffect(channel) {
         list.scrollToItem(0)
         // When an arrival changes the item indices, retain the reader's prior position.
-        snapshotFlow { list.isScrollInProgress to nearby }.collect { (moving, atEnd) ->
-            if (moving || atEnd) following = atEnd
-        }
+        snapshotFlow { list.isScrollInProgress to nearby }
+            .collect { (moving, atEnd) ->
+                if (moving || atEnd) following = atEnd
+            }
     }
     LaunchedEffect(channel, newest, keyboard) {
         if (following || sending) list.scrollToItem(0) else if (newest != null) pending = true
@@ -368,10 +369,10 @@ fun Chat(h: Hub) {
     LaunchedEffect(channel, newest) {
         if (newest == null) return@LaunchedEffect
         snapshotFlow {
-                list.layoutInfo.visibleItemsInfo.any { it.key == newest } &&
-                    list.firstVisibleItemIndex == 0 &&
-                    list.firstVisibleItemScrollOffset < 30
-            }
+            list.layoutInfo.visibleItemsInfo.any { it.key == newest } &&
+                list.firstVisibleItemIndex == 0 &&
+                list.firstVisibleItemScrollOffset < 30
+        }
             .collect { visible ->
                 if (visible && h.channel == channel && h.tab == 1) {
                     pending = false

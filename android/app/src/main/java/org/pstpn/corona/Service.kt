@@ -346,6 +346,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (service == null || watch?.isActive == true) return
         val current = client
         watch = viewModelScope.launch {
+            var backoff = 1800L
             while (isActive && current === service) {
                 try {
                     reload()
@@ -354,7 +355,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                     withContext(Dispatchers.IO) {
                         call.execute().use { result ->
                             val source = current.body(result).source()
-                            withContext(Dispatchers.Main) { online = true }
+                            withContext(Dispatchers.Main) {
+                                online = true
+                                backoff = 1800L
+                            }
                             while (isActive) {
                                 val line = source.readUtf8Line() ?: break
                                 if (!line.startsWith("data: ")) continue
@@ -380,7 +384,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                     }
                     online = false
                 }
-                delay(1800)
+                delay(backoff)
+                backoff = minOf(backoff * 17 / 10, 25000L)
             }
         }
     }

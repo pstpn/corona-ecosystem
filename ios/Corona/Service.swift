@@ -310,6 +310,7 @@ struct Service {
     tab = 0
     reply = nil
     sheet = nil
+    online = true
     session = nil
   }
   func logout() {
@@ -396,6 +397,7 @@ struct Service {
   func stream() async {
     guard session != nil else { return }
     let client = api
+    var backoff: Double = 2
     while !Task.isCancelled && session?.token == client.token {
       do {
         try await reload()
@@ -406,6 +408,7 @@ struct Service {
           throw AppIssue("Server not available.")
         }
         online = true
+        backoff = 2
         for try await line in bytes.lines {
           if Task.isCancelled || session?.token != client.token { return }
           guard line.hasPrefix("data: "), let data = String(line.dropFirst(6)).data(using: .utf8),
@@ -428,7 +431,8 @@ struct Service {
         }
         online = false
       }
-      try? await Task.sleep(for: .seconds(2))
+      try? await Task.sleep(for: .seconds(backoff))
+      backoff = min(backoff * 1.7, 25)
     }
   }
   func upload(_ url: URL, to roomID: Int) async throws {

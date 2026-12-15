@@ -59,7 +59,7 @@ A trusted HTTPS origin also works in the native apps. Enter its origin, such as 
 - **Drive** shows the originals shared in this space. Each upload can be up to 64 MiB. In the browser, drop files onto Chat or Drive. From Drive, a new upload is announced in the first channel. Removing a message leaves the file in Drive. Deleting the file also removes its automatic announcement.
 - **Events** uses the viewer’s local clock. Respond **Going**, **Maybe** or **Can’t go**. Download an event or calendar as an iCalendar file. An imported file is a snapshot. Later changes require a fresh import. Edit the event in the browser.
 
-The four browser entry points are `/spaces`, `/chat`, `/drive` and `/events`. Use your browser’s install or Add to Home Screen command when supported. Live updates require a connection. Browser alerts are opt-in and work while Corona remains open. Mobile clients refresh on return to the foreground. There is no external background push service.
+The four browser entry points are `/spaces`, `/chat`, `/drive` and `/events`. Use your browser’s install or Add to Home Screen command when supported. Live updates require a connection. Browser alerts are opt-in and work while Corona remains open. Mobile clients refresh on return to the foreground. If the server is unreachable when a mobile app reopens, it shows the saved server address and retries automatically. There is no external background push service.
 
 ## Keep a backup
 
