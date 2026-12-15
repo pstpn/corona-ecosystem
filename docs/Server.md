@@ -16,19 +16,19 @@ The Windows equivalent is `corona.exe -demo -open`. Demo mode creates a sample p
 
 For your own space, run `./corona -open` without the demo flag. Click **Create a space**, choose a handle and save your passphrase in a password manager. The default data location is the `runtime` folder in the working directory. To choose another folder, run `./corona -data /path/to/your/folder`. Stop with Control-C and wait for the process to exit before disconnecting storage.
 
-In the Mac app, choose **Open Corona**. Your persistent data lives in `~/Library/Application Support/Corona/Server`. A separate **Try the demo** action lives in the menu. Quit the app to shut down the servers.
+Choose **Start local network** in the Mac app to share this Wi-Fi, or **Open Corona** for local-only use. Your persistent data lives in `~/Library/Application Support/Corona/Server`. A separate **Try the demo** action lives in the menu. Quit the app to shut down the servers.
 
-## Upgrade from 0.1 or 0.2
+## Upgrade an earlier version
 
 Back up your original group and quit the old app. Open the new Mac host under the same macOS account. For a portable server, use the original `-data` path. Only one host should use that folder at a time. Check a conversation, an attachment and an event. Keep the backup until you have verified the new version.
 
 ## Connect another Mac or phone
 
-Open **Spaces → Invite** in your browser. The first owner can turn on Wi-Fi sharing from this screen on the local host. The server chooses a physical network interface, preferring the Mac’s Wi-Fi over wired adapters. Point-to-point, tunnel and virtual interfaces are excluded from automatic selection. When several interfaces are available, choose the one both devices can use.
+Press **Start local network** in the Mac launcher. The first owner can also start sharing directly in Spaces. When the indicator reads **Local network on**, use **Invite someone** in the app or **Invite** in the browser. The server chooses a physical network interface, preferring the Mac’s Wi-Fi over wired adapters. Point-to-point, tunnel and virtual interfaces are excluded from automatic selection. When several interfaces are available, choose the one both devices can use.
 
 **For another Mac** choose **Copy invite**, or use the download icon to save an invitation file. The recipient can open it in Corona or paste the invitation into the local browser’s Join screen. **For a phone** choose **Invite a phone** and scan the QR code in Corona. A phone running version 0.2 needs the phone version of the invitation. Existing members can use **Account → Connect another device** to sign in.
 
-The main web listener stays on loopback. A second listener runs the native API over TLS on one private IPv4 address. A closed call relay uses the same interface unless configured otherwise. See [sharing and troubleshooting](Sharing.md) and [call settings](Calls.md). In a browser on the local host, **Account → Wi-Fi sharing** lets the first owner stop sharing. A restart returns the app to local-only mode.
+The main web listener stays on loopback. A second listener runs the native API over TLS on one private IPv4 address. A closed call relay uses the same interface unless configured otherwise. See [sharing and troubleshooting](Sharing.md) and [call settings](Calls.md). In a browser on the local host, **Account → Local network** lets the first owner stop sharing. A restart returns the app to local-only mode.
 
 From a terminal, use `./corona -nearby 192.168.1.23:7443 -open` with the host's actual private IPv4 address to bind a fixed listener at startup. Stop and restart without the flag to turn it off. A portable desktop host can optionally supply `-connections /path/to/private/folder` to remember guest connections across restarts. Store that folder separately from the server directory. The Mac app does this automatically.
 

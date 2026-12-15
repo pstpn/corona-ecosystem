@@ -161,7 +161,7 @@ function settings() {
     <div class="picker">
       ${button('rename', 'Edit display name', 'edit', 'bare')}
       ${button('password', 'Change password', 'lock', 'bare')}
-      ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', 'Wi-Fi sharing', 'wifi', 'bare') : ''}
+      ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', 'Local network', 'wifi', 'bare') : ''}
       ${canAlert() ? button('alerts', alertOn() ? 'Turn off alerts' : 'Turn on browser alerts', 'bell', 'bare') : ''}
       ${S.nearby ? button('show-pair', 'Connect another device', 'globe', 'bare') : ''}
       ${button('guide', 'Help', 'info', 'bare')}
@@ -205,6 +205,7 @@ function spaceScreen() {
         <div class="inline">
           <button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>
           ${isOwner() ? button('invite', 'Invite', 'invite', 'primary') : ''}
+          ${S.info.localDesktop && S.user.id === 1 ? '<div id="lan-control">' + networkButton() + '</div>' : ''}
         </div>
       </div>
       ${tool('motion', 'Pause animation', 'pause', '', 'motion')}

@@ -38,7 +38,7 @@ The web apps use Manrope, served from the local installation. Native controls us
 
 **Search** borrows the active product color for the input. Results retain the color and icon of their destination. The first line names the item and the next line gives context. A text label distinguishes related-only matches.
 
-**Mac** puts Open Corona and Join a space in one compact window. The ring takes the place of introductory copy. Share app, the demo and backup tools sit outside the primary flow. A guest with a saved connection can return directly to the group.
+**Mac** puts Start local network above Open Corona and Join a space. The launcher shows its version on the first screen. When sharing is active the first button changes to Invite someone, and a separate Stop control appears. The ring takes the place of introductory copy. Share app, the demo and backup tools sit outside the primary flow. A guest with a saved connection can return directly to the group.
 
 **Invitations** use the same name and input behavior on desktop and in the browser. A pasted credential becomes a short Wi-Fi label. The active invitation is replaced with a confirmation after the other person joins. Help appears when a specific connection fails. The download guide puts both roles on the first screen.
 

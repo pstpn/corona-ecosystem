@@ -132,6 +132,11 @@ func wiFiDevice() -> String {
   @Published var guestURL = ""
   @Published var recent: [RecentMac] = []
   @Published var wifiActive = false
+  @Published var changingNetwork = false
+  @Published var activeAddress = ""
+  var appVersion: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+  }
   @Published var hasAccount = false
   var connections: URL {
     data.deletingLastPathComponent().appendingPathComponent("Connections", isDirectory: true)
@@ -348,16 +353,55 @@ func wiFiDevice() -> String {
       else { return }
       let enabled = data["wifi"] as? Bool ?? false
       let account = !(data["needsSetup"] as? Bool ?? true)
-      if wifiActive != enabled { wifiActive = enabled }
+      if !changingNetwork && wifiActive != enabled { wifiActive = enabled }
+      if enabled && !changingNetwork {
+        let network = try await endpoint("sharing", body: ["action": "status"])
+        if !changingNetwork && online && !Task.isCancelled {
+          let address = network["active"] as? String ?? ""
+          if address != activeAddress { activeAddress = address }
+          wifiActive = !address.isEmpty
+        }
+      }
       if hasAccount != account { hasAccount = account }
     } catch {}
   }
-  func stopSharing() {
+  func startNetwork() {
+    guard !changingNetwork && !connecting else { return }
+    if wifiActive {
+      open("/invite?app=" + appVersion)
+      return
+    }
+    changingNetwork = true
+    say("")
     Task {
+      defer { changingNetwork = false }
+      do {
+        try await ensureLocal()
+        let state = try await endpoint("sharing", body: ["action": "start"])
+        guard let address = state["active"] as? String, !address.isEmpty else {
+          throw LocalIssue("Join Wi-Fi and try again.")
+        }
+        activeAddress = address
+        wifiActive = true
+        say("")
+        open("/invite?app=" + appVersion)
+      } catch {
+        say(
+          (error as? LocalIssue)?.text
+            ?? "Couldn’t start the local network. Check Wi-Fi and try again.", failed: true)
+      }
+    }
+  }
+  func stopSharing() {
+    guard !changingNetwork else { return }
+    changingNetwork = true
+    Task {
+      defer { changingNetwork = false }
       do {
         _ = try await endpoint("sharing", body: ["action": "stop"])
         wifiActive = false
-        say("Wi-Fi sharing stopped.")
+        activeAddress = ""
+        say("")
       } catch { say("Couldn’t stop sharing. Quit Corona to disconnect.", failed: true) }
     }
   }
@@ -423,6 +467,8 @@ func wiFiDevice() -> String {
           self.workspace = nil
           self.online = false
           self.starting = false
+          self.wifiActive = false
+          self.activeAddress = ""
         }
         if task.terminationStatus != 0 {
           self.say(
@@ -487,6 +533,7 @@ func wiFiDevice() -> String {
     monitor?.cancel()
     monitor = nil
     wifiActive = false
+    activeAddress = ""
     hasAccount = false
     generation += 1
     connecting = false
@@ -701,12 +748,8 @@ struct HostView: View {
             Label("Back", systemImage: "chevron.left").font(.system(size: 13, weight: .medium))
           }.buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
-        } else if host.wifiActive {
-          Button(action: { host.start(route: "/wifi") }) {
-            Label("Sharing on Wi-Fi", systemImage: "wifi").font(
-              .system(size: 12, weight: .semibold)
-            ).foregroundStyle(Color.mint)
-          }.buttonStyle(.plain)
+        } else {
+          Text("Corona " + host.appVersion).font(.system(size: 12, weight: .medium))
         }
         Spacer()
         if home {
@@ -716,6 +759,7 @@ struct HostView: View {
           }.buttonStyle(.plain).help("Share the Mac app").accessibilityLabel("Share app")
         }
         Menu {
+          if !host.wifiActive { Button("Start local network") { host.startNetwork() } }
           if host.pane != 1 { Button("Join a space…") { host.show(1) } }
           Button("Open invite file…") { host.chooseFile() }
           Button("Share Mac app…") { host.show(2) }
@@ -745,13 +789,14 @@ struct HostView: View {
           "More options")
       }.foregroundStyle(Color.quiet).font(.system(size: 17, weight: .medium)).frame(height: 38)
       Spacer(minLength: 0)
-      Glow().frame(height: home ? 213 : 175).accessibilityHidden(true).allowsHitTesting(false)
+      Glow().frame(height: home ? (host.wifiActive ? 163 : 182) : 175).accessibilityHidden(true)
+        .allowsHitTesting(false)
         .hueRotation(.degrees(home ? 0 : joining ? 174 : 106))
         .animation(reduced ? nil : .easeInOut(duration: 0.45), value: host.pane)
       Text(home ? "Corona" : joining ? "Join a space" : "Share the app")
         .font(.system(size: home ? 40 : 32, weight: .medium)).tracking(-1.6).padding(
           .top, home ? 0 : 10)
-      Spacer().frame(height: 24)
+      Spacer().frame(height: home ? 17 : 24)
       if home { opening }
       if joining { invitation }
       if host.pane == 2 { sharing }
@@ -765,7 +810,7 @@ struct HostView: View {
       Spacer(minLength: 10)
     }
     .padding(.horizontal, 38).padding(.top, 14).padding(.bottom, 19)
-    .frame(width: 436, height: 535)
+    .frame(width: 436, height: 548)
     .background(Color(red: 0.044, green: 0.037, blue: 0.033)).tint(.ember).preferredColorScheme(
       .dark
     )
@@ -800,34 +845,39 @@ struct HostView: View {
   var latest: RecentMac? { host.hasAccount ? nil : host.recent.first }
   @ViewBuilder var opening: some View {
     VStack(spacing: 10) {
-      Button(action: {
-        if let latest { host.join(saved: latest) } else { host.start(route: "/start") }
-      }) {
+      if host.wifiActive {
         HStack(spacing: 8) {
-          if host.starting { ProgressView().controlSize(.small) }
-          Text(
-            host.starting || host.connecting
-              ? "Opening…" : latest.map { "Open " + $0.name } ?? "Open Corona"
-          ).truncationMode(.tail)
-          if !host.starting {
-            Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold))
-          }
-        }
-      }.buttonStyle(ActionStyle(primary: true)).disabled(host.starting || host.connecting)
-      HStack(spacing: 10) {
-        if latest != nil {
-          Button(action: { host.start(route: "/start") }) {
-            Label("This Mac", systemImage: "desktopcomputer")
-          }.buttonStyle(ActionStyle())
-        } else if host.canInvite {
-          Button(action: { host.start(route: "/invite") }) {
-            Label("Invite", systemImage: "person.badge.plus")
-          }.buttonStyle(ActionStyle())
-        }
-        Button(action: { host.show(1) }) {
-          Label(host.canInvite || latest != nil ? "Join" : "Join a space", systemImage: "link")
-        }.buttonStyle(ActionStyle())
+          Circle().fill(Color.mint).frame(width: 7, height: 7)
+          Text("Local network on").fontWeight(.medium)
+          Spacer()
+          Button("Stop") { host.stopSharing() }.buttonStyle(.plain).foregroundStyle(Color.quiet)
+            .accessibilityLabel("Stop local network")
+        }.font(.system(size: 13)).foregroundStyle(Color.mint).padding(.horizontal, 7).frame(
+          height: 26
+        )
+        .help(host.activeAddress)
       }
+      Button(action: { host.startNetwork() }) {
+        if host.changingNetwork {
+          HStack {
+            ProgressView().controlSize(.small)
+            Text(host.wifiActive ? "Stopping…" : "Starting…")
+          }
+        } else if host.wifiActive {
+          Label("Invite someone", systemImage: "person.badge.plus")
+        } else {
+          Label("Start local network", systemImage: "wifi")
+        }
+      }.buttonStyle(ActionStyle(primary: true)).disabled(
+        host.changingNetwork || host.starting || host.connecting)
+      HStack(spacing: 10) {
+        Button(action: { host.start(route: "/start") }) {
+          Label(host.starting ? "Opening…" : "Open Corona", systemImage: "arrow.up.right")
+        }.buttonStyle(ActionStyle())
+        Button(action: { host.show(1) }) {
+          Label("Join a space", systemImage: "link")
+        }.buttonStyle(ActionStyle())
+      }.disabled(host.changingNetwork || host.starting || host.connecting)
       if !host.recent.isEmpty {
         Menu {
           ForEach(host.recent) { item in
@@ -936,7 +986,12 @@ struct CoronaMenu: View {
       openWindow(id: "host")
       NSApp.activate()
     }
-    if host.wifiActive { Button("Stop Wi-Fi sharing") { host.stopSharing() } }
+    if host.wifiActive {
+      Button("Invite someone") { host.startNetwork() }
+      Button("Stop local network") { host.stopSharing() }
+    } else {
+      Button("Start local network") { host.startNetwork() }
+    }
     if host.online { Button("Open workspace") { host.start(route: "/start") } }
     Divider()
     Button("Quit Corona") { NSApplication.shared.terminate(nil) }

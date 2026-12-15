@@ -491,9 +491,6 @@ func (s *server) sharing(c request) error {
 	switch in.Action {
 	case "status":
 	case "start":
-		if uid != 1 {
-			return forbidden()
-		}
 		if len(choices) == 0 {
 			return fail(409, "Join a Wi-Fi network and try again.")
 		}
@@ -512,6 +509,7 @@ func (s *server) sharing(c request) error {
 		if e := s.allowSharing(in.IP); e != nil {
 			return e
 		}
+		s.broadcast(update{Kind: "sharing-on", Target: 1})
 	case "stop":
 		if s.pairCode != "" {
 			return fail(409, "Restart the command-line host without Nearby.")

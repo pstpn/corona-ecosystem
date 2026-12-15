@@ -74,7 +74,7 @@ Poll continuously during the call. A participant becomes stale after 42 seconds 
 
 ## Synchronization
 
-Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `call` refreshes the authorized roster. `sharing-off` clears local Wi-Fi controls for the host when sharing stops. `removed` tells a user to refresh memberships and leave an inaccessible view.
+Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `call` refreshes the authorized roster. `sharing-on` and `sharing-off` update the local network controls for the host. `removed` tells a user to refresh memberships and leave an inaccessible view.
 
 The stream does not retain a delivery cursor. On reconnect, fetch current membership and a fresh snapshot before updating the display. Retry after network interruptions. Reuse the same per-user `client` value when retrying a message whose response was lost.
 
@@ -82,7 +82,7 @@ The stream does not retain a delivery cursor. On reconnect, fetch current member
 
 An optional listener exposes the native API over TLS on one private IPv4 address. A pairing string contains `corona://` followed by the server’s address and port, a slash, then the URL-safe base64 DER of its public certificate authority without padding. A guest invitation adds a hash sign and the one-use ticket. An app checks the host and the supplied trust anchor for that connection. It does not install a system-wide root. The Mac guest opens a temporary loopback interface and forwards only API requests to the paired address. Its sign-in credentials stay in the local helper process behind an HTTP-only cookie. Disconnecting ends the helper. The host retains the private material in `nearby.pem`. Keep it out of source control. For users on different networks use normal trusted HTTPS instead.
 
-The Mac shortcut uses `corona://join/` plus unpadded base64url. Its binary payload contains a four-byte private IPv4 address, two-byte big-endian port, the SHA-256 digest of the local CA certificate, optionally 24 ticket bytes, then four bytes of SHA-256 over the preceding payload to detect copy mistakes. The checksum has no trust role. The 0.3 TLS listener includes its root in the chain. For compact invites the guest verifies the pinned root, CA signature, validity, leaf chain, IP address and server usage before making API requests. Full invitations use the original embedded CA and remain compatible with older hosts and phone clients. A `.corona` file contains only the invitation text.
+The Mac shortcut uses `corona://join/` plus unpadded base64url. Its binary payload contains a four-byte private IPv4 address, two-byte big-endian port, the SHA-256 digest of the local CA certificate, optionally 24 ticket bytes, then four bytes of SHA-256 over the preceding payload to detect copy mistakes. The checksum has no trust role. The TLS listener in 0.3 and later includes its root in the chain. For compact invites the guest verifies the pinned root, CA signature, validity, leaf chain, IP address and server usage before making API requests. Full invitations use the original embedded CA and remain compatible with older hosts and phone clients. A `.corona` file contains only the invitation text.
 
 ### Local desktop controls
 
@@ -90,7 +90,7 @@ These POST requests are scoped to a loopback browser, require JSON and the `X-Co
 
 | Endpoint | Behavior |
 | --- | --- |
-| `/local/sharing` | `action` is `status`, `start` or `stop`. Optional `ip` must be a current physical interface. Starting needs the first owner on the local host. Native controls may inspect or stop the current session |
+| `/local/sharing` | `action` is `status`, `start` or `stop`. Optional `ip` must be a current physical interface. The first owner in the local browser or the Mac launcher holding its own ephemeral control key can inspect, start or stop sharing |
 | `/local/connect` | Supply a full or compact Wi-Fi `code` or a previously saved `id`. Returns a verified local guest URL |
 | `/local/recents` | Lists saved connections by server identifier, address and display name. Excludes tickets, session salts and credentials |
 | `/local/forget` | Supply `id` to remove the saved connection and close its local window |

@@ -11,7 +11,7 @@ const data = {
   lightJS: read('web/src/light.js'),
   motionJS: read('web/src/motion.js'),
 };
-for (const key of ['invitation','join'])
+for (const key of ['mac','join'])
   data[key] = inline('docs/screens/' + key + '.png', 'image/png');
 const page = read('kit/start.html').replace(/\{\{(\w+)\}\}/g, (_, key) => {
   if (!data[key]) throw Error(key);

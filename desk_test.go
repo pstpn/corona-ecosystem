@@ -258,6 +258,9 @@ func TestLocalSharingControl(t *testing.T) {
 		if key == "native" {
 			r.Header.Set("X-Corona-Control", "local-session-key")
 		}
+		if key == "wrong-control" {
+			r.Header.Set("X-Corona-Control", "unrelated-session")
+		}
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, r)
 		if res.Code != want {
@@ -270,7 +273,7 @@ func TestLocalSharingControl(t *testing.T) {
 		return data
 	}
 	request(member, "start", "", 403)
-	request("native", "start", "", 403)
+	request("wrong-control", "start", "", 403)
 	request(user, "start", "10.33.0.7", 400)
 	if request(user, "status", "", 200)["active"] != "" {
 		t.Fatal("sharing started unexpectedly")
@@ -295,7 +298,9 @@ func TestLocalSharingControl(t *testing.T) {
 	if s.nearbyCode() != "" {
 		t.Fatal("menu control didn't close sharing")
 	}
-	request(user, "start", "", 200)
+	if request("native", "start", "", 200)["active"] != "127.0.0.1" {
+		t.Fatal("the native network button failed")
+	}
 	found = false
 	if request(user, "status", "", 200)["active"] != "" {
 		t.Fatal("served a stale interface")

@@ -41,7 +41,7 @@
   .primary:hover{color:#1d0f04;background:#ffb27b;transform:translateY(-2px)}
   .primary svg,.guide-row>svg{transition:transform .35s var(--ease)}
   .primary:hover svg{transform:translateY(3px)}
-  #watch svg{width:16px;fill:currentColor;stroke:none}
+
   .compat{font-size:.845rem;color:var(--quiet);font-weight:520;}
   .round{display:grid;place-items:center;min-height:44px;width:44px;border-radius:50%;border:1px solid #fff3}
   .round:hover{border-color:var(--tone)}
@@ -79,9 +79,9 @@
   details{border-top:1px solid var(--line);padding:3px 0}
   .panel details a{font-size:.91rem;min-height:44px;margin-right:16px;color:var(--quiet)}
   .panel details p{font-size:.875rem}
-  #movie{width:min(1480px,96vw);background:#090706}
-  #movie .sheet-head{background:#090706}
-  video{display:block;width:100%;height:auto;max-height:calc(100dvh - 110px)}
+
+
+
   @keyframes open{from{opacity:0;transform:translateY(10px)}}
   @media(max-width:1120px){
    .wrap{padding-inline:5vw}
@@ -96,9 +96,9 @@
     header{padding-top:max(14px,env(safe-area-inset-top))}
     .logo{font-size:1.36rem;gap:7px;}
     nav{gap:8px}
-    nav button:first-child{width:44px;}
+    nav button:first-child{width:44px;padding:0;}
     nav button:first-child span{display:none}
-    nav button:last-child{padding:0 14px;min-height:44px;font-size:.8rem}nav button:last-child>span{text-transform:capitalize}
+    nav button:last-child{min-height:44px;font-size:.8rem}
     .full{display:none}
     #orbit{top:calc(64px + min(17svh,200px));left:51%;width:min(96vw,48svh,520px);height:min(96vw,48svh,520px)}
     .intro{width:100%;padding:clamp(174px,36svh,435px) 0 3vh}
@@ -148,21 +148,19 @@
     <div class="logo"><img src="{{mark}}" width="40" height="40" alt="">Corona</div>
     <nav aria-label="Help and downloads">
       <button data-panel="help" aria-label="Wi-Fi help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.8 15.6a5 5 0 0 1 6.4 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg><span>Wi-Fi help</span></button>
-      <button data-panel="devices"><span><span class="full">Other </span>downloads</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     </nav>
   </header>
   <div class="intro">
     <h1>Connect<br>two Macs.</h1>
     <div class="actions">
       <a class="primary" id="start" href="Corona-Mac.zip" download>Get Corona for Mac<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
-      <button id="watch"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 1l14 8-14 8Z"/></svg>Watch 28s</button>
     </div>
-    <div class="compat">macOS 14+ · Intel and Apple silicon · Preview 0.3</div>
+    <div class="compat">macOS 14+ · Intel and Apple silicon · Preview 0.4</div>
   </div>
   <button class="round" id="pause" aria-label="Pause animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg></button>
   <div class="steps">
     <button class="guide-row" data-panel="invite"><span class="visual"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2m3-14v6m-3-3h6"/></svg></span>
-      <span><strong>On your Mac</strong><small>Spaces → Invite → Copy invite</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
+      <span><strong>On your Mac</strong><small>Start local network → Copy invite</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
     <button class="guide-row" data-panel="join"><span class="visual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 13 7-7a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-5 0M15 11l-7 7a4 4 0 0 1-6-6l4-4a4 4 0 0 1 5 0"/></svg></span>
       <span><strong>On the other Mac</strong><small>Join a space → Paste → Continue</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
   </div>
@@ -172,12 +170,12 @@
  <div class="panel"></div>
 </dialog>
 <template id="invite">
- <p>Quit the previous app. Open <b>Corona 0.3</b>, then <b>Spaces → Invite</b>. Turn on Wi-Fi sharing if asked.</p>
+ <p>Choose <b>Start local network</b> in Corona 0.4. Sign in if prompted.</p>
  <p>Choose <b>Copy invite</b> and send it privately. Keep Corona running.</p>
- <img class="app" src="{{invitation}}" alt="Mac invitation with Copy invite and Save invite file controls">
+ <img class="app" src="{{mac}}" alt="Start local network in Corona 0.4">
 </template>
 <template id="join">
- <p>Open <b>Corona 0.3 → Join a space</b>. Paste the full invitation and select <b>Continue</b>. You can also use the browser’s Join screen.</p>
+ <p>Open <b>Corona 0.4 → Join a space</b>. Paste the full invitation and select <b>Continue</b>. You can also use the browser’s Join screen.</p>
  <img class="app" src="{{join}}" alt="Corona’s Mac join screen with Paste and Open invite file">
 </template>
 <template id="help">
@@ -188,27 +186,6 @@
  <p>Ask for a new invite. The download icon beside <b>Copy invite</b> saves a file you can open on the other Mac.</p>
  <details><summary>macOS blocked the app</summary><p>This build is locally signed. For wider distribution use a Developer ID signed and notarized copy.</p><a href="https://support.apple.com/en-us/102445" target="_blank" rel="noopener">Apple’s guide ↗</a></details>
 </template>
-<template id="devices">
- <div class="device-links">
-   <a href="Corona-Mac.zip" download>Mac <small>0.3 · Universal ↓</small></a>
-   <a href="Corona-Android-preview.apk" download>Android <small>0.2 · Preview ↓</small></a>
-   <a href="Corona-iOS-project.zip" download>iPhone &amp; iPad <small>Xcode project ↓</small></a>
-   <a href="Corona-iOS-Simulator.zip" download>iOS Simulator <small>0.2 · Mac only ↓</small></a>
- </div>
- <p>To connect a phone, choose <b>Invite a phone</b> and scan the QR code in Corona.</p>
- <details><summary>Portable servers</summary>
-   <a href="Servers/corona-windows-amd64.zip" download>Windows x64</a><a href="Servers/corona-windows-arm64.zip" download>Windows ARM64</a>
-   <a href="Servers/corona-linux-amd64.zip" download>Linux x64</a><a href="Servers/corona-linux-arm64.zip" download>Linux ARM64</a>
-   <a href="Servers/corona-darwin-amd64.zip" download>Mac Intel</a><a href="Servers/corona-darwin-arm64.zip" download>Mac Apple silicon</a>
- </details>
- <details><summary>Source &amp; guides</summary>
-   <a href="Corona-source.zip" download>Source code</a><a href="Sharing.md">Sharing</a><a href="Server.md">Server</a><a href="Calls.md">Calls</a><a href="Search.md">Search</a><a href="Checks.md">Tests</a><a href="NOTICE.txt">Licenses</a>
- </details>
-</template>
-<dialog id="movie" aria-labelledby="movie-label">
- <div class="sheet-head"><h2 id="movie-label">Host and guest</h2><button class="round" aria-label="Close video" data-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
- <video data-source="Corona-join.mp4" width="1792" height="860" controls playsinline muted preload="none"></video>
-</dialog>
 <script>{{lightJS}}
 {{motionJS}}
 const get=id=>document.getElementById(id);
@@ -219,21 +196,20 @@ function syncMotion(){
 }
 get('pause').onclick=()=>{art.pause(!art.paused);syncMotion()};syncMotion();
 let restore=false;
-const movie=get('movie'),player=movie.querySelector('video');
+
 function openSheet(panel){restore=!art.paused;art.pause(true);panel.showModal()}
 for(const el of document.querySelectorAll('dialog')){
  el.querySelector('[data-close]').onclick=()=>el.close();
- el.onclose=()=>{player.pause();if(restore)art.pause(false);syncMotion()};
+ el.onclose=()=>{if(restore)art.pause(false);syncMotion()};
  el.onclick=e=>{if(e.target===el){const r=el.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)el.close()}}
 }
 function panel(key){
- if(!['invite','join','help','devices'].includes(key))return;
- get('heading').textContent=({invite:'Invite someone',join:'Join a space',help:'Connection help',devices:'Downloads'})[key];
+ if(!['invite','join','help'].includes(key))return;
+ get('heading').textContent=({invite:'Invite someone',join:'Join a space',help:'Connection help'})[key];
  document.querySelector('.panel').replaceChildren(get(key).content.cloneNode(true));
  openSheet(get('sheet'));
 }
 for(const button of document.querySelectorAll('[data-panel]'))button.onclick=()=>panel(button.dataset.panel);
-get('watch').onclick=()=>{openSheet(movie);if(!player.hasAttribute('src'))player.src=player.dataset.source;else player.currentTime=0;player.play().catch(()=>{})};
 if(location.hash)panel(location.hash.slice(1));
 </script>
 </body></html>

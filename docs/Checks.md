@@ -1,6 +1,13 @@
 # Verification notes
 
-Corona 0.3.0 · Private preview · 15 December 2026
+Corona 0.4.0 · Private preview · 15 December 2026
+
+## Mac network control in 0.4
+
+- The launcher shows the app version and a **Start local network** button before login. Activating it started Wi-Fi sharing on a physical Mac. The **Local network on**, **Stop** and **Invite someone** controls were visible. No second hardware Mac was used.
+- Tested the local owner and native control paths against a loopback fixture. The test rejected an unrelated control key, a different browser account and an unavailable address. It also checked network changes and shutdown.
+- Upgraded disposable 0.1 data to 0.4, verified sessions, membership, file contents, event responses, search, calls, restart and restore. Tested both invitation formats and the app-only export.
+- Verified Intel and Apple silicon slices, local signature integrity and archive contents. No public signing or notarization was performed.
 
 ## Mac and browser checks in 0.3
 

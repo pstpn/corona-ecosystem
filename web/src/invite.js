@@ -382,9 +382,36 @@ function choicePicker(choices) {
   if (!choices || choices.length < 2) return '';
   return `<label class="field"><span>Network</span><select id="wifi-choice">${choices.map((c) => `<option value="${esc(c.ip)}">${esc(c.label)} · ${esc(c.ip)}</option>`).join('')}</select></label>`;
 }
+function networkButton() {
+  return S.nearby || S.info.wifi
+    ? button('wifi-settings', 'Local network on', 'wifi', 'secondary lan-on')
+    : button('start-lan', 'Start local network', 'wifi', 'secondary lan-off');
+}
+function redrawNetwork() {
+  const control = $('#lan-control');
+  if (control) control.innerHTML = networkButton();
+}
+async function startLocalNetwork() {
+  if (!S.info.localDesktop || S.user?.id !== 1) return;
+  const id = S.sid;
+  try {
+    const network = await localAPI('sharing', { action: 'start' });
+    S.info.wifi = !!network.active;
+    await loadIdentity();
+    redrawNetwork();
+    if (S.sid === id && isOwner() && !S.space?.peer && !modal.open) await invite();
+    else notify('Local network on');
+  } catch (error) {
+    show(
+      'Local network',
+      `<div class="delivery"><p role="alert">${esc(error.message)}</p>${button('wifi-settings', 'Check Wi-Fi', 'wifi', 'primary')}</div>`,
+      'entry-dialog'
+    );
+  }
+}
 function shareSettings() {
   show(
-    'Wi-Fi sharing',
+    'Local network',
     '<div class="delivery" role="status">Checking Wi-Fi…</div>',
     'entry-dialog share-settings'
   );
@@ -393,8 +420,8 @@ function shareSettings() {
     .then((data) => {
       if (!view.isConnected) return;
       view.innerHTML = data.active
-        ? `<p>Wi-Fi sharing is on.</p>${data.fixed ? '' : button('wifi-stop', 'Stop sharing', 'close', 'secondary')}`
-        : `<p>Only this Mac can connect.</p>${choicePicker(data.choices)}${button('wifi-enable', 'Turn on sharing', 'wifi', 'primary')}`;
+        ? `<p>Local network on · ${esc(data.active)}</p>${data.fixed ? '' : button('wifi-stop', 'Stop local network', 'close', 'secondary')}`
+        : `<p>Only this Mac can connect.</p>${choicePicker(data.choices)}${button('wifi-enable', 'Start local network', 'wifi', 'primary')}`;
     })
     .catch((err) => {
       view.textContent = err.message;
@@ -407,6 +434,7 @@ async function setSharing(on, inviting = false) {
     const reply = await localAPI('sharing', { action: on ? 'start' : 'stop', ip });
     S.info.wifi = !!reply.active;
     await loadIdentity();
+    redrawNetwork();
     if (!target.isConnected) return;
     if (inviting) await invite();
     else shareSettings();
@@ -442,7 +470,7 @@ async function invite() {
           view.innerHTML = `<div class="share-art">${icon('wifi', 36)}</div>
           <p>Let people join on this Wi-Fi by invitation.</p>
           ${choicePicker(env.choices)}
-          ${button('wifi-invite', 'Turn on Wi-Fi sharing', 'wifi', 'primary')}`;
+          ${button('wifi-invite', 'Start local network', 'wifi', 'primary')}`;
           return;
         }
       } else if (!S.nearby) {

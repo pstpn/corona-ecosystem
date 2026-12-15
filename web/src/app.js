@@ -103,10 +103,19 @@ function listen() {
       connected = true;
       return;
     }
+    if (update.kind === 'sharing-on') {
+      if (S.info.localDesktop) {
+        S.info.wifi = true;
+        redrawNetwork();
+        loadIdentity().then(redrawNetwork).catch(report);
+      }
+      return;
+    }
     if (update.kind === 'sharing-off') {
       if (S.info.localDesktop) {
         S.nearby = '';
         S.info.wifi = false;
+        redrawNetwork();
         if (modal.matches('.delivery-dialog[open]')) invite().catch(report);
         else if (modal.matches('.device-sheet[open]')) closeModal();
         else if (modal.matches('.share-settings[open]')) shareSettings();
@@ -323,6 +332,10 @@ async function enter() {
   await go(target?.app || 'spaces', target?.sid || 0, target?.rid || 0, true, target?.detail);
   if (S.afterLoginInvite) {
     S.afterLoginInvite = false;
+    if (!isOwner() || S.space?.peer) {
+      const managed = S.spaces.find((s) => !s.peer && s.owner === S.user.id);
+      if (managed) await go('spaces', managed.id, 0, true);
+    }
     if (isOwner() && !S.space.peer) await invite();
   }
 }
@@ -363,7 +376,10 @@ async function route() {
   }
   if (app === 'invite') {
     if (S.user) {
-      await go('spaces', sid, rid, true);
+      const managed = S.spaces.filter((s) => !s.peer && s.owner === S.user.id);
+      const previous = Number(saved.get('current:' + S.user.id));
+      const chosen = managed.find((s) => s.id === (sid || previous)) || managed[0];
+      await go('spaces', chosen?.id || sid, rid, true);
       if (isOwner() && !S.space?.peer) await invite();
       else notify('Only a space owner can invite someone.');
     } else {
@@ -463,6 +479,7 @@ const actions = {
   'wifi-stop': () => setSharing(false),
   'wifi-enable': () => setSharing(true),
   'wifi-settings': shareSettings,
+  'start-lan': startLocalNetwork,
   'show-pair': showPair,
   'copy-pair': () => copy(S.nearby),
   direct: async (id) => {
