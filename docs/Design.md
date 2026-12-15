@@ -32,7 +32,7 @@ The web apps use Manrope, served from the local installation. Native controls us
 
 **Events** separates upcoming and past plans. The web calendar highlights dates with events. The phone list keeps attendance within a tap of the event. An event announcement, a calendar row and a response all refer to the same event.
 
-**Calls** draws a violet waveform above the live roster and upcoming events. The active call gives the screen to the people. In audio mode a ring around the initials responds to voice level. Video fills a tile. A microphone icon signals mute independently of color. A minimized web call keeps one persistent return button.
+**Calls** draws a violet waveform above the live roster and upcoming events. The active call gives the screen to the people. In audio mode a ring around the initials responds to voice level. Video fills a tile. In a tall two-person layout, each participant has the full width. Expanding one feed shows the entire uncropped frame while keeping everyone in the conversation. A microphone icon signals mute independently of color. A minimized web call keeps one persistent return button.
 
 ![Two participants in the sample voice call](screens/voice.jpg)
 

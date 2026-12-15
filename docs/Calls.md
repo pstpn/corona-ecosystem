@@ -6,13 +6,15 @@ From a channel, select audio or video. In **Calls**, choose the channel and open
 
 Choose **Listen only** to join without a microphone or camera. Participants can enable media later. On supported desktop browsers the screen control shares a selected display, window or tab. Sharing replaces the camera. Stop sharing and turn the camera back on when you want to be seen again. Minimize to stay on a web call while using other tools. Leave with the red handset.
 
+On a portrait phone two participants stack vertically. Use the expand button in the upper corner of any video or shared screen to see the entire frame. Everyone stays connected. Select **Return to grid** or press Escape to return. The grid also comes back when the selected person leaves or stops sending video.
+
 Keep the mobile app open during a call. Incoming calls appear in the app while connected. There is no system background ringing service. Web camera access requires localhost or a secure HTTPS origin and user permission. See [MediaDevices.getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and [browser screen capture](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia).
 
 ## Network choices
 
 Calls prefer direct WebRTC connections. The default configuration uses no outside signaling or relay provider. This works best on one network. Direct connections may reveal network addresses to other participants. Live membership and negotiation messages use the server. Audio and video travel over WebRTC. The server does not store a recording or transcript. These properties are separate from stored chats and files, which the operator can access.
 
-**Nearby on a Mac or a local server.** Corona automatically starts a private relay on a dynamic TCP and UDP port of the selected interface. It helps clients that cannot establish a direct connection. It stops with the host. Supplying `-relay-ip` or an explicit ICE configuration takes precedence. Choose `-no-nearby-relay` to disable the automatic relay on the command line.
+**Nearby on a Mac or a local server.** Corona automatically starts a private relay on the selected interface. The host chooses available TCP and UDP ports independently and advertises both to active participants. It helps clients that cannot establish a direct connection. It stops with the host. Supplying `-relay-ip` or an explicit ICE configuration takes precedence. Choose `-no-nearby-relay` to disable the automatic relay on the command line.
 
 On different networks a direct route may fail. WebRTC’s [TURN guide](https://webrtc.org/getting-started/turn-server) explains the relay role. A reachable HTTPS origin is still required. Choose one of these options.
 

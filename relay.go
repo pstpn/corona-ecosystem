@@ -195,7 +195,7 @@ func (d *relaySwitch) revoke(peer string) {
 	}
 }
 func startRelay(bind, publicIP string, demo, secure bool) (*relaySwitch, error) {
-	host, port, err := net.SplitHostPort(bind)
+	host, _, err := net.SplitHostPort(bind)
 	if err != nil {
 		return nil, err
 	}
@@ -214,16 +214,16 @@ func startRelay(bind, publicIP string, demo, secure bool) (*relaySwitch, error) 
 	if err != nil {
 		return nil, err
 	}
-	if port == "0" {
-		port = strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port)
-	}
-	tcp, err := net.Listen("tcp4", net.JoinHostPort(host, port))
+	// With :0 each transport must choose its own available port. A free UDP
+	// port number might still be occupied by an unrelated TCP connection.
+	tcp, err := net.Listen("tcp4", bind)
 	if err != nil {
 		udp.Close()
 		return nil, err
 	}
-	endpoint := "turn:" + net.JoinHostPort(pub.String(), port)
-	d := &relaySwitch{address: pub, users: map[string]*pass{}, ports: map[int]*mailbox{}, urls: []string{endpoint + "?transport=udp", endpoint + "?transport=tcp"}}
+	udpEndpoint := "turn:" + net.JoinHostPort(pub.String(), strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port))
+	tcpEndpoint := "turn:" + net.JoinHostPort(pub.String(), strconv.Itoa(tcp.Addr().(*net.TCPAddr).Port))
+	d := &relaySwitch{address: pub, users: map[string]*pass{}, ports: map[int]*mailbox{}, urls: []string{udpEndpoint + "?transport=udp", tcpEndpoint + "?transport=tcp"}}
 	allow := func(_ net.Addr, ip net.IP) bool { return d.address.Equal(ip) }
 	server, err := turn.NewServer(turn.ServerConfig{
 		Realm: "Corona",

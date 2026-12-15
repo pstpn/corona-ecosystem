@@ -12,13 +12,14 @@ if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then
   node tests/upgrade.cjs
 fi
 if [[ "${1:-}" = "--browsers" ]]; then
- for engine in chromium webkit firefox; do
-   echo "$engine"
-   BROWSER=$engine node tests/flow.cjs
- done
- node tests/find.cjs
- node tests/calls.cjs
- RELAY=1 node tests/calls.cjs
- GUEST=webkit node tests/guest.cjs
- GUEST=firefox node tests/guest.cjs
+  for engine in chromium webkit firefox; do
+    echo "$engine"
+    BROWSER=$engine node tests/flow.cjs
+  done
+  node tests/find.cjs
+  node tests/calls.cjs
+  RELAY=1 node tests/calls.cjs
+  RELAY=1 TCP_ONLY=1 node tests/calls.cjs
+  GUEST=webkit node tests/guest.cjs
+  GUEST=firefox node tests/guest.cjs
 fi

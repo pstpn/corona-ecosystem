@@ -139,7 +139,7 @@ func (p *nearby) serve(handler http.Handler) *http.Server {
 			return
 		}
 		if r.Header.Get("X-Corona-Client") != "native" {
-			http.Error(w, "Open the connection code in Corona for iOS or Android.", http.StatusForbidden)
+			http.Error(w, "Open the connection code in Corona for Mac, iOS or Android.", http.StatusForbidden)
 			return
 		}
 		handler.ServeHTTP(w, r)

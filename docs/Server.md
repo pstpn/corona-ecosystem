@@ -24,7 +24,7 @@ Back up the old group and quit the original host. On Mac, open the new host unde
 
 ## Connect another Mac or phone on the same network
 
-The default server listens only on this computer. Nearby adds a second listener for the Mac, iOS and Android clients. It also starts a restricted call relay on a dynamic port of that same interface unless configured otherwise. See [voice and video](Calls.md). Enable it only on a trusted network. It uses a local certificate and works without a domain or external sign-in.
+The default server listens only on this computer. Nearby adds a second listener for the Mac, iOS and Android clients. It also starts a restricted call relay on dynamic ports of that same interface unless configured otherwise. See [voice and video](Calls.md). Enable it only on a trusted network. It uses a local certificate and works without a domain or external sign-in.
 
 1. With the Mac server stopped, switch on **Nearby**, select the Mac’s private Wi-Fi address, then choose **Start and open**. From the command line, substitute your current private IPv4 address in `./corona -nearby 192.168.1.23:7443 -open`. A router, VPN or guest Wi-Fi network may prevent devices from reaching each other.
 2. On the host, create or sign in to your account. Choose your avatar and **Connect another device** to see a pairing code. To add a new person instead, choose **Invite** in a group and create a one-use invitation.

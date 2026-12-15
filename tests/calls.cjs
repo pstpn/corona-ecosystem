@@ -73,7 +73,13 @@ async function waitForMedia(page, count, video) {
       [1440, 900],
       [390, 844],
       [900, 750],
-      ...(process.env.FULL_CALL ? [[320, 640], [820, 1024], [1240, 810]] : []),
+      ...(process.env.FULL_CALL
+        ? [
+            [320, 640],
+            [820, 1024],
+            [1240, 810],
+          ]
+        : []),
     ]) {
       const p = await browser.newPage({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
       pages.push(p);
@@ -85,11 +91,17 @@ async function waitForMedia(page, count, video) {
       p.on('console', (m) => {
         if (m.type() === 'warning' && !m.text().includes('WebGL')) console.log(m.text().slice(0, 130));
       });
-      await p.addInitScript(() => {
+      await p.addInitScript((tcpOnly) => {
         window.rtcPeers = [];
         const Native = window.RTCPeerConnection;
         window.RTCPeerConnection = class extends Native {
           constructor(...p) {
+            if (tcpOnly) {
+              p[0].iceServers = p[0].iceServers.map((server) => ({
+                ...server,
+                urls: server.urls.filter((url) => url.endsWith('?transport=tcp')),
+              }));
+            }
             super(...p);
             rtcPeers.push(this);
           }
@@ -112,7 +124,7 @@ async function waitForMedia(page, count, video) {
           window.testCapture = stream;
           return stream;
         };
-      });
+      }, Boolean(process.env.TCP_ONLY));
     }
     const [a, b, c] = pages;
     await rpc(a, api + '/demo', {});
@@ -136,6 +148,16 @@ async function waitForMedia(page, count, video) {
     await click(b, 'audio');
     console.log('Audio and video received', JSON.stringify(await waitForMedia(b, 1, true)));
     console.log('Audio received', JSON.stringify(await waitForMedia(a, 1, false)));
+    await b.waitForSelector('.rtc-stack[data-total="2"]');
+    const tiles = await b
+      .locator('.rtc-tile')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+    assert.ok(tiles[1].top > tiles[0].bottom && tiles[0].width > 320, 'stack two feeds on phones');
+    await b.click('.rtc-visible .rtc-focus');
+    await b.waitForSelector('.rtc-featured .rtc-focus[aria-pressed=true]');
+    await b.keyboard.press('Escape');
+    await b.waitForSelector('.rtc-featured', { state: 'detached' });
+    await b.waitForSelector('#rtc-window[open]');
     if (process.env.RELAY) {
       const route = await a.evaluate(async () => {
         const s = await rtcPeers[0].getStats();
@@ -158,7 +180,23 @@ async function waitForMedia(page, count, video) {
     await click(a, 'mic');
     await click(a, 'display');
     await b.waitForSelector('.rtc-casting');
+    await b.click('.rtc-casting .rtc-focus');
+    await b.waitForSelector('.rtc-featured.rtc-casting');
+    const bounds = await b.evaluate(() => {
+      const stage = document.querySelector('.rtc-stage').getBoundingClientRect();
+      const display = document.querySelector('.rtc-featured video');
+      return [
+        display.offsetWidth >= stage.width - 1,
+        display.offsetHeight >= stage.height - 1,
+        getComputedStyle(display).objectFit,
+      ];
+    });
+    assert.deepEqual(bounds, [true, true, 'contain']);
+    await shot(b, 'screen-enlarged');
     await click(a, 'display');
+    await b.waitForSelector('.rtc-featured', { state: 'detached' });
+    assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
+    console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
     assert.equal(await a.evaluate(() => testCapture.getTracks()[0].readyState), 'ended');
     await c.click('.live-row');
     await click(c, 'listen');
@@ -192,7 +230,9 @@ async function waitForMedia(page, count, video) {
       await shot(pages[3], 'six-phone');
       for (const p of pages.slice(3)) await click(p, 'leave');
       await a.waitForSelector('.rtc-stage[data-total="3"]');
-      console.log('Six people, fifteen peer connections and at least four received audio streams each passed');
+      console.log(
+        'Six people, fifteen peer connections and at least four received audio streams each passed'
+      );
     }
     await click(c, 'leave');
     await a.waitForSelector('.rtc-stage[data-total="2"]');

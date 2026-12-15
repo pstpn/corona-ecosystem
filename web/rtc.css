@@ -117,6 +117,8 @@
   display: none;
 }
 .rtc-stage {
+  position: relative;
+  isolation: isolate;
   display: grid;
   min-height: 0;
   flex: 1;
@@ -142,6 +144,52 @@
   min-height: 0;
   background: #17141f;
   isolation: isolate;
+}
+.rtc-stage.rtc-stack[data-total='2'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage.rtc-stack[data-total='5'],
+.rtc-stage.rtc-stack[data-total='6'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-tile.rtc-featured {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #07060a;
+}
+.rtc-tile.rtc-featured video {
+  object-fit: contain;
+}
+.rtc button.rtc-focus {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: #100e18bd;
+  border: 1px solid #ffffff3d;
+}
+.rtc .rtc-focus:hover,
+.rtc .rtc-focus:focus-visible {
+  background: #31294a;
+}
+.rtc-focus svg {
+  width: 18px;
+  height: 18px;
+}
+.rtc .rtc-tile:not(.rtc-visible):not(.rtc-featured) .rtc-focus {
+  display: none;
+}
+.rtc .rtc-tile[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
+.rtc-stage.rtc-stack .rtc-label {
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
 }
 .rtc-tile video,
 .rtc-portrait {

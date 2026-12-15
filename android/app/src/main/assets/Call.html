@@ -117,6 +117,8 @@
   display: none;
 }
 .rtc-stage {
+  position: relative;
+  isolation: isolate;
   display: grid;
   min-height: 0;
   flex: 1;
@@ -142,6 +144,52 @@
   min-height: 0;
   background: #17141f;
   isolation: isolate;
+}
+.rtc-stage.rtc-stack[data-total='2'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage.rtc-stack[data-total='5'],
+.rtc-stage.rtc-stack[data-total='6'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-tile.rtc-featured {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #07060a;
+}
+.rtc-tile.rtc-featured video {
+  object-fit: contain;
+}
+.rtc button.rtc-focus {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: #100e18bd;
+  border: 1px solid #ffffff3d;
+}
+.rtc .rtc-focus:hover,
+.rtc .rtc-focus:focus-visible {
+  background: #31294a;
+}
+.rtc-focus svg {
+  width: 18px;
+  height: 18px;
+}
+.rtc .rtc-tile:not(.rtc-visible):not(.rtc-featured) .rtc-focus {
+  display: none;
+}
+.rtc .rtc-tile[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
+.rtc-stage.rtc-stack .rtc-label {
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
 }
 .rtc-tile video,
 .rtc-portrait {
@@ -450,6 +498,7 @@ function coronaRoom(host, options) {
     close: '<path d="M5 5l14 14m0-14L5 19"/>',
     shrink: '<path d="M4 13h7V6m9 12H4"/>',
     expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
+    restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
   };
   function glyph(id, off = false) {
     return `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[id]}${off ? '<path d="M3 3l18 18"/>' : ''}</svg>`;
@@ -491,6 +540,43 @@ function coronaRoom(host, options) {
   const connections = new Map(),
     tiles = new Map(),
     hidden = new AbortController();
+  const stage = $('.rtc-stage');
+  // Embedded browser windows can report a different aspect ratio from the
+  // actual video area, especially after rotation or a permission dialog.
+  const adjustGrid = () => {
+    const { width, height } = stage.getBoundingClientRect();
+    if (width && height) stage.classList.toggle('rtc-stack', height > width * 1.12);
+  };
+  const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
+  if (layout) layout.observe(stage);
+  else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
+  let featured = null;
+  function showTile(selected) {
+    featured = selected;
+    for (const view of tiles.values()) {
+      const enlarged = view === featured;
+      view.classList.toggle('rtc-featured', enlarged);
+      view.inert = !!featured && !enlarged;
+      const expand = view.querySelector('.rtc-focus');
+      const label = enlarged
+        ? 'Return to grid'
+        : 'Enlarge video for ' + view.querySelector('.rtc-label b').textContent;
+      expand.title = label;
+      expand.setAttribute('aria-label', label);
+      expand.setAttribute('aria-pressed', String(enlarged));
+      expand.innerHTML = glyph(enlarged ? 'restore' : 'expand');
+    }
+  }
+  host.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || !featured) return;
+      event.preventDefault();
+      event.stopPropagation();
+      showTile(null);
+    },
+    { signal: hidden.signal }
+  );
   const live = (track) => track?.readyState === 'live' && track.enabled;
   const media = () => ({ mic: !!live(audio), camera: !!live(camera), screen: !!live(screen) });
   const send = (action, body = {}) => request({ action, peer: session?.peer, key: session?.key, ...body });
@@ -590,7 +676,7 @@ function coronaRoom(host, options) {
       view.className = 'rtc-tile';
       view.dataset.peer = info.id;
       view.innerHTML =
-        '<div class="rtc-portrait"><span></span></div><video autoplay playsinline></video><div class="rtc-label"><b></b><span></span></div>';
+        '<div class="rtc-portrait"><span></span></div><video autoplay playsinline></video><div class="rtc-label"><b></b><span></span></div><button type="button" class="rtc-focus"></button>';
       view.querySelector('video').muted = local;
       const letters = info.name
         .trim()
@@ -602,8 +688,10 @@ function coronaRoom(host, options) {
       view.querySelector('.rtc-portrait span').textContent = letters;
       view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
       view.querySelector('.rtc-label b').textContent = local ? info.name + ' · You' : info.name;
+      view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
       tiles.set(info.id, view);
-      $('.rtc-stage').append(view);
+      stage.append(view);
+      showTile(featured);
     }
     const status = local ? media() : info;
     view.querySelector('.rtc-label span').innerHTML = status.mic ? '' : glyph('mic', true);
@@ -628,6 +716,7 @@ function coronaRoom(host, options) {
     const track = video.srcObject?.getVideoTracks()[0];
     const visible = (status.camera || status.screen) && track?.readyState === 'live' && !track.muted;
     view.classList.toggle('rtc-visible', !!visible);
+    if (featured === view && !status.camera && !status.screen) showTile(null);
     return view;
   }
   function release(peer) {
@@ -642,6 +731,7 @@ function coronaRoom(host, options) {
       view.querySelector('video').srcObject = null;
       view.remove();
       tiles.delete(peer.id);
+      if (featured === view) showTile(null);
     }
   }
   // The participant with the smaller random ID is the sole offerer. Both
@@ -700,18 +790,18 @@ function coronaRoom(host, options) {
       else peer.transmit({ restart: true });
       if (peer.retries >= 3) tell('A connection failed. Check whether the host has a TURN relay.', true);
     };
-    peer.timer=setTimeout(()=>{
-      if(active&&!peer.closed&&pc.connectionState!=='connected'){
-        tell('Still connecting. Check the host’s relay settings or try rejoining.',true);
+    peer.timer = setTimeout(() => {
+      if (active && !peer.closed && pc.connectionState !== 'connected') {
+        tell('Still connecting. Check the host’s relay settings or try rejoining.', true);
         peer.restart();
       }
-    },15000);
+    }, 15000);
     pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
       if (!active || peer.closed) return;
       updateState();
       if (pc.connectionState === 'connected' || pc.iceConnectionState === 'completed') {
         clearTimeout(peer.timer);
-        if($('.rtc-notice')?.textContent.startsWith('Still connecting'))tell('');
+        if ($('.rtc-notice')?.textContent.startsWith('Still connecting')) tell('');
         peer.retries = 0;
       } else if (pc.connectionState === 'failed' || pc.iceConnectionState === 'failed') {
         peer.restart();
@@ -779,6 +869,7 @@ function coronaRoom(host, options) {
     peers = data.peers;
     for (const peer of [...connections.values()]) if (!peers.some((p) => p.id === peer.id)) release(peer);
     $('.rtc-stage').dataset.total = peers.length;
+    if (!layout) adjustGrid();
     const self = peers.find((info) => info.id === session.peer);
     if (self) tile(self);
     for (const info of peers.filter((p) => p !== self)) {
@@ -925,6 +1016,7 @@ function coronaRoom(host, options) {
     if (destroyed) return;
     destroyed = true;
     active = false;
+    layout?.disconnect();
     hidden.abort();
     clearInterval(clock);
     clearTimeout(noticeTimer);

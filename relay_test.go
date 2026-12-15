@@ -1,11 +1,39 @@
 package main
 
 import (
-	"github.com/pion/turn/v5"
 	"net"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/pion/turn/v5"
 )
+
+func TestDynamicRelayListeners(t *testing.T) {
+	relay, err := startRelay("127.0.0.1:0", "127.0.0.1", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.service.Close()
+	config := relay.permit("room", "guest")
+	if len(config.URLs) != 2 {
+		t.Fatal("expected one address per relay transport")
+	}
+	udp := strings.TrimSuffix(strings.TrimPrefix(config.URLs[0], "turn:"), "?transport=udp")
+	tcp := strings.TrimSuffix(strings.TrimPrefix(config.URLs[1], "turn:"), "?transport=tcp")
+	if !strings.HasPrefix(udp, "127.0.0.1:") || !strings.HasPrefix(tcp, "127.0.0.1:") {
+		t.Fatal("unexpected relay address")
+	}
+	if p, err := net.ListenPacket("udp4", udp); err == nil {
+		p.Close()
+		t.Fatal("advertised UDP port was not bound")
+	}
+	conn, err := net.DialTimeout("tcp4", tcp, 2*time.Second)
+	if err != nil {
+		t.Fatalf("advertised TCP relay address could not be reached: %v", err)
+	}
+	conn.Close()
+}
 
 func TestRelayOnlySameCall(t *testing.T) {
 	relay, err := startRelay("127.0.0.1:0", "127.0.0.1", true, false)
