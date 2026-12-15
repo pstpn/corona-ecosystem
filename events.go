@@ -67,7 +67,7 @@ func (s *server) putEvent(c request) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	s.broadcast(update{Kind: "events", Space: c.sid, Room: rid, ID: eid})
+	s.broadcast(update{Kind: "events", Space: c.sid, Room: rid, Actor: c.uid, ID: eid})
 	return send(c.w, obj{"id": eid})
 }
 func (s *server) deleteEvent(c request) error {

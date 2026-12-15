@@ -1,0 +1,65 @@
+# Corona v1 protocol
+
+## Transport and identity
+
+All API paths below are relative to `/api/v1`. Requests and responses are UTF-8 JSON except downloads, server-sent events and raw file uploads. Numeric IDs belong to one server. Timestamps are Unix milliseconds. An error carries an HTTP status and an `error` string. A creation normally returns HTTP 200 and the new `id`. Empty success responses use `{"ok":true}`.
+
+Start at `GET /status` for `needsSetup`, `setupCodeRequired`, `demo`, `version`, `signedIn` and `maxUpload`. The first account chooses the first space name. Further accounts require a one-use invitation. The browser uses an HTTP-only session cookie. Native apps send `X-Corona-Client: native` and receive an opaque token on successful registration or sign-in. Send it as `Authorization: Bearer <token>`. Use a protected connection outside localhost. The server stores token digests and password hashes.
+
+| Method | Path | Fields or result |
+| --- | --- | --- |
+| POST | `/register` | `handle`, `name`, `password` plus `space` and possibly `setup` for the first owner, or `invite` for a new member |
+| POST | `/login` | `handle`, `password` |
+| POST | `/logout` | Revokes the current session |
+| POST | `/password` | `current`, `password`. Revokes other sessions |
+| GET | `/me` | `user`, `spaces` and the Nearby connection string if enabled |
+| PATCH | `/me` | `name` |
+| POST | `/preview` | `invite`. Returns basic space information without consuming the invitation |
+| POST | `/join` | `invite`. Consumes the ticket inside a transaction |
+| GET | `/pair` | Current server code and QR image when Nearby is enabled |
+| POST | `/spaces` | `name`, optional `about` and `color` from 0 to 5 |
+| GET | `/watch` | Stream of membership-filtered invalidations |
+
+The next paths start with `/spaces/{spaceID}`. All require membership. Authorization is checked when retrieving the content. The server uses ordinary SQLite tables, with uploaded bytes held in the adjacent `objects` folder.
+
+| Method | Suffix | Behavior |
+| --- | --- | --- |
+| GET | empty | Space, people, rooms, files, events and responses |
+| PATCH | empty | Owner updates name, description and color |
+| POST | `/invites` | Owner creates one single-use ticket, valid seven days |
+| DELETE | `/invites` | Revoke all outstanding tickets for the space |
+| DELETE | `/members/{user}` | Owner removes a member, or a member leaves |
+| POST | `/direct` | `user` identifies another current group member. The unique pair gets a separate space and channel |
+| POST | `/pause` | `paused` is a Boolean. Each participant controls their own pause, and either pause blocks writes |
+| POST | `/rooms` | `name` creates a channel visible to the entire group |
+| GET | `/rooms/{room}/messages` | Optional `before`, `after` numeric cursors and `q` text filter. Returns up to 60 messages in chronological order, plus `more` |
+| POST | `/rooms/{room}/messages` | `text` up to 8,000 characters, optional `reply` message ID and `client` string for safe retries |
+| POST | `/rooms/{room}/read` | `last` is the last message the reader reached. The marker only moves forward |
+| PATCH | `/messages/{id}` | The author updates `text` |
+| DELETE | `/messages/{id}` | Author or space owner. Underlying files and events remain |
+| POST | `/messages/{id}/react` | Toggle an `emoji` from the six app reactions |
+| POST | `/files?name={encodedName}&room={room}` | Send a raw binary body, up to 64 MiB. Omit room for the first channel |
+| GET | `/files/{id}` | Original attachment. Add `?preview=1` for inline display of supported image, audio and video types |
+| DELETE | `/files/{id}` | Uploader or owner. Removes the file and automatic announcement |
+| POST | `/events` | `title`, `start`, `end`, optional `location`, `details` and `room`. Creates an announcement and marks the organizer as going |
+| PUT | `/events/{id}` | Replace event details |
+| DELETE | `/events/{id}` | Organizer or owner cancels |
+| POST | `/events/{id}/rsvp` | `status` is `going`, `maybe` or `declined` |
+| GET | `/calendar.ics` or `/events/{id}/calendar.ics` | Download a calendar snapshot |
+| GET | `/export` | Owner or direct participant downloads JSON, iCalendar and the original files in a ZIP |
+
+## Synchronization
+
+Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `removed` tells a user to refresh memberships and leave an inaccessible view.
+
+The stream does not retain a delivery cursor. On reconnect, fetch current membership and a fresh snapshot before updating the display. Retry after network interruptions. Reuse the same per-user `client` value when retrying a message whose response was lost.
+
+## Pairing
+
+An optional listener exposes the native API over TLS on one private IPv4 address. A pairing string contains `corona://` followed by the server’s address and port, a slash, then the URL-safe base64 DER of its public certificate authority without padding. A guest invitation adds a hash sign and the one-use ticket. An app checks the host and the supplied trust anchor for that connection. It does not install a system-wide root. The host retains the private material in `nearby.pem`. Keep it out of source control. For users on different networks use normal trusted HTTPS instead.
+
+Server-side content is readable to an administrator. A copied invitation grants membership until used, revoked or expired. A pairing string without a ticket still requires sign-in. Never send a password as a URL component.
+
+## Reference points
+
+The calendar writer follows [iCalendar](https://www.rfc-editor.org/rfc/rfc5545) for text escaping, line folding and UTC dates. Web updates use [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events). Password handling and browser session choices use the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) guidance. Local discovery uses explicit addresses. See [Android local network permissions](https://developer.android.com/privacy-and-security/local-network-permission) and [Apple local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).

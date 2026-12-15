@@ -1,0 +1,11 @@
+*
+!go.mod
+!go.sum
+!*.go
+!schema.sql
+!samples
+!samples/**
+!web
+!web/**
+!docs
+!docs/NOTICE.txt

@@ -109,7 +109,7 @@ func (s *server) upload(c request) error {
 		return err
 	}
 	complete = true
-	s.broadcast(update{Kind: "files", Space: c.sid, Room: rid, ID: fid})
+	s.broadcast(update{Kind: "files", Space: c.sid, Room: rid, Actor: c.uid, ID: fid})
 	return send(c.w, obj{"id": fid})
 }
 func disposition(kind, name string) string {

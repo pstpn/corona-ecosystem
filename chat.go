@@ -18,6 +18,7 @@ type update struct {
 	Room   int64  `json:"room,omitempty"`
 	ID     int64  `json:"id,omitempty"`
 	Target int64  `json:"-"`
+	Actor  int64  `json:"actor,omitempty"`
 }
 
 func (s *server) broadcast(event update) {
@@ -225,7 +226,7 @@ func (s *server) message(c request) error {
 	}
 	hydrate([]obj{message})
 	if !duplicate {
-		s.broadcast(update{Kind: "message", Space: c.sid, Room: rid, ID: mid})
+		s.broadcast(update{Kind: "message", Space: c.sid, Room: rid, ID: mid, Actor: c.uid})
 	}
 	return send(c.w, message)
 }

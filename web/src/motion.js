@@ -4,9 +4,19 @@ function sculpture(host, options = {}) {
   let surface = document.createElement('canvas');
   surface.setAttribute('aria-hidden', 'true');
   host.prepend(surface);
-  let draw, frame = 0, last = 0, elapsed = 0, active = true;
-  let still = reduced.matches, held = false, power = 0, flash = 0;
-  let ax = 0, ay = 0, x = 0, y = 0;
+  let draw,
+    frame = 0,
+    last = 0,
+    elapsed = 0,
+    active = true;
+  let still = reduced.matches,
+    held = false,
+    power = 0,
+    flash = 0;
+  let ax = 0,
+    ay = 0,
+    x = 0,
+    y = 0;
   try {
     draw = makeLight(surface, host, options);
   } catch {
@@ -19,16 +29,16 @@ function sculpture(host, options = {}) {
     frame = 0;
     if (!active || document.hidden || !host.isConnected) return;
     if (!still && now - last < 1000 / (options.fps || 30) - 1) return kick();
-    const dt = Math.min(.067, Math.max((now-last) / 1000, 0));
+    const dt = Math.min(0.067, Math.max((now - last) / 1000, 0));
     last = now;
     if (!still) {
-      power += ((held ? 1 : 0) - power) * (1 - Math.exp(-dt*3));
-      elapsed += dt * (.42 + power);
-      flash *= Math.exp(-dt*3);
-      x += (ax-x) * dt * 3;
-      y += (ay-y) * dt * 3;
+      power += ((held ? 1 : 0) - power) * (1 - Math.exp(-dt * 3));
+      elapsed += dt * (0.42 + power);
+      flash *= Math.exp(-dt * 3);
+      x += (ax - x) * dt * 3;
+      y += (ay - y) * dt * 3;
     }
-    draw(elapsed,x,y,power,flash);
+    draw(elapsed, x, y, power, flash);
     if (!still) kick();
   }
   function kick() {
@@ -42,30 +52,46 @@ function sculpture(host, options = {}) {
   visible.observe(host);
   resize.observe(host);
   const scope = new AbortController();
-  const on = (el,key,fn) => el.addEventListener(key,fn,{signal:scope.signal});
-  on(document,'visibilitychange',kick);
-  on(reduced,'change',() => { still = reduced.matches; kick(); });
-  on(host,'pointermove',e => {
-    const r = host.getBoundingClientRect();
-    ax = 2 * (e.clientX-r.left)/r.width-1;
-    ay = 2 * (e.clientY-r.top)/r.height-1;
+  const on = (el, key, fn) => el.addEventListener(key, fn, { signal: scope.signal });
+  on(document, 'visibilitychange', kick);
+  on(reduced, 'change', () => {
+    still = reduced.matches;
+    kick();
   });
-  on(host,'pointerdown',e => {
+  on(host, 'pointermove', (e) => {
+    const r = host.getBoundingClientRect();
+    ax = (2 * (e.clientX - r.left)) / r.width - 1;
+    ay = (2 * (e.clientY - r.top)) / r.height - 1;
+  });
+  on(host, 'pointerdown', (e) => {
     if (e.button !== 0 || still) return;
     host.setPointerCapture(e.pointerId);
     held = true;
   });
-  on(host,'lostpointercapture',() => {held=false;flash=power;ax=ay=0;});
-  on(host,'pointerleave',()=>{ax=ay=0;});
+  on(host, 'lostpointercapture', () => {
+    held = false;
+    flash = power;
+    ax = ay = 0;
+  });
+  on(host, 'pointerleave', () => {
+    ax = ay = 0;
+  });
   kick();
   return {
-    pause(value) {still=value; kick();},
-    get paused() {return still;},
+    pause(value) {
+      still = value;
+      kick();
+    },
+    get paused() {
+      return still;
+    },
     destroy() {
       cancelAnimationFrame(frame);
-      scope.abort();resize.disconnect();visible.disconnect();
+      scope.abort();
+      resize.disconnect();
+      visible.disconnect();
       surface.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
       surface.remove();
-    }
+    },
   };
 }

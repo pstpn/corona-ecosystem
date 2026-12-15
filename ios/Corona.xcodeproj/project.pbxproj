@@ -13,6 +13,7 @@
 		41388DE94E218E22C6018425 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */; };
 		4A2304753D79CA9E0F313D96 /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996A61CB370CFDC34DFFA2C6 /* Scanner.swift */; };
 		5035CB206B165F7409510C84 /* Panel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83463DEA45B67D3840C9DC8B /* Panel.swift */; };
+		9CB11BDC5EDD0AAD7012C694 /* PhoneInviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */; };
 		C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */; };
 		CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04C852D8E95C3C102D4869 /* Glow.swift */; };
 /* End PBXBuildFile section */
@@ -32,6 +33,7 @@
 		1351CC2F197233B0273647E2 /* Tools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tools.swift; sourceTree = "<group>"; };
 		2E04C852D8E95C3C102D4869 /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
 		36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoronaApp.swift; sourceTree = "<group>"; };
+		6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneInviteTests.swift; sourceTree = "<group>"; };
 		6D26B0D39827A950BE561E24 /* CoronaUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoronaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		793CE47C6EB982DFC4298994 /* Corona.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Corona.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoronaUITests.swift; sourceTree = "<group>"; };
@@ -59,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */,
+				6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -175,6 +178,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				121DE2E93632D78E2C05C26E /* CoronaUITests.swift in Sources */,
+				9CB11BDC5EDD0AAD7012C694 /* PhoneInviteTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -230,6 +234,8 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -252,6 +258,8 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

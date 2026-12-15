@@ -1,0 +1,3 @@
+{$CORONA_DOMAIN} {
+    reverse_proxy corona:7474
+}

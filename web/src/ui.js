@@ -1,133 +1,224 @@
 'use strict';
-const $ = (selector,root=document) => root.querySelector(selector);
-const $$ = (selector,root=document) => [...root.querySelectorAll(selector)];
-const esc = value => String(value??'').replace(/[<>&"']/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[ch]));
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[<>&"']/g,
+    (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
+  );
 const paths = {
- spaces:'<ellipse cx="9.5" cy="12" rx="6.8" ry="9" transform="rotate(32 9.5 12)"/><ellipse cx="14.5" cy="12" rx="6.8" ry="9" transform="rotate(32 14.5 12)"/>',
- chat:'<path d="M21 11a9 8.5 0 0 1-9 8.5 10 10 0 0 1-3.7-.7L3 21l1.5-5A8 8 0 0 1 3 11a9 8.5 0 0 1 18 0Z"/><path d="M8 10h8m-8 4h5"/>',
- drive:'<path d="M4 5h6l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20"/>',
- events:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h2m4 0h2"/>',
- arrow:'<path d="M3 12h17m-7-7 7 7-7 7"/>',right:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',
- back:'<path d="M21 12H4m7 7-7-7 7-7"/>',external:'<path d="M5 19 19 5M6 5h13v13"/>',
- down:'<path d="m6 9 6 6 6-6"/>',close:'<path d="M6 6 18 18M6 18 18 6"/>',
- plus:'<path d="M4 12h16M12 4v16"/>',check:'<path d="m4 12 5 5L20 6"/>',
- people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M16 5a3 3 0 1 1 0 6m2 3a5 5 0 0 1 3.5 5v1"/>',
- user:'<circle cx="12" cy="7.5" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
- invite:'<circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0m3-14v6m-3-3h6"/>',
- search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
- hash:'<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
- upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
- download:'<path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
- dots:'<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g>',
- copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16H3V5a2 2 0 0 1 2-2h10v1"/>',
- send:'<path d="M12 21V4m-7 7 7-7 7 7"/>',play:'<path d="M7 4v16l13-8Z"/>',pause:'<path d="M9 5v14m6-14v14" stroke-width="2.4"/>',
- pin:'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
- clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
- edit:'<path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1ZM14 6l4 4"/>',
- trash:'<path d="M3 6h18M9 3h6M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>',
- reply:'<path d="M10 5 3 12l7 7v-4c5-1 8 0 11 4 0-7-3-10-11-10Z"/>',
- attach:'<path d="m9 13 7-7a2 2 0 0 1 3 3L9 19a4 4 0 1 1-6-6L14 2m4 11-7 7a6.5 6.5 0 0 1-9-9l7-7"/>',
- file:'<path d="M5 3h9l5 5v13H5Zm8 0v6h6M8 13h8m-8 4h6"/>',
- photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/>',
- grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
- list:'<path d="M4 6h16M4 12h16M4 18h16"/>',menu:'<path d="M3 8h18M3 16h18"/>',
- logout:'<path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/>',
- globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
- lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',
- info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v.5"/>',
- sound:'<path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/>',
- link:'<path d="M10 8l3-3a4.25 4.25 0 0 1 6 6l-3 3m-6-4-5 5a4.25 4.25 0 0 0 6 6l4-4M9 15l6-6"/>',
+  spaces:
+    '<ellipse cx="9.5" cy="12" rx="6.8" ry="9" transform="rotate(32 9.5 12)"/><ellipse cx="14.5" cy="12" rx="6.8" ry="9" transform="rotate(32 14.5 12)"/>',
+  chat: '<path d="M21 11a9 8.5 0 0 1-9 8.5 10 10 0 0 1-3.7-.7L3 21l1.5-5A8 8 0 0 1 3 11a9 8.5 0 0 1 18 0Z"/><path d="M8 10h8m-8 4h5"/>',
+  drive: '<path d="M4 5h6l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20"/>',
+  events: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h2m4 0h2"/>',
+  arrow: '<path d="M3 12h17m-7-7 7 7-7 7"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
+  back: '<path d="M21 12H4m7 7-7-7 7-7"/>',
+  external: '<path d="M5 19 19 5M6 5h13v13"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  close: '<path d="M6 6 18 18M6 18 18 6"/>',
+  plus: '<path d="M4 12h16M12 4v16"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  people:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M16 5a3 3 0 1 1 0 6m2 3a5 5 0 0 1 3.5 5v1"/>',
+  user: '<circle cx="12" cy="7.5" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
+  invite: '<circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0m3-14v6m-3-3h6"/>',
+  search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  hash: '<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
+  upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  download: '<path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  dots: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16H3V5a2 2 0 0 1 2-2h10v1"/>',
+  send: '<path d="M12 21V4m-7 7 7-7 7 7"/>',
+  play: '<path d="M7 4v16l13-8Z"/>',
+  pause: '<path d="M9 5v14m6-14v14" stroke-width="2.4"/>',
+  pin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  edit: '<path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1ZM14 6l4 4"/>',
+  trash: '<path d="M3 6h18M9 3h6M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>',
+  reply: '<path d="M10 5 3 12l7 7v-4c5-1 8 0 11 4 0-7-3-10-11-10Z"/>',
+  attach: '<path d="m9 13 7-7a2 2 0 0 1 3 3L9 19a4 4 0 1 1-6-6L14 2m4 11-7 7a6.5 6.5 0 0 1-9-9l7-7"/>',
+  file: '<path d="M5 3h9l5 5v13H5Zm8 0v6h6M8 13h8m-8 4h6"/>',
+  photo:
+    '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  menu: '<path d="M3 8h18M3 16h18"/>',
+  logout: '<path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v.5"/>',
+  sound: '<path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/>',
+  link: '<path d="M10 8l3-3a4.25 4.25 0 0 1 6 6l-3 3m-6-4-5 5a4.25 4.25 0 0 0 6 6l4-4M9 15l6-6"/>',
 };
-const icon=(key,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key]||''}</svg>`;
-const products={spaces:'Spaces',chat:'Chat',drive:'Drive',events:'Events'};
-const describe={spaces:'Bring your group together',chat:'Talk in real time',drive:'Keep files within reach',events:'Make plans together'};
-const brand=()=>`<a href="/" data-nav="home" class="brand"><img src="/assets/mark.svg" alt="">Corona</a>`;
-const button=(action,label,glyph='',kind='secondary',id='')=>`<button type="button" class="btn ${kind}" data-action="${action}" data-id="${id}">${glyph?icon(glyph,18):''}${esc(label)}</button>`;
-const tool=(action,title,glyph,id='',extra='')=>`<button type="button" class="tool ${extra}" data-action="${action}" data-id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon(glyph)}</button>`;
-const field=(label,name,opts={})=>`<label class="field"><span>${esc(label)}</span><input name="${name}" type="${opts.type||'text'}" ${opts.optional?'':'required'} value="${esc(opts.value)}" placeholder="${esc(opts.hint)}" maxlength="${opts.max||200}" autocomplete="${opts.auto||'off'}" ${opts.extra||''}></label>`;
-const area=(label,name,value='',limit=300,extra='')=>`<label class="field"><span>${esc(label)}</span><textarea rows="3" maxlength="${limit}" name="${name}" ${extra}>${esc(value)}</textarea></label>`;
-const form=(name,body,save,extra='')=>`<form data-form="${name}" ${extra}>${body}<div class="feedback" role="alert"></div><button class="btn primary submit">${esc(save)} ${icon('arrow',18)}</button></form>`;
-const blank=(glyph,heading,detail='',actions='')=>`<div class="empty">${icon(glyph,32)}<h3>${esc(heading)}</h3><p>${esc(detail)}</p>${actions}</div>`;
-const tag=(color,name)=>`<span class="space-tag tint-${color}">${esc([...name][0]?.toUpperCase())}</span>`;
-const initials=name=>[...name.trim().split(/\s+/).slice(0,2)].map(s=>[...s][0]).join('').toUpperCase();
-const avatar=(member,n=36)=>`<span class="face tint-${(member.id+3)%6}" style="--diameter:${n}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
-const stack=(people,n=4)=>`<span class="stack">${people.slice(0,n).map(p=>avatar(p,32)).join('')}${people.length>n?`<span class="face tint-4">+${people.length-n}</span>`:''}</span>`;
-const shortDate=(date,params={month:'short',day:'numeric'})=>new Date(date).toLocaleDateString('en',params);
-const clock=date=>new Date(date).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-const day=date=>shortDate(date,{weekday:'short',day:'numeric',month:'short'});
-const bytes=n=>n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
-const datetime=date=>new Date(+date-new Date(+date).getTimezoneOffset()*60000).toISOString().slice(0,16);
-const number=(count,single,many=single+'s')=>count+' '+(count===1?single:many);
-const rowTitle=(title,extra='')=>`<div class="section-title"><h2>${esc(title)}</h2>${extra}</div>`;
-const maxText=(s,len)=>[...s].length>len?[...s].slice(0,len).join('')+'…':s;
-const person=id=>S.members.find(m=>m.id===id)||{id,name:'Former member'};
-const fileURL=(id,preview=false)=>base()+'/files/'+id+(preview?'?preview=1':'');
-const isPicture=f=>/^image\/(webp|png|gif|jpeg)$/.test(f.mime);
-const activeSpace=()=>S.space||S.spaces.find(s=>s.id===S.sid);
-const isOwner=()=>activeSpace()?.owner===S.user?.id;
-const allows=item=>item&&(isOwner()||item.user===S.user.id);
-const statusBadge=count=>count?`<span class="unread">${count>99?'99+':count}</span>`:'';
-const root=$('#root'),modal=$('#modal');
+const icon = (key, size = 20) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key] || ''}</svg>`;
+paths.bell = '<path d="M5 10a7 7 0 0 1 14 0v5l2 2H3l2-2Zm5 10a2 2 0 0 0 4 0M12 2V1"/>';
+const products = { spaces: 'Spaces', chat: 'Chat', drive: 'Drive', events: 'Events' };
+const describe = {
+  spaces: 'Bring your group together',
+  chat: 'Talk in real time',
+  drive: 'Keep files within reach',
+  events: 'Make plans together',
+};
+const brand = () => `<a href="/" data-nav="home" class="brand"><img src="/assets/mark.svg" alt="">Corona</a>`;
+const button = (action, label, glyph = '', kind = 'secondary', id = '') =>
+  `<button type="button" class="btn ${kind}" data-action="${action}" data-id="${id}">${glyph ? icon(glyph, 18) : ''}${esc(label)}</button>`;
+const tool = (action, title, glyph, id = '', extra = '') =>
+  `<button type="button" class="tool ${extra}" data-action="${action}" data-id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon(glyph)}</button>`;
+const field = (label, name, opts = {}) =>
+  `<label class="field"><span>${esc(label)}</span><input name="${name}" type="${opts.type || 'text'}" ${opts.optional ? '' : 'required'} value="${esc(opts.value)}" placeholder="${esc(opts.hint)}" maxlength="${opts.max || 200}" autocomplete="${opts.auto || 'off'}" ${opts.extra || ''}></label>`;
+const area = (label, name, value = '', limit = 300, extra = '') =>
+  `<label class="field"><span>${esc(label)}</span><textarea rows="3" maxlength="${limit}" name="${name}" ${extra}>${esc(value)}</textarea></label>`;
+const form = (name, body, save, extra = '') =>
+  `<form data-form="${name}" ${extra}>${body}<div class="feedback" role="alert"></div><button class="btn primary submit">${esc(save)} ${icon('arrow', 18)}</button></form>`;
+const blank = (glyph, heading, detail = '', actions = '') =>
+  `<div class="empty">${icon(glyph, 32)}<h3>${esc(heading)}</h3><p>${esc(detail)}</p>${actions}</div>`;
+const tag = (color, name) =>
+  `<span class="space-tag tint-${color}">${esc([...name][0]?.toUpperCase())}</span>`;
+const initials = (name) =>
+  [...name.trim().split(/\s+/).slice(0, 2)]
+    .map((s) => [...s][0])
+    .join('')
+    .toUpperCase();
+const avatar = (member, n = 36) =>
+  `<span class="face tint-${(member.id + 3) % 6}" style="--diameter:${n}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
+const stack = (people, n = 4) =>
+  `<span class="stack">${people
+    .slice(0, n)
+    .map((p) => avatar(p, 32))
+    .join('')}${people.length > n ? `<span class="face tint-4">+${people.length - n}</span>` : ''}</span>`;
+const shortDate = (date, params = { month: 'short', day: 'numeric' }) =>
+  new Date(date).toLocaleDateString('en', params);
+const clock = (date) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = (date) => shortDate(date, { weekday: 'short', day: 'numeric', month: 'short' });
+const bytes = (n) =>
+  n < 1024 ? n + ' B' : n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const datetime = (date) =>
+  new Date(+date - new Date(+date).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const number = (count, single, many = single + 's') => count + ' ' + (count === 1 ? single : many);
+const rowTitle = (title, extra = '') => `<div class="section-title"><h2>${esc(title)}</h2>${extra}</div>`;
+const maxText = (s, len) => ([...s].length > len ? [...s].slice(0, len).join('') + '…' : s);
+const person = (id) => S.members.find((m) => m.id === id) || { id, name: 'Former member' };
+const fileURL = (id, preview = false) => base() + '/files/' + id + (preview ? '?preview=1' : '');
+const isPicture = (f) => /^image\/(webp|png|gif|jpeg)$/.test(f.mime);
+const activeSpace = () => S.space || S.spaces.find((s) => s.id === S.sid);
+const isOwner = () => activeSpace()?.owner === S.user?.id;
+const allows = (item) => item && (isOwner() || item.user === S.user.id);
+const statusBadge = (count) => (count ? `<span class="unread">${count > 99 ? '99+' : count}</span>` : '');
+const root = $('#root'),
+  modal = $('#modal');
 let noticeTimer;
-function notify(msg){
+function notify(msg) {
   clearTimeout(noticeTimer);
-  const el=$('#toast');
+  const el = $('#toast');
   if (modal.open) modal.append(el);
   else document.body.append(el);
-  el.textContent=msg;el.classList.add('show');
-  noticeTimer=setTimeout(()=>el.classList.remove('show'),3600);
+  el.textContent = msg;
+  el.classList.add('show');
+  noticeTimer = setTimeout(() => el.classList.remove('show'), 3600);
 }
-function show(title,html,style=''){
-  modal.className=style;
-  if ($('#toast',modal))document.body.append($('#toast',modal));
-  modal.innerHTML=`<header><h2 id="modal-heading">${esc(title)}</h2>${tool('close','Close','close')}</header><div class="modal-body">${html}</div>`;
-  if(!modal.open)modal.showModal();
-  modal.scrollTop=0;
-  if(!matchMedia('(pointer:coarse)').matches)$('input:not([type=hidden]),textarea',modal)?.focus();
+function show(title, html, style = '') {
+  modal.className = style;
+  if ($('#toast', modal)) document.body.append($('#toast', modal));
+  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${tool('close', 'Close', 'close')}</header><div class="modal-body">${html}</div>`;
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
 }
-function closeModal(){if($('#toast',modal))document.body.append($('#toast',modal));if(modal.open)modal.close();modal.replaceChildren()}
-modal.addEventListener('cancel',e=>{e.preventDefault();closeModal()});
-modal.addEventListener('click',e=>{
-  if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal()}
+function closeModal() {
+  if ($('#toast', modal)) document.body.append($('#toast', modal));
+  if (modal.open) modal.close();
+  modal.replaceChildren();
+}
+modal.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeModal();
 });
-const copy=async value=>{
-  try{await navigator.clipboard.writeText(value);notify('Copied')}catch{
-    show('Copy this text',area('Select and copy','value',value,8192,'readonly'));
-    $('textarea',modal).select();
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeModal();
+  }
+});
+const copy = async (value) => {
+  try {
+    await navigator.clipboard.writeText(value);
+    notify('Copied');
+  } catch {
+    show('Copy this text', area('Select and copy', 'value', value, 8192, 'readonly'));
+    $('textarea', modal).select();
   }
 };
-function confirmAction(title,text,label,action,id=''){
-  show(title,`<p>${esc(text)}</p><div class="inline end">${button('close','Cancel')}${button(action,label,'','danger',id)}</div>`);
+function confirmAction(title, text, label, action, id = '') {
+  show(
+    title,
+    `<p>${esc(text)}</p><div class="inline end">${button('close', 'Cancel')}${button(action, label, '', 'danger', id)}</div>`
+  );
 }
-const saved={
-  get(key,fallback=''){try{return localStorage.getItem('corona:'+key)??fallback}catch{return fallback}},
-  set(key,v){try{if(v===null)localStorage.removeItem('corona:'+key);else localStorage.setItem('corona:'+key,v)}catch{}},
+const saved = {
+  get(key, fallback = '') {
+    try {
+      return localStorage.getItem('corona:' + key) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, v) {
+    try {
+      if (v === null) localStorage.removeItem('corona:' + key);
+      else localStorage.setItem('corona:' + key, v);
+    } catch {}
+  },
 };
-const apiRoot='/api/v1';
-const base=()=>apiRoot+'/spaces/'+S.sid;
-async function api(path,method='GET',body){
-  const init={method,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
-  if(body!==undefined){
-    const raw=body instanceof Blob;
-    init.body=raw?body:JSON.stringify(body);
-    init.headers['Content-Type']=raw?'application/octet-stream':'application/json';
+const apiRoot = '/api/v1';
+const base = () => apiRoot + '/spaces/' + S.sid;
+async function api(path, method = 'GET', body) {
+  const init = {
+    method,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  };
+  if (body !== undefined) {
+    const raw = body instanceof Blob;
+    init.body = raw ? body : JSON.stringify(body);
+    init.headers['Content-Type'] = raw ? 'application/octet-stream' : 'application/json';
   }
   let res;
-  try{res=await fetch(path.startsWith(apiRoot)?path:apiRoot+path,init)}
-  catch{throw Error('Connection interrupted. Check your server and try again.')}
-  const data=await res.json().catch(()=>({error:'The server returned an unexpected response.'}));
-  if(!res.ok){
-    if(res.status===401&&S.user&&path!=='/login'){disconnect();location.assign('/login')}
-    const err=Error(data.error||'Please try again.');err.code=res.status;throw err;
+  try {
+    res = await fetch(path.startsWith(apiRoot) ? path : apiRoot + path, init);
+  } catch {
+    throw Error('Connection interrupted. Check your server and try again.');
+  }
+  const data = await res.json().catch(() => ({ error: 'The server returned an unexpected response.' }));
+  if (!res.ok || data.error) {
+    if (res.status === 401 && S.user && path !== '/login') {
+      disconnect();
+      location.assign('/login');
+    }
+    const err = Error(data.error || 'Please try again.');
+    err.code = res.status;
+    throw err;
   }
   return data;
 }
-const post=(path,value={})=>api(path,'POST',value);
-const readInvite=text=>{
-  const raw=text.trim();
-  try{const u=new URL(raw);if(u.origin!==location.origin)throw Error('Open the invitation on its own server.');return u.hash.substring(1)}catch(e){if(raw.includes('://'))throw e}
-  return raw.replace(/^#/,'');
+const post = (path, value = {}) => api(path, 'POST', value);
+const readInvite = (text) => {
+  const raw = text.trim();
+  try {
+    const u = new URL(raw);
+    if (u.origin !== location.origin) throw Error('Open the invitation on its own server.');
+    return u.hash.substring(1);
+  } catch (e) {
+    if (raw.includes('://')) throw e;
+  }
+  return raw.replace(/^#/, '');
 };
-function localInviteText(){
-  return ['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'This server is local. This link opens on the same computer. Use a reachable server address to invite another device.':'Anyone with this link can join once. It expires in seven days.';
+function localInviteText() {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+    ? 'This server is local. This link opens on the same computer. Use a reachable server address to invite another device.'
+    : 'Anyone with this link can join once. It expires in seven days.';
 }

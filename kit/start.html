@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090605">
+<meta name="description" content="Set up Corona for your group. One private home for conversations, shared files and plans.">
+<title>Corona · Get started</title>
+<link rel="icon" href="{{mark}}">
+<style>
+@font-face{font-family:Manrope;src:url({{font}});font-weight:200 800;font-display:swap}
+:root{color-scheme:dark;--base:#090605;--paper:#fffaf4;--accent:#ff9858;--secondary:#c2b6af;--line:#fff4ea2e;--margin:max(5.5vw,24px);--ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;background:var(--base);color:var(--paper);font:500 16px/1.58 Manrope,Arial,sans-serif;letter-spacing:-.012em}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:500;line-height:1.04;letter-spacing:-.04em}
+a,button{display:inline-flex;align-items:center;gap:12px;min-height:44px;background:none;border:0;text-decoration:none;color:inherit;padding:0;cursor:pointer;font:inherit;transition:background .24s,color .24s,transform .3s var(--ease);letter-spacing:inherit;text-align:left}
+a:hover,button:hover{color:var(--accent)}
+a:active,button:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:6px}
+::selection{background:#ff985872}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;width:22px;height:22px;flex-shrink:0;display:block}
+header,footer,.row,.end,.chooser,.resources div{display:flex;align-items:center;justify-content:space-between}
+header,.intro,.inside,.start,footer,.resources{padding-inline:var(--margin)}
+header{position:absolute;top:0;left:0;right:0;padding-top:max(4vh,env(safe-area-inset-top));z-index:3}
+.brand{font-size:clamp(25px,2.2vw,40px);font-weight:670;letter-spacing:-.04em}
+.brand img{width:1.34em;height:auto}
+nav,.buttons{display:flex;align-items:center;gap:34px}
+nav a,.buttons button{font-size:.94rem;font-weight:600}
+.stroke,.cta{border-radius:80px;padding:0 23px;font-size:.95rem;font-weight:660;justify-content:center;min-height:50px}
+.stroke{border:1px solid #fffaf473}
+.stroke:hover,.quiet:hover{background:#fffaf415;color:var(--paper)}
+.cta{background:var(--accent);color:#1b100a;min-height:54px;padding-inline:27px}
+.cta:hover{background:#ffb781;color:#211107;transform:translateY(-2px)}
+.intro{min-height:100svh;display:grid;grid-template-rows:1fr auto;overflow:hidden;isolation:isolate;position:relative}
+#orbit{position:absolute;left:71.5%;top:48%;width:min(66vw,103vh);aspect-ratio:1;translate:-50% -50%;z-index:-1;mix-blend-mode:screen;touch-action:pan-y;cursor:crosshair;mask-image:radial-gradient(closest-side,black 77%,transparent)}
+#orbit canvas{position:absolute;inset:0;width:100%;height:100%}
+.words{align-self:center;justify-self:start;margin:140px 0 74px;pointer-events:none;animation:open .95s var(--ease)}
+.words h1{font-size:clamp(59px,min(7.15vw,13.4vh),160px);font-weight:480}
+.words p{font-size:clamp(17px,1.42vw,24px);max-width:23em;text-wrap:pretty;line-height:1.52;color:#e3d8d1;margin:1.4em 0 1.8em}
+.buttons{pointer-events:all}
+.buttons button svg{fill:currentColor;stroke:none;width:15px}
+.end{margin-bottom:4vh}
+.end a{color:var(--secondary);font-size:.91rem}
+.end a svg{transition:transform .35s var(--ease)}
+.end a:hover svg{transform:translateY(4px)}
+.quiet{height:48px;width:48px;border:1px solid #fff7ed5c;justify-content:center;border-radius:50%}
+.quiet svg{width:18px}
+.inside,.start{border-top:1px solid var(--line);display:grid;align-content:center;min-height:98svh;gap:5vh;padding-block:10vh}
+.inside{background:#130f0d}
+h2{font-size:clamp(42px,5.25vw,100px)}
+.chooser{align-items:flex-end;gap:25px;flex-wrap:wrap}
+section nav{gap:clamp(16px,2.3vw,40px)}
+section nav button{font-size:1.03rem;font-weight:600;position:relative;color:var(--secondary)}
+section nav button::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transition:transform .44s var(--ease);transform-origin:left}
+section nav [aria-pressed=true]{color:var(--accent)}
+section nav [aria-pressed=true]::after{transform:scaleX(1)}
+.feature{display:grid;grid-template-columns:26% minmax(0,1fr);align-items:center;gap:7%}
+.feature>img,.device{display:block;width:100%;border:1px solid var(--line);border-radius:16px}
+.feature>img{max-height:68vh;object-fit:contain;background:var(--base)}
+.feature h3,.setup h3{font-size:clamp(32px,3vw,60px);margin-bottom:20px;line-height:1.15;overflow-wrap:anywhere}
+article p,li,.resources p{color:var(--secondary)}
+article a{margin-top:22px;font-size:.97rem}
+article .textlink{color:var(--accent)}
+article .textlink:hover{color:var(--paper)}
+.setup{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center;gap:7%;min-height:450px}
+.setup .screen{height:100%;display:flex;align-items:center;justify-content:center}
+.device.phone{width:auto;height:auto;max-height:560px;max-width:100%;border-radius:30px}
+article li{margin-bottom:13px;padding-left:9px}
+ol{padding-left:22px;margin:26px 0 12px}
+li::marker{font-weight:720;color:var(--accent)}
+strong{color:var(--paper);font-weight:650}
+#hostlist{border-top:1px solid var(--line);display:block;text-align:left}
+#hostlist .row{padding-block:14px;gap:10px;border-bottom:1px solid var(--line)}
+#hostlist a{margin:0;color:var(--accent);gap:7px;font-size:.9rem;white-space:nowrap}
+#hostlist span{display:flex;gap:20px;align-items:center}
+.resources{padding-block:8vh;border-top:1px solid var(--line)}
+.resources h2{font-size:clamp(36px,3.8vw,72px);margin-bottom:24px}
+.resources p{max-width:66ch}
+.resources div{justify-content:flex-start;flex-wrap:wrap;gap:10px 32px;margin-top:24px}
+.resources a{font-size:.95rem;color:var(--accent)}
+footer{border-top:1px solid var(--line);padding-block:28px;gap:20px;color:var(--secondary);font-size:.87rem}
+footer .brand{font-size:20px;color:var(--paper)}
+dialog{background:transparent;color:inherit;width:min(1180px,96vw);padding:0;border:0;overflow:auto}
+dialog::backdrop{background:#080505e8;backdrop-filter:blur(12px)}
+dialog .quiet{display:flex;margin:0 0 12px auto}
+video{width:100%;max-height:78vh;border-radius:14px;background:var(--base)}
+@keyframes open{from{transform:translateY(21px);opacity:.2}}
+@media(max-width:980px){
+ .words h1{font-size:7.6vw}
+ .words p{max-width:36vw;font-size:16px}
+ .buttons{gap:20px}
+ .feature{grid-template-columns:32% auto;gap:5%}
+ .inside,.start{min-height:auto}
+ .setup{gap:5%;grid-template-columns:1fr 1.2fr}
+}
+@media(max-width:760px){
+ :root{--margin:6vw}
+ header{padding-top:20px}
+ header nav>a:first-child{display:none}
+ header .stroke{min-height:42px;padding:0 16px;font-size:.83rem}
+ .intro{grid-template-rows:1fr auto;min-height:100svh}
+ #orbit{left:52%;top:calc(65px + 22svh);width:min(115vw,65svh)}
+ .words{margin:50svh 0 24px;align-self:end}
+ .words h1{font-size:clamp(44px,min(12vw,8.2svh),82px)}
+ .words p{font-size:1rem;margin:20px 0;max-width:26em}
+ .buttons .cta{font-size:.84rem;padding:0 18px;min-height:48px}
+ .buttons button{font-size:.86rem;gap:6px}
+ .buttons button svg{width:11px}
+ .end{margin-bottom:max(20px,env(safe-area-inset-bottom))}
+ .end .quiet{height:44px;width:44px}
+ .inside,.start{padding-block:70px;gap:32px}
+ .chooser{gap:20px}
+ .chooser nav{gap:22px;flex-wrap:wrap}
+ .chooser nav button{font-size:.95rem}
+ .feature,.setup{grid-template-columns:1fr;gap:30px}
+ .feature>img{grid-row:1;border-radius:9px}
+ .feature h3,.setup h3{font-size:1.79rem;margin-bottom:12px}
+ .device.phone{max-height:390px}
+ .resources div{gap:6px 21px}
+}
+@media(max-width:390px){
+ .words p{font-size:.92rem}
+ .buttons{gap:16px}
+ .buttons .cta,.buttons button{font-size:.8rem}
+ .chooser nav,.resources div{gap:14px}
+ .chooser nav button{font-size:.83rem}
+ #hostlist span{gap:12px}
+ #hostlist a{font-size:.76rem}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<header><a class="brand" href="#home"><img src="{{mark}}" alt="">Corona</a>
+<nav><a href="#products">The apps</a><a href="#start" class="stroke">Get Corona</a></nav></header>
+<main>
+<section class="intro" id="home">
+<div id="orbit" aria-hidden="true"></div>
+<div class="words">
+<h1>Your group,<br>your server.</h1>
+<p>Bring chats, files and events together on a computer you control. Free for your whole group.</p>
+<div class="buttons"><a class="cta" href="#start">Get started <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+<button id="watch"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 1l14 8-14 8Z"/></svg>Watch the tour</button></div>
+</div>
+<div class="end"><a href="#products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>Explore the four apps</a>
+<button id="pause" class="quiet" aria-label="Pause animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg></button></div>
+</section>
+<section class="inside" id="products">
+<div class="chooser"><h2>One account.</h2><nav aria-label="Preview product" id="apps"></nav></div>
+<div class="feature"><article id="story"></article><img id="product" alt="Web app preview"></div>
+</section>
+<section class="start" id="start">
+<div class="chooser"><h2>Get Corona.</h2><nav aria-label="Choose platform" id="platforms"></nav></div>
+<div class="setup"><div class="screen" id="illustration"></div><article id="steps"></article></div>
+</section>
+<section class="resources">
+<h2>Where your data lives</h2>
+<p>Your host stores messages, files and accounts. Keep it running for your group to connect. Each new member sees the history of the space they join. The operator can read stored content, including direct conversations. Corona has no subscriptions or tracking. A hosting provider or domain can cost extra.</p>
+<div><a href="Server.md">Server and backup guide</a><a download href="Corona-source.zip">Source code</a><a href="NOTICE.txt">Third-party notices</a><a href="https://github.com/pstpn/corona-ecosystem" target="_blank" rel="noopener">Private repository</a></div>
+</section>
+</main>
+<footer><a href="#home" class="brand"><img src="{{mark}}" alt="">Corona</a><span>Version 0.1 · Private preview</span></footer>
+<dialog id="film" aria-label="Corona tour"><button type="button" class="quiet" aria-label="Close tour"><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button><video controls playsinline preload="none" src="Corona-preview.mp4" poster="{{home}}"></video></dialog>
+<script>{{lightJS}}
+{{motionJS}}
+const ring=sculpture(document.querySelector('#orbit'),{scale:.72});
+const get=id=>document.getElementById(id);
+function updatePause(){
+ get('pause').setAttribute('aria-label',ring.paused?'Play animation':'Pause animation');
+ get('pause').querySelector('path').setAttribute('d',ring.paused?'M6 4v16l13-8Z':'M9 5v14m6-14v14');
+}
+get('pause').onclick=()=>{ring.pause(!ring.paused);updatePause()};updatePause();
+const viewer=get('film'),video=viewer.querySelector('video');
+let restart=false;
+get('watch').onclick=()=>{restart=!ring.paused;ring.pause(true);viewer.showModal();video.currentTime=0;video.play().catch(()=>{})};
+viewer.querySelector('button').onclick=()=>viewer.close();
+viewer.onclose=()=>{video.pause();if(restart)ring.pause(false);updatePause()};
+const products={
+ Spaces:['{{spaces}}','A place to meet','Create a private group, invite someone with a single-use link and see the latest files, channels and events. Switch groups with the same account.'],
+ Chat:['{{chat}}','Keep talking','Reply in a channel or start a conversation with one other person. Turn a message into an event and attach files without leaving the thread.'],
+ Drive:['{{drive}}','Find what you shared','The photo someone sent last week is already in Drive. Search by name, preview images and download the original files. Each upload can be up to 64 MiB.'],
+ Events:['{{events}}','Make a plan','See who’s coming, keep track of the meeting point and export an event to your own calendar. The time follows your device’s time zone.']
+};
+const platforms={
+ Mac:['{{mac}}','Host on your Mac',['Unzip the Mac app and open <strong>Corona</strong> on an Apple Silicon Mac with macOS 14 or later. This preview is locally signed.','Choose <strong>Explore a temporary demo</strong> to try a sample group, or <strong>Start and open</strong> to create your own.','To connect phones on your Wi-Fi, enable <strong>Nearby</strong> before starting. Open your account in the browser to get a pairing code.'],'Corona-Mac.zip','Get the Mac app'],
+ Android:['{{android}}','Join on Android',['Install the signed preview APK on Android 8 or later. This is a private test build.','Scan the code shown by the host or paste an invitation into Corona. Check the server address before signing in.','Create an account for the invitation or sign in with your existing handle. All four products share one app.'],'Corona-Android-preview.apk','Get the Android APK'],
+ 'iPhone & iPad':['{{ios}}','Open in Xcode',['For a physical device, open the iOS project in Xcode, choose your own signing team and run it on iOS 17 or later.','For a Mac test, unzip the Simulator build and drag the app into a running iPhone simulator.','Use the same server as your group. A browser on a trusted HTTPS server also works.'],'Corona-iOS-project.zip','Get the iOS project'],
+ Servers:['','Choose a computer',['Extract the matching archive. On Windows, run <strong>Start.bat</strong>. On Linux or macOS, run <strong>./start.sh</strong> in the extracted folder.','Keep the server open. Use <strong>127.0.0.1:7474</strong> on the host computer.','Read the server guide for phone pairing, HTTPS, storage and backups.'],'Server.md','Read the server guide']
+};
+function choose(id,items,select){
+ const parent=get(id);
+ for(const name of Object.keys(items)){
+  const btn=document.createElement('button');btn.textContent=name;parent.append(btn);
+  btn.onclick=()=>{
+   for(const other of parent.children)other.setAttribute('aria-pressed',String(other===btn));
+   select(name,items[name]);
+  };
+ }
+ parent.firstElementChild.click();
+}
+const animate=el=>{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{opacity:.55,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)'})};
+choose('apps',products,(key,[image,title,detail])=>{
+ get('product').src=image;get('product').alt='Corona '+key+' in the sample photography group';
+ get('story').innerHTML=`<h3>${title}</h3><p>${detail}</p><a class="textlink" href="#start">Set up Corona <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>`;
+ animate(get('story'));animate(get('product'));
+});
+choose('platforms',platforms,(name,[image,title,steps,link,label])=>{
+ get('illustration').innerHTML=image?`<img class="device ${name==='Mac'?'':'phone'}" src="${image}" alt="Corona on ${name}">`:`<div id="hostlist" style="width:100%">${[['Windows','windows'],['Linux','linux'],['macOS','darwin']].map(([os,prefix])=>`<div class="row"><strong>${os}</strong><span><a download href="Servers/corona-${prefix}-amd64.zip">x64 ZIP</a><a download href="Servers/corona-${prefix}-arm64.zip">ARM64 ZIP</a></span></div>`).join('')}</div>`;
+ get('steps').innerHTML=`<h3>${title}</h3><ol>${steps.map(text=>`<li>${text}</li>`).join('')}</ol><a class="cta" ${name==='Servers'?'':'download'} href="${link}">${label}</a>`+(name==='iPhone & iPad'?'<br><a class="textlink" download href="Corona-iOS-Simulator.zip">Get Simulator build</a>':'');
+ animate(get('steps'));animate(get('illustration'));
+});
+</script></body></html>

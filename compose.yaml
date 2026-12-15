@@ -1,0 +1,36 @@
+services:
+  corona:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - workspace:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - private
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      CORONA_DOMAIN: ${CORONA_DOMAIN:?Specify a hostname with DNS pointing to your server}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - configuration:/config
+    depends_on:
+      - corona
+    networks:
+      - private
+      - edge
+networks:
+  private:
+    internal: true
+  edge:
+volumes:
+  workspace:
+  certificates:
+  configuration:

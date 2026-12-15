@@ -1,39 +1,97 @@
 import XCTest
 
-final class CoronaUITests:XCTestCase {
-    private func capture(_ name:String) {
-        let shot=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
-        shot.name=name
-        shot.lifetime = .keepAlways
-        add(shot)
+final class CoronaUITests: XCTestCase {
+  private func capture(_ name: String) {
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+  @MainActor private func exerciseHistory(_ app: XCUIApplication) async throws {
+    let source = URL(string: "http://127.0.0.1:7480/api/v1")!
+    let network = URLSession(configuration: .ephemeral)
+    func post(_ path: String, _ payload: [String: Any], token: String = "") async throws -> [String:
+      Any]
+    {
+      var request = URLRequest(url: source.appendingPathComponent(path))
+      request.httpMethod = "POST"
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.setValue("native", forHTTPHeaderField: "X-Corona-Client")
+      if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+      request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+      let (bytes, response) = try await network.data(for: request)
+      guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw URLError(.badServerResponse)
+      }
+      return try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
     }
-    func testDemoRoundTrip() {
-        continueAfterFailure=false
-        let app=XCUIApplication()
-        app.launch()
-        if app.buttons["Local test server"].waitForExistence(timeout:4){
-            app.buttons["Local test server"].tap()
-            XCTAssertTrue(app.buttons["Open demo"].waitForExistence(timeout:10))
-            app.buttons["Open demo"].tap()
-        }
-        XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout:15))
-        capture("Spaces")
-        app.tabBars.buttons["Chat"].tap()
-        let field=app.textFields["Message"]
-        XCTAssertTrue(field.waitForExistence(timeout:6))
-        capture("Chat")
-        field.tap()
-        let content="Field test "+UUID().uuidString.prefix(6)
-        field.typeText(String(content))
-        app.buttons["Send message"].tap()
-        XCTAssertTrue(app.staticTexts[String(content)].waitForExistence(timeout:8))
-        if app.buttons["Hide keyboard"].exists{app.buttons["Hide keyboard"].tap()}
-        app.tabBars.buttons["Drive"].tap()
-        XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout:8))
-        capture("Drive")
-        app.tabBars.buttons["Events"].tap()
-        XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout:8))
-        capture("Events")
-        app.tabBars.buttons["Spaces"].tap()
+    let login = try await post("demo", [:])
+    let key = try XCTUnwrap(login["token"] as? String)
+    func markers() async throws -> (Int, Int) {
+      var request = URLRequest(url: source.appendingPathComponent("spaces/1"))
+      request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+      let (bytes, _) = try await network.data(for: request)
+      let group = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+      let channels = try XCTUnwrap(group["rooms"] as? [[String: Any]])
+      return (
+        try XCTUnwrap(channels.first?["lastRead"] as? Int),
+        try XCTUnwrap(channels.first?["latest"] as? Int)
+      )
     }
+    let route = "spaces/1/rooms/1/messages"
+    let batch = String(UUID().uuidString.prefix(6))
+    for index in 1...23 {
+      _ = try await post(
+        route, ["text": "Gallery selection " + batch + " · " + String(index)], token: key)
+    }
+    let last = "Gallery selection " + batch + " · 23"
+    XCTAssertTrue(app.staticTexts[last].waitForExistence(timeout: 12))
+    app.swipeDown()
+    app.swipeDown()
+    let message = "New arrival " + batch
+    _ = try await post(route, ["text": message], token: key)
+    let jump = app.buttons["New messages"]
+    XCTAssertTrue(jump.waitForExistence(timeout: 8))
+    XCTAssertFalse(app.staticTexts[message].isHittable)
+    let whileReading = try await markers()
+    XCTAssertLessThan(whileReading.0, whileReading.1)
+    jump.tap()
+    XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 8))
+    try await Task.sleep(nanoseconds: 500_000_000)
+    let atEnd = try await markers()
+    XCTAssertEqual(atEnd.0, atEnd.1)
+    _ = try await post("logout", [:], token: key)
+  }
+  @MainActor func testDemoRoundTrip() async throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture"]
+    app.launch()
+    if app.buttons["Local test server"].waitForExistence(timeout: 4) {
+      app.buttons["Local test server"].tap()
+      XCTAssertTrue(app.buttons["Open demo"].waitForExistence(timeout: 10))
+      app.buttons["Open demo"].tap()
+    }
+    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 15))
+    capture("Spaces")
+    app.tabBars.buttons["Chat"].tap()
+    let field = app.textFields["Message"]
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    capture("Chat")
+    field.tap()
+    let content = "Field test " + UUID().uuidString.prefix(6)
+    field.typeText(String(content))
+    app.buttons["Send message"].tap()
+    XCTAssertTrue(app.staticTexts[String(content)].waitForExistence(timeout: 8))
+    if app.buttons["Hide keyboard"].exists { app.buttons["Hide keyboard"].tap() }
+    app.tabBars.buttons["Drive"].tap()
+    XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout: 8))
+    capture("Drive")
+    app.tabBars.buttons["Events"].tap()
+    XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout: 8))
+    capture("Events")
+    app.tabBars.buttons["Chat"].tap()
+    try await exerciseHistory(app)
+    app.tabBars.buttons["Spaces"].tap()
+  }
 }

@@ -1,22 +1,26 @@
 // A closed family of twisted filaments. One draw call traces the filaments,
 // another distributes bright, drifting embers around their paths.
-function makeLight(canvas, target=canvas, options={}){
- const gl=canvas.getContext("webgl2",{alpha:false,antialias:false,depth:false});
- if(!gl)return drawFallback(canvas,target);
- const program=(vertex,fragment)=>{
-  const p=gl.createProgram();
-  for(const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
-   const s=gl.createShader(kind);
-   gl.shaderSource(s,"#version 300 es\nprecision highp float; precision highp int;\n"+src);
-   gl.compileShader(s);
-   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
-   gl.attachShader(p,s);
-  }
-  gl.linkProgram(p);
-  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
-  return p;
- };
- const filaments=program(`
+function makeLight(canvas, target = canvas, options = {}) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+  if (!gl) return drawFallback(canvas, target);
+  const program = (vertex, fragment) => {
+    const p = gl.createProgram();
+    for (const [kind, src] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const s = gl.createShader(kind);
+      gl.shaderSource(s, '#version 300 es\nprecision highp float; precision highp int;\n' + src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    return p;
+  };
+  const filaments = program(
+    `
  uniform float t,force,pulse,scale,ratio,lines;
  uniform int sparks;
  uniform vec2 center,tilt;
@@ -60,7 +64,8 @@ function makeLight(canvas, target=canvas, options={}){
     gl_PointSize=1.+2.6*pow(hash(seed+1.),10.);
    }
    power*=1.+force*.9+pulse*.7;
- }`,`
+ }`,
+    `
  in float power;
  uniform int sparks;
  out vec4 light;
@@ -68,13 +73,16 @@ function makeLight(canvas, target=canvas, options={}){
    float a=power;
    if(sparks==1)a*=1.-smoothstep(.15,.55,length(gl_PointCoord-.5));
    light=vec4(a,0.,0.,1.);
- }`);
- const tone=program(`
+ }`
+  );
+  const tone = program(
+    `
  out vec2 uv;
  void main(){
    uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
    gl_Position=vec4(uv*2.-1.,0.,1.);
- }`,`
+ }`,
+    `
  uniform sampler2D ink;
  uniform float force,pulse;
  in vec2 uv;
@@ -89,57 +97,98 @@ function makeLight(canvas, target=canvas, options={}){
    c+=vec3(.48,.074,.006)*glow;
    c+=grain*(.018+.063*min(glow,1.));
    color=vec4(c,1.);
- }`);
- const texture=gl.createTexture(), buffer=gl.createFramebuffer();
- gl.bindTexture(gl.TEXTURE_2D,texture);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
- gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
- gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
- const locations={};
- for(const key of ['lines','t','force','pulse','tilt','center','scale','ratio','sparks'])locations[key]=gl.getUniformLocation(filaments,key);
- return (time,x,y,f,p)=>{
-  const width=target.clientWidth,height=target.clientHeight;
-  if(!width||!height)return;
-  const d=Math.min(devicePixelRatio||1,options.pixelRatio||1.5,Math.sqrt(2050000/(width*height)));
-  const W=Math.round(width*d),H=Math.round(height*d),ratio=W/H,portrait=ratio<.92;
-  if(canvas.width!==W||canvas.height!==H){
-   canvas.width=W;canvas.height=H;
-   gl.viewport(0,0,W,H);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,null);
-  }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);gl.useProgram(filaments);
-  gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-  gl.uniform1f(locations.t,time);gl.uniform1f(locations.force,f);gl.uniform1f(locations.pulse,p);
-  gl.uniform2f(locations.center,options.x??0,options.y??0);
-  gl.uniform2f(locations.tilt,x,y);
-  gl.uniform1f(locations.ratio,ratio);
-  gl.uniform1f(locations.scale,Math.min(1,ratio)*(options.scale||.80));
-  const lines=Math.max(210,Math.min(960,Math.round(Math.min(W,H)*1.12)));
-  gl.uniform1f(locations.lines,lines);
-  gl.uniform1i(locations.sparks,0);gl.drawArraysInstanced(gl.LINE_STRIP,0,481,lines);
-  gl.uniform1i(locations.sparks,1);gl.drawArrays(gl.POINTS,0,Math.floor(lines*44));
-  gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.useProgram(tone);gl.drawArrays(gl.TRIANGLES,0,3);
- };
+ }`
+  );
+  const texture = gl.createTexture(),
+    buffer = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  const locations = {};
+  for (const key of ['lines', 't', 'force', 'pulse', 'tilt', 'center', 'scale', 'ratio', 'sparks'])
+    locations[key] = gl.getUniformLocation(filaments, key);
+  return (time, x, y, f, p) => {
+    const width = target.clientWidth,
+      height = target.clientHeight;
+    if (!width || !height) return;
+    const d = Math.min(
+      devicePixelRatio || 1,
+      options.pixelRatio || 1.5,
+      Math.sqrt(2050000 / (width * height))
+    );
+    const W = Math.round(width * d),
+      H = Math.round(height * d),
+      ratio = W / H,
+      portrait = ratio < 0.92;
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+      gl.viewport(0, 0, W, H);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, W, H, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.useProgram(filaments);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(locations.t, time);
+    gl.uniform1f(locations.force, f);
+    gl.uniform1f(locations.pulse, p);
+    gl.uniform2f(locations.center, options.x ?? 0, options.y ?? 0);
+    gl.uniform2f(locations.tilt, x, y);
+    gl.uniform1f(locations.ratio, ratio);
+    gl.uniform1f(locations.scale, Math.min(1, ratio) * (options.scale || 0.8));
+    const lines = Math.max(210, Math.min(960, Math.round(Math.min(W, H) * 1.12)));
+    gl.uniform1f(locations.lines, lines);
+    gl.uniform1i(locations.sparks, 0);
+    gl.drawArraysInstanced(gl.LINE_STRIP, 0, 481, lines);
+    gl.uniform1i(locations.sparks, 1);
+    gl.drawArrays(gl.POINTS, 0, Math.floor(lines * 44));
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.useProgram(tone);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
 }
-function drawFallback(canvas,target=canvas){
- const ctx=canvas.getContext("2d");
- return (t,x,y,f,p)=>{
-  const w=target.clientWidth,h=target.clientHeight,m=w<h; if(!w||!h||!ctx)return;
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(w*.5,h*.5);ctx.rotate(-.43+x*.2);ctx.scale(1,.8+y*.1);
-  ctx.globalCompositeOperation="lighter";
-  for(let i=0;i<320;i++){
-   ctx.beginPath();
-   for(let j=0;j<=300;j++){
-    const a=2*Math.PI*j/300,v=i*.01963,a1=a*2+v+t*.3;
-    const r=Math.min(w,h)*(.347+.088*Math.sin(a1)+.055*Math.cos(3*a+v*4-t*.6)+.02*Math.sin(a*7+v*8+t))*(1-f*.22+p*.17);
-    ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
-   }
-   ctx.strokeStyle='rgba(255,87,23,'+(.085+f*.08)+')';ctx.stroke();
-  }
-  ctx.restore();
- };
+function drawFallback(canvas, target = canvas) {
+  const ctx = canvas.getContext('2d');
+  return (t, x, y, f, p) => {
+    const w = target.clientWidth,
+      h = target.clientHeight,
+      m = w < h;
+    if (!w || !h || !ctx) return;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(-0.43 + x * 0.2);
+    ctx.scale(1, 0.8 + y * 0.1);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 320; i++) {
+      ctx.beginPath();
+      for (let j = 0; j <= 300; j++) {
+        const a = (2 * Math.PI * j) / 300,
+          v = i * 0.01963,
+          a1 = a * 2 + v + t * 0.3;
+        const r =
+          Math.min(w, h) *
+          (0.347 +
+            0.088 * Math.sin(a1) +
+            0.055 * Math.cos(3 * a + v * 4 - t * 0.6) +
+            0.02 * Math.sin(a * 7 + v * 8 + t)) *
+          (1 - f * 0.22 + p * 0.17);
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.strokeStyle = 'rgba(255,87,23,' + (0.085 + f * 0.08) + ')';
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
 }

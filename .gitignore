@@ -21,5 +21,15 @@ dist/
 coverage/
 reports/
 runtime/
+PhoneInvite.png
+nearby.pem
+*.db
+*.db-wal
+*.db-shm
+*.xcresult
+*.log
+*.local
+.idea/
+android/app/release/
 test-results/
 playwright-report/

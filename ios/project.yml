@@ -27,6 +27,8 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Scan a Corona invitation or Nearby pairing code.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connect to your group’s Corona server on the local network.
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
   CoronaUITests:
     type: bundle.ui-testing
     platform: iOS

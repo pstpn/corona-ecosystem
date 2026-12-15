@@ -301,6 +301,14 @@ func website() http.Handler {
 			return err
 		}
 		a := asset{raw: data, typ: mime.TypeByExtension(filepath.Ext(path))}
+		switch filepath.Ext(path) {
+		case ".js":
+			a.typ = "text/javascript; charset=utf-8"
+		case ".css":
+			a.typ = "text/css; charset=utf-8"
+		case ".woff2":
+			a.typ = "font/woff2"
+		}
 		if strings.HasSuffix(path, ".webmanifest") {
 			a.typ = "application/manifest+json"
 		}
@@ -350,6 +358,7 @@ func main() {
 	key := flag.String("key", "", "TLS private key file")
 	dev := flag.Bool("allow-http", false, "Permit HTTP on a trusted test network")
 	nearbyAddr := flag.String("nearby", "", "Optional native HTTPS address on one private IPv4 interface")
+	launch := flag.Bool("open", false, "Open a local browser after startup")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
@@ -419,6 +428,9 @@ func main() {
 		scheme = "https"
 	}
 	fmt.Printf("Corona %s at %s://%s\n", version, scheme, listener.Addr())
+	if *launch && local && !*proxy && *cert == "" {
+		go launchBrowser(scheme + "://" + listener.Addr().String())
+	}
 	if s.demo {
 		fmt.Println("Temporary demonstration. Data is discarded on exit.")
 	} else {
