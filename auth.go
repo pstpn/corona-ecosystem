@@ -227,6 +227,7 @@ func (s *server) logout(c request) error {
 	if err != nil {
 		return err
 	}
+	s.dropCalls(0, 0, string(digest(s.token(c.r))))
 	http.SetCookie(c.w, &http.Cookie{Name: s.cookieName(), Value: "", HttpOnly: true, Secure: s.secure, Path: "/", MaxAge: -1})
 	return ok(c.w)
 }

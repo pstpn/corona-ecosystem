@@ -111,7 +111,21 @@ class MainActivity : ComponentActivity() {
                             )
                             TextButton(onClick = hub::logout) { Text("Sign out") }
                         }
-                    } else Workspace(hub)
+                    } else if (hub.callTarget != null) CallSurface(hub, hub.callTarget!!)
+                    else {
+                        val tone = productTones[hub.tab]
+                        MaterialTheme(
+                            colorScheme =
+                                scheme.copy(
+                                    primary = tone,
+                                    secondary = tone,
+                                    secondaryContainer = tone.copy(alpha = .16f),
+                                    onSecondaryContainer = tone,
+                                )
+                        ) {
+                            Workspace(hub)
+                        }
+                    }
                 }
                 if (hub.problem.isNotEmpty()) {
                     AlertDialog(
@@ -152,7 +166,7 @@ fun Brand() {
 }
 
 @Composable
-fun Glow(height: Int = 218) {
+fun Glow(height: Int = 218, ink: Color = Warm) {
     val ctx = LocalContext.current
     val reduced = remember {
         Settings.Global.getFloat(
@@ -186,7 +200,7 @@ fun Glow(height: Int = 218) {
         drawCircle(
             brush =
                 Brush.radialGradient(
-                    listOf(Color.Transparent, Color(0x30F15A0C), Color.Transparent),
+                    listOf(Color.Transparent, ink.copy(alpha = .135f), Color.Transparent),
                     center,
                     scale.toFloat() * 1.14f,
                 ),
@@ -221,7 +235,7 @@ fun Glow(height: Int = 218) {
                 if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 if (j % 17 == 0 && i % 4 == 0)
                     drawCircle(
-                        Warm.copy(alpha = .68f),
+                        ink.copy(alpha = .68f),
                         .49.dp.toPx(),
                         Offset(
                             x + fuzz.toFloat() * 22.dp.toPx(),
@@ -230,11 +244,13 @@ fun Glow(height: Int = 218) {
                     )
             }
             paint.strokeWidth = .65.dp.toPx()
-            paint.setARGB((51 + 16 * fuzz).toInt(), 255, (77 + 24 * sin(4 * v)).toInt(), 17)
+            if (ink == Warm)
+                paint.setARGB((51 + 16 * fuzz).toInt(), 255, (77 + 24 * sin(4 * v)).toInt(), 17)
+            else paint.setARGB((48 + 14 * fuzz).toInt(), 136, (85 + 23 * sin(4 * v)).toInt(), 255)
             canvas.drawPath(path, paint)
             if (i % 3 == 0) {
                 paint.strokeWidth = 4.dp.toPx()
-                paint.setARGB(9, 240, 48, 3)
+                if (ink == Warm) paint.setARGB(9, 240, 48, 3) else paint.setARGB(9, 90, 54, 220)
                 canvas.drawPath(path, paint)
             }
         }
@@ -504,11 +520,15 @@ private fun SignIn(h: Hub) {
     }
 }
 
-val labels = listOf("Spaces", "Chat", "Drive", "Events")
+val labels = listOf("Spaces", "Chat", "Drive", "Events", "Calls")
 
 @Composable
 fun AppSymbol(index: Int) {
-    val tint = LocalContentColor.current
+    val tint = productTones[index]
+    if (index == 4) {
+        Icon(Icons.Outlined.Phone, null, tint = tint)
+        return
+    }
     Canvas(Modifier.size(24.dp)) {
         val ratio = size.width / 24
         val stroke = Stroke(width = 1.8f * ratio, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -589,7 +609,15 @@ fun Workspace(h: Hub) {
                             NavigationRailItem(
                                 selected = i == h.tab,
                                 onClick = { h.openTab(i) },
-                                icon = { AppSymbol(i) },
+                                icon = {
+                                    if (i == 4 && h.calls.isNotEmpty()) {
+                                        BadgedBox(
+                                            badge = { Badge { Text(h.calls.size.toString()) } }
+                                        ) {
+                                            AppSymbol(i)
+                                        }
+                                    } else AppSymbol(i)
+                                },
                                 label = { Text(title) },
                             )
                         }
@@ -619,6 +647,10 @@ fun Workspace(h: Hub) {
                         } else
                             Text(labels[h.tab], fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
+                        if (h.space.id != 0L && h.tab == 0)
+                            IconButton(onClick = { h.searching = true }) {
+                                Icon(Icons.Outlined.Search, "Search this space")
+                            }
                         if (h.tab == 0) {
                             IconButton(onClick = { h.panel("spaces") }) {
                                 Icon(Icons.AutoMirrored.Outlined.List, "Switch space")
@@ -629,6 +661,10 @@ fun Workspace(h: Hub) {
                                 }
                             }
                         } else if (h.space.id != 0L) {
+                            if (h.tab == 1)
+                                IconButton(onClick = { h.room?.let(h::call) }) {
+                                    Icon(Icons.Outlined.Phone, "Call channel", tint = Sky)
+                                }
                             if (h.tab == 1 || h.tab == 3)
                                 IconButton(onClick = { h.panel("plan") }) {
                                     Icon(Icons.Outlined.DateRange, "Plan event")
@@ -650,7 +686,8 @@ fun Workspace(h: Hub) {
                                     0 -> Spaces(h)
                                     1 -> Chat(h)
                                     2 -> Drive(h)
-                                    else -> Events(h)
+                                    3 -> Events(h)
+                                    else -> Calls(h)
                                 }
                         }
                     }
@@ -663,14 +700,22 @@ fun Workspace(h: Hub) {
                                 NavigationBarItem(
                                     selected = i == h.tab,
                                     onClick = { h.openTab(i) },
-                                    icon = { AppSymbol(i) },
+                                    icon = {
+                                        if (i == 4 && h.calls.isNotEmpty()) {
+                                            BadgedBox(
+                                                badge = { Badge { Text(h.calls.size.toString()) } }
+                                            ) {
+                                                AppSymbol(i)
+                                            }
+                                        } else AppSymbol(i)
+                                    },
                                     label = { Text(title) },
                                 )
                             }
                         }
                 }
             }
-            if (h.screen.isNotEmpty()) Sheet(h)
+            if (h.searching) SearchSpace(h) else if (h.screen.isNotEmpty()) Sheet(h)
         }
     }
 }

@@ -1,0 +1,17 @@
+# Optional extension for a host with a reachable IPv4 address.
+services:
+  corona:
+    command:
+      - -listen
+      - 0.0.0.0:7474
+      - -data
+      - /data
+      - -proxy
+      - -relay-ip
+      - ${CORONA_RELAY_IP:?Set the host IPv4 address reachable by your clients}
+    networks:
+      - private
+      - edge
+    ports:
+      - "3478:3478/tcp"
+      - "3478:3478/udp"

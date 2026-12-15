@@ -66,6 +66,9 @@ func (s *server) pauseChat(c request) error {
 	if err != nil {
 		return err
 	}
+	if body.Paused {
+		s.dropCalls(c.sid, 0, "")
+	}
 	s.broadcast(update{Kind: "space", Space: c.sid})
 	return ok(c.w)
 }

@@ -3,6 +3,8 @@
 !go.sum
 !*.go
 !schema.sql
+!search
+!search/index.wasm
 !samples
 !samples/**
 !web

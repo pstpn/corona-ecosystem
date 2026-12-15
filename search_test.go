@@ -1,0 +1,89 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestSearchIsolationAndFreshness(t *testing.T) {
+	s, h := fixture(t)
+	defer s.searches.close()
+	a := setup(t, h)
+	b := addMember(t, h, a)
+	const endpoint = "/spaces/1/search"
+	find := func(term string) obj { return api(t, h, "POST", endpoint, b, obj{"query": term}, 200) }
+	api(t, h, "POST", "/spaces/1/rooms/1/messages", a, obj{"text": "Место встречи — набережная реки"}, 200)
+	if n := find("ВСТРЕЧИ")["total"].(float64); n != 1 {
+		t.Fatal(n)
+	}
+	if !find("встречи")["coverage"].(obj)["cached"].(bool) {
+		t.Fatal("warm index not reused")
+	}
+	api(t, h, "PATCH", "/spaces/1/messages/1", a, obj{"text": "Relocated to the square"}, 200)
+	if n := find("встречи")["total"]; n != float64(0) {
+		t.Fatal("edit not indexed")
+	}
+	api(t, h, "POST", "/spaces/1/files?name=plan.md", b, []byte("Lanterns on the lakeshore"), 200)
+	if r := find("lakeshore")["results"].([]any); len(r) != 1 || r[0].(obj)["kind"] != "file" {
+		t.Fatal(r)
+	}
+	api(t, h, "POST", "/spaces/1/direct", a, obj{"user": 2}, 200)
+	api(t, h, "POST", "/spaces/2/rooms/2/messages", a, obj{"text": "confidential sample"}, 200)
+	if find("confidential")["total"] != float64(0) {
+		t.Fatal("private message in group results")
+	}
+	api(t, h, "DELETE", "/spaces/1/members/2", a, nil, 200)
+	api(t, h, "POST", endpoint, b, obj{"query": "lakeshore"}, 403)
+}
+func TestSearchRelationships(t *testing.T) {
+	s, h := fixture(t)
+	defer s.searches.close()
+	a := setup(t, h)
+	if err := os.MkdirAll(filepath.Join(s.dir, "search"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "search", "1.txt"), []byte("meteor telescope\ncamp fire\nred moon\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"meteor", "telescope", "camp fire", "red moon"} {
+		api(t, h, "POST", "/spaces/1/rooms/1/messages", a, obj{"text": text}, 200)
+	}
+	answer := api(t, h, "POST", "/spaces/1/search", a, obj{"query": "meteor", "related": true, "kind": "message"}, 200)
+	hits := answer["results"].([]any)
+	if len(hits) != 2 || hits[1].(obj)["related"] != true || hits[1].(obj)["detail"] != "telescope" {
+		t.Fatal(answer)
+	}
+}
+func BenchmarkSearch(b *testing.B) {
+	s, err := openServer(b.TempDir())
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.db.Close()
+	defer s.searches.close()
+	if err = s.seed(); err != nil {
+		b.Fatal(err)
+	}
+	tx, _ := s.db.Begin()
+	for i := range 5000 {
+		text := fmt.Sprintf("Photograph ridge at point%d in area%d with group%d", i%320, i%25, i%81)
+		if _, err = tx.Exec("INSERT INTO messages(room,user,text,created) VALUES(1,1,?,?)", text, millis()); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		b.Fatal(err)
+	}
+	ctx := b.Context()
+	if _, err = s.queryCatalog(ctx, 1, "point31 group5", 0, 1); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err = s.queryCatalog(ctx, 1, fmt.Sprintf("point%d group%d", i%320, i%81), 0, 1); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

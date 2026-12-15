@@ -1,36 +1,46 @@
 # Verification notes
 
-Private preview 0.1.0, 15 December 2026.
+Corona 0.2.0 · Private preview · 15 December 2026
 
-## Tested here
+## Tested
 
 | Surface | Checks |
 | --- | --- |
-| Server | Go formatting, module checksums, vet, integration suite and race detector. Account and cookie lifecycle, membership, invitations, isolated direct conversations, pause rules, attachments, calendar escaping and ZIP export |
-| Browser | The same two-person workflow passed on Chromium, WebKit and Firefox via Playwright. Checked the five main screens at 320, 390, 820, 1024 and 1440 pixels wide. Also ran keyboard navigation and axe-core checks on the main views, invitation dialog and download guide with reduced motion and WebGL disabled at 360 and 1440 pixels. No automated violations were reported in those views |
-| iOS | Xcode builds for iOS hardware and Simulator. UI tests on an iPhone 18 Pro simulator with iOS 27 covered connecting, sending, moving among all four products, preserving history position, and read markers |
-| Android | Native app installed on an Android 15 ARM64 emulator. Verified the sample group, QR scan through a virtual camera, fresh registration, chat, shared images, events, scrolling and receipt changes. Android lint completed with 0 errors and 12 warnings. The signed preview APK passed verification |
-| Interoperability | Browser owner, Android member and iPhone member joined the same fresh group using separate accounts. The mobile connections used the Nearby TLS listener on loopback. Both native clients also recovered automatically after an interrupted connection to the restored server. The iPhone test decoded a QR image with Apple’s image-reading APIs. A browser photo and event reached Android |
-| Restore | Stopped the test server, archived the full folder, restored to a fresh folder and reopened it using the packaged server. Verified the three accounts, 57 channel items, event, file contents, pairing identity and consumed invitation |
-| Mac | Local signing and signature verification. Application launched two isolated servers, checked their status, stopped them and wrote a valid ZIP backup |
-| Portability | Built the standalone server for macOS, Linux and Windows on x64 and ARM64. Ran both Mac targets on Apple Silicon, using Rosetta for the Intel binary. Started the Linux ARM64 binary and checked its status under the Android emulator’s Linux kernel. Validated the Compose configuration |
+| Mac | Built the launcher and embedded server for arm64 and x86_64. The host started two isolated servers, issued an invitation, joined through a separate guest process, registered a visitor, searched and shut down. Generated a data backup and a separate application ZIP. Extracted the ZIP and verified the app signature and both executables. The app archive contained no server data |
+| Server | Go module verification, vet and 18 tests under the race detector. Account and invitation lifecycle, direct conversations, file ownership, calendar, export, trusted pairing, guest access, isolation, cache invalidation, call membership, capacity, logout and relay separation |
+| Search | Four Rust tests, Go integration checks against the embedded WebAssembly module, Cyrillic and Latin terms, edits, text attachments, related matches and a 5,018-record scale test. [Routing evaluation](Search.md) covers the separate 1,000-query comparison |
+| Browser | Two-user messaging, replies, reactions, event responses, downloads, channels and permission boundaries in Chromium, WebKit and Firefox. Search and five products at 320, 390, 820, 1024 and 1440 pixels. Keyboard and axe-core checks on the main views, invitation dialog, search and local guide with reduced motion and WebGL disabled at 360 and 1440 pixels |
+| Calls | Three- and six-person Chromium calls with synthetic audio and video, changing media state, a synthetic canvas as screen capture, minimizing, leaving and releasing tracks. Ran direct and with a verified relay-to-relay candidate pair. At six participants, all 15 connections were established and each browser received at least four audio streams. One participant was listen-only. Separate WebKit and Firefox guests joined a Chrome host through Nearby, switched spaces, received audio bytes, decoded video frames and sent messages |
+| iOS | Built a release for Simulator and an unsigned hardware target. Two automated UI tests on an iPhone 18 Pro simulator with iOS 27 covered connecting, searching, joining and ending a listen-only call, sending, navigating all five products, preserving history position and read markers |
+| Android | Built a preview APK and release bundle. Verified the preview signature. On an Android 15 ARM64 emulator, checked the new navigation, search and a WebRTC call with synthetic capture. Chrome received audio bytes and decoded video frames. Android lint reported zero errors and four warnings about dependency, SDK or style choices |
+| Upgrade | Created a disposable 0.1 group, backed it up, opened the data with 0.2 and verified both existing sessions, a message, the original attachment, event responses and the Nearby certificate authority. Used an outstanding 0.1 invitation, searched the old content and joined a call. Restarted 0.2 to check that live call state was discarded, then reopened the untouched backup on 0.1 |
+| Portability | Built the standalone server for macOS, Linux and Windows on x64 and ARM64. Ran both Mac targets on Apple Silicon, using Rosetta for the Intel binary. Validated the base and optional relay Compose configuration |
 
 ## Measuring speed
 
-The test starts a new loopback server and signs in two clients. The sender writes a message. The receiving client waits for the stream and fetches the new row. The clock stops when the second client has read the JSON. Every response is compared with the submitted text. Ten warm-up samples are discarded.
+The message test starts a new loopback server and signs in two clients. The sender writes a message. The receiver waits for the update stream and fetches the new row. The clock stops when the second client reads the JSON. Every response is compared with the submitted text. Ten warm-up samples are discarded.
 
-For the packaged ARM64 server, 1,000 sequential messages on this Mac took **3.70 ms median**, **5.72 ms at the 95th percentile** and **12.44 ms at the 99th percentile**. An earlier 200-message run had a median of 0.81 ms. The tests ran under different machine loads. These local measurements exclude rendering and real network delays. They do not measure throughput under concurrent group traffic.
+| Packaged server on Apple M3 Pro | Measured messages | Median | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| macOS arm64 | 1,000 | 0.84 ms | 1.83 ms | 2.88 ms |
+| macOS x86_64 via Rosetta | 1,000 | 1.12 ms | 2.54 ms | 4.20 ms |
 
-## Run the checks
+In a separate run, building the local search index and performing the first lookup on 5,018 synthetic and sample records took 152 ms. The next 500 varied queries averaged 0.111 ms per in-process lookup with a warm index. These are single-machine measurements without race instrumentation, screen rendering, remote network delay or concurrent production load. Browser search also waits briefly for typing to settle.
 
-Install Go 1.26 and Node 22 or later. Run `bash scripts/check.sh` from the project root. Add `go test -race ./...` on a supported development host. For a longer latency run use `ROUNDS=1000 CORONA_BINARY=./build/corona node tests/latency.cjs`.
+## Repeat the checks
 
-For browser tests, make the Playwright Node module and matching browsers available. Then run `bash scripts/check.sh --browsers`. Use `CHROME_CHANNEL=chrome` to test an installed Chrome. During the macOS 27 Firefox check the runner needed a fresh, isolated application-data directory as described in [Playwright issue 42768](https://github.com/microsoft/playwright/issues/42768). No personal browser profile is required.
+Install Go 1.26 and Node 22 or later. Run `bash scripts/check.sh` from the source root. Add `go test -race -count=1 ./...` on a supported development host. For a longer latency run use `ROUNDS=1000 CORONA_BINARY=./build/corona node tests/latency.cjs`. The test runner reports the architecture of Node. Inspect the executable independently when using emulation.
 
-For iOS, start `./build/corona -demo -listen 127.0.0.1:7480 -nearby 127.0.0.1:7443`. Open the Xcode project and run `CoronaUITests` on an isolated simulator. The optional `PhoneInviteTests` needs a single-use fixture called `PhoneInvite.png` in the test bundle from an expendable loopback group called Ridge Club. Keep this file local. The test skips when the fixture is absent.
+Make the Playwright Node module and matching engines available, then run `bash scripts/check.sh --browsers`. Use `CHROME_CHANNEL=chrome` to test an installed Chrome. During the macOS 27 Firefox check the runner needed a fresh, isolated application-data directory as described in [Playwright issue 42768](https://github.com/microsoft/playwright/issues/42768). No personal profile or real capture device is needed.
 
-For Android, run `./gradlew :app:lintDebug :app:assembleDebug :app:bundleRelease` from `android`. A debug emulator can reach a demo on the host through `adb reverse tcp:7480 tcp:7480`. If testing Nearby on loopback, also forward `7443`. Use the local test shortcut in the emulator or scan a code. Remove these forwards after testing.
+Set `FULL_CALL=1` when running `node tests/calls.cjs` to exercise six participants. Set `RELAY=1` as well to require the integrated relay. These checks use the `CORONA_BINARY` executable. For a version upgrade test, set `PREVIOUS_CORONA_BINARY` and `CORONA_BINARY` to the two executables, then run `node tests/upgrade.cjs`. The script creates and removes its own temporary server directories.
+
+For macOS, run `bash scripts/mac-app.sh`. Point `CORONA_TEST_DIR` at a new disposable directory and launch `dist/Corona.app/Contents/MacOS/Corona --verify`. This runs the isolated check and writes screenshots, a sample backup and an app archive into that directory. Do not send the test directory.
+
+For iOS, start `./build/corona -demo -listen 127.0.0.1:7480 -nearby 127.0.0.1:7443`. Open the Xcode project and run `CoronaUITests` on an isolated simulator. The optional `PhoneInviteTests` needs a single-use fixture called `PhoneInvite.png` in the test bundle from an expendable loopback group called Ridge Club. The test skips when the fixture is absent.
+
+For Android, run `./gradlew :app:lintDebug :app:assembleDebug :app:bundleRelease` from `android`. A debug emulator can reach a demo on the host through `adb reverse tcp:7480 tcp:7480`. If testing Nearby on loopback, also forward `7443`. Remove the test forwards afterward.
 
 ## Boundaries
 
-The tests used emulators and loopback. No physical phone, camera sensor, public service, production domain, live Docker deployment, Windows host or standalone Linux distribution was tested. The Android lint report includes nonblocking dependency and style recommendations. The iOS device target was compiled without distribution signing. The Mac app is ad hoc signed and has not been notarized. The Android preview is signed for development. The release includes no store submission and no cloud credentials.
+Media tests used loopback, emulators and synthetic media. No physical phone, camera sensor, public internet deployment, live Docker service, Windows host or standalone Linux system was tested for this version. No AirDrop recipient was selected. The release includes no Apple notarization, production mobile signing, store submissions or cloud credentials. The app has not had an independent security audit.

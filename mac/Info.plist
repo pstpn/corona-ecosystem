@@ -5,11 +5,11 @@
  <key>CFBundleName</key><string>Corona</string>
  <key>CFBundleIconFile</key><string>Corona</string>
  <key>CFBundleIdentifier</key><string>org.pstpn.corona.host</string>
- <key>CFBundleVersion</key><string>1</string>
- <key>CFBundleShortVersionString</key><string>0.1.0</string>
+ <key>CFBundleVersion</key><string>2</string>
+ <key>CFBundleShortVersionString</key><string>0.2.0</string>
  <key>CFBundleExecutable</key><string>Corona</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>NSHighResolutionCapable</key><true/>
  <key>LSMinimumSystemVersion</key><string>14.0</string>
- <key>NSLocalNetworkUsageDescription</key><string>Allow phones to reach the Corona server on the private network you choose.</string>
+ <key>NSLocalNetworkUsageDescription</key><string>Connect to another Mac or invite phones and Macs on your chosen network for messages, files and calls.</string>
 </dict></plist>

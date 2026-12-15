@@ -230,6 +230,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     val client
         get() = service ?: error("Sign in first.")
 
+    var calls by mutableStateOf(listOf<Obj>())
+    var callTarget by mutableStateOf<CallTarget?>(null)
+    var searching by mutableStateOf(false)
+    var locate by mutableLongStateOf(0)
     var me by mutableStateOf(Obj())
     var spaces by mutableStateOf(listOf<Obj>())
     var snapshot by mutableStateOf(Obj())
@@ -322,6 +326,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         revision++
         conversation++
         vault.clear()
+        calls = emptyList()
+        callTarget = null
+        searching = false
+        locate = 0
         service = null
         me = Obj()
         spaces = emptyList()
@@ -340,6 +348,29 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         val old = service
         forget()
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
+    }
+
+    fun call(target: Obj) {
+        if (paused) {
+            problem = "Resume this conversation to call."
+            return
+        }
+        callTarget =
+            CallTarget(
+                "$path/rooms/" + target.id + "/call",
+                if (direct) space.name else "#" + target.name,
+                client,
+            )
+    }
+
+    suspend fun getCalls() {
+        if (space.id == 0L) {
+            calls = emptyList()
+            return
+        }
+        val route = path
+        val result = runCatching { client.api("/calls").list("calls") }.getOrNull() ?: return
+        if (route == path) calls = result
     }
 
     fun begin() {
@@ -364,7 +395,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                 if (!line.startsWith("data: ")) continue
                                 val evt = Obj(line.substring(6))
                                 withContext(Dispatchers.Main) {
-                                    if (
+                                    if (evt.text("kind") == "call") getCalls()
+                                    else if (
                                         evt.text("kind") == "message" &&
                                             evt.optLong("space") == space.id &&
                                             evt.optLong("room") == rid &&
@@ -411,6 +443,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             if (target != 0L) target else if (space.id != 0L) space.id else local.getLong(key, 0)
         val new = spaces.firstOrNull { it.id == id } ?: spaces.firstOrNull()
         if (new == null) {
+            callTarget = null
+            calls = emptyList()
+            searching = false
             snapshot = Obj()
             rid = 0
             chats = emptyList()
@@ -428,6 +463,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             older = false
         }
         snapshot = update
+        if (paused) callTarget = null
+        getCalls()
         local.edit { putLong(key, new.id) }
         if (rooms.none { it.id == rid }) rid = rooms.firstOrNull()?.id ?: 0
         if (tab == 1) refresh()

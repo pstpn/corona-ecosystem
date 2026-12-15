@@ -298,7 +298,10 @@ struct Products: View {
       }.tag(1)
       NavigationStack { Drive() }.tabItem { Label("Drive", systemImage: "folder") }.tag(2)
       NavigationStack { Events() }.tabItem { Label("Events", systemImage: "calendar") }.tag(3)
-    }.onChange(of: h.tab) { _, v in
+      NavigationStack { PhoneCalls() }.tabItem { Label("Calls", systemImage: "phone") }.badge(
+        h.calls.count
+      ).tag(4)
+    }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
       if v == 1 {
         h.run { try await h.refreshChat() }
       } else if v == 0 {
@@ -327,6 +330,12 @@ struct Products: View {
     .overlay(alignment: .top) {
       if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()) }
     }
+    .fullScreenCover(item: $h.call) { route in
+      RoomPage(route: route, exit: { h.call = nil })
+        .background(Color.coal)
+        .onDisappear { h.run { await h.getCalls() } }
+    }
+    .sheet(isPresented: $h.find) { FindInSpace().environmentObject(h) }
     .sheet(item: $h.sheet) { route in
       if case .share(let url) = route {
         Share(url: url)

@@ -1,4 +1,4 @@
-// Corona serves the four web clients and their shared API from a single executable.
+// Corona serves the five web clients and their shared API from a single executable.
 package main
 
 import (
@@ -36,12 +36,18 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.1.0"
+const version = "0.2.0"
+const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
 
 type obj = map[string]any
 type server struct {
+	relay        *relaySwitch
+	relayOnly    bool
+	searches     searchPool
+	calls        callDirectory
+	ice          []iceOption
 	db           *sql.DB
 	dir          string
 	demo         bool
@@ -195,7 +201,7 @@ func (s *server) routes() http.Handler {
 				} else {
 					err = s.db.QueryRow(`SELECT owner=? AND d.space IS NULL,d.space IS NOT NULL, coalesce(d.loPaused OR d.hiPaused,0)
  FROM spaces s JOIN members m ON m.space=s.id LEFT JOIN direct d ON d.space=s.id WHERE s.id=? AND m.user=?`, c.uid, c.sid, c.uid).Scan(&c.owner, &c.pair, &c.paused)
-					if err == nil && c.paused && method != "GET" && method != "DELETE" && !strings.HasSuffix(path, "/pause") && !strings.HasSuffix(path, "/read") {
+					if err == nil && c.paused && method != "GET" && method != "DELETE" && !strings.HasSuffix(path, "/pause") && !strings.HasSuffix(path, "/search") && !strings.HasSuffix(path, "/read") {
 						err = fail(409, "This conversation is paused.")
 					}
 					if errors.Is(err, sql.ErrNoRows) {
@@ -234,6 +240,7 @@ func (s *server) routes() http.Handler {
 	route("POST", "/join", true, s.join)
 	route("POST", "/preview", false, s.preview)
 	route("GET", "/watch", true, s.watch)
+	route("GET", "/calls", true, s.liveCalls)
 	route("POST", "/spaces", true, s.createSpace)
 	const base = "/spaces/{s}"
 	route("GET", base, true, s.snapshot)
@@ -244,6 +251,9 @@ func (s *server) routes() http.Handler {
 	route("DELETE", base+"/invites", true, s.revoke)
 	route("DELETE", base+"/members/{user}", true, s.remove)
 	route("POST", base+"/rooms", true, s.createRoom)
+	route("GET", base+"/calls", true, s.liveCalls)
+	route("POST", base+"/search", true, s.search)
+	route("POST", base+"/rooms/{room}/call", true, s.call)
 	route("GET", base+"/rooms/{room}/messages", true, s.history)
 	route("POST", base+"/rooms/{room}/messages", true, s.message)
 	route("POST", base+"/rooms/{room}/read", true, s.markRead)
@@ -280,8 +290,8 @@ func (s *server) routes() http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		h.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+		h.Set("Content-Security-Policy", browserPolicy)
 		protected.ServeHTTP(w, r)
 	})
 }
@@ -327,7 +337,7 @@ func website() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch path {
-		case "/", "/chat", "/drive", "/events", "/spaces", "/join", "/start", "/login", "/settings", "/guide":
+		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/join", "/start", "/login", "/settings", "/guide":
 			path = "/index.html"
 		}
 		a, found := content[path]
@@ -359,7 +369,18 @@ func main() {
 	dev := flag.Bool("allow-http", false, "Permit HTTP on a trusted test network")
 	nearbyAddr := flag.String("nearby", "", "Optional native HTTPS address on one private IPv4 interface")
 	launch := flag.Bool("open", false, "Open a local browser after startup")
+	connect := flag.Bool("connect-stdin", false, "Open a loopback-only browser connection using a Nearby code on standard input")
+	skipLocalRelay := flag.Bool("no-nearby-relay", false, "Do not start a relay automatically on the selected Nearby interface")
+	relayIP := flag.String("relay-ip", "", "Reachable IPv4 for an optional closed TURN relay")
+	relayBind := flag.String("relay-bind", "0.0.0.0:3478", "UDP and TCP address for the optional TURN relay")
+	relayOnly := flag.Bool("relay-only", false, "Use only TURN candidates in calls")
 	flag.Parse()
+	if *connect {
+		if err := connectDesktop(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
 		log.Fatal(err)
@@ -384,9 +405,50 @@ func main() {
 		log.Fatal(err)
 	}
 	defer s.db.Close()
+	defer s.searches.close()
+	s.ice, err = readICE(os.Getenv("CORONA_ICE_SERVERS"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go s.reapCalls()
 	s.demo = *demo
 	s.loopbackOnly = local && !*proxy && *cert == ""
 	s.secure = *cert != "" || *proxy
+	if *nearbyAddr != "" && !*skipLocalRelay && *relayIP == "" && len(s.ice) == 0 {
+		if !s.loopbackOnly {
+			log.Fatal("Nearby requires loopback for the browser UI.")
+		}
+		ip, _, e := net.SplitHostPort(*nearbyAddr)
+		if e != nil || net.ParseIP(ip).To4() == nil || (!net.ParseIP(ip).IsPrivate() && !net.ParseIP(ip).IsLoopback()) {
+			log.Fatal("Use one private IPv4 interface for Nearby.")
+		}
+		s.relay, err = startRelay(net.JoinHostPort(ip, "0"), ip, s.demo, true)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer s.relay.service.Close()
+	}
+	if *relayIP != "" {
+		s.relay, err = startRelay(*relayBind, *relayIP, s.demo, s.secure)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer s.relay.service.Close()
+	}
+	if *relayOnly {
+		available := s.relay != nil
+		for _, ice := range s.ice {
+			for _, url := range ice.URLs {
+				if strings.HasPrefix(url, "turn:") || strings.HasPrefix(url, "turns:") {
+					available = true
+				}
+			}
+		}
+		if !available {
+			log.Fatal("Configure a TURN relay before choosing relay-only.")
+		}
+		s.relayOnly = true
+	}
 	if s.demo {
 		if err = s.seed(); err != nil {
 			log.Fatal(err)

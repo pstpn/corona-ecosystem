@@ -1,0 +1,327 @@
+import SwiftUI
+import WebKit
+
+extension Color {
+  static let lagoon = Color(red: 0.47, green: 0.80, blue: 1)
+  static let fern = Color(red: 0.39, green: 0.89, blue: 0.69)
+  static let bloom = Color(red: 1, green: 0.58, blue: 0.69)
+  static let iris = Color(red: 0.74, green: 0.64, blue: 1)
+  static let products: [Color] = [.ember, .lagoon, .fern, .bloom, .iris]
+}
+
+struct LiveRoom: Decodable, Identifiable {
+  struct Person: Decodable { let name: String }
+  let id: String
+  let room, space: Int
+  let label: String
+  let peers: [Person]
+}
+struct Roster: Decodable { let calls: [LiveRoom] }
+struct CallDestination: Identifiable {
+  let id: Int
+  let name: String
+  let endpoint: String
+  let transport: Service
+}
+extension Hub {
+  func getCalls() async {
+    guard group != nil else {
+      calls = []
+      return
+    }
+    let route = base
+    guard let roster: Roster = try? await api.fetch("/calls"), route == base else { return }
+    calls = roster.calls
+  }
+  func openCall(_ room: Room) {
+    if paused {
+      error = "Resume the conversation to start a call."
+      return
+    }
+    let title = direct ? group?.space.name ?? room.name : "#" + room.name
+    call = CallDestination(
+      id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api)
+  }
+}
+struct PhoneCalls: View {
+  @EnvironmentObject var h: Hub
+  @State private var choice: Int?
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 22) {
+        Glow().hueRotation(.degrees(235)).frame(height: 178).accessibilityHidden(true)
+        if let group = h.group, let fallback = group.rooms.first {
+          let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
+          Text("Talk or turn on video with up to six people.").foregroundStyle(Color.quiet)
+          Menu {
+            ForEach(group.rooms) { item in Button("# " + item.name) { choice = item.id } }
+          } label: {
+            Label(h.direct ? group.space.name : "# " + room.name, systemImage: "chevron.down")
+          }.frame(minHeight: 44)
+          Button {
+            h.openCall(room)
+          } label: {
+            Label("Open call", systemImage: "phone.fill").font(.headline).frame(
+              maxWidth: .infinity, minHeight: 44)
+          }
+          .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(Color.coal)
+          .disabled(h.paused)
+          Divider()
+          Text("Live now").font(.title2.weight(.semibold))
+          if h.calls.isEmpty { Text("No active calls").foregroundStyle(Color.quiet) }
+          ForEach(h.calls) { live in
+            Button {
+              h.call = CallDestination(
+                id: live.room, name: live.label,
+                endpoint: "/spaces/\(live.space)/rooms/\(live.room)/call", transport: h.api)
+            } label: {
+              HStack {
+                VStack(alignment: .leading) {
+                  Text(live.label).bold()
+                  Text(live.peers.map(\.name).joined(separator: ", ")).font(.caption)
+                    .foregroundStyle(Color.quiet)
+                }
+                Spacer()
+                Text("Join")
+              }.frame(minHeight: 48)
+            }
+          }
+          ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
+        } else {
+          Text("Join a space to start calling.").foregroundStyle(Color.quiet)
+        }
+      }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
+    }.background(Color.coal).navigationTitle("Calls").task { await h.getCalls() }.refreshable {
+      await h.getCalls()
+    }
+  }
+}
+struct RoomPage: UIViewRepresentable {
+  let route: CallDestination
+  let exit: () -> Void
+  func makeCoordinator() -> Coordinator { Coordinator(route: route, exit: exit) }
+  func makeUIView(context: Context) -> WKWebView {
+    let config = WKWebViewConfiguration()
+    config.allowsInlineMediaPlayback = true
+    config.mediaTypesRequiringUserActionForPlayback = []
+    config.websiteDataStore = .nonPersistent()
+    config.userContentController.add(context.coordinator, name: "corona")
+    let view = WKWebView(frame: .zero, configuration: config)
+    view.uiDelegate = context.coordinator
+    view.navigationDelegate = context.coordinator
+    view.isOpaque = false
+    view.backgroundColor = UIColor(Color.coal)
+    view.scrollView.isScrollEnabled = false
+    if let page = Bundle.main.url(forResource: "Call", withExtension: "html"),
+      let html = try? String(contentsOf: page, encoding: .utf8)
+    {
+      view.loadHTMLString(html, baseURL: URL(string: "https://room.corona.invalid/"))
+    }
+    return view
+  }
+  func updateUIView(_ uiView: WKWebView, context: Context) {}
+  static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+    coordinator.close()
+    webView.configuration.userContentController.removeScriptMessageHandler(forName: "corona")
+    webView.stopLoading()
+    webView.loadHTMLString("", baseURL: nil)
+  }
+  @MainActor
+  final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    let route: CallDestination
+    let exit: () -> Void
+    var leave: [String: Any]?
+    var ended = false
+    init(route: CallDestination, exit: @escaping () -> Void) {
+      self.route = route
+      self.exit = exit
+    }
+    func webView(
+      _ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+      let address = action.request.url
+      decisionHandler(
+        action.navigationType == .other
+          && (address?.host == "room.corona.invalid" || address?.absoluteString == "about:blank")
+          ? .allow : .cancel)
+    }
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+      guard !ended else { return }
+      view.callAsyncJavaScript(
+        "ready(title)", arguments: ["title": route.name], in: nil, in: .page, completionHandler: nil
+      )
+    }
+    func webView(
+      _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+      initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+      decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+      guard origin.host == "room.corona.invalid", origin.protocol == "https", frame.isMainFrame,
+        !ended
+      else {
+        decisionHandler(.deny)
+        return
+      }
+      decisionHandler(.prompt)
+    }
+    func close() {
+      ended = true
+      if let payload = leave {
+        leave = nil
+        let route = route
+        Task { try? await route.transport.send(route.endpoint, payload) }
+      }
+    }
+    func userContentController(
+      _ controller: WKUserContentController, didReceive message: WKScriptMessage
+    ) {
+      guard !ended, message.frameInfo.isMainFrame,
+        message.frameInfo.securityOrigin.host == "room.corona.invalid",
+        let view = message.webView, let string = message.body as? String, string.utf8.count < 68000,
+        let packet = try? JSONSerialization.jsonObject(with: Data(string.utf8)) as? [String: Any],
+        let id = packet["id"] as? Int, let body = packet["body"] as? [String: Any],
+        let action = body["action"] as? String
+      else { return }
+      if action == "close" {
+        close()
+        exit()
+        return
+      }
+      guard ["join", "signal", "media", "poll", "leave"].contains(action) else { return }
+      Task { [weak view] in
+        var answer: [String: Any]
+        do {
+          let data = try await route.transport.raw(route.endpoint, "POST", json: body)
+          let payload = try JSONSerialization.jsonObject(with: data)
+          if action == "join", let info = payload as? [String: Any],
+            let peer = info["peer"] as? String, let key = info["key"] as? String
+          {
+            leave = ["peer": peer, "key": key, "action": "leave"]
+            if ended {
+              close()
+              return
+            }
+          }
+          if action == "leave" { leave = nil }
+          answer = ["data": payload]
+        } catch {
+          answer = ["error": error.localizedDescription, "code": (error is AppIssue ? 410 : 0)]
+        }
+        guard !ended else { return }
+        view?.callAsyncJavaScript(
+          "complete(id,response)", arguments: ["id": id, "response": answer], in: nil, in: .page,
+          completionHandler: nil)
+      }
+    }
+  }
+}
+
+struct SearchAnswer: Decodable {
+  struct Match: Decodable, Identifiable {
+    let id: Int
+    let kind, title, detail: String
+    let room: Int
+    let related: Bool
+    var unique: String { kind + String(id) }
+    var mark: String {
+      [
+        "file": "doc", "message": "bubble.left", "person": "person", "channel": "number",
+        "event": "calendar",
+      ][kind] ?? "magnifyingglass"
+    }
+    var tone: Color {
+      ["file": Color.fern, "message": Color.lagoon, "channel": Color.lagoon, "event": Color.bloom][
+        kind] ?? Color.ember
+    }
+  }
+  let results: [Match]
+}
+struct FindInSpace: View {
+  @EnvironmentObject var h: Hub
+  @Environment(\.dismiss) var dismiss
+  @State private var text = ""
+  @State private var hits: [SearchAnswer.Match] = []
+  @State private var related = true
+  @State private var loading = false
+  @State private var issue = ""
+  var body: some View {
+    NavigationStack {
+      List {
+        HStack {
+          Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet)
+          TextField("Search this space", text: $text).submitLabel(.search).autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+          if !text.isEmpty {
+            Button("Clear", systemImage: "xmark.circle.fill") { text = "" }.labelStyle(.iconOnly)
+              .buttonStyle(.borderless)
+          }
+        }
+        Toggle("Related matches", isOn: $related)
+        if loading { ProgressView() }
+        if !issue.isEmpty { Text(issue).foregroundStyle(Color.quiet) }
+        if text.isEmpty {
+          Text("Search the current space for messages, files, people, channels and events.")
+            .foregroundStyle(.secondary)
+        }
+        if !loading && !text.isEmpty && hits.isEmpty && issue.isEmpty { Text("No matches") }
+        ForEach(hits, id: \.unique) { item in
+          Button {
+            open(item)
+          } label: {
+            HStack(alignment: .top, spacing: 13) {
+              Image(systemName: item.mark).frame(width: 26).foregroundStyle(item.tone)
+              VStack(alignment: .leading, spacing: 4) {
+                Text(item.title).foregroundStyle(.white).font(.headline)
+                if !item.detail.isEmpty {
+                  Text(item.detail).foregroundStyle(Color.quiet).font(.subheadline).lineLimit(3)
+                }
+                Text(item.kind.capitalized + (item.related ? " · Related" : "")).font(.caption)
+                  .foregroundStyle(item.tone)
+              }
+            }.padding(.vertical, 4)
+          }
+        }
+      }.navigationTitle("Search").navigationBarTitleDisplayMode(.inline).toolbar {
+        Button("Done") { dismiss() }
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .task(id: text + (related ? "1" : "0")) {
+        let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        hits = []
+        issue = ""
+        if needle.isEmpty {
+          loading = false
+          return
+        }
+        loading = true
+        do {
+          try await Task.sleep(for: .milliseconds(190))
+          let value: SearchAnswer = try await h.api.fetch(
+            h.base + "/search", "POST", ["query": needle, "related": related])
+          guard !Task.isCancelled else { return }
+          hits = value.results
+        } catch { if !Task.isCancelled { issue = error.localizedDescription } }
+        if !Task.isCancelled { loading = false }
+      }
+    }
+  }
+  func open(_ item: SearchAnswer.Match) {
+    dismiss()
+    switch item.kind {
+    case "message", "channel":
+      h.showRoom(item.room)
+      if item.kind == "message" { h.locate = item.id }
+    case "person": h.sheet = .members
+    case "file":
+      h.tab = 2
+      if let file = h.group?.files.first(where: { $0.id == item.id }) {
+        h.run { try await h.download(h.base + "/files/\(file.id)", name: file.name) }
+      }
+    case "event":
+      h.tab = 3
+      if let e = h.group?.events.first(where: { $0.id == item.id }) { h.sheet = .event(e) }
+    default: break
+    }
+  }
+}

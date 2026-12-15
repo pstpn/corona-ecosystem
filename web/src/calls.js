@@ -1,0 +1,226 @@
+'use strict';
+let liveRoom = null,
+  liveWindow = null,
+  openChannel = 0,
+  liveSpace = 0,
+  activeCalls = [],
+  ignoreCalls = new Set(),
+  callsVersion = 0;
+function roomName(r) {
+  return S.space.peer ? S.space.name : '#' + r.name;
+}
+function callsScreen() {
+  const target = S.rooms.find((r) => r.id === S.rid) || S.rooms[0];
+  return `<div class="page calls-page">
+   <div class="calls-cover">
+    <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
+    <div class="call-copy"><h1>Calls</h1>
+     <p>Talk or turn on video with up to six people.</p>
+     <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="Call channel">
+      ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
+     </select></label>
+     <div class="inline">${button('audio', 'Audio call', 'calls', 'primary')}${button('video', 'Video call', 'video')}</div>
+    </div>
+    ${tool('voice-motion', 'Pause animation', 'pause', '', 'motion')}
+   </div>
+   <div class="calls-body">
+    <section><div class="section-title"><h2>Live now</h2></div><div id="call-list"></div></section>
+    <section><div class="section-title"><h2>Upcoming</h2>${tool('new-event', 'Plan an event', 'plus')}</div>
+      ${
+        S.events
+          .filter((e) => e.end > Date.now())
+          .slice(0, 4)
+          .map(eventRow)
+          .join('') || blank('events', 'No plans yet', '', button('new-event', 'Plan an event', 'plus'))
+      }
+    </section>
+   </div></div>`;
+}
+let waveMotion;
+function drawWaves() {
+  waveMotion?.stop();
+  const canvas = $('.voice-art canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let frozen = reduced.matches || saved.get('pause') === '1',
+    frame,
+    previous = 0,
+    time = 0.1;
+  function paint(now) {
+    if (!canvas.isConnected) return;
+    if (!frozen && now - previous < 40) {
+      frame = requestAnimationFrame(paint);
+      return;
+    }
+    time += Math.min(0.066, (now - previous) / 1000);
+    previous = now;
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight,
+      d = Math.min(devicePixelRatio, 1.65);
+    if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+      canvas.width = Math.round(w * d);
+      canvas.height = Math.round(h * d);
+    }
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < 147; j++) {
+      const f = j / 146;
+      ctx.beginPath();
+      for (let i = 0; i <= 230; i++) {
+        const x = i / 230,
+          k = x * 9.8 + time * 0.72,
+          v = f * 2.7;
+        const env = Math.pow(Math.sin(Math.PI * x), 1.25);
+        const y =
+          0.5 +
+          env *
+            (0.26 * Math.sin(k + v) +
+              0.15 * Math.cos(k * 1.6 - v * 0.84 - time * 0.28) +
+              0.09 * (f - 0.5) +
+              0.043 * Math.sin(9 * v + k * 3 - time));
+        ctx.lineTo(x * w, y * h);
+      }
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = `rgba(${110 + f * 124},${92 + Math.round(65 * Math.cos(f * 5.7))},255,.112)`;
+      ctx.stroke();
+    }
+    if (!frozen) frame = requestAnimationFrame(paint);
+  }
+  const resize = new ResizeObserver(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(paint);
+  });
+  resize.observe(canvas);
+  const update = () => {
+    const btn = $('[data-action="voice-motion"]');
+    btn.innerHTML = icon(frozen ? 'play' : 'pause');
+    btn.title = frozen ? 'Play animation' : 'Pause animation';
+    btn.setAttribute('aria-label', btn.title);
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(paint);
+  };
+  waveMotion = {
+    toggle() {
+      frozen = !frozen;
+      update();
+    },
+    stop() {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+    },
+  };
+  update();
+}
+async function refreshCalls() {
+  const seq = ++callsVersion;
+  if (!S.space || !S.user || S.app === 'home') return;
+  const space = S.sid;
+  const result = await api('/calls');
+  if (space !== S.sid || seq !== callsVersion) return;
+  activeCalls = result.calls;
+  displayCalls();
+}
+function displayCalls() {
+  const list = $('#call-list'),
+    bar = $('#callbar');
+  const show = activeCalls;
+  if (list) {
+    list.innerHTML = show.length
+      ? show
+          .map((call) => {
+            const names = call.peers.map((p) => p.name);
+            const label = call.label;
+            return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? 'Return' : 'Join'}</strong></button>`;
+          })
+          .join('')
+      : `<div class="quiet-call">${icon('calls', 26)}<div><b>No active calls</b><small>Choose a channel above to start one.</small></div></div>`;
+  }
+  const badge = $('[data-nav="calls"]');
+  if (badge) badge.classList.toggle('on-air', show.length > 0);
+  if (!bar) return;
+  const call = show.find((a) => !ignoreCalls.has(a.id) && !a.peers.some((p) => p.user === S.user.id));
+  if (!call || liveRoom || S.app === 'calls') {
+    bar.hidden = true;
+    return;
+  }
+  const current = call.label;
+  bar.hidden = false;
+  bar.innerHTML = `${icon('calls', 17)}<span class="trim">${esc(call.peers[0]?.name)} · ${esc(current)}</span>${button('call-join', 'Join', '', 'quiet', call.room)}${tool('call-ignore', 'Dismiss call', 'close', call.room)}`;
+}
+function openCall(id, mode) {
+  if (liveWindow) {
+    liveWindow.showModal();
+    $('#return-call')?.remove();
+    return;
+  }
+  if (!S.space || S.space.paused) {
+    notify('Resume this conversation first.');
+    return;
+  }
+  const r = S.rooms.find((v) => v.id === (id || Number($('#target-room')?.value) || S.rid));
+  if (!r) return;
+  closeModal();
+  openChannel = r.id;
+  liveSpace = S.sid;
+  const path = base() + '/rooms/' + r.id + '/call';
+  liveWindow = document.createElement('dialog');
+  liveWindow.id = 'rtc-window';
+  liveWindow.setAttribute('aria-label', 'Call in ' + roomName(r));
+  liveWindow.innerHTML = '<div class="rtc"></div>';
+  document.body.append(liveWindow);
+  liveWindow.showModal();
+  const minimize = () => {
+    liveWindow.close();
+    const back = document.createElement('button');
+    back.id = 'return-call';
+    back.innerHTML = icon('calls') + 'Return to call';
+    back.onclick = () => openCall(openChannel);
+    document.body.append(back);
+  };
+  liveWindow.oncancel = (e) => {
+    e.preventDefault();
+    if (liveRoom.active) minimize();
+    else liveRoom.leave();
+  };
+  liveRoom = coronaRoom($('.rtc', liveWindow), {
+    name: roomName(r),
+    request: (body) => post(path, body),
+    minimize,
+    onLeave: (body) =>
+      navigator.sendBeacon?.(path, new Blob([JSON.stringify(body)], { type: 'application/json' })),
+    onClose: (reason) => {
+      $('#return-call')?.remove();
+      liveWindow?.close();
+      liveWindow?.remove();
+      liveWindow = null;
+      liveRoom = null;
+      liveSpace = 0;
+      openChannel = 0;
+      if (reason) notify(reason);
+      refreshCalls().catch(() => {});
+    },
+  });
+  displayCalls();
+  if (mode) liveRoom.join(mode);
+}
+const callActions = {
+  'event-call': (id) => openCall(id),
+  'voice-motion': () => waveMotion?.toggle(),
+  audio: () => openCall(0, 'audio'),
+  video: () => openCall(0, 'video'),
+  'call-join': async (id) => {
+    const active = activeCalls.find((a) => a.room === id);
+    if (active && active.space !== S.sid && !liveRoom) {
+      await loadIdentity();
+      await go('calls', active.space, id);
+    }
+    openCall(id);
+  },
+  'call-ignore': (id) => {
+    const found = activeCalls.find((a) => a.room === id);
+    if (found) ignoreCalls.add(found.id);
+    displayCalls();
+  },
+};

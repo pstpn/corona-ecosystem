@@ -5,6 +5,7 @@ RUN go mod download && go mod verify
 COPY *.go schema.sql ./
 COPY samples/ ./samples/
 COPY web/ ./web/
+COPY search/index.wasm ./search/index.wasm
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /corona . && mkdir -p /data && chown 65532:65532 /data
 
 FROM scratch

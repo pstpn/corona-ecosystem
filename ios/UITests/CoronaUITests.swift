@@ -62,6 +62,38 @@ final class CoronaUITests: XCTestCase {
     XCTAssertEqual(atEnd.0, atEnd.1)
     _ = try await post("logout", [:], token: key)
   }
+  @MainActor func testCallsAndSearch() async throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture"]
+    app.launch()
+    XCTAssertTrue(app.buttons["Local test server"].waitForExistence(timeout: 8))
+    app.buttons["Local test server"].tap()
+    XCTAssertTrue(app.buttons["Open demo"].waitForExistence(timeout: 8))
+    app.buttons["Open demo"].tap()
+    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 10))
+    app.buttons["Search this space"].tap()
+    let field = app.textFields["Search this space"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("moonrise")
+    XCTAssertTrue(
+      app.descendants(matching: .any).matching(
+        NSPredicate(format: "label CONTAINS[c] 'Moonrise.jpg'")
+      ).firstMatch.waitForExistence(timeout: 12))
+    capture("Search")
+    app.buttons["Done"].firstMatch.tap()
+    app.tabBars.buttons["Calls"].tap()
+    XCTAssertTrue(app.buttons["Open call"].waitForExistence(timeout: 5))
+    capture("Calls")
+    app.buttons["Open call"].tap()
+    XCTAssertTrue(app.buttons["Listen only"].waitForExistence(timeout: 10))
+    app.buttons["Listen only"].tap()
+    XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 12))
+    capture("Listen")
+    app.buttons["End call"].tap()
+    XCTAssertTrue(app.buttons["Open call"].waitForExistence(timeout: 6))
+  }
   @MainActor func testDemoRoundTrip() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()

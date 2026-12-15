@@ -11,7 +11,7 @@ for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64 windows-amd64 wi
   folder="$dest/corona-$target"
   mkdir -p "$folder"
   GOOS=$system GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$folder/corona$ext" .
-  cp docs/NOTICE.txt docs/Server.md "$folder/"
+  cp docs/NOTICE.txt docs/Server.md docs/Calls.md docs/Search.md docs/Sharing.md "$folder/"
   if [[ "$system" = "windows" ]];then
     cp scripts/Start.bat "$folder/"
   else

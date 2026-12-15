@@ -1,0 +1,50 @@
+'use strict';
+// Credentials stay with the native transport. The room can only signal its own channel.
+const callbacks = new Map();
+let instance,
+  nonce = 0;
+function complete(id, envelope) {
+  const pair = callbacks.get(id);
+  if (!pair) return;
+  callbacks.delete(id);
+  if (envelope.error) {
+    const problem = Error(envelope.error);
+    problem.code = envelope.code;
+    pair.reject(problem);
+  } else pair.resolve(envelope.data);
+}
+function bridge(body) {
+  const id = ++nonce;
+  return new Promise((resolve, reject) => {
+    callbacks.set(id, { resolve, reject });
+    const payload = JSON.stringify({ id, body });
+    if (window.webkit?.messageHandlers?.corona) window.webkit.messageHandlers.corona.postMessage(payload);
+    else if (window.CoronaAndroid) window.CoronaAndroid.request(payload);
+    else reject(Error('Missing native session'));
+  });
+}
+function ready(name) {
+  if (instance) {
+    const label = document.querySelector('.rtc-top strong');
+    if (label) label.textContent = name;
+    return;
+  }
+  instance = coronaRoom(document.querySelector('.rtc'), {
+    name,
+    native: true,
+    request: bridge,
+    onClose: () => bridge({ action: 'close' }).catch(() => {}),
+  });
+}
+window.endCall = () => instance?.leave();
+function fitRoom() {
+  const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
+  if (!height) return;
+  document.querySelector('.rtc').classList.toggle('room-tall', height > 610);
+  for (const node of [document.documentElement, document.body, document.querySelector('.rtc')])
+    node.style.height = height + 'px';
+}
+window.addEventListener('resize', fitRoom);
+window.visualViewport?.addEventListener('resize', fitRoom);
+fitRoom();
+ready('Corona Calls');

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0231DE14A3DEC2186873B232 /* Conversations.swift */; };
 		0A5CFB3B8BE0FBB3D5353C82 /* Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1351CC2F197233B0273647E2 /* Tools.swift */; };
 		121DE2E93632D78E2C05C26E /* CoronaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */; };
 		1B3BC6D9D29D4A47465008CE /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = B092BBCFBB8EB51446966AE0 /* Service.swift */; };
@@ -16,6 +17,7 @@
 		9CB11BDC5EDD0AAD7012C694 /* PhoneInviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */; };
 		C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */; };
 		CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04C852D8E95C3C102D4869 /* Glow.swift */; };
+		DC3F40119D82FD57F0651B89 /* Call.html in Resources */ = {isa = PBXBuildFile; fileRef = E2FDAC65E75C9DE485FC82CB /* Call.html */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,6 +31,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0231DE14A3DEC2186873B232 /* Conversations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversations.swift; sourceTree = "<group>"; };
 		0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1351CC2F197233B0273647E2 /* Tools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tools.swift; sourceTree = "<group>"; };
 		2E04C852D8E95C3C102D4869 /* Glow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glow.swift; sourceTree = "<group>"; };
@@ -40,6 +43,7 @@
 		83463DEA45B67D3840C9DC8B /* Panel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel.swift; sourceTree = "<group>"; };
 		996A61CB370CFDC34DFFA2C6 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		B092BBCFBB8EB51446966AE0 /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
+		E2FDAC65E75C9DE485FC82CB /* Call.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Call.html; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -47,6 +51,8 @@
 			isa = PBXGroup;
 			children = (
 				0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */,
+				E2FDAC65E75C9DE485FC82CB /* Call.html */,
+				0231DE14A3DEC2186873B232 /* Conversations.swift */,
 				36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */,
 				2E04C852D8E95C3C102D4869 /* Glow.swift */,
 				83463DEA45B67D3840C9DC8B /* Panel.swift */,
@@ -167,6 +173,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				41388DE94E218E22C6018425 /* Assets.xcassets in Resources */,
+				DC3F40119D82FD57F0651B89 /* Call.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,6 +193,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */,
 				C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */,
 				CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */,
 				5035CB206B165F7409510C84 /* Panel.swift in Sources */,
@@ -229,8 +237,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a Corona invitation or Nearby pairing code.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan an invitation or turn on video during a call.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your group’s Corona server on the local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice during a Corona call you choose to join.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -253,8 +262,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a Corona invitation or Nearby pairing code.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan an invitation or turn on video during a call.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your group’s Corona server on the local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice during a Corona call you choose to join.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -306,7 +316,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -319,7 +329,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -366,7 +376,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -385,7 +395,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

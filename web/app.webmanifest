@@ -35,6 +35,10 @@
       "url": "/drive"
     },
     {
+      "name": "Calls",
+      "url": "/calls"
+    },
+    {
       "name": "Events",
       "url": "/events"
     }

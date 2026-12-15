@@ -44,6 +44,7 @@ struct SharedFile: Decodable, Identifiable {
 }
 struct Gathering: Decodable, Identifiable {
   let id, user: Int
+  let room: Int?
   let title, location, details: String
   let start, end: Double
   var date: Date { Date(timeIntervalSince1970: start / 1000) }
@@ -260,6 +261,10 @@ struct Service {
   @Published var group: SpaceContents?
   @Published var room = 0
   @Published var messages: [Post] = []
+  @Published var calls: [LiveRoom] = []
+  @Published var call: CallDestination?
+  @Published var find = false
+  @Published var locate: Int?
   @Published var earlier = false
   @Published var tab = 0
   @Published var error: String?
@@ -312,6 +317,10 @@ struct Service {
     sheet = nil
     online = true
     session = nil
+    calls = []
+    call = nil
+    find = false
+    locate = nil
   }
   func logout() {
     let client = api
@@ -327,6 +336,9 @@ struct Service {
     let preferred = selected ?? group?.space.id ?? UserDefaults.standard.integer(forKey: key)
     guard let target = groups.first(where: { $0.id == preferred }) ?? groups.first else {
       group = nil
+      calls = []
+      call = nil
+      find = false
       room = 0
       messages = []
       tab = 0
@@ -343,6 +355,8 @@ struct Service {
       sheet = nil
     }
     group = snapshot
+    if paused { call = nil }
+    await getCalls()
     UserDefaults.standard.set(target.id, forKey: key)
     if !snapshot.rooms.contains(where: { $0.id == room }) { room = snapshot.rooms.first?.id ?? 0 }
     if tab == 1 { try await refreshChat() }
@@ -415,6 +429,10 @@ struct Service {
             let event = try? JSONDecoder().decode(Change.self, from: data)
           else { continue }
           if event.kind == "ready" { continue }
+          if event.kind == "call" {
+            await getCalls()
+            continue
+          }
           if event.kind == "message" && tab == 1 && event.space == group?.space.id
             && event.room == room
           {

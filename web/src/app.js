@@ -31,6 +31,7 @@ let stream,
   turn = 0,
   snapshotTurn = 0;
 function disconnect() {
+  liveRoom?.leave();
   clearTimeout(refreshTimer);
   stream?.close();
   stream = null;
@@ -80,6 +81,7 @@ async function signal(update) {
     message: 'You have a new message.',
     events: 'Someone planned an event.',
     files: 'Someone shared a file.',
+    call: 'Someone started a call.',
   }[update.kind];
   if (!text) return;
   await registration.showNotification('Corona', {
@@ -102,7 +104,17 @@ function listen() {
       connected = true;
       return;
     }
-    if (update.kind === 'removed' || update.kind === 'space' || update.kind === 'members') return reconnect();
+    if (update.kind === 'call') {
+      if (update.actor && update.actor !== S.user?.id && !activeCalls.some((c) => c.room === update.room))
+        signal(update).catch(() => {});
+      refreshCalls().catch(report);
+      return;
+    }
+    if (update.kind === 'removed' && update.space === liveSpace) liveRoom?.leave('You left the space.');
+    if (update.kind === 'removed' || update.kind === 'space' || update.kind === 'members') {
+      refreshCalls().catch(report);
+      return reconnect();
+    }
     signal(update).catch(() => {});
     if (update.space !== S.sid) {
       if (['message', 'events', 'files'].includes(update.kind))
@@ -179,6 +191,7 @@ async function refreshSpace() {
     await loadMessages('refresh');
   } else if (S.app === 'drive') renderFiles();
   else if (S.app === 'events') renderEvents();
+  else if (S.app === 'calls') refreshCalls().catch(report);
   else renderScreen();
   updateOtherSpaces();
   const shown = $('.event-detail', modal);
@@ -193,14 +206,22 @@ function renderScreen() {
     panel.innerHTML = noSpace();
     return;
   }
-  panel.innerHTML = { spaces: spaceScreen, chat: chatPanel, drive: driveScreen, events: eventsScreen }[
-    S.app
-  ]();
+  panel.innerHTML = {
+    spaces: spaceScreen,
+    chat: chatPanel,
+    drive: driveScreen,
+    events: eventsScreen,
+    calls: callsScreen,
+  }[S.app]();
   if (S.app === 'spaces') {
     if (prev && orbit) {
       $('.orbit', panel).replaceWith(prev);
       $('.motion', panel).replaceWith(oldMotion);
     } else mountRing({ scale: 0.65, fps: 24 });
+  }
+  if (S.app === 'calls') {
+    drawWaves();
+    displayCalls();
   }
   if (S.app === 'drive') renderFiles();
   if (S.app === 'events') renderEvents();
@@ -215,6 +236,7 @@ function renderScreen() {
 }
 async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   const seq = ++turn;
+  waveMotion?.stop();
   ++historyTurn;
   closeModal();
   if (app === 'home' || !S.user) {
@@ -245,6 +267,8 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   orbit = null;
   S.sid = target;
   S.app = app;
+  activeCalls = [];
+  document.documentElement.dataset.app = app;
   S.rid = data.rooms.find((r) => r.id === rid)?.id || data.rooms[0]?.id || 0;
   S.query = '';
   S.messages = [];
@@ -269,6 +293,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   renderScreen();
   updateOtherSpaces();
   listen();
+  refreshCalls().catch(report);
   if (app === 'chat' && S.space) await loadMessages();
   if (detail?.type === 'file') fileDetail(detail.id);
   else if (detail?.type === 'event') eventDetail(detail.id);
@@ -343,6 +368,19 @@ async function start() {
   }
 }
 const actions = {
+  lens: openLens,
+  ...callActions,
+  'open-product': async (app) => {
+    if (S.user) {
+      await go(app);
+      return;
+    }
+    S.target = { app, sid: 0, rid: 0 };
+    if (S.info.demo) {
+      await post('/demo');
+      await enter();
+    } else account(S.info.needsSetup ? 'setup' : 'login');
+  },
   ...chatActions,
   ...libraryActions,
   close: closeModal,
@@ -545,7 +583,7 @@ document.addEventListener('click', async (e) => {
   const action = actions[el.dataset.action];
   if (!action) return;
   const value = el.dataset.id || '';
-  const id = ['invite-register', 'invite-login', 'learn'].includes(el.dataset.action)
+  const id = ['invite-register', 'invite-login', 'learn', 'open-product'].includes(el.dataset.action)
     ? value
     : Number(value) || 0;
   try {
@@ -605,7 +643,7 @@ document.addEventListener('change', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.isComposing) return;
+  if (e.isComposing || liveWindow?.open) return;
   if (
     e.target.matches('.composer textarea') &&
     e.key === 'Enter' &&

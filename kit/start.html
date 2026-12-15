@@ -127,26 +127,36 @@ video{width:100%;max-height:78vh;border-radius:14px;background:var(--base)}
  #hostlist span{gap:12px}
  #hostlist a{font-size:.76rem}
 }
+#sharing{background:#100d15;--accent:#c6a9ff}
+#sharing .setup{min-height:320px}
+#apps{gap:clamp(15px,2.2vw,40px)}
+#apps button[aria-pressed=true]:after{background:var(--accent)}
+@media(max-width:760px){header nav{gap:16px}header nav a{font-size:.79rem}#apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}#apps button{justify-content:center;height:45px}#apps button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:30px}#apps button:after{display:none}.words{margin-top:48svh}}
+@media(max-width:460px){header nav>a[href="#sharing"]{display:none}.words p{font-size:.94rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 </style></head>
 <body>
 <header><a class="brand" href="#home"><img src="{{mark}}" alt="">Corona</a>
-<nav><a href="#products">The apps</a><a href="#start" class="stroke">Get Corona</a></nav></header>
+<nav><a href="#products">The apps</a><a href="#sharing">Share on Mac</a><a href="#start" class="stroke">Get Corona</a></nav></header>
 <main>
 <section class="intro" id="home">
 <div id="orbit" aria-hidden="true"></div>
 <div class="words">
 <h1>Your group,<br>your server.</h1>
-<p>Bring chats, files and events together on a computer you control. Free for your whole group.</p>
+<p>Talk face to face, share files and make plans. Your group’s messages and search stay on a server you control.</p>
 <div class="buttons"><a class="cta" href="#start">Get started <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
 <button id="watch"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 1l14 8-14 8Z"/></svg>Watch the tour</button></div>
 </div>
-<div class="end"><a href="#products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>Explore the four apps</a>
+<div class="end"><a href="#products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>Explore the five apps</a>
 <button id="pause" class="quiet" aria-label="Pause animation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg></button></div>
 </section>
 <section class="inside" id="products">
 <div class="chooser"><h2>One account.</h2><nav aria-label="Preview product" id="apps"></nav></div>
 <div class="feature"><article id="story"></article><img id="product" alt="Web app preview"></div>
+</section>
+<section class="start" id="sharing">
+<div class="chooser"><h2>Share on Mac.</h2><nav aria-label="Mac sharing instructions" id="how"></nav></div>
+<div class="setup"><div class="screen"><img class="device" id="macview" alt=""></div><article id="macdetails"></article></div>
 </section>
 <section class="start" id="start">
 <div class="chooser"><h2>Get Corona.</h2><nav aria-label="Choose platform" id="platforms"></nav></div>
@@ -155,11 +165,11 @@ video{width:100%;max-height:78vh;border-radius:14px;background:var(--base)}
 <section class="resources">
 <h2>Where your data lives</h2>
 <p>Your host stores messages, files and accounts. Keep it running for your group to connect. Each new member sees the history of the space they join. The operator can read stored content, including direct conversations. Corona has no subscriptions or tracking. A hosting provider or domain can cost extra.</p>
-<div><a href="Server.md">Server and backup guide</a><a download href="Corona-source.zip">Source code</a><a href="NOTICE.txt">Third-party notices</a><a href="https://github.com/pstpn/corona-ecosystem" target="_blank" rel="noopener">Private repository</a></div>
+<div><a href="Sharing.md">Sharing guide</a><a href="Server.md">Hosting and backups</a><a href="Calls.md">Calls and relays</a><a href="Search.md">Search method</a><a download href="Corona-source.zip">Source code</a><a href="NOTICE.txt">Third-party notices</a><a href="https://github.com/pstpn/corona-ecosystem" target="_blank" rel="noopener">Private repository</a></div>
 </section>
 </main>
-<footer><a href="#home" class="brand"><img src="{{mark}}" alt="">Corona</a><span>Version 0.1 · Private preview</span></footer>
-<dialog id="film" aria-label="Corona tour"><button type="button" class="quiet" aria-label="Close tour"><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button><video controls playsinline preload="none" src="Corona-preview.mp4" poster="{{home}}"></video></dialog>
+<footer><a href="#home" class="brand"><img src="{{mark}}" alt="">Corona</a><span>Version 0.2 · Private preview</span></footer>
+<dialog id="film" aria-label="Corona tour"><button type="button" class="quiet" aria-label="Close tour"><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button><video controls playsinline preload="metadata" src="Corona-preview.mp4" poster="{{home}}"></video></dialog>
 <script>{{lightJS}}
 {{motionJS}}
 const ring=sculpture(document.querySelector('#orbit'),{scale:.72});
@@ -178,13 +188,20 @@ const products={
  Spaces:['{{spaces}}','A place to meet','Create a private group, invite someone with a single-use link and see the latest files, channels and events. Switch groups with the same account.'],
  Chat:['{{chat}}','Keep talking','Reply in a channel or start a conversation with one other person. Turn a message into an event and attach files without leaving the thread.'],
  Drive:['{{drive}}','Find what you shared','The photo someone sent last week is already in Drive. Search by name, preview images and download the original files. Each upload can be up to 64 MiB.'],
- Events:['{{events}}','Make a plan','See who’s coming, keep track of the meeting point and export an event to your own calendar. The time follows your device’s time zone.']
+ Events:['{{events}}','Make a plan','See who’s coming, start a call in the event’s channel and export the plan to your own calendar. Times follow each person’s time zone.'],
+ Calls:['{{calls}}','Hear each other','Start an audio or video call with up to six people. Join as a listener or share your screen in a supported desktop browser.'],
+ Search:['{{search}}','Find it again','Press ⌘K or Ctrl K in a browser to look across messages, people, events, channels and files. Search runs locally on your server. Switch off related matches for a more literal search.']
 };
 const platforms={
- Mac:['{{mac}}','Host on your Mac',['Unzip the Mac app and open <strong>Corona</strong> on an Apple Silicon Mac with macOS 14 or later. This preview is locally signed.','Choose <strong>Explore a temporary demo</strong> to try a sample group, or <strong>Start and open</strong> to create your own.','To connect phones on your Wi-Fi, enable <strong>Nearby</strong> before starting. Open your account in the browser to get a pairing code.'],'Corona-Mac.zip','Get the Mac app'],
- Android:['{{android}}','Join on Android',['Install the signed preview APK on Android 8 or later. This is a private test build.','Scan the code shown by the host or paste an invitation into Corona. Check the server address before signing in.','Create an account for the invitation or sign in with your existing handle. All four products share one app.'],'Corona-Android-preview.apk','Get the Android APK'],
+ Mac:['{{mac}}','Open Corona on your Mac',['Unzip the app on an Intel or Apple Silicon Mac with macOS 14 or later. This private preview is locally signed and may be blocked on another Mac.','Choose <strong>Host</strong> to start your own group or explore the temporary demo. Use <strong>Join</strong> for an invitation from someone else.','Choose <strong>Share → Share app…</strong> for AirDrop or <strong>Save share ZIP</strong> for a file. Send your group invitation separately.'],'Corona-Mac.zip','Get the Mac app'],
+ Android:['{{android}}','Join on Android',['Install the signed preview APK on Android 8 or later. This is a private test build.','Scan the code shown by the host or paste an invitation into Corona. Check the server address before signing in.','Create an account for the invitation or sign in with your existing handle. All five products share one app.'],'Corona-Android-preview.apk','Get the Android APK'],
  'iPhone & iPad':['{{ios}}','Open in Xcode',['For a physical device, open the iOS project in Xcode, choose your own signing team and run it on iOS 17 or later.','For a Mac test, unzip the Simulator build and drag the app into a running iPhone simulator.','Use the same server as your group. A browser on a trusted HTTPS server also works.'],'Corona-iOS-project.zip','Get the iOS project'],
  Servers:['','Choose a computer',['Extract the matching archive. On Windows, run <strong>Start.bat</strong>. On Linux or macOS, run <strong>./start.sh</strong> in the extracted folder.','Keep the server open. Use <strong>127.0.0.1:7474</strong> on the host computer.','Read the server guide for phone pairing, HTTPS, storage and backups.'],'Server.md','Read the server guide']
+};
+const directions={
+ '1. Send':['{{share}}','Send the application','Choose <strong>Share → Share app…</strong> for AirDrop. Alternatively, choose <strong>Save share ZIP</strong> and send Corona-Mac.zip privately. The ZIP contains only the universal Mac app. Keep your backups private.'],
+ '2. Invite':['{{mac}}','Share one group','For someone on your Wi-Fi, enable <strong>Nearby</strong> before you start. In the browser, open <strong>Spaces → Invite</strong>. Send the full Nearby invitation directly to that person. For different networks, use a reachable HTTPS server and send its invitation link.'],
+ '3. Join':['{{join}}','Open the invitation','On the second Mac, open <strong>Join</strong> and paste the full code. Check the address and choose <strong>Continue</strong>. Invitations work once within seven days. HTTPS invitations can also open directly in the browser.']
 };
 function choose(id,items,select){
  const parent=get(id);
@@ -199,9 +216,16 @@ function choose(id,items,select){
 }
 const animate=el=>{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{opacity:.55,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)'})};
 choose('apps',products,(key,[image,title,detail])=>{
+ const tone={Spaces:'#ff9856',Chat:'#79ccff',Drive:'#64e3af',Events:'#ff94b1',Calls:'#bca2ff',Search:'#fff2d6'}[key];
+ get('products').style.setProperty('--accent',tone);
  get('product').src=image;get('product').alt='Corona '+key+' in the sample photography group';
  get('story').innerHTML=`<h3>${title}</h3><p>${detail}</p><a class="textlink" href="#start">Set up Corona <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>`;
  animate(get('story'));animate(get('product'));
+});
+choose('how',directions,(key,[image,title,text])=>{
+ get('macview').src=image;get('macview').alt='Corona on Mac · '+key;
+ get('macdetails').innerHTML=`<h3>${title}</h3><p>${text}</p>`+(key==='1. Send'?'<a class="cta" download href="Corona-Mac.zip">Download the Mac ZIP</a>':'<a class="textlink" href="Sharing.md">Read the sharing guide</a>');
+ animate(get('macview'));animate(get('macdetails'));
 });
 choose('platforms',platforms,(name,[image,title,steps,link,label])=>{
  get('illustration').innerHTML=image?`<img class="device ${name==='Mac'?'':'phone'}" src="${image}" alt="Corona on ${name}">`:`<div id="hostlist" style="width:100%">${[['Windows','windows'],['Linux','linux'],['macOS','darwin']].map(([os,prefix])=>`<div class="row"><strong>${os}</strong><span><a download href="Servers/corona-${prefix}-amd64.zip">x64 ZIP</a><a download href="Servers/corona-${prefix}-arm64.zip">ARM64 ZIP</a></span></div>`).join('')}</div>`;

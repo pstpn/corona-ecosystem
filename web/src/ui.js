@@ -56,12 +56,15 @@ const paths = {
 const icon = (key, size = 20) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key] || ''}</svg>`;
 paths.bell = '<path d="M5 10a7 7 0 0 1 14 0v5l2 2H3l2-2Zm5 10a2 2 0 0 0 4 0M12 2V1"/>';
-const products = { spaces: 'Spaces', chat: 'Chat', drive: 'Drive', events: 'Events' };
+paths.calls = '<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 20 4 14 3 5a2 2 0 0 1 2-2Z"/>';
+paths.video = '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/>';
+const products = { spaces: 'Spaces', chat: 'Chat', drive: 'Drive', events: 'Events', calls: 'Calls' };
 const describe = {
   spaces: 'Bring your group together',
   chat: 'Talk in real time',
   drive: 'Keep files within reach',
   events: 'Make plans together',
+  calls: 'Talk face to face',
 };
 const brand = () => `<a href="/" data-nav="home" class="brand"><img src="/assets/mark.svg" alt="">Corona</a>`;
 const button = (action, label, glyph = '', kind = 'secondary', id = '') =>
@@ -219,6 +222,6 @@ const readInvite = (text) => {
 };
 function localInviteText() {
   return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-    ? 'This server is local. This link opens on the same computer. Use a reachable server address to invite another device.'
+    ? 'This link works only on this computer. To invite another Mac or phone, enable Nearby before starting the host, or use a reachable HTTPS server.'
     : 'Anyone with this link can join once. It expires in seven days.';
 }

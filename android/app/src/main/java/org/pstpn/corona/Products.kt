@@ -69,7 +69,7 @@ fun Channel(h: Hub, r: Obj) {
             overflow = TextOverflow.Ellipsis,
         )
         if (r.optInt("unread") > 0)
-            Badge(containerColor = Warm, contentColor = Coal) {
+            Badge(containerColor = Sky, contentColor = Coal) {
                 Text(r.optInt("unread").toString())
             }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
@@ -174,7 +174,7 @@ fun Thumb(h: Hub, file: Obj, modifier: Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        else Icon(Icons.AutoMirrored.Outlined.List, null, tint = Warm)
+        else Icon(Icons.AutoMirrored.Outlined.List, null, tint = Jade)
     }
 }
 
@@ -201,7 +201,7 @@ fun FileRow(h: Hub, f: Obj) {
             )
         }
         IconButton(onClick = { save(h.path + "/files/" + f.id, f.name) }) {
-            Icon(Icons.Outlined.KeyboardArrowDown, "Save " + f.name, tint = Warm)
+            Icon(Icons.Outlined.KeyboardArrowDown, "Save " + f.name, tint = Jade)
         }
     }
 }
@@ -252,7 +252,7 @@ fun EventRow(h: Hub, item: Obj) {
                 date(item.start, "MMM").uppercase(),
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = Warm,
+                color = Rose,
             )
             Text(date(item.start, "d"), fontSize = 22.sp)
         }
@@ -353,8 +353,33 @@ fun Chat(h: Hub) {
         }
     val focus = LocalFocusManager.current
     val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    val newest = h.chats.lastOrNull()?.id
     var following by remember(channel) { mutableStateOf(true) }
+    val newest = h.chats.lastOrNull()?.id
+    LaunchedEffect(h.locate, channel) {
+        val id = h.locate
+        if (id <= 0L) return@LaunchedEffect
+        delay(300)
+        if (h.chats.none { it.id == id }) {
+            val result =
+                try {
+                    h.client.api("$channel/messages?before=" + (id + 1))
+                } catch (e: Exception) {
+                    h.issue(e)
+                    h.locate = 0
+                    return@LaunchedEffect
+                }
+            if (h.channel != channel) return@LaunchedEffect
+            h.chats = result.list("messages")
+            h.older = result.optBoolean("more")
+        }
+        val index = h.chats.reversed().indexOfFirst { it.id == id }
+        if (index >= 0) {
+            following = false
+            list.scrollToItem(index)
+            pending = true
+        }
+        h.locate = 0
+    }
     LaunchedEffect(channel) {
         list.scrollToItem(0)
         // When an arrival changes the item indices, retain the reader's prior position.
@@ -400,7 +425,17 @@ fun Chat(h: Hub) {
         }
         if (pending)
             TextButton(
-                onClick = { scroll.launch { list.scrollToItem(0) } },
+                onClick = {
+                    scroll.launch {
+                        following = true
+                        try {
+                            h.refresh()
+                        } catch (e: Exception) {
+                            h.issue(e)
+                        }
+                        list.scrollToItem(0)
+                    }
+                },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 Text("New messages")
@@ -422,7 +457,7 @@ fun Chat(h: Hub) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = pick, enabled = !h.paused) {
-                Icon(Icons.Outlined.Add, "Attach file", tint = Warm)
+                Icon(Icons.Outlined.Add, "Attach file", tint = Sky)
             }
             OutlinedTextField(
                 text,

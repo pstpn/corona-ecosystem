@@ -278,6 +278,15 @@ struct Panel: View {
         }
       }
     }
+    if let target = h.group?.rooms.first(where: { $0.id == item.room }) {
+      Button("Open channel call", systemImage: "video") {
+        h.sheet = nil
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(360))
+          h.openCall(target)
+        }
+      }.disabled(h.paused)
+    }
     Button("Share calendar file", systemImage: "square.and.arrow.up") {
       save { try await h.download(h.base + "/events/\(item.id)/calendar.ics", name: "Event.ics") }
     }

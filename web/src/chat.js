@@ -38,7 +38,7 @@ function chatPanel() {
   <div class="conversation">
     <header class="chat-head">
       <button class="room-title" data-action="rooms">${icon(S.space.peer ? 'lock' : 'hash')}<h1 class="trim">${esc(S.space.peer ? S.space.name : current.name)}</h1>${icon('down', 15)}</button>
-      <div class="inline">${tool('search-chat', 'Search this channel', 'search')}${tool('new-event', 'Plan an event', 'events')}${tool('members', 'Show members', 'people')}</div>
+      <div class="inline">${tool('audio', 'Start audio call', 'calls')}${tool('video', 'Start video call', 'video')}${tool('search-chat', 'Search this channel', 'search')}${tool('new-event', 'Plan an event', 'events')}${tool('members', 'Show members', 'people')}</div>
     </header>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="Search messages" placeholder="Search in #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">Search</button>${tool('clear-search', 'Close search', 'close')}</form></div>
     <div id="log" tabindex="0" role="log" aria-label="Channel messages"></div>

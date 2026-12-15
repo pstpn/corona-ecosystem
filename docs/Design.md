@@ -15,7 +15,11 @@ The web apps use Manrope, served from the local installation. Native controls us
 | Raised | `#1A1715` | Forms, sheet surfaces and attachments |
 | Paper | `#FFFAF4` | High-emphasis text and icons |
 | Muted | `#BDB2AB` | Times, descriptions and context |
-| Ember | `#FF9657` | Primary action, selected state and activity |
+| Solar | `#FF9856` | Spaces, hosting and the shared entrance |
+| Sky | `#79CCFF` | Chat and channels |
+| Jade | `#64E3AF` | Drive and shared files |
+| Rose | `#FF94B1` | Events and responses |
+| Iris | `#BCA2FF` | Calls, audio and active rooms |
 | Alert | `#FF9187` | Errors and destructive actions |
 
 ## Product family
@@ -28,8 +32,16 @@ The web apps use Manrope, served from the local installation. Native controls us
 
 **Events** separates upcoming and past plans. The web calendar highlights dates with events. The phone list keeps attendance within a tap of the event. An event announcement, a calendar row and a response all refer to the same event.
 
+**Calls** draws a violet waveform above the live roster and upcoming events. The active call gives the screen to the people. In audio mode a ring around the initials responds to voice level. Video fills a tile. A microphone icon signals mute independently of color. A minimized web call keeps one persistent return button.
+
+![Two participants in the sample voice call](screens/voice.jpg)
+
+**Search** borrows the active product color for the input. Results retain the color and icon of their destination. The first line names the item and the next line gives context. A text label distinguishes related-only matches.
+
+**Mac** separates Host, Join and Share. Host emphasizes the server state. Join confirms the destination before sign-in. Share packages only the app and hides backup controls. The app archive and group invitation are separate objects.
+
 ## Motion and access
 
-Honor reduced motion. The landing screen and Spaces have a pause control in the browser. Background artwork pauses outside its visible region. Keep ambient animation out of long reading and editing tasks. Primary paths have keyboard controls on the web. Color is paired with words, icons or a selection state.
+Honor reduced motion. The landing screen, Spaces and Calls have a pause control in the browser. The landing ring changes color as a visitor focuses a product. Background artwork pauses outside its visible region. Keep ambient animation out of long reading and editing tasks. Primary paths have keyboard controls on the web. Color is paired with words, icons or a selection state.
 
-The shared [icon generator](../scripts/identity.mjs) creates the web app icons and installation manifests. The product screenshots in this folder are captures of a temporary sample group.
+Web colors live in [spectrum.css](../web/spectrum.css). The shared [icon generator](../scripts/identity.mjs) creates the web app icons and installation manifests. The product screenshots in this folder are captures of a temporary sample group.

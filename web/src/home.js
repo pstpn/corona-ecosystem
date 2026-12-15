@@ -24,6 +24,7 @@ function mainCTA() {
   return button('login', 'Sign in', 'arrow', 'primary');
 }
 function landing() {
+  document.documentElement.dataset.app = 'home';
   document.title = 'Corona · Your group, together';
   root.innerHTML = `<main class="landing">
     <div class="orbit" aria-hidden="true"></div>
@@ -32,7 +33,7 @@ function landing() {
     </header>
     <div class="front-copy">
       <h1>A space of<br>your own.</h1>
-      <p>Group chats, shared files and events.<br>All on a server you control.</p>
+      <p>Messages, calls, files and events.<br>All on a server you control.</p>
       <div class="inline">${mainCTA()}${S.info.demo ? '' : button('guide', 'Explore Corona', '', 'bare')}</div>
     </div>
     <div class="front-apps">${Object.entries(products)
@@ -43,7 +44,14 @@ function landing() {
       .join('')}</div>
     ${tool('motion', 'Pause animation', 'pause', '', 'motion')}
   </main>`;
-  mountRing({ scale: 0.75 });
+  mountRing({ scale: 0.72 });
+  const hues = { spaces: 0, chat: 181, drive: 120, events: 307, calls: 243 };
+  for (const entry of $$('.front-apps button')) {
+    const preview = () => $('.orbit')?.style.setProperty('--shift', hues[entry.dataset.id] + 'deg');
+    const reset = () => $('.orbit')?.style.removeProperty('--shift');
+    entry.onmouseenter = entry.onfocus = preview;
+    entry.onmouseleave = entry.onblur = reset;
+  }
 }
 const explanations = {
   spaces: [
@@ -57,6 +65,10 @@ const explanations = {
   drive: [
     'Find what people shared',
     'When you attach a file in Chat, it lands in Drive. Browse photos and documents, preview a picture, or download the original file. Each file can be up to 64 MB.',
+  ],
+  calls: [
+    'Call the room',
+    'Join with audio or video, listen in, or share your screen from a desktop browser. Calls are for up to six people in a channel.',
   ],
   events: [
     'Make a plan',
@@ -73,7 +85,7 @@ function learn(k = 'spaces') {
           `<button class="${a === k ? 'selected' : ''}" data-action="learn" data-id="${a}">${icon(a, 26)}${products[a]}</button>`
       )
       .join('')}</nav>
-  <h3>${title}</h3><p>${copy}</p>${mainCTA()}${S.nearby ? button('show-pair', 'Connect my phone', 'globe', 'bare') : ''}
+  <h3>${title}</h3><p>${copy}</p>${button('open-product', 'Open ' + products[k], 'arrow', 'primary', k)}${S.nearby ? button('show-pair', 'Connect another device', 'globe', 'bare') : ''}
       ${button('guide', 'Server guide', 'info', 'bare')}`
   );
 }
@@ -86,7 +98,7 @@ function guide() {
     <p>Open the invitation they sent you. Choose a handle and passphrase. You can use the same sign-in on every device connected to that server.</p>
     <h3>Where your data lives</h3>
     <p>Members can read the entire history of a space. The server operator can access stored content. Space owners can download an archive of conversations, files and events.</p>
-    <h3>Keep a shortcut</h3><p>Open Spaces, Chat, Drive or Events and use your browser’s install or Add to Home Screen command if available.</p>
+    <h3>Keep a shortcut</h3><p>Open Spaces, Chat, Drive, Events or Calls and use your browser’s install or Add to Home Screen command if available.</p>
     ${S.info.demo ? '<p class="hint">This local sample group resets when you stop the demo. Use a separate server for real conversations.</p>' : ''}</div>
     ${mainCTA()}`
   );
@@ -158,12 +170,13 @@ function shell() {
         )
         .join('')}</nav>
       <div class="top-actions">
+        ${sp ? `<button class="lens-button" aria-label="Search this space" title="Search this space" data-action="lens">${icon('search', 17)}<kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>` : ''}
         ${S.info.demo ? '<span class="demo-label">Demo</span>' : ''}
         ${sp ? `<button class="switch" data-action="switch">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span>${icon('down', 15)}</button>` : button('switch', 'Spaces', 'spaces', 'bare')}
         <button data-action="settings" class="user" aria-label="Account settings">${avatar(S.user, 38)}</button>
       </div>
     </header>
-    <div id="network" role="status" hidden></div>
+    <div id="network" role="status" hidden></div><div id="callbar" hidden role="status"></div>
     <main id="panel" tabindex="-1"></main>
   </div>`;
 }
@@ -204,7 +217,7 @@ function settings() {
       ${button('rename', 'Edit display name', 'edit', 'bare')}
       ${button('password', 'Change passphrase', 'lock', 'bare')}
       ${canAlert() ? button('alerts', alertOn() ? 'Turn off browser alerts' : 'Get alerts while Corona is open', 'bell', 'bare') : ''}
-      ${S.nearby ? button('show-pair', 'Connect my phone', 'globe', 'bare') : ''}
+      ${S.nearby ? button('show-pair', 'Connect another device', 'globe', 'bare') : ''}
       ${button('guide', 'Server guide', 'info', 'bare')}
       ${button('logout', 'Sign out', 'logout', 'bare')}
     </div>
@@ -250,10 +263,10 @@ async function createLink() {
   S.outgoing = link;
   if (S.nearby && image) {
     show(
-      'Invite a phone',
+      'Share a Nearby invite',
       pairingCard(
         image,
-        'Scan this in Corona on the same Wi-Fi. This invitation works once and expires in seven days.'
+        'On the same Wi-Fi, scan this on a phone or paste the Nearby invitation in Join on another Mac. It works once within seven days.'
       ) +
         '<div class="vertical">' +
         button('copy-nearby-invite', 'Copy Nearby invitation', 'copy', 'primary') +
@@ -265,7 +278,7 @@ async function createLink() {
   show(
     'Invitation ready',
     `<p>Use this link once within seven days.</p><label class="field"><span>Invitation link</span><input readonly value="${esc(link)}" id="invite-link"></label>
-   <div class="inline">${button('copy-link', 'Copy link', 'copy', 'primary')}${navigator.share ? button('share-link', 'Share', 'external') : ''}${button('copy-code', 'Copy code', '', 'bare')}</div>${S.nearby ? '<p class="hint">On the same Wi-Fi, paste the full Nearby invitation into the Corona phone app.</p>' + button('copy-nearby-invite', 'Copy Nearby invitation', 'globe') : ''}<p class="hint">${localInviteText()}</p>`
+   <div class="inline">${button('copy-link', 'Copy link', 'copy', 'primary')}${navigator.share ? button('share-link', 'Share', 'external') : ''}${button('copy-code', 'Copy code', '', 'bare')}</div>${S.nearby ? '<p class="hint">On your Wi-Fi, use the full code with Join on Mac or in the mobile app.</p>' + button('copy-nearby-invite', 'Copy Nearby invitation', 'globe') : ''}<p class="hint">${localInviteText()}</p>`
   );
   $('#invite-link')?.select();
 }
@@ -277,10 +290,10 @@ function pairingCard(image, description) {
 async function showPair() {
   const { image } = await api('/pair');
   show(
-    'Connect my phone',
+    'Connect another device',
     pairingCard(
       image,
-      'Scan with Corona on your phone, then sign in with your existing handle. This code contains your server address and public certificate.'
+      'Scan this on a phone or paste the full code in Join on your Mac. Then sign in with your existing handle.'
     ) +
       '<div class="vertical">' +
       button('copy-pair', 'Copy pairing code', 'copy', 'primary') +

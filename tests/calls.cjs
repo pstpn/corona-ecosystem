@@ -1,0 +1,254 @@
+// Real RTCPeerConnections, isolated users and synthetic tracks only.
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process'),
+  { once } = require('node:events');
+const fs = require('node:fs'),
+  path = require('node:path'),
+  assert = require('node:assert/strict');
+let browser, server;
+const pages = [];
+const shot = async (p, id) => {
+  if (process.env.QA) await p.screenshot({ path: path.join(process.env.QA, id + '.png') });
+};
+const rpc = async (p, url, value) => {
+  const response = await p.request.post(url, { data: value });
+  assert.ok(response.ok(), url);
+  return response.json();
+};
+const click = (p, id) => p.click('[data-rtc="' + id + '"]');
+const audioStats = async (page) =>
+  page.evaluate(async () => {
+    const items = [];
+    for (const pc of window.rtcPeers)
+      if (pc.connectionState === 'connected') {
+        const stats = await pc.getStats();
+        const inbound = [];
+        stats.forEach((s) => {
+          if (s.type === 'inbound-rtp') inbound.push([s.kind, s.bytesReceived, s.framesDecoded || 0]);
+        });
+        items.push(inbound);
+      }
+    return items;
+  });
+async function waitForMedia(page, count, video) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const links = await audioStats(page);
+    if (
+      links.length >= count &&
+      links[0].some((track) => track[0] === 'audio' && track[1] > 200) &&
+      (!video || links[0].some((t) => t[0] === 'video' && t[2] > 1))
+    )
+      return links;
+    if (Date.now() > end) throw new Error('No decoded media: ' + JSON.stringify(links));
+    await page.waitForTimeout(140);
+  }
+}
+(async () => {
+  try {
+    server = spawn(
+      path.resolve(process.env.CORONA_BINARY || './corona'),
+      [
+        '-demo',
+        '-listen',
+        '127.0.0.1:0',
+        ...(process.env.RELAY ? ['-relay-ip', '127.0.0.1', '-relay-bind', '127.0.0.1:0', '-relay-only'] : []),
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] }
+    );
+    const [buf] = await once(server.stdout, 'data');
+    const origin = buf.toString().match(/http:\/\/[^\s]+/)[0],
+      api = origin + '/api/v1';
+    browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL || undefined,
+      args: [
+        '--enable-unsafe-swiftshader',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        '--mute-audio',
+      ],
+    });
+    const errors = [];
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+      [900, 750],
+      ...(process.env.FULL_CALL ? [[320, 640], [820, 1024], [1240, 810]] : []),
+    ]) {
+      const p = await browser.newPage({ viewport: { width: w, height: h }, serviceWorkers: 'block' });
+      pages.push(p);
+      p.setDefaultTimeout(10500);
+      p.on('pageerror', (e) => {
+        errors.push(e.message);
+        console.error(e.message);
+      });
+      p.on('console', (m) => {
+        if (m.type() === 'warning' && !m.text().includes('WebGL')) console.log(m.text().slice(0, 130));
+      });
+      await p.addInitScript(() => {
+        window.rtcPeers = [];
+        const Native = window.RTCPeerConnection;
+        window.RTCPeerConnection = class extends Native {
+          constructor(...p) {
+            super(...p);
+            rtcPeers.push(this);
+          }
+        };
+        // A test card stands in for a desktop. It is the only shareable stream here.
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          const c = document.createElement('canvas');
+          c.width = 640;
+          c.height = 320;
+          const ctx = c.getContext('2d');
+          const timer = setInterval(() => {
+            ctx.fillStyle = '#153040';
+            ctx.fillRect(0, 0, 640, 320);
+            ctx.font = '36px sans-serif';
+            ctx.fillStyle = '#fff';
+            ctx.fillText('Shared canvas', 42, 145);
+            ctx.fillRect((Date.now() / 9) % 615, 199, 22, 22);
+          }, 80);
+          const stream = c.captureStream(12);
+          window.testCapture = stream;
+          return stream;
+        };
+      });
+    }
+    const [a, b, c] = pages;
+    await rpc(a, api + '/demo', {});
+    for (const [p, name] of [
+      [b, 'Ada'],
+      [c, 'Jon'],
+      ...pages.slice(3).map((page, i) => [page, ['Tess', 'Nora', 'Mika'][i]]),
+    ]) {
+      const { invite } = await rpc(a, api + '/spaces/1/invites', {});
+      await rpc(p, api + '/register', { invite, handle: name, name, password: 'a local test password' });
+    }
+    await Promise.all(pages.map((p) => p.goto(origin + '/calls?space=1')));
+    for (const p of pages) await p.waitForSelector('.calls-cover');
+    await a.waitForTimeout(500);
+    await shot(a, 'calls');
+    await shot(b, 'calls-phone');
+    await a.click('[data-action=video]');
+    await a.waitForSelector('.rtc-tile.rtc-visible');
+    await b.waitForSelector('.live-row');
+    await b.click('.live-row');
+    await click(b, 'audio');
+    console.log('Audio and video received', JSON.stringify(await waitForMedia(b, 1, true)));
+    console.log('Audio received', JSON.stringify(await waitForMedia(a, 1, false)));
+    if (process.env.RELAY) {
+      const route = await a.evaluate(async () => {
+        const s = await rtcPeers[0].getStats();
+        let pair;
+        s.forEach((v) => {
+          if (v.type === 'transport' && v.selectedCandidatePairId) pair = s.get(v.selectedCandidatePairId);
+        });
+        return pair
+          ? [s.get(pair.localCandidateId)?.candidateType, s.get(pair.remoteCandidateId)?.candidateType]
+          : [];
+      });
+      assert.deepEqual(route, ['relay', 'relay']);
+      console.log('Verified selected pair:', route);
+    }
+    await click(b, 'camera');
+    await waitForMedia(a, 1, true);
+    await click(a, 'mic');
+    await a.waitForSelector('[data-rtc=mic][aria-pressed=false]');
+    await b.waitForFunction(() => document.querySelector('.rtc-tile.rtc-muted') !== null);
+    await click(a, 'mic');
+    await click(a, 'display');
+    await b.waitForSelector('.rtc-casting');
+    await click(a, 'display');
+    assert.equal(await a.evaluate(() => testCapture.getTracks()[0].readyState), 'ended');
+    await c.click('.live-row');
+    await click(c, 'listen');
+    await waitForMedia(c, 2, false);
+    await a.waitForSelector('.rtc-stage[data-total="3"]');
+    await shot(a, 'call-grid');
+    if (process.env.FULL_CALL) {
+      for (const p of pages.slice(3)) {
+        await p.click('.live-row');
+        await click(p, 'audio');
+      }
+      for (const p of pages) {
+        await p.waitForFunction(
+          () => rtcPeers.filter((pc) => pc.connectionState === 'connected').length === 5,
+          null,
+          { timeout: 24000 }
+        );
+        await p.waitForSelector('.rtc-stage[data-total="6"]');
+        await p.waitForFunction(async () => {
+          let received = 0;
+          for (const pc of rtcPeers) {
+            const report = await pc.getStats();
+            report.forEach((v) => {
+              if (v.type === 'inbound-rtp' && v.kind === 'audio' && v.bytesReceived > 0) received++;
+            });
+          }
+          return received >= 4;
+        });
+      }
+      await shot(a, 'six');
+      await shot(pages[3], 'six-phone');
+      for (const p of pages.slice(3)) await click(p, 'leave');
+      await a.waitForSelector('.rtc-stage[data-total="3"]');
+      console.log('Six people, fifteen peer connections and at least four received audio streams each passed');
+    }
+    await click(c, 'leave');
+    await a.waitForSelector('.rtc-stage[data-total="2"]');
+    await click(b, 'camera');
+    await a.waitForFunction(() => [...document.querySelectorAll('.rtc-visible')].length === 0);
+    await shot(a, 'voice-grid');
+    await shot(b, 'voice-grid-phone');
+    await click(a, 'shrink');
+    await a.click('[data-nav=chat]');
+    await a.click('#return-call');
+    await click(a, 'leave');
+    await b.waitForSelector('.rtc-stage[data-total="1"]');
+    await click(b, 'leave');
+    await a.waitForTimeout(500);
+    for (const p of pages)
+      assert.ok(
+        await p.evaluate(() =>
+          rtcPeers.every(
+            (pc) =>
+              pc.connectionState === 'closed' &&
+              pc.getSenders().every((s) => !s.track || s.track.readyState === 'ended')
+          )
+        )
+      );
+    assert.deepEqual((await (await a.request.get(api + '/spaces/1/calls')).json()).calls, []);
+    assert.deepEqual(errors, []);
+    console.log(
+      'Three participants, camera changes, mic, synthetic screen share, minimize, leave and track cleanup passed'
+    );
+  } catch (e) {
+    console.error(e);
+    process.exitCode = 1;
+    for (const [i, p] of pages.entries())
+      if (!p.isClosed()) {
+        await shot(p, 'call-err-' + i).catch(() => {});
+        console.log(
+          'client',
+          i,
+          await p
+            .evaluate(() => ({
+              status: document.querySelector('.rtc-state')?.textContent,
+              error: document.querySelector('.rtc-notice')?.textContent,
+              peers: (window.rtcPeers || []).map((pc) => [
+                pc.connectionState,
+                pc.signalingState,
+                pc.iceConnectionState,
+              ]),
+            }))
+            .catch(() => {})
+        );
+      }
+  } finally {
+    if (browser) await browser.close();
+    if (server && server.exitCode === null) {
+      server.kill('SIGINT');
+      await once(server, 'exit');
+    }
+  }
+})();

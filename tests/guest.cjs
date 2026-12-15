@@ -1,0 +1,192 @@
+// An independent desktop guest signs in through a loopback-only Nearby bridge.
+// The host publishes a synthetic stream. Guests never request capture devices.
+const browsers = require('playwright');
+const { spawn } = require('node:child_process'),
+  { once } = require('node:events');
+const path = require('node:path'),
+  assert = require('node:assert/strict');
+const binary = path.resolve(process.env.CORONA_BINARY || './corona');
+const processes = [],
+  windows = [];
+async function launch(args, input = '') {
+  const server = spawn(binary, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  processes.push(server);
+  server.stdin.end(input);
+  const url = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(Error('Timed out starting test host')), 15000);
+    server.stdout.on('data', (data) => {
+      const found = data.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
+      if (found) {
+        clearTimeout(timeout);
+        resolve(found[0]);
+      }
+    });
+    server.once('exit', () => {
+      clearTimeout(timeout);
+      reject(Error('Host stopped'));
+    });
+  });
+  return url;
+}
+async function windowFor(engine, width) {
+  const browser = await browsers[engine].launch(
+    engine === 'chromium'
+      ? {
+          channel: process.env.CHROME_CHANNEL || undefined,
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            '--mute-audio',
+            '--enable-unsafe-swiftshader',
+          ],
+        }
+      : {}
+  );
+  windows.push(browser);
+  const page = await browser.newPage({ viewport: { width, height: 820 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(12800);
+  page.on('pageerror', (err) => console.error(engine, err.message));
+  if (process.env.DEBUG_CALL) {
+    page.on('response', async (res) => {
+      if (!res.url().endsWith('/call')) return;
+      const body = res.request().postDataJSON();
+      const data = await res.json().catch(() => ({}));
+      console.log(
+        engine,
+        body.action,
+        body.data?.description?.type || '',
+        res.status(),
+        data.signals?.map((s) => s.data?.description?.type || 'candidate') || ''
+      );
+    });
+  }
+  page.on('console', (m) => {
+    if (m.text().includes('negotiation')) console.error(m.text());
+  });
+  return page;
+}
+const post = async (p, url, data = {}) => {
+  const r = await p.request.post(url, { data });
+  assert.equal(r.status(), 200, url);
+  return r.json();
+};
+(async () => {
+  try {
+    const host = await launch([
+      '-demo',
+      '-listen',
+      '127.0.0.1:0',
+      '-nearby',
+      '127.0.0.1:0',
+      ...(process.env.RELAY ? ['-relay-ip', '127.0.0.1', '-relay-bind', '127.0.0.1:0', '-relay-only'] : []),
+    ]);
+    const a = await windowFor('chromium', 1300);
+    const api = host + '/api/v1';
+    await post(a, api + '/demo');
+    const people = await (await a.request.get(api + '/me')).json();
+    const ticket = await post(a, api + '/spaces/1/invites');
+    const guest = await launch(['-connect-stdin'], people.nearby + '#' + ticket.invite);
+    const engine = process.env.GUEST || 'webkit';
+    const b = await windowFor(engine, 940);
+    await b.addInitScript(() => {
+      window.sessions = [];
+      if (!window.RTCPeerConnection) return;
+      const native = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends native {
+        constructor(...args) {
+          super(...args);
+          sessions.push(this);
+        }
+      };
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        this.muted = true;
+        return play.call(this);
+      };
+    });
+    await b.goto(guest + '/join#' + ticket.invite);
+    await b.click('[data-action=invite-register]');
+    await b.fill('dialog [name=name]', 'Anya');
+    await b.fill('dialog [name=handle]', 'anya');
+    await b.fill('dialog [name=password]', 'Temporary group passphrase');
+    await b.click('dialog .submit');
+    await b.waitForSelector('.space-cover');
+    await b.click('[data-action=lens]');
+    await b.fill('.lens-query input', 'moonrise');
+    await b.waitForSelector('.lens-hit[data-type=event]');
+    await b.click('#modal [data-action=close]');
+    await b.click('[data-action=switch]');
+    await b.click('[data-action=new-space]');
+    await b.fill('dialog [name=name]', 'Other Space');
+    await b.click('dialog .submit');
+    await b.getByRole('heading', { name: 'Other Space' }).waitFor();
+    await a.goto(host + '/chat?space=1&room=1');
+    await a.click('[data-action=video]');
+    await b.waitForSelector('#callbar:not([hidden])');
+    await b.click('#callbar [data-action=call-join]');
+    await b.click('[data-rtc=listen]');
+    await b.waitForSelector('.rtc-state.is-online', { timeout: 22000 });
+    let inbound = [];
+    for (let turn = 0; turn < 100; turn++) {
+      const snapshot = await b.evaluate(async () => {
+        const report = [];
+        for (const pc of window.sessions) {
+          const stats = await pc.getStats();
+          stats.forEach((v) => {
+            if (v.type === 'inbound-rtp')
+              report.push([v.kind || v.mediaType, v.bytesReceived, v.framesDecoded || 0]);
+          });
+        }
+        return JSON.stringify(report);
+      });
+      inbound = JSON.parse(snapshot);
+      if (
+        inbound.some((v) => v[0] === 'video' && v[2] > 0) &&
+        inbound.some((v) => v[0] === 'audio' && v[1] > 0)
+      )
+        break;
+      await b.waitForTimeout(140);
+    }
+    console.log(engine, 'received', JSON.stringify(inbound));
+    assert(inbound.some((v) => v[0] === 'video' && v[2] > 0));
+    assert(inbound.some((v) => v[0] === 'audio' && v[1] > 0));
+    await b.click('[data-rtc=leave]');
+    await a.click('[data-rtc=leave]');
+    await b.click('[data-nav=chat]');
+    await b.fill('.composer textarea', 'The guest is connected.');
+    await b.click('.send-btn');
+    await a.getByText('The guest is connected.', { exact: true }).waitFor();
+    console.log(engine, 'Nearby registration, search, cross-space call and guest messaging passed.');
+  } catch (e) {
+    console.error(e.message);
+    for (const win of windows) {
+      for (const p of win.contexts().flatMap((c) => c.pages())) {
+        console.log(
+          await p
+            .evaluate(() => [
+              location.pathname,
+              document.querySelector('.rtc-state')?.textContent,
+              document.querySelector('.rtc-notice')?.textContent,
+              window.sessions?.map((pc) => [
+                pc.connectionState,
+                pc.iceConnectionState,
+                pc.iceGatheringState,
+                pc.signalingState,
+                pc.localDescription?.type,
+                pc.remoteDescription?.type,
+              ]),
+            ])
+            .catch(() => {})
+        );
+      }
+    }
+    process.exitCode = 1;
+  } finally {
+    for (const win of windows.reverse()) await win.close();
+    for (const s of processes.reverse())
+      if (s.exitCode === null) {
+        s.kill('SIGINT');
+        await once(s, 'exit');
+      }
+  }
+})();

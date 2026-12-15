@@ -101,7 +101,7 @@ func (s *server) invite(c request) error {
 	}
 	_, _ = s.db.Exec("DELETE FROM invites WHERE expires<?", millis())
 	result := obj{"invite": raw, "expires": expires}
-	if s.pairCode != "" && c.r.TLS == nil {
+	if s.pairCode != "" {
 		result["image"], _ = qrImage(s.pairCode + "#" + raw)
 	}
 	return send(c.w, result)
@@ -188,6 +188,7 @@ func (s *server) remove(c request) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	s.dropCalls(c.sid, uid, "")
 	s.broadcast(update{Kind: "removed", Space: c.sid, Target: uid})
 	s.broadcast(update{Kind: "members", Space: c.sid})
 	return ok(c.w)
@@ -199,7 +200,8 @@ const roomList = `SELECT r.id,r.name,r.created,
  coalesce((SELECT max(id) FROM messages m WHERE room=r.id),0) AS latest
  FROM rooms r LEFT JOIN reads rd ON rd.room=r.id AND rd.user=? WHERE r.space=? ORDER BY r.id`
 const fileList = `SELECT id,user,name,size,mime,created FROM files WHERE space=? ORDER BY id DESC`
-const eventList = `SELECT id,user,title,location,details,start,end,created,updated FROM events WHERE space=? ORDER BY start`
+const eventList = `SELECT id,user,title,location,details,start,end,created,updated,
+ coalesce((SELECT m.room FROM messages m WHERE m.event=events.id LIMIT 1),(SELECT min(id) FROM rooms WHERE rooms.space=events.space)) AS room FROM events WHERE space=? ORDER BY start`
 const memberList = `SELECT u.id,u.handle,u.name,m.joined FROM members m JOIN users u ON m.user=u.id WHERE m.space=? ORDER BY m.joined,u.id`
 
 func (s *server) snapshot(c request) error {

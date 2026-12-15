@@ -22,6 +22,9 @@ type update struct {
 }
 
 func (s *server) broadcast(event update) {
+	if event.Space != 0 && event.Kind != "call" {
+		s.searches.generation(event.Space).Add(1)
+	}
 	s.listenersMu.Lock()
 	defer s.listenersMu.Unlock()
 	for ch := range s.listeners {

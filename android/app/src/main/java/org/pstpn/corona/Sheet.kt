@@ -409,6 +409,19 @@ fun Sheet(h: Hub) {
                         color = Quiet,
                     )
                     if (event.end > System.currentTimeMillis()) Vote(h, event)
+                    h.rooms
+                        .firstOrNull { it.id == event.optLong("room") }
+                        ?.let { room ->
+                            TextButton(
+                                onClick = {
+                                    h.close()
+                                    h.call(room)
+                                },
+                                enabled = !h.paused,
+                            ) {
+                                Text("Open channel call", color = Iris)
+                            }
+                        }
                     OutlinedButton(
                         onClick = {
                             save(h.path + "/events/" + item.id + "/calendar.ics", "Event.ics")

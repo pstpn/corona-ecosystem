@@ -147,6 +147,7 @@ function eventDetail(id) {
   ${voteButtons(e)}
   <div class="picker">
   <a href="${base()}/events/${e.id}/calendar.ics" download>${icon('download', 18)} Add to calendar (.ics)</a>
+  ${button('event-call', 'Open channel call', 'video', 'bare', e.room || S.rooms[0].id)}
   ${button('event-link', 'Copy event link', 'link', 'bare', e.id)}
   ${allows(e) ? button('edit-event', 'Edit event', 'edit', 'bare', e.id) + button('delete-event', 'Cancel event', 'trash', 'bare red', e.id) : ''}
   </div></div>`

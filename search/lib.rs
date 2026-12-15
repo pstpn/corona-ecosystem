@@ -1,0 +1,480 @@
+//! Per-space term partitioning and sparse vector ranking. No network or filesystem.
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+type Count = HashMap<usize, usize>;
+#[derive(Default)]
+struct Doc {
+    kind: u8,
+    words: Vec<(usize, usize)>,
+    length: usize,
+    norm: f64,
+}
+#[derive(Default)]
+struct Term {
+    rows: Vec<usize>,
+    neighbors: Vec<(usize, f64)>,
+    in_shards: Vec<usize>,
+    idf: f64,
+}
+#[derive(Default)]
+struct Shard {
+    terms: HashMap<usize, Vec<usize>>,
+    docs: HashSet<usize>,
+}
+#[derive(Default)]
+struct Index {
+    names: BTreeMap<String, usize>,
+    terms: Vec<Term>,
+    docs: Vec<Doc>,
+    shards: Vec<Shard>,
+    average: f64,
+    graph_sets: usize,
+}
+#[derive(Default)]
+struct Hit {
+    row: usize,
+    score: f64,
+    similarity: f64,
+    exact: usize,
+}
+struct ResultSet {
+    hits: Vec<Hit>,
+    probes: usize,
+    matched: usize,
+}
+
+fn split(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|v| v.chars().nth(1).is_some() && v.len() <= 128)
+        .map(str::to_lowercase)
+        .collect()
+}
+fn npmi(n: usize, a: usize, b: usize, together: usize) -> f64 {
+    if together == 0 || together >= n {
+        return 0.0;
+    }
+    let p = together as f64 / n as f64;
+    ((p * n as f64 * n as f64 / (a as f64 * b as f64)).ln() / (-p.ln())).clamp(-1.0, 1.0)
+}
+
+#[derive(Default)]
+struct Graph {
+    sets: HashSet<Vec<usize>>,
+    singles: Count,
+    edges: HashMap<(usize, usize), usize>,
+}
+impl Graph {
+    fn add(&mut self, mut row: Vec<usize>) {
+        if self.sets.len() >= 60000 || self.edges.len() >= 380000 {
+            return;
+        }
+        row.sort_unstable();
+        row.dedup();
+        row.truncate(12);
+        if row.is_empty() || !self.sets.insert(row.clone()) {
+            return;
+        }
+        for (i, &a) in row.iter().enumerate() {
+            *self.singles.entry(a).or_default() += 1;
+            for &b in &row[i + 1..] {
+                *self.edges.entry((a, b)).or_default() += 1
+            }
+        }
+    }
+}
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i]
+    }
+    i
+}
+impl Index {
+    fn build(records: &str, query_count: usize) -> Index {
+        let mut idx = Index::default();
+        let mut graph = Graph::default();
+        let mut source = records.split_terminator('\n');
+        let training: Vec<_> = source.by_ref().take(query_count).collect();
+        let mut total = 0;
+        for record in source {
+            let (kind, body) = record.split_once('\t').unwrap_or(("0", record));
+            let mut tf: Count = HashMap::new();
+            let mut context = Vec::new();
+            let mut length = 0;
+            let row = idx.docs.len();
+            for name in split(body) {
+                let alpha = name.chars().all(char::is_alphabetic);
+                let id = *idx.names.entry(name).or_insert_with(|| {
+                    idx.terms.push(Term::default());
+                    idx.terms.len() - 1
+                });
+                if alpha && training.is_empty() {
+                    context.push(id);
+                    if context.len() == 9 {
+                        graph.add(context.clone());
+                        context.drain(0..6);
+                    }
+                }
+                length += 1;
+                *tf.entry(id).or_default() += 1;
+            }
+            if training.is_empty() {
+                graph.add(context)
+            }
+            let mut words: Vec<_> = tf.into_iter().collect();
+            words.sort_unstable();
+            for &(id, _) in &words {
+                idx.terms[id].rows.push(row)
+            }
+            total += length;
+            idx.docs.push(Doc {
+                kind: kind.parse().unwrap_or(0),
+                words,
+                length,
+                norm: 0.0,
+            });
+        }
+        for text in training {
+            graph.add(
+                split(text)
+                    .into_iter()
+                    .filter(|w| w.chars().all(char::is_alphabetic))
+                    .filter_map(|w| idx.names.get(&w).copied())
+                    .collect(),
+            );
+        }
+        let n = idx.docs.len().max(1);
+        idx.graph_sets = graph.sets.len();
+        idx.average = (total as f64 / n as f64).max(1.0);
+        for term in &mut idx.terms {
+            term.idf = (n as f64 / (term.rows.len() + 1) as f64).ln() + 1.0
+        }
+        for doc in &mut idx.docs {
+            doc.norm = doc
+                .words
+                .iter()
+                .map(|&(i, f)| ((1.0 + (f as f64).ln()) * idx.terms[i].idf).powi(2))
+                .sum::<f64>()
+                .sqrt()
+                .max(1e-10);
+        }
+        let mut edges = Vec::new();
+        for ((a, b), c) in graph.edges {
+            let score = npmi(idx.graph_sets, graph.singles[&a], graph.singles[&b], c);
+            if score > 0.08 && (c >= 2 || idx.graph_sets < 60) {
+                let weight = score * (c as f64 / (c + 1) as f64);
+                idx.terms[a].neighbors.push((b, weight));
+                idx.terms[b].neighbors.push((a, weight));
+                edges.push((a, b, weight));
+            }
+        }
+        for t in &mut idx.terms {
+            t.neighbors
+                .sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+            t.neighbors.truncate(14);
+        }
+        edges.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+        idx.partition(edges);
+        idx
+    }
+
+    fn place(&mut self, t: usize, shard: usize) {
+        let term = &mut self.terms[t];
+        let s = &mut self.shards[shard];
+        term.in_shards.push(shard);
+        s.docs.extend(term.rows.iter().copied());
+        s.terms.insert(t, term.rows.clone());
+    }
+
+    // Deterministic, volume-bounded clustering. Edge order supplies affinity;
+    // the final packing pass also places isolated and numeric terms.
+    fn partition(&mut self, edges: Vec<(usize, usize, f64)>) {
+        let n = self.terms.len();
+        let budget = (self.docs.len() / 4).max(6);
+        let mut parent: Vec<usize> = (0..n).collect();
+        let mut weight: Vec<usize> = self.terms.iter().map(|v| v.rows.len()).collect();
+        for (a, b, _) in edges {
+            let u = root(&mut parent, a);
+            let v = root(&mut parent, b);
+            if u != v && weight[u] + weight[v] <= budget {
+                let (lo, hi) = (u.min(v), u.max(v));
+                parent[hi] = lo;
+                weight[lo] += weight[hi]
+            }
+        }
+        let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+        for t in 0..n {
+            groups.entry(root(&mut parent, t)).or_default().push(t)
+        }
+        let mut buckets: Vec<_> = groups.into_iter().collect();
+        buckets.sort_by_key(|(r, _)| (std::cmp::Reverse(weight[*r]), *r));
+        let mut slots = BTreeSet::<(usize, usize)>::new();
+        for (r, terms) in buckets {
+            let volume = weight[r];
+            let id = match slots.range((volume, 0)..).next().copied() {
+                Some((remaining, s)) => {
+                    slots.remove(&(remaining, s));
+                    s
+                }
+                None => {
+                    self.shards.push(Shard::default());
+                    self.shards.len() - 1
+                }
+            };
+            for t in terms {
+                self.place(t, id)
+            }
+            let occupied = self.shards[id].docs.len();
+            if occupied < budget {
+                slots.insert((budget - occupied, id));
+            }
+        }
+        // At most one extra placement per term, and never over the volume cap.
+        for t in 0..n {
+            let main = self.terms[t].in_shards[0];
+            let mut vote = BTreeMap::new();
+            for &(other, w) in &self.terms[t].neighbors {
+                let to = self.terms[other].in_shards[0];
+                if to != main {
+                    *vote.entry(to).or_insert(0.0f64) += w
+                }
+            }
+            let best = vote
+                .into_iter()
+                .filter(|(s, w)| {
+                    *w >= 0.25 && self.shards[*s].docs.len() + self.terms[t].rows.len() <= budget
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
+            if let Some((id, _)) = best {
+                self.place(t, id)
+            }
+        }
+        for term in &mut self.terms {
+            term.rows.clear();
+            term.rows.shrink_to_fit()
+        }
+    }
+
+    fn find(&self, text: &str, kind: u8, related: bool) -> ResultSet {
+        let query = split(text);
+        let mut terms = BTreeMap::<usize, f64>::new();
+        let mut exact = BTreeSet::new();
+        for q in query.iter().take(32) {
+            if let Some(&id) = self.names.get(q) {
+                exact.insert(id);
+                terms.insert(id, 1.0);
+            } else if q.chars().count() >= 3 {
+                for (_, id) in self
+                    .names
+                    .range(q.clone()..)
+                    .take_while(|(name, _)| name.starts_with(q))
+                    .take(24)
+                {
+                    terms.insert(*id, 0.83);
+                    exact.insert(*id);
+                }
+            }
+        }
+        if related {
+            for &t in &exact {
+                for &(n, w) in &self.terms[t].neighbors {
+                    let factor = w * 0.52;
+                    let item = terms.entry(n).or_default();
+                    if factor > *item {
+                        *item = factor
+                    }
+                }
+            }
+        }
+        let norm = terms
+            .iter()
+            .map(|(i, f)| (self.terms[*i].idf * f).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            .max(1e-10);
+        // Greedy IDF-weighted cover, breaking equal scores by lower shard ID.
+        let mut uncovered: BTreeSet<_> = terms.keys().copied().collect();
+        let mut rows = HashSet::new();
+        let mut probes = 0;
+        while !uncovered.is_empty() {
+            let mut gains = BTreeMap::new();
+            for &t in &uncovered {
+                for &s in &self.terms[t].in_shards {
+                    *gains.entry(s).or_insert(0.0f64) += self.terms[t].idf * terms[&t];
+                }
+            }
+            let chosen = gains
+                .into_iter()
+                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+                .unwrap()
+                .0;
+            probes += 1;
+            uncovered.retain(|t| match self.shards[chosen].terms.get(t) {
+                Some(found) => {
+                    rows.extend(found.iter().copied());
+                    false
+                }
+                None => true,
+            });
+        }
+        let mut hits = Vec::new();
+        for row in rows {
+            let doc = &self.docs[row];
+            if kind != 0 && doc.kind != kind {
+                continue;
+            }
+            let mut bm25 = 0.0;
+            let mut dot = 0.0;
+            let mut count = 0;
+            for &(t, tf) in &doc.words {
+                if let Some(w) = terms.get(&t) {
+                    let f = tf as f64;
+                    let idf = self.terms[t].idf;
+                    if exact.contains(&t) {
+                        count += 1;
+                        bm25 += idf * 2.2 * f
+                            / (f + 1.2 * (0.25 + 0.75 * doc.length as f64 / self.average));
+                    }
+                    dot += (1.0 + f.ln()) * idf * idf * w;
+                }
+            }
+            let cosine = dot / (norm * doc.norm);
+            if count == 0 && (cosine < 0.055 || doc.kind == 4 || doc.kind == 5) {
+                continue;
+            }
+            hits.push(Hit {
+                row,
+                score: bm25 + cosine * 1.55,
+                similarity: cosine,
+                exact: count,
+            });
+        }
+        hits.sort_by(|a, b| {
+            (b.exact > 0)
+                .cmp(&(a.exact > 0))
+                .then(b.score.total_cmp(&a.score))
+                .then(a.row.cmp(&b.row))
+        });
+        let matched = hits.len();
+        hits.truncate(48);
+        ResultSet {
+            hits,
+            probes,
+            matched,
+        }
+    }
+}
+
+// Bounded, synchronous host interface. Each space gets its own instance.
+thread_local! {
+ static INPUT:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};
+ static OUTPUT:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};
+ static INDEX:RefCell<Index>=RefCell::new(Index::default());
+}
+#[no_mangle]
+pub extern "C" fn reserve(size: usize) -> *mut u8 {
+    INPUT.with(|buf| {
+        let mut b = buf.borrow_mut();
+        b.resize(size, 0);
+        b.as_mut_ptr()
+    })
+}
+#[no_mangle]
+pub extern "C" fn build(count: usize) -> usize {
+    INPUT.with(|b| {
+        INDEX.with(|index| {
+            let input = b.borrow();
+            let records = std::str::from_utf8(&input).unwrap_or("");
+            let data = Index::build(records, count);
+            let n = data.docs.len();
+            *index.borrow_mut() = data;
+            n
+        })
+    })
+}
+#[no_mangle]
+pub extern "C" fn find(kind: u8, related: u8) -> *const u8 {
+    INPUT.with(|b| {
+        INDEX.with(|index| {
+            OUTPUT.with(|output| {
+                let idx = index.borrow();
+                let input = b.borrow();
+                let result = idx.find(
+                    std::str::from_utf8(&input).unwrap_or(""),
+                    kind,
+                    related != 0,
+                );
+                let mut out = output.borrow_mut();
+                out.clear();
+                let mut add = |value: usize| out.extend_from_slice(&(value as u32).to_le_bytes());
+                add(idx.shards.len());
+                add(result.probes);
+                add(result.matched);
+                add(result.hits.len());
+                add(idx.graph_sets);
+                for hit in result.hits {
+                    add(hit.row);
+                    add(hit.exact);
+                    add((hit.score * 10000.0) as usize);
+                    add((hit.similarity * 10000.0) as usize)
+                }
+                out.as_ptr()
+            })
+        })
+    })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn correlation() {
+        assert!((npmi(20, 4, 8, 2) - (1.25f64.ln() / 10f64.ln())).abs() < 1e-10);
+        assert_eq!(npmi(17, 17, 17, 17), 0.0);
+    }
+    #[test]
+    fn full_cover() {
+        let mut data = String::new();
+        for n in 0..350 {
+            data.push_str(&format!(
+                "1\twide star{} planet{} unique{} notes\n",
+                n % 30,
+                n % 12,
+                n
+            ))
+        }
+        let index = Index::build(&data, 0);
+        assert!(index.shards.len() > 3);
+        for t in 0..30 {
+            let text = format!("star{} planet{}", t, t % 12);
+            let result = index.find(&text, 0, false);
+            let full = index
+                .docs
+                .iter()
+                .filter(|d| {
+                    d.words
+                        .iter()
+                        .any(|(i, _)| text.split(' ').any(|w| index.names[w] == *i))
+                })
+                .count();
+            assert_eq!(full, result.matched);
+            assert!(result.probes <= 2);
+        }
+    }
+    #[test]
+    fn local_relationships() {
+        let index = Index::build(
+            "tripod telescope\ncamp fire\nred moon\n1\tTelescope\n2\ttripod\n3\tcamp fire\n4\tred moon\n",
+            3,
+        );
+        assert_eq!(index.find("telescope", 0, false).hits.len(), 1);
+        assert_eq!(index.find("telescope", 0, true).hits[1].row, 1);
+        assert_eq!(index.find("tri", 2, true).hits[0].row, 1);
+        assert!(index.find("unknown", 0, true).hits.is_empty());
+    }
+    #[test]
+    fn cyrillic() {
+        let index = Index::build("1\tТёплый свет звезды\n2\tСВЕТ и тень\n", 0);
+        assert_eq!(index.find("свет", 0, false).matched, 2);
+    }
+}

@@ -19,6 +19,7 @@ Start at `GET /status` for `needsSetup`, `setupCodeRequired`, `demo`, `version`,
 | GET | `/pair` | Current server code and QR image when Nearby is enabled |
 | POST | `/spaces` | `name`, optional `about` and `color` from 0 to 5 |
 | GET | `/watch` | Stream of membership-filtered invalidations |
+| GET | `/calls` | Live channel calls visible to this user across spaces, with `limit` and `calls` |
 
 The next paths start with `/spaces/{spaceID}`. All require membership. Authorization is checked when retrieving the content. The server uses ordinary SQLite tables, with uploaded bytes held in the adjacent `objects` folder.
 
@@ -32,6 +33,9 @@ The next paths start with `/spaces/{spaceID}`. All require membership. Authoriza
 | POST | `/direct` | `user` identifies another current group member. The unique pair gets a separate space and channel |
 | POST | `/pause` | `paused` is a Boolean. Each participant controls their own pause, and either pause blocks writes |
 | POST | `/rooms` | `name` creates a channel visible to the entire group |
+| GET | `/calls` | Live calls in this space only |
+| POST | `/rooms/{room}/call` | Join, leave, poll or signal in a live call |
+| POST | `/search` | `query`, optional `kind` and Boolean `related` |
 | GET | `/rooms/{room}/messages` | Optional `before`, `after` numeric cursors and `q` text filter. Returns up to 60 messages in chronological order, plus `more` |
 | POST | `/rooms/{room}/messages` | `text` up to 8,000 characters, optional `reply` message ID and `client` string for safe retries |
 | POST | `/rooms/{room}/read` | `last` is the last message the reader reached. The marker only moves forward |
@@ -48,15 +52,35 @@ The next paths start with `/spaces/{spaceID}`. All require membership. Authoriza
 | GET | `/calendar.ics` or `/events/{id}/calendar.ics` | Download a calendar snapshot |
 | GET | `/export` | Owner or direct participant downloads JSON, iCalendar and the original files in a ZIP |
 
+## Search
+
+`POST /spaces/{spaceID}/search` accepts a nonblank `query` of at most 180 characters. The `kind` filter is `all`, `message`, `event`, `channel`, `file` or `person`. Set `related` to true to include related results. The service rechecks membership before returning a result. An HTTP 409 during a concurrent edit means that the request can be repeated.
+
+A response carries `documents`, `total`, `results`, `elapsedMicros` and `coverage`. Each result includes `kind`, `id`, `room`, `title`, `detail`, `date`, `related`, `score` and `cosine`. Use the record ID to fetch the original. `coverage` includes `shards`, `probed`, `sets`, `source`, `cached` and `limited`. See the [search guide](Search.md) for indexing limits and evaluation.
+
+## Call exchange
+
+All actions are POST bodies at `/spaces/{spaceID}/rooms/{room}/call`. Signaling is scoped to the current session, space and room. Only one device per account may participate at a time. Up to six members may join. A paused direct conversation rejects new call activity.
+
+| Action | Fields and response |
+| --- | --- |
+| `join` | A per-attempt `device` string and Boolean `mic`, `camera` and `screen` flags. Reuse the device ID when retrying a lost response. Returns `id`, `peer`, private `key`, `since`, `version`, `peers`, `iceServers` and `relayOnly` |
+| `poll` | Send `peer` and `key`, the latest roster `version` and `after`, the highest processed signal sequence. Starts at zero. Returns `version`, `peers` and `signals` after a change or up to 12 seconds |
+| `signal` | Send `peer`, `key`, destination `to` and a `data` object with a WebRTC `description`, `candidate` or `restart`. A poll returns these as `seq`, `from` and `data` |
+| `media` | Send `peer`, `key` and all three Boolean media flags |
+| `leave` | Send `peer` and `key` to release the place and integrated relay credentials |
+
+Poll continuously during the call. A participant becomes stale after 42 seconds of inactivity. Roster queries and a five-second sweep clear stale entries. Room signaling is transient and bounded to 160 queued messages per recipient, 48 KiB per payload. HTTP 410 ends the current participant session. On leave, close the peer connections and stop every local capture track. Use [the call guide](Calls.md) to choose connectivity settings.
+
 ## Synchronization
 
-Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `removed` tells a user to refresh memberships and leave an inaccessible view.
+Keep one event stream open per active client. Each data line carries a JSON object with `kind` and optional space, room, item or actor IDs. The stream starts with `ready`. `message` means to request messages after the last known ID. `change` covers edits, removals and reactions. `files`, `events`, `rooms`, `members` and `space` refresh the relevant data. `call` refreshes the authorized roster. `removed` tells a user to refresh memberships and leave an inaccessible view.
 
 The stream does not retain a delivery cursor. On reconnect, fetch current membership and a fresh snapshot before updating the display. Retry after network interruptions. Reuse the same per-user `client` value when retrying a message whose response was lost.
 
 ## Pairing
 
-An optional listener exposes the native API over TLS on one private IPv4 address. A pairing string contains `corona://` followed by the server’s address and port, a slash, then the URL-safe base64 DER of its public certificate authority without padding. A guest invitation adds a hash sign and the one-use ticket. An app checks the host and the supplied trust anchor for that connection. It does not install a system-wide root. The host retains the private material in `nearby.pem`. Keep it out of source control. For users on different networks use normal trusted HTTPS instead.
+An optional listener exposes the native API over TLS on one private IPv4 address. A pairing string contains `corona://` followed by the server’s address and port, a slash, then the URL-safe base64 DER of its public certificate authority without padding. A guest invitation adds a hash sign and the one-use ticket. An app checks the host and the supplied trust anchor for that connection. It does not install a system-wide root. The Mac guest opens a temporary loopback interface and forwards only API requests to the paired address. Its sign-in credentials stay in the local helper process behind an HTTP-only cookie. Disconnecting ends the helper. The host retains the private material in `nearby.pem`. Keep it out of source control. For users on different networks use normal trusted HTTPS instead.
 
 Server-side content is readable to an administrator. A copied invitation grants membership until used, revoked or expired. A pairing string without a ticket still requires sign-in. Never send a password as a URL component.
 

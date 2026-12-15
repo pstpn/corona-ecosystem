@@ -73,6 +73,10 @@ struct Spaces: View {
     }.background(Color.coal)
       .refreshable { do { try await h.reload() } catch { h.report(error) } }
       .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button("Search this space", systemImage: "magnifyingglass") { h.find = true }.disabled(
+            h.group == nil)
+        }
         ToolbarItem(placement: .principal) { Brand().fixedSize() }
         ToolbarItemGroup(placement: .topBarTrailing) {
           Menu {
@@ -123,7 +127,7 @@ struct FileImage: View {
         if let image {
           Image(uiImage: image).resizable().scaledToFill()
         } else {
-          Image(systemName: file.image ? "photo" : "doc.text").foregroundStyle(Color.ember)
+          Image(systemName: file.image ? "photo" : "doc.text").foregroundStyle(Color.fern)
         }
       }.frame(width: proxy.size.width, height: proxy.size.height).clipped()
     }.clipShape(RoundedRectangle(cornerRadius: 13))
@@ -155,7 +159,7 @@ struct FileRow: View {
           Text(file.bytes).font(.subheadline).foregroundStyle(Color.quiet)
         }
         Spacer()
-        Image(systemName: "square.and.arrow.up").foregroundStyle(Color.ember)
+        Image(systemName: "square.and.arrow.up").foregroundStyle(Color.fern)
       }.frame(minHeight: 58).contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityLabel("Share " + file.name)
   }
@@ -219,10 +223,10 @@ struct EventRow: View {
       HStack(spacing: 13) {
         VStack {
           Text(item.date, format: .dateTime.month(.abbreviated)).font(.caption2.weight(.bold))
-            .textCase(.uppercase).foregroundStyle(Color.ember)
+            .textCase(.uppercase).foregroundStyle(Color.bloom)
           Text(item.date, format: .dateTime.day()).font(.title2.weight(.semibold))
         }.frame(width: 54, height: 60).background(
-          Color.ember.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+          Color.bloom.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
         VStack(alignment: .leading, spacing: 4) {
           Text(item.title).font(.headline).lineLimit(2)
           Text(item.date, format: .dateTime.weekday().hour().minute()).font(.subheadline)
@@ -260,7 +264,7 @@ struct Votes: View {
         Text(value == "going" ? "Going" : value == "maybe" ? "Maybe" : "Can’t go")
           .font(.subheadline.bold()).fixedSize().padding(.horizontal, 15).frame(minHeight: 44)
           .foregroundStyle(answer == value ? Color.coal : Color.white)
-          .background(answer == value ? Color.ember : Color.raised, in: Capsule())
+          .background(answer == value ? Color.bloom : Color.raised, in: Capsule())
       }.buttonStyle(.plain).accessibilityAddTraits(answer == value ? .isSelected : [])
     }
   }
@@ -402,9 +406,10 @@ struct Chat: View {
           .overlay(alignment: .bottom) {
             if jump {
               Button("New messages", systemImage: "arrow.down") {
+                h.run { try await h.refreshChat() }
                 scroll.scrollTo("end", anchor: .bottom)
               }
-              .buttonStyle(.borderedProminent).tint(.ember).foregroundStyle(Color.coal)
+              .buttonStyle(.borderedProminent).tint(.lagoon).foregroundStyle(Color.coal)
               .buttonBorderShape(.capsule).padding(.bottom, 8)
             }
           }
@@ -413,6 +418,28 @@ struct Chat: View {
             priorTop = nil
             follow = true
             jump = false
+          }
+          .task(id: h.locate) {
+            guard let target = h.locate else { return }
+            defer { if h.locate == target { h.locate = nil } }
+            do {
+              if !h.messages.contains(where: { $0.id == target }) {
+                let path = h.channel
+                let result: Page = try await h.api.fetch(
+                  path + "/messages?before=" + String(target + 1))
+                if h.channel != path || Task.isCancelled { return }
+                if let found = result.messages.last, found.id == target {
+                  h.messages = result.messages
+                  h.earlier = result.more
+                  jump = true
+                  follow = false
+                } else {
+                  throw AppIssue("Message no longer available.")
+                }
+              }
+              try await Task.sleep(for: .milliseconds(160))
+              scroll.scrollTo(target, anchor: .center)
+            } catch { h.report(error) }
           }
           .onAppear {
             if follow {
@@ -445,7 +472,7 @@ struct Chat: View {
         Button(action: send) {
           Image(systemName: "arrow.up").bold().frame(width: 44, height: 44).foregroundStyle(
             Color.coal
-          ).background(Color.ember, in: Circle())
+          ).background(Color.lagoon, in: Circle())
         }
         .accessibilityLabel("Send message").disabled(
           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
@@ -465,13 +492,16 @@ struct Chat: View {
           } label: {
             HStack {
               Text(h.direct ? (h.group?.space.name ?? "Chat") : "# " + (h.current?.name ?? "Chat"))
-                .lineLimit(1).frame(maxWidth: 160, alignment: .leading)
+                .lineLimit(1).frame(maxWidth: 130, alignment: .leading)
               Image(systemName: "chevron.down").font(.caption)
             }
           }
           .disabled(h.group == nil)
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          Button("Call channel", systemImage: "phone") {
+            if let room = h.current { h.openCall(room) }
+          }.disabled(h.current == nil || h.paused)
           Button("Plan event", systemImage: "calendar.badge.plus") { h.sheet = .plan }.disabled(
             h.group == nil)
         }

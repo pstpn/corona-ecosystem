@@ -1,4 +1,4 @@
-// Use a single render loop per visible sculpture. A poster remains visible if WebGL is unavailable.
+// Use a single render loop per visible sculpture. A 2D renderer handles browsers without WebGL.
 function sculpture(host, options = {}) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let surface = document.createElement('canvas');
