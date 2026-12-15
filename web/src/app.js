@@ -1,0 +1,261 @@
+'use strict';
+const S={
+ info:{},user:null,app:'home',sid:0,rid:0,space:null,spaces:[],rooms:[],members:[],files:[],messages:[],events:[],responses:[],
+ query:'',more:false,reply:null,filter:'',order:'latest',view:'grid',past:false,selectedDate:0,month:new Date(),invite:'',outgoing:''
+};
+S.month.setDate(1);
+let stream,refreshTimer,turn=0,snapshotTurn=0;
+function disconnect(){clearTimeout(refreshTimer);stream?.close();stream=null}
+function network(online){
+ const status=$('#network');if(!status)return;
+ status.hidden=online;status.textContent=online?'':'Reconnecting to your server…';
+}
+async function loadIdentity(){
+ const data=await api('/me');
+ S.user=data.user;S.spaces=data.spaces;
+}
+function listen(){
+ if(stream||!S.user)return;
+ let connected=false;
+ stream=new EventSource(apiRoot+'/watch');
+ stream.onerror=()=>network(false);
+ stream.onmessage=event=>{
+  const update=JSON.parse(event.data);
+  network(true);
+  if(update.kind==='ready'){
+   if(connected)reconnect();connected=true;return;
+  }
+  if(update.kind==='removed'||update.kind==='space'||update.kind==='members')return reconnect();
+  if(update.space!==S.sid)return;
+  if(update.kind==='message'&&S.app==='chat'&&update.room===S.rid&&!S.query){
+   loadMessages('new').catch(report);return
+  }
+  if(update.kind==='change'&&S.app==='chat'&&update.room===S.rid){loadMessages('refresh').catch(report);return}
+  clearTimeout(refreshTimer);
+  refreshTimer=setTimeout(()=>refreshSpace().catch(report),85);
+ };
+}
+async function reconnect(){
+ try{
+  await loadIdentity();
+  if(!S.spaces.some(g=>g.id===S.sid)&&S.app!=='home'){closeModal();await go('spaces',0,0,true)}
+  else await refreshSpace();
+ }catch(e){if(e.code!==401)network(false)}
+}
+async function snapshot(){
+ const key=++snapshotTurn,space=S.sid;
+ if(!space)return;
+ const data=await api(base());
+ if(space!==S.sid||key!==snapshotTurn)return;
+ for(const k of ['space','members','events','rooms','files','responses'])S[k]=data[k];
+ S.spaces=S.spaces.map(sp=>sp.id===space?S.space:sp);
+ if(!S.rooms.some(r=>r.id===S.rid))S.rid=S.rooms[0]?.id||0;
+}
+async function refreshSpace(){
+ if(!S.user||!S.sid||!S.space||S.app==='home')return;
+ const view=turn;
+ await snapshot();
+ if(view!==turn||!$('#panel')||!S.space)return;
+ const tab=$('[data-nav="chat"]');
+ if(tab){$('.unread',tab)?.remove();tab.insertAdjacentHTML('beforeend',statusBadge(S.space.unread))}
+ if($('.switch'))$('.switch').innerHTML=tag(S.space.color,S.space.name)+'<span>'+esc(S.space.name)+'</span>'+icon('down',15);
+ if(S.app==='chat'){
+  $('#room-list').innerHTML=S.rooms.map(channelLink).join('');
+  if($('#channel-picker'))$('#channel-picker').innerHTML=S.rooms.map(channelLink).join('');
+  $('.chat-context').innerHTML=contextPanel();
+  await loadMessages('refresh');
+ }else if(S.app==='drive')renderFiles();
+ else if(S.app==='events')renderEvents();
+ else renderScreen();
+ const shown=$('.event-detail',modal);if(modal.open&&shown)eventDetail(Number(shown.dataset.event));
+}
+function renderScreen(){
+ const panel=$('#panel');if(!panel)return;
+ const prev=$('.orbit',panel);
+ const oldMotion=$('.motion',panel);
+ if(!S.space){panel.innerHTML=noSpace();return}
+ panel.innerHTML={spaces:spaceScreen,chat:chatPanel,drive:driveScreen,events:eventsScreen}[S.app]();
+ if(S.app==='spaces'){
+  if(prev&&orbit){$('.orbit',panel).replaceWith(prev);$('.motion',panel).replaceWith(oldMotion)}
+  else mountRing({scale:.65,fps:24});
+ }
+ if(S.app==='drive')renderFiles();
+ if(S.app==='events')renderEvents();
+ if(S.app==='chat'){
+  const log=$('#log');
+  log.onscroll=()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<60)markRead()};
+  resizeComposer();
+ }
+}
+async function go(app,sid=S.sid,rid=0,replace=false,detail=null){
+ const seq=++turn;++historyTurn;closeModal();
+ orbit?.destroy();orbit=null;
+ if(app==='home'||!S.user){
+  S.app='home';window.history[replace?'replaceState':'pushState']({},'','/');landing();
+  if(app!=='home')account(S.info.needsSetup?'setup':'login');
+  return;
+ }
+ if(!Object.hasOwn(products,app))app='spaces';
+ if(sid&&!S.spaces.some(g=>g.id===sid)){notify('Join this space to open the link.');detail=null}
+ S.sid=S.spaces.find(g=>g.id===sid)?.id||S.spaces.find(g=>g.id===Number(saved.get('current:'+S.user.id)))?.id||S.spaces[0]?.id||0;
+ S.app=app;S.rid=rid;S.query='';S.messages=[];S.more=false;S.reply=null;S.filter='';S.selectedDate=0;S.past=false;
+ S.space=null;S.members=[];S.rooms=[];S.events=[];S.responses=[];S.files=[];
+ if(S.sid){
+  saved.set('current:'+S.user.id,String(S.sid));await snapshot();
+ }
+ if(seq!==turn)return;
+ const url=new URL('/'+app,location.origin);
+ if(S.sid)url.searchParams.set('space',S.sid);
+ if(app==='chat'&&S.rid)url.searchParams.set('room',S.rid);
+ if(detail)url.searchParams.set(detail.type,detail.id);
+ history[replace?'replaceState':'pushState']({},'',url);
+ document.title=products[app]+(S.space?' · '+S.space.name:'')+' · Corona';
+ $('link[rel=manifest]').href='/'+app+'.webmanifest';
+ root.innerHTML=shell();
+ renderScreen();listen();
+ if(app==='chat'&&S.space)await loadMessages();
+ if(detail?.type==='file')fileDetail(detail.id);else if(detail?.type==='event')eventDetail(detail.id);
+}
+function report(err){
+ if(err?.name==='AbortError')return;
+ console.warn(err?.message||err);notify(err?.message||'Please try again.');
+}
+async function enter(){
+ const target=S.target;S.target=null;S.invite='';
+ await loadIdentity();
+ await go(target?.app||'spaces',target?.sid||0,target?.rid||0,true,target?.detail);
+}
+async function route(){
+ const app=location.pathname.slice(1)||'home';
+ const params=new URLSearchParams(location.search);
+ const sid=Number(params.get('space')),rid=Number(params.get('room'));
+ const detail=['file','event'].map(type=>({type,id:Number(params.get(type))})).find(o=>o.id);
+ if(app==='join'){
+  S.invite=location.hash.slice(1);history.replaceState({},'','/join');
+  if(S.user)await go('spaces',sid,rid,true);else landing();
+  if(S.invite)await previewInvite(S.invite);else join();return
+ }
+ if(app==='guide'){landing();guide();return}
+ if(!S.user){
+  landing();
+  if(Object.hasOwn(products,app))S.target={app,sid,rid,detail};
+  if(app!=='home'){
+    if(S.info.demo){await post('/demo');await enter()}
+    else account(S.info.needsSetup?'setup':'login')
+  }
+ }else await go(app==='home'&&!history.state?.landing?'spaces':app,sid,rid,true,detail);
+}
+async function start(){
+ try{
+  S.info=await api('/status');
+  try{await loadIdentity()}catch(err){if(err.code!==401)throw err}
+  await route();
+  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+ }catch(err){
+  if($('.landing')||$('#panel')){report(err);return}
+  root.innerHTML=blank('globe','Can’t reach Corona','Check your server connection. Your account lives on that server.',button('retry','Try again','arrow'));
+ }
+}
+const actions={
+ ...chatActions,...libraryActions,
+ close:closeModal,retry:()=>location.reload(),
+ motion:()=>{if(!orbit)return;orbit.pause(!orbit.paused);saved.set('pause',orbit.paused?'1':null);updatePause()},
+ guide,learn,setup:()=>account('setup'),login:()=>account('login'),
+ join,open:()=>go('spaces'),demo:async()=>{await post('/demo');await enter()},
+ switch:switcher,'switch-to':id=>go(S.app,id),settings,members:manage,invite,
+ 'invite-register':id=>account('register',id),'invite-login':id=>account('login',id),
+ 'new-space':()=>groupForm(false),'edit-space':()=>groupForm(true),'create-link':createLink,
+ 'copy-link':()=>copy(S.outgoing),'copy-code':()=>copy(S.outgoing.split('#')[1]),
+ 'share-link':()=>navigator.share({title:'Corona · '+S.space.name,url:S.outgoing}),
+ revoke:()=>confirmAction('Revoke invites?','All unused links for this space will stop working.','Revoke','confirm-revoke'),
+ 'confirm-revoke':async()=>{await api(base()+'/invites','DELETE');closeModal();notify('Invitations revoked')},
+ remove:id=>confirmAction('Remove '+person(id).name+'?','They will lose access. Their messages and files will stay in this space.','Remove','confirm-remove',id),
+ leave:()=>confirmAction('Leave this space?','You’ll need another invitation to get back in. Your messages and files will stay here.','Leave','confirm-remove',S.user.id),
+ 'confirm-remove':async id=>{await api(base()+'/members/'+id,'DELETE');closeModal();await loadIdentity();await go('spaces',S.sid,0,true)},
+ accept:async()=>{const {id}=await post('/join',{invite:S.invite});S.invite='';await loadIdentity();await go('spaces',id)},
+ rename:()=>show('Display name',form('rename',field('Name','name',{value:S.user.name,max:48}),'Save changes')),
+ password:()=>show('Change passphrase',form('password',field('Current passphrase','current',{type:'password',max:512,auto:'current-password'})+passField(true)+'<p class="hint">Other devices will be signed out.</p>','Update passphrase')),
+ logout:async()=>{
+  await post('/logout');disconnect();
+  try{Object.keys(localStorage).filter(k=>k.startsWith('corona:draft.'+S.user.id+'.')).forEach(k=>localStorage.removeItem(k))}catch{}
+  location.replace('/')
+ }
+};
+const forms={
+ register:async data=>{await post('/register',data);await enter()},
+ login:async data=>{
+  await post('/login',data);
+  if(data.invite){
+   try{const joined=await post('/join',{invite:data.invite});S.target={app:'spaces',sid:joined.id}}
+   catch(e){notify(e.message)}
+  }
+  await enter();
+ },
+ preview:data=>previewInvite(readInvite(data.invite)),
+ rename:async data=>{await api('/me','PATCH',data);await loadIdentity();await go(S.app,S.sid,S.rid,true);notify('Name saved')},
+ password:async data=>{await post('/password',data);closeModal();notify('Passphrase changed')},
+ 'new-space':async data=>{data.color=Number(data.color);const {id}=await post('/spaces',data);await loadIdentity();await go('spaces',id)},
+ 'edit-space':async data=>{data.color=Number(data.color);await api(base(),'PATCH',data);await loadIdentity();await go('spaces',S.sid,0,true)},
+ 'new-room':async data=>{const {id}=await post(base()+'/rooms',data);await go('chat',S.sid,id)},
+ message:(_,f)=>sendMessage(f),
+ 'edit-message':async(data,f)=>{await api(base()+'/messages/'+f.dataset.id,'PATCH',data);closeModal();await loadMessages('refresh')},
+ 'search-chat':async data=>{S.query=data.query.trim();await loadMessages()},
+ event:async(data,f)=>{
+  const id=Number(f.dataset.id);
+  data.start=+new Date(data.start);data.end=+new Date(data.end);data.room=Number(data.room||0);
+  if(data.end<=data.start)throw Error('Choose an end after the start.');
+  const result=await api(base()+'/events'+(id?'/'+id:''),id?'PUT':'POST',data);
+  closeModal();await refreshSpace();eventDetail(result.id);notify(id?'Event updated':'Event added to Chat and Events')
+ }
+};
+document.addEventListener('click',async e=>{
+ const nav=e.target.closest('[data-nav]');
+ if(nav&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
+  e.preventDefault();const app=nav.dataset.nav;
+  try{await go(app);if(app==='home')history.replaceState({landing:true},'','/')}catch(err){report(err)}
+  return;
+ }
+ const el=e.target.closest('[data-action]');if(!el||el.disabled)return;
+ const action=actions[el.dataset.action];if(!action)return;
+ const value=el.dataset.id||'';
+ const id=['invite-register','invite-login','learn'].includes(el.dataset.action)?value:Number(value)||0;
+ try{
+  const result=action(id,el);
+  if(result?.then){el.disabled=true;await result}
+ }catch(err){report(err)}finally{el.disabled=false}
+});
+document.addEventListener('submit',async e=>{
+ const f=e.target;if(!f.dataset.form)return;
+ e.preventDefault();if(f.dataset.busy)return;
+ const feedback=$('.feedback',f);if(feedback)feedback.textContent='';
+ const btn=$('button:not([type=button])',f);f.dataset.busy='1';if(btn)btn.disabled=true;
+ try{await forms[f.dataset.form](Object.fromEntries(new FormData(f)),f)}
+ catch(err){if(feedback&&f.isConnected)feedback.textContent=err.message;else report(err)}
+ finally{delete f.dataset.busy;if(btn)btn.disabled=false}
+});
+document.addEventListener('input',e=>{
+ if(e.target.matches('.composer textarea')){saved.set(draftKey(),e.target.value);resizeComposer()}
+ if(e.target.id==='file-search'){S.filter=e.target.value;renderFiles()}
+ if(e.target.matches('[data-form="event"] [name="start"]')){
+  const end=e.target.form.elements.end;
+  if(end.value<=e.target.value)end.value=datetime(+new Date(e.target.value)+3600000);
+ }
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='sort'){S.order=e.target.value;renderFiles()}
+ if(e.target.id==='upload'){uploadFiles([...e.target.files]).catch(report);e.target.value=''}
+});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing)return;
+ if(e.target.matches('.composer textarea')&&e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();e.target.form.requestSubmit()}
+ if(e.key==='Escape'&&!modal.open&&S.app==='chat'&&!$('#searchbar')?.hidden)chatActions['clear-search']().catch(report);
+});
+document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();if(S.app==='drive')root.classList.add('dropping')}});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)root.classList.remove('dropping')});
+document.addEventListener('drop',e=>{
+ e.preventDefault();root.classList.remove('dropping');
+ if(!modal.open&&['drive','chat'].includes(S.app))uploadFiles([...e.dataTransfer.files]).catch(report);
+});
+window.onpopstate=()=>route().catch(report);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.user&&S.app!=='home')reconnect()});
+start();

@@ -1,0 +1,38 @@
+{
+  "name": "Corona Events",
+  "short_name": "Corona Events",
+  "id": "/events",
+  "start_url": "/events",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d0b0a",
+  "theme_color": "#0d0b0a",
+  "icons": [
+    {
+      "src": "/assets/events-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/events-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Spaces",
+      "url": "/spaces"
+    },
+    {
+      "name": "Chat",
+      "url": "/chat"
+    },
+    {
+      "name": "Drive",
+      "url": "/drive"
+    }
+  ]
+}

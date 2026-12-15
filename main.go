@@ -1,0 +1,408 @@
+// Corona serves the four web clients and their shared API from a single executable.
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed schema.sql
+var schema string
+
+//go:embed web
+var bundle embed.FS
+
+const version = "0.1.0"
+const prefix = "/api/v1"
+const maxUpload = 64 << 20
+
+type obj = map[string]any
+type server struct {
+	db          *sql.DB
+	dir         string
+	demo        bool
+	secure      bool
+	setup       string
+	authMu      sync.Mutex
+	storageMu   sync.RWMutex
+	listenersMu sync.Mutex
+	listeners   map[chan update]bool
+	limitMu     sync.Mutex
+	attempts    map[string][]time.Time
+	hashSlots   chan struct{}
+	shutdown    chan struct{}
+}
+type problem struct {
+	code int
+	msg  string
+}
+
+func (p problem) Error() string          { return p.msg }
+func fail(status int, msg string) error  { return problem{status, msg} }
+func invalid(msg string) error           { return fail(400, msg) }
+func forbidden() error                   { return fail(403, "You do not have access to this item.") }
+func missing() error                     { return fail(404, "That item no longer exists.") }
+func millis() int64                      { return time.Now().UnixMilli() }
+func id(r *http.Request, k string) int64 { v, _ := strconv.ParseInt(r.PathValue(k), 10, 64); return v }
+func optional(v int64) any {
+	if v == 0 {
+		return nil
+	}
+	return v
+}
+func send(w http.ResponseWriter, v any) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	return json.NewEncoder(w).Encode(v)
+}
+func ok(w http.ResponseWriter) error { return send(w, obj{"ok": true}) }
+func read(w http.ResponseWriter, r *http.Request, v any) error {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		return fail(415, "Use a JSON request.")
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+	if err := dec.Decode(v); err != nil || dec.Decode(new(any)) != io.EOF {
+		return invalid("Check the fields and try again.")
+	}
+	return nil
+}
+
+type reader interface {
+	Query(string, ...any) (*sql.Rows, error)
+	QueryRow(string, ...any) *sql.Row
+}
+
+func rows(q reader, query string, args ...any) ([]obj, error) {
+	data, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer data.Close()
+	cols, err := data.Columns()
+	if err != nil {
+		return nil, err
+	}
+	items := []obj{}
+	vals := make([]any, len(cols))
+	dest := make([]any, len(cols))
+	for i := range vals {
+		dest[i] = &vals[i]
+	}
+	for data.Next() {
+		if err = data.Scan(dest...); err != nil {
+			return nil, err
+		}
+		item := obj{}
+		for i, k := range cols {
+			item[k] = vals[i]
+		}
+		items = append(items, item)
+	}
+	return items, data.Err()
+}
+func one(q reader, query string, args ...any) (obj, error) {
+	data, err := rows(q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, missing()
+	}
+	return data[0], nil
+}
+func insert(tx *sql.Tx, query string, args ...any) (int64, error) {
+	res, err := tx.Exec(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+func unique(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+func openServer(dir string) (*server, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.MkdirAll(filepath.Join(abs, "objects"), 0700); err != nil {
+		return nil, err
+	}
+	path := filepath.ToSlash(filepath.Join(abs, "corona.db"))
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	dsn := (&url.URL{Scheme: "file", Path: path}).String() + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(6)
+	if _, err = db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	s := &server{db: db, dir: abs, listeners: make(map[chan update]bool), attempts: make(map[string][]time.Time), hashSlots: make(chan struct{}, 3), shutdown: make(chan struct{})}
+	return s, nil
+}
+
+type request struct {
+	w        http.ResponseWriter
+	r        *http.Request
+	uid, sid int64
+	owner    bool
+}
+type endpoint func(request) error
+
+func (s *server) routes() http.Handler {
+	mux := http.NewServeMux()
+	route := func(method, path string, login bool, fn endpoint) {
+		mux.HandleFunc(method+" "+prefix+path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			c := request{w: w, r: r, sid: id(r, "s")}
+			var err error
+			if login {
+				c.uid, err = s.identity(r)
+			}
+			if err == nil && strings.Contains(path, "{s}") {
+				if c.sid <= 0 {
+					err = missing()
+				} else {
+					err = s.db.QueryRow("SELECT owner=? FROM spaces JOIN members ON members.space=spaces.id WHERE spaces.id=? AND members.user=?", c.uid, c.sid, c.uid).Scan(&c.owner)
+					if errors.Is(err, sql.ErrNoRows) {
+						err = forbidden()
+					}
+				}
+			}
+			if err == nil {
+				err = fn(c)
+			}
+			if err != nil {
+				var p problem
+				if errors.Is(err, sql.ErrNoRows) {
+					p = problem{404, "That item no longer exists."}
+				} else if !errors.As(err, &p) {
+					if r.Context().Err() != nil {
+						return
+					}
+					log.Printf("Request failed on %s: %v", path, err)
+					p = problem{500, "The server could not complete this request."}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(p.code)
+				_ = json.NewEncoder(w).Encode(obj{"error": p.msg})
+			}
+		})
+	}
+	route("GET", "/status", false, s.status)
+	route("POST", "/register", false, s.register)
+	route("POST", "/login", false, s.login)
+	route("POST", "/logout", true, s.logout)
+	route("GET", "/me", true, s.me)
+	route("PATCH", "/me", true, s.profile)
+	route("POST", "/password", true, s.changePassword)
+	route("POST", "/join", true, s.join)
+	route("POST", "/preview", false, s.preview)
+	route("GET", "/watch", true, s.watch)
+	route("POST", "/spaces", true, s.createSpace)
+	const base = "/spaces/{s}"
+	route("GET", base, true, s.snapshot)
+	route("PATCH", base, true, s.updateSpace)
+	route("POST", base+"/invites", true, s.invite)
+	route("DELETE", base+"/invites", true, s.revoke)
+	route("DELETE", base+"/members/{user}", true, s.remove)
+	route("POST", base+"/rooms", true, s.createRoom)
+	route("GET", base+"/rooms/{room}/messages", true, s.history)
+	route("POST", base+"/rooms/{room}/messages", true, s.message)
+	route("POST", base+"/rooms/{room}/read", true, s.markRead)
+	route("PATCH", base+"/messages/{message}", true, s.editMessage)
+	route("DELETE", base+"/messages/{message}", true, s.deleteMessage)
+	route("POST", base+"/messages/{message}/react", true, s.react)
+	route("POST", base+"/files", true, s.upload)
+	route("GET", base+"/files/{file}", true, s.download)
+	route("DELETE", base+"/files/{file}", true, s.deleteFile)
+	route("POST", base+"/events", true, s.putEvent)
+	route("PUT", base+"/events/{event}", true, s.putEvent)
+	route("DELETE", base+"/events/{event}", true, s.deleteEvent)
+	route("POST", base+"/events/{event}/rsvp", true, s.rsvp)
+	route("GET", base+"/events/{event}/calendar.ics", true, s.calendar)
+	route("GET", base+"/calendar.ics", true, s.calendar)
+	route("GET", base+"/export", true, s.export)
+	if s.demo {
+		route("POST", "/demo", false, s.demoLogin)
+	}
+	mux.Handle("GET /", website())
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		protected.ServeHTTP(w, r)
+	})
+}
+func website() http.Handler {
+	root, _ := fs.Sub(bundle, "web")
+	type asset struct {
+		raw, gz []byte
+		typ     string
+	}
+	content := map[string]asset{}
+	fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(root, path)
+		if err != nil {
+			return err
+		}
+		a := asset{raw: data, typ: mime.TypeByExtension(filepath.Ext(path))}
+		if strings.HasSuffix(path, ".webmanifest") {
+			a.typ = "application/manifest+json"
+		}
+		if len(data) > 600 {
+			var b bytes.Buffer
+			g := gzip.NewWriter(&b)
+			g.Write(data)
+			g.Close()
+			if b.Len() < len(data)*9/10 {
+				a.gz = b.Bytes()
+			}
+		}
+		content["/"+path] = a
+		return nil
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		switch path {
+		case "/", "/chat", "/drive", "/events", "/spaces", "/join", "/start", "/login", "/settings", "/guide":
+			path = "/index.html"
+		}
+		a, found := content[path]
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", a.typ)
+		data := a.raw
+		if a.gz != nil {
+			w.Header().Set("Vary", "Accept-Encoding")
+			if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+				w.Header().Set("Content-Encoding", "gzip")
+				data = a.gz
+			}
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		w.Write(data)
+	})
+}
+func main() {
+	listen := flag.String("listen", "127.0.0.1:7474", "HTTP listen address")
+	dir := flag.String("data", "runtime", "Persistent data folder")
+	demo := flag.Bool("demo", false, "Disposable sample group for loopback only")
+	proxy := flag.Bool("proxy", false, "Require secure cookies behind a trusted HTTPS proxy")
+	cert := flag.String("cert", "", "TLS certificate file")
+	key := flag.String("key", "", "TLS private key file")
+	dev := flag.Bool("allow-http", false, "Permit HTTP on a trusted test network")
+	flag.Parse()
+	host, _, err := net.SplitHostPort(*listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	local := host == "localhost" || net.ParseIP(host).IsLoopback()
+	if *demo && !local {
+		log.Fatal("Demo mode requires loopback.")
+	}
+	if !local && !*proxy && !*dev && *cert == "" {
+		log.Fatal("Use TLS, a trusted TLS proxy or explicit -allow-http for a test network.")
+	}
+	if *demo {
+		temp, err := os.MkdirTemp("", "corona-preview-*")
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer os.RemoveAll(temp)
+		*dir = temp
+	}
+	s, err := openServer(*dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer s.db.Close()
+	s.demo = *demo
+	s.secure = *cert != "" || *proxy
+	if s.demo {
+		if err = s.seed(); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if !local || s.secure {
+		var count int
+		s.db.QueryRow("SELECT count(*) FROM users").Scan(&count)
+		if count == 0 {
+			s.setup = secret(16)
+			fmt.Println("One-time setup code:", s.setup)
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	h := &http.Server{Addr: *listen, Handler: s.routes(), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 70 * time.Second, MaxHeaderBytes: 32768}
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	scheme := "http"
+	if *cert != "" {
+		scheme = "https"
+	}
+	fmt.Printf("Corona %s at %s://%s\n", version, scheme, listener.Addr())
+	if s.demo {
+		fmt.Println("Temporary demonstration. Data is discarded on exit.")
+	} else {
+		fmt.Printf("Storage: %s\n", s.dir)
+	}
+	done := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(s.shutdown)
+		timeout, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		h.Shutdown(timeout)
+		close(done)
+	}()
+	if *cert != "" {
+		err = h.ServeTLS(listener, *cert, *key)
+	} else {
+		err = h.Serve(listener)
+	}
+	if !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	<-done
+}
