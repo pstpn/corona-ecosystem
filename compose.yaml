@@ -1,6 +1,21 @@
 services:
   corona:
     build: .
+    environment:
+      CORONA_PUBLIC_URL: https://${CORONA_DOMAIN:?Specify a hostname with DNS pointing to your server}
+      GOMEMLIMIT: ${CORONA_MEMORY_TARGET:-512MiB}
+    stop_grace_period: 12s
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "/corona", "check"]
+      interval: 30s
+      timeout: 5s
+      start_period: 8s
+      start_interval: 2s
+      retries: 3
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid
+
     restart: unless-stopped
     volumes:
       - workspace:/data
@@ -22,7 +37,8 @@ services:
       - certificates:/data
       - configuration:/config
     depends_on:
-      - corona
+      corona:
+        condition: service_healthy
     networks:
       - private
       - edge

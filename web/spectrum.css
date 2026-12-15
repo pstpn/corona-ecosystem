@@ -1,11 +1,11 @@
 /* One spectral signature for each product, inside a shared dark shell. */
 :root {
-  --solar: #ff9856;
+  --violet: #bc9aff;
   --sky: #79ccff;
   --jade: #64e3af;
   --rose: #ff94b1;
-  --iris: #bca2ff;
-  --tone: var(--solar);
+  --iris: #a4afff;
+  --tone: var(--violet);
 }
 [data-app='chat'] {
   --tone: var(--sky);
@@ -36,14 +36,14 @@
   --sub: #bcb0d2;
 }
 :root {
-  --orange: var(--tone);
+  --brand: var(--tone);
   --accent: var(--tone);
 }
 body {
   transition: background 0.28s;
 }
 :where([data-id='spaces'], [data-nav='spaces']) {
-  --signal: var(--solar);
+  --signal: var(--violet);
 }
 :where([data-id='chat'], [data-nav='chat']) {
   --signal: var(--sky);
@@ -85,14 +85,14 @@ body {
   font-size: 0.77rem;
 }
 .front-apps button:hover .app-glyph {
-  transform: translateY(-3px) scale(1.09);
+  color: var(--signal);
 }
 .landing .orbit {
   filter: hue-rotate(var(--shift, 0deg));
   transition: filter 0.68s var(--ease);
 }
 .landing .frontbar {
-  background: linear-gradient(to bottom, #09060585, transparent);
+  background: linear-gradient(to bottom, #09080d85, transparent);
 }
 .selector button.selected {
   background: color-mix(in srgb, var(--signal) 10%, transparent);
@@ -131,7 +131,7 @@ body {
 }
 .btn.primary {
   background: var(--tone);
-  color: #100e0e;
+  color: #100f14;
 }
 .btn.primary:hover,
 .send-btn:hover {
@@ -271,7 +271,7 @@ body:has(#rtc-window[open]) #root {
   position: fixed;
   right: max(4vw, 16px);
   bottom: calc(26px + var(--nav-bottom));
-  background: #bca2ff;
+  background: #a4afff;
   color: #160d25;
   border-radius: 100px;
   padding: 12px 21px;

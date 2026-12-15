@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml;base64,@MARK@">
+<meta name="description" content="Run Corona, explore how it works, and try the HTTP API offline.">
+<title>Corona · Guide</title>
+<style>@CSS@</style>
+</head>
+<body>
+<a class="skip-main" href="#reading">Skip to content</a>
+<header><div class="mast">
+ <a class="word" href="#en/start"><img alt="" width="34" height="34" src="data:image/svg+xml;base64,@MARK@">Corona</a>
+ <div class="modes" role="navigation" aria-label="Corona">
+  <a id="guide-mode" href="#en/start">Guide</a>
+  <a id="trace-mode" href="#en/trace">Trace</a>
+  <a id="api-mode" href="#en/api">API</a>
+ </div>
+ <div class="search-wrap"><div class="lookup"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></svg><input id="query" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Search pages" aria-label="Search pages" autocomplete="off" type="search" maxlength="160" aria-controls="results"><kbd>⌘ K</kbd></div>
+ <div id="results" role="listbox" aria-label="Search results" hidden></div></div>
+ <button id="contents" aria-expanded="false" aria-controls="chapters">Contents</button>
+ <button id="theme" aria-label="Theme" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/></svg></button>
+ <a id="language" href="#ru/start">Русский</a>
+ <a class="source" href="https://github.com/pstpn/corona-ecosystem" target="_blank" rel="noreferrer">GitHub <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M6 5H15V14"/></svg></a>
+</div></header>
+<div class="layout">
+ <aside id="chapters"><nav lang="en">@EN@</nav><nav lang="ru" hidden>@RU@</nav>
+ <div id="toc"></div><div class="chapter-top"><a class="release" href="#en/release">v@VERSION@</a><a class="license" href="https://github.com/pstpn/corona-ecosystem/blob/main/LICENSE">Apache-2.0</a></div></aside>
+ <main id="reading" tabindex="-1">
+ @CONTENT@
+ <div class="reading-actions">
+   <a id="edit" href="https://github.com/pstpn/corona-ecosystem" target="_blank" rel="noreferrer"></a>
+   <button id="copy-link" type="button"></button>
+   <button id="print" type="button"></button>
+ </div>
+ <footer><a id="prev" href="#en/start"></a><a id="next" href="#en/host"></a></footer>
+ </main>
+</div>
+<main id="interactive" tabindex="-1" hidden></main>
+<div id="announced" role="status" aria-live="polite"></div>
+<div id="feedback" role="status" aria-live="polite"></div>
+<dialog id="large"><button type="button" aria-label="Close">×</button><div class="zoom"><img alt=""></div></dialog>
+<noscript><style>article[hidden]{display:block!important}aside{display:none}.layout{display:block}</style></noscript>
+<template id="font-licenses">@LICENSES@</template>
+<script id="index" type="application/octet-stream">@WASM@</script>
+<script id="spec" type="application/json">@SPEC@</script>
+<script>@JS@</script>
+</body></html>

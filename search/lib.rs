@@ -19,7 +19,7 @@ struct Term {
 }
 #[derive(Default)]
 struct Shard {
-    terms: HashMap<usize, Vec<usize>>,
+    terms: HashSet<usize>,
     docs: HashSet<usize>,
 }
 #[derive(Default)]
@@ -47,8 +47,26 @@ struct ResultSet {
 fn split(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|v| v.chars().nth(1).is_some() && v.len() <= 128)
-        .map(str::to_lowercase)
+        .map(|s| s.to_lowercase().replace('ё', "е"))
         .collect()
+}
+// One substitution, omission, insertion or adjacent transposition.
+fn nearby_word(a: &str, b: &str) -> bool {
+    let (a, b) = (a.chars().collect::<Vec<_>>(), b.chars().collect::<Vec<_>>());
+    if a.len().abs_diff(b.len()) > 1 || !b.iter().all(|c| c.is_alphabetic()) {
+        return false;
+    }
+    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (x, y) = (&a[common..], &b[common..]);
+    match x.len().cmp(&y.len()) {
+        std::cmp::Ordering::Less => x == &y[1..],
+        std::cmp::Ordering::Greater => &x[1..] == y,
+        std::cmp::Ordering::Equal => {
+            !x.is_empty()
+                && (x[1..] == y[1..]
+                    || (x.len() > 1 && x[0] == y[1] && x[1] == y[0] && x[2..] == y[2..]))
+        }
+    }
 }
 fn npmi(n: usize, a: usize, b: usize, together: usize) -> f64 {
     if together == 0 || together >= n {
@@ -184,7 +202,7 @@ impl Index {
         let s = &mut self.shards[shard];
         term.in_shards.push(shard);
         s.docs.extend(term.rows.iter().copied());
-        s.terms.insert(t, term.rows.clone());
+        s.terms.insert(t);
     }
 
     // Deterministic, volume-bounded clustering. Edge order supplies affinity;
@@ -203,18 +221,44 @@ impl Index {
                 weight[lo] += weight[hi]
             }
         }
+        // Size clusters by the union of their documents. A document already on
+        // a shard costs no additional space. The reverse map skips disjoint shards.
         let mut groups = BTreeMap::<usize, Vec<usize>>::new();
         for t in 0..n {
             groups.entry(root(&mut parent, t)).or_default().push(t)
         }
-        let mut buckets: Vec<_> = groups.into_iter().collect();
-        buckets.sort_by_key(|(r, _)| (std::cmp::Reverse(weight[*r]), *r));
+        let mut buckets: Vec<_> = groups
+            .into_iter()
+            .map(|(r, words)| {
+                let mut rows: Vec<usize> = words
+                    .iter()
+                    .flat_map(|&t| self.terms[t].rows.iter().copied())
+                    .collect();
+                rows.sort_unstable();
+                rows.dedup();
+                (r, words, rows)
+            })
+            .collect();
+        buckets.sort_by_key(|(r, _, rows)| (std::cmp::Reverse(rows.len()), *r));
         let mut slots = BTreeSet::<(usize, usize)>::new();
-        for (r, terms) in buckets {
-            let volume = weight[r];
-            let id = match slots.range((volume, 0)..).next().copied() {
-                Some((remaining, s)) => {
-                    slots.remove(&(remaining, s));
+        let mut assigned = vec![Vec::<usize>::new(); self.docs.len()];
+        for (_, terms, rows) in buckets {
+            let mut common = BTreeMap::<usize, usize>::new();
+            for &r in &rows {
+                for &shard in &assigned[r] {
+                    *common.entry(shard).or_default() += 1;
+                }
+            }
+            let volume = rows.len();
+            let best = common
+                .into_iter()
+                .filter(|&(s, count)| self.shards[s].docs.len() + volume - count <= budget)
+                .min_by_key(|&(s, count)| (volume - count, s))
+                .map(|(s, _)| s)
+                .or_else(|| slots.range((volume, 0)..).next().map(|&(_, s)| s));
+            let id = match best {
+                Some(s) => {
+                    slots.remove(&(budget.saturating_sub(self.shards[s].docs.len()), s));
                     s
                 }
                 None => {
@@ -222,6 +266,11 @@ impl Index {
                     self.shards.len() - 1
                 }
             };
+            for &row in &rows {
+                if !self.shards[id].docs.contains(&row) {
+                    assigned[row].push(id)
+                }
+            }
             for t in terms {
                 self.place(t, id)
             }
@@ -243,17 +292,26 @@ impl Index {
             let best = vote
                 .into_iter()
                 .filter(|(s, w)| {
-                    *w >= 0.25 && self.shards[*s].docs.len() + self.terms[t].rows.len() <= budget
+                    if *w < 0.25 || self.terms[t].rows.len() > budget {
+                        return false;
+                    }
+                    let shard = &self.shards[*s];
+                    let free = budget.saturating_sub(shard.docs.len());
+                    shard.docs.len() <= budget
+                        && self.terms[t]
+                            .rows
+                            .iter()
+                            .filter(|r| !shard.docs.contains(r))
+                            .take(free + 1)
+                            .count()
+                            <= free
                 })
                 .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
             if let Some((id, _)) = best {
                 self.place(t, id)
             }
         }
-        for term in &mut self.terms {
-            term.rows.clear();
-            term.rows.shrink_to_fit()
-        }
+        // Replicas share postings. Retain the document sets for diagnostics.
     }
 
     fn find(&self, text: &str, kind: u8, related: bool) -> ResultSet {
@@ -265,6 +323,7 @@ impl Index {
                 exact.insert(id);
                 terms.insert(id, 1.0);
             } else if q.chars().count() >= 3 {
+                let before = exact.len();
                 for (_, id) in self
                     .names
                     .range(q.clone()..)
@@ -273,6 +332,27 @@ impl Index {
                 {
                     terms.insert(*id, 0.83);
                     exact.insert(*id);
+                }
+                // Compare a bounded lexical neighborhood only when an ordinary
+                // lookup fails. A spelling suggestion never counts as a direct hit.
+                if related
+                    && exact.len() == before
+                    && q.chars().count() >= 5
+                    && q.chars().all(char::is_alphabetic)
+                {
+                    let prefix: String = q.chars().take(2).collect();
+                    let mut suggestions: Vec<_> = self
+                        .names
+                        .range(prefix.clone()..)
+                        .take_while(|(name, _)| name.starts_with(&prefix))
+                        .take(1024)
+                        .filter(|(name, _)| nearby_word(q, name))
+                        .map(|(_, i)| *i)
+                        .collect();
+                    suggestions.sort_by_key(|i| (std::cmp::Reverse(self.terms[*i].rows.len()), *i));
+                    for i in suggestions.into_iter().take(3) {
+                        terms.entry(i).or_insert(0.65);
+                    }
                 }
             }
         }
@@ -312,7 +392,7 @@ impl Index {
             probes += 1;
             uncovered.retain(|t| match self.shards[chosen].terms.get(t) {
                 Some(found) => {
-                    rows.extend(found.iter().copied());
+                    rows.extend(self.terms[*found].rows.iter().copied());
                     false
                 }
                 None => true,
@@ -471,6 +551,46 @@ mod tests {
         assert_eq!(index.find("telescope", 0, true).hits[1].row, 1);
         assert_eq!(index.find("tri", 2, true).hits[0].row, 1);
         assert!(index.find("unknown", 0, true).hits.is_empty());
+    }
+    #[test]
+    fn corrected_terms() {
+        let idx = Index::build(
+            "1\tТёплый вечер на набережной\n2\tTelescope\n1\tMoonrise\n",
+            0,
+        );
+        assert!(idx.find("телефон", 0, true).hits.is_empty());
+        assert_eq!(idx.find("теплый", 0, false).hits[0].row, 0);
+        assert!(idx.find("телескоп", 0, true).hits.is_empty());
+        assert!(idx.find("telescop", 0, false).hits[0].exact > 0);
+        for typo in ["telesocpe", "telscope", "telexscope", "telescxpe"] {
+            assert!(idx.find(typo, 0, false).hits.is_empty());
+            assert_eq!(idx.find(typo, 0, true).hits[0].exact, 0);
+        }
+        assert_eq!(idx.find("набережнои", 0, true).hits[0].row, 0);
+    }
+    #[test]
+    fn packed_shards_respect_unique_volume() {
+        let mut rows = String::new();
+        for i in 0..240 {
+            rows += &format!(
+                "1\tshared scope{} pair{} id{} club{}\n",
+                i % 40,
+                i % 40,
+                i,
+                i % 10
+            );
+        }
+        let idx = Index::build(&rows, 0);
+        for shard in &idx.shards {
+            if shard.docs.len() > 60 {
+                assert_eq!(shard.terms.len(), 1);
+            }
+        }
+        for i in 0..40 {
+            let result = idx.find(&format!("scope{} pair{}", i, i), 0, false);
+            assert_eq!(result.matched, 6);
+            assert_eq!(result.probes, 1);
+        }
     }
     #[test]
     fn cyrillic() {

@@ -3,25 +3,16 @@ import UniformTypeIdentifiers
 import VisionKit
 
 extension Color {
-  static let ember = Color(red: 1, green: 0.59, blue: 0.34)
-  static let coal = Color(red: 0.051, green: 0.043, blue: 0.039)
-  static let raised = Color(red: 0.113, green: 0.096, blue: 0.088)
-  static let quiet = Color(red: 0.76, green: 0.71, blue: 0.67)
+  static let coronaViolet = Color(red: 0.737, green: 0.604, blue: 1)
+  static let coal = Color(red: 0.051, green: 0.047, blue: 0.067)
+  static let raised = Color(red: 0.106, green: 0.098, blue: 0.129)
+  static let quiet = Color(red: 0.741, green: 0.729, blue: 0.792)
 }
 
 struct Brand: View {
   var body: some View {
     HStack(spacing: 8) {
-      Canvas { context, size in
-        context.translateBy(x: size.width / 2, y: size.height / 2)
-        for _ in 0..<30 {
-          var path = Path()
-          path.move(to: .init(x: 0.8, y: -6))
-          path.addLine(to: .init(x: -2.3, y: -14))
-          context.stroke(path, with: .foreground, lineWidth: 1.2)
-          context.rotate(by: .degrees(12))
-        }
-      }.frame(width: 30, height: 30)
+      CoronaMark().frame(width: 30, height: 30)
       Text("Corona").font(.title2.weight(.semibold)).tracking(-0.7)
     }
   }
@@ -32,7 +23,7 @@ struct Avatar: View {
   let id: Int
   var size: CGFloat = 36
   var body: some View {
-    let color: [Color] = [.ember, .mint, .cyan, .purple, .pink, .yellow]
+    let color: [Color] = [.coronaViolet, .mint, .cyan, .indigo, .pink, .yellow]
     let tint = color[id % color.count]
     let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
     Text(String(letters).uppercased()).font(.caption.bold()).lineLimit(1)
@@ -55,21 +46,21 @@ struct CoronaApp: App {
           VStack(alignment: .leading, spacing: 18) {
             Brand()
             Spacer()
-            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.ember)
-            Text("Waiting for your server").font(.largeTitle.weight(.medium))
+            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaViolet)
+            Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
             Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
             Text(
-              "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
+              localCopy("Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically.")
             ).foregroundStyle(Color.quiet)
             Spacer()
-            Button("Sign out", action: hub.logout).frame(minHeight: 44)
+            Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
           }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
         } else {
           Products()
         }
       }
       .environmentObject(hub)
-      .tint(.ember).preferredColorScheme(.dark)
+      .tint(.coronaViolet).preferredColorScheme(.dark)
       .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
         if phase == .active { await hub.stream() }
       }
@@ -131,24 +122,24 @@ struct SignIn: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 15) {
           if health == nil {
-            Glow().accessibilityHidden(true).frame(height: 265)
-            Text("A space of\nyour own.").font(
+            Glow().accessibilityHidden(true).frame(height: 208)
+            Text(localCopy("Your people,\nin one place.")).font(
               .system(.largeTitle, design: .default, weight: .medium)
             ).tracking(-1.3)
             Text(
-              "Enter your server address, an invitation link or a Nearby code from someone you trust."
+              localCopy("Paste a link or enter a server address.")
             ).foregroundStyle(Color.quiet)
-            entry("Server or invitation", value: $address, kind: .URL).keyboardType(.URL).focused(
+            entry(localCopy("Server or invitation"), value: $address, kind: .URL).keyboardType(.URL).focused(
               $addressFocused
             ).onSubmit { connect() }
-            Primary("Continue", system: "arrow.right") { connect() }.disabled(
+            Primary(localCopy("Continue"), system: "arrow.right") { connect() }.disabled(
               working || address.isEmpty)
             if DataScannerViewController.isSupported {
-              Button("Scan a code", systemImage: "qrcode.viewfinder") { scanning = true }
+              Button(localCopy("Scan a code"), systemImage: "qrcode.viewfinder") { scanning = true }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             #if targetEnvironment(simulator)
-              Button(Credential.fixture ? "Local test server" : "Connect to Corona on this Mac") {
+              Button(Credential.fixture ? localCopy("Local test server") : localCopy("Connect to Corona on this Mac")) {
                 address = Credential.fixture ? "http://127.0.0.1:7480" : "http://127.0.0.1:7474"
                 connect()
               }.frame(maxWidth: .infinity, minHeight: 44)
@@ -163,40 +154,40 @@ struct SignIn: View {
             }
             Text(
               health.demo
-                ? "Explore Corona"
+                ? localCopy("Explore Corona")
                 : health.needsSetup
-                  ? "Start a space" : registering ? "Join the group" : "Welcome back"
+                  ? localCopy("Start a space") : registering ? localCopy("Join the group") : localCopy("Welcome back")
             ).font(.largeTitle.bold())
             if health.demo {
               Glow().frame(height: 220).accessibilityHidden(true)
-              Text("Try a sample group. Changes disappear when the demo server stops.")
+              Text(localCopy("Try a sample group. Changes disappear when the demo server stops."))
                 .foregroundStyle(Color.quiet)
-              Primary("Open demo", system: "arrow.right") { authenticate(demo: true) }
+              Primary(localCopy("Open demo"), system: "arrow.right") { authenticate(demo: true) }
             } else {
               if creating {
-                if health.setupCodeRequired { entry("Server setup code", value: $setup) }
+                if health.setupCodeRequired { entry(localCopy("Server setup code"), value: $setup) }
                 if health.needsSetup {
-                  entry("Space name", value: $group)
+                  entry(localCopy("Space name"), value: $group)
                 } else {
-                  entry("Invitation code", value: $invite)
+                  entry(localCopy("Invitation code"), value: $invite)
                 }
-                entry("Your name", value: $name, kind: .name)
+                entry(localCopy("Your name"), value: $name, kind: .name)
               }
-              entry("Handle", value: $handle, kind: .username)
-              SecureField(creating ? "Passphrase, 10+ characters" : "Passphrase", text: $password)
+              entry(localCopy("Handle"), value: $handle, kind: .username)
+              SecureField(creating ? localCopy("Passphrase, 10+ characters") : localCopy("Passphrase"), text: $password)
                 .textContentType(creating ? .newPassword : .password).submitLabel(.done).padding()
                 .background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
               if creating && !password.isEmpty && password.count < 10 {
-                Text("Use at least 10 characters.").font(.footnote).foregroundStyle(Color.ember)
+                Text(localCopy("Use at least 10 characters.")).font(.footnote).foregroundStyle(Color.coronaViolet)
               }
-              Primary(creating ? "Create account" : "Sign in", system: "arrow.right") {
+              Primary(creating ? localCopy("Create account") : localCopy("Sign in"), system: "arrow.right") {
                 authenticate(demo: false)
               }
               .disabled(
                 working || password.isEmpty || handle.isEmpty
                   || (creating && (password.count < 10 || name.isEmpty)))
               if !health.needsSetup {
-                Button(registering ? "I already have an account" : "Use an invitation") {
+                Button(registering ? localCopy("I already have an account") : localCopy("Use an invitation")) {
                   registering.toggle()
                 }.frame(maxWidth: .infinity, minHeight: 44)
               }
@@ -212,13 +203,14 @@ struct SignIn: View {
               found: { value in
                 address = value
                 scanning = false
+                connect()
               },
               cancelled: {
                 scanning = false
-                hub.error = "Camera unavailable. Paste the connection code instead."
+                hub.error = localCopy("Camera unavailable. Paste the connection code instead.")
               }
-            ).navigationTitle("Scan a Corona code").navigationBarTitleDisplayMode(.inline)
-              .toolbar { Button("Cancel") { scanning = false } }
+            ).navigationTitle(localCopy("Scan a Corona code")).navigationBarTitleDisplayMode(.inline)
+              .toolbar { Button(localCopy("Cancel")) { scanning = false } }
           }
         }
     }
@@ -235,7 +227,7 @@ struct SignIn: View {
       defer { working = false }
       let (origin, code) = try Service.address(address)
       let status: Health = try await Service(origin: origin).fetch("/status")
-      guard status.name == "Corona" else { throw AppIssue("Check the server address.") }
+      guard status.name == "Corona" else { throw AppIssue(localCopy("Check the server address.")) }
       address = origin
       invite = code
       health = status
@@ -281,9 +273,8 @@ struct Primary: View {
       HStack {
         Text(text)
         Image(systemName: system)
-      }.font(.headline).frame(maxWidth: .infinity, minHeight: 42)
-    }.buttonStyle(.borderedProminent).tint(.ember).foregroundStyle(Color.coal).buttonBorderShape(
-      .capsule)
+      }.font(.headline).frame(maxWidth: .infinity, minHeight: 40)
+    }.buttonStyle(.borderedProminent).tint(.coronaViolet).foregroundStyle(Color.coal).buttonBorderShape(.roundedRectangle(radius: 14))
   }
 }
 struct Products: View {
@@ -291,14 +282,14 @@ struct Products: View {
   @State private var pick = false
   var body: some View {
     TabView(selection: $h.tab) {
-      NavigationStack { Spaces() }.tabItem { Label("Spaces", systemImage: "circle.hexagongrid") }
+      NavigationStack { Spaces() }.tabItem { Label(localCopy("Spaces"), systemImage: "circle.hexagongrid") }
         .tag(0)
       NavigationStack { Chat() }.tabItem {
-        Label("Chat", systemImage: "bubble.left.and.bubble.right")
+        Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
       }.tag(1)
-      NavigationStack { Drive() }.tabItem { Label("Drive", systemImage: "folder") }.tag(2)
-      NavigationStack { Events() }.tabItem { Label("Events", systemImage: "calendar") }.tag(3)
-      NavigationStack { PhoneCalls() }.tabItem { Label("Calls", systemImage: "phone") }.badge(
+      NavigationStack { Drive() }.tabItem { Label(localCopy("Drive"), systemImage: "folder") }.tag(2)
+      NavigationStack { Events() }.tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
+      NavigationStack { PhoneCalls() }.tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
         h.calls.count
       ).tag(4)
     }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
@@ -311,9 +302,9 @@ struct Products: View {
     .safeAreaInset(edge: .top) {
       if !h.online {
         HStack {
-          Label("Reconnecting…", systemImage: "wifi.slash")
+          Label(localCopy("Reconnecting…"), systemImage: "wifi.slash")
           Spacer()
-          Button("Sign out") { h.logout() }
+          Button(localCopy("Sign out")) { h.logout() }
         }
         .padding(12).background(Color.raised)
       }

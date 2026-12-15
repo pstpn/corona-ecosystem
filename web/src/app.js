@@ -39,7 +39,7 @@ function network(online) {
   const status = $('#network');
   if (!status) return;
   status.hidden = online;
-  status.textContent = online ? '' : 'Reconnecting to your server…';
+  status.textContent = online ? '' : tr('Reconnecting to your server…');
 }
 async function loadIdentity() {
   const data = await api('/me');
@@ -61,26 +61,26 @@ async function toggleAlerts() {
     return;
   }
   if (!canAlert()) {
-    notify('This browser does not support alerts.');
+    notify(tr('This browser does not support alerts.'));
     return;
   }
   if ((await Notification.requestPermission()) !== 'granted') {
-    notify('Allow notifications in your browser settings first.');
+    notify(tr('Allow notifications in your browser settings first.'));
     return;
   }
   saved.set(alertKey(), 'on');
   settings();
-  notify('Alerts enabled while Corona is open.');
+  notify(tr('Alerts enabled while Corona is open.'));
 }
 async function signal(update) {
   if (!document.hidden || !alertOn() || !update.room || !update.actor || update.actor === S.user.id) return;
   const registration = await navigator.serviceWorker.getRegistration();
   if (!registration?.active) return;
   const text = {
-    message: 'You have a new message.',
-    events: 'Someone planned an event.',
-    files: 'Someone shared a file.',
-    call: 'Someone started a call.',
+    message: tr('You have a new message.'),
+    events: tr('Someone planned an event.'),
+    files: tr('Someone shared a file.'),
+    call: tr('Someone started a call.'),
   }[update.kind];
   if (!text) return;
   await registration.showNotification('Corona', {
@@ -128,7 +128,7 @@ function listen() {
       refreshCalls().catch(report);
       return;
     }
-    if (update.kind === 'removed' && update.space === liveSpace) liveRoom?.leave('You left the space.');
+    if (update.kind === 'removed' && update.space === liveSpace) liveRoom?.leave(tr('You left the space.'));
     if (update.kind === 'removed' || update.kind === 'space' || update.kind === 'members') {
       refreshCalls().catch(report);
       return reconnect();
@@ -254,6 +254,21 @@ function renderScreen() {
     applyPause();
   }
 }
+function moveSelection(previous) {
+  const next = $('.tabs a[aria-current]');
+  if (!next || !previous || !next.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = next.getBoundingClientRect(),
+    vertical = matchMedia('(min-width:1000px)').matches;
+  const delta = vertical ? previous.top - target.top : previous.left - target.left;
+  if (Math.abs(delta) < 3 || Math.abs(delta) > (vertical ? innerHeight : innerWidth)) return;
+  const mark = $('.selection-cue', next);
+  if (!mark) return;
+  const key = vertical ? 'translateY' : 'translateX';
+  mark.animate([{ transform: key + '(' + delta + 'px)' }, { transform: key + '(0px)' }], {
+    duration: 195,
+    easing: 'cubic-bezier(.16,.76,.35,1)',
+  });
+}
 async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   const seq = ++turn;
   waveMotion?.stop();
@@ -270,7 +285,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   }
   if (!Object.prototype.hasOwnProperty.call(products, app)) app = 'spaces';
   if (sid && !S.spaces.some((g) => g.id === sid)) {
-    notify('Join this space to open the link.');
+    notify(tr('Join this space to open the link.'));
     detail = null;
   }
   const target =
@@ -289,7 +304,10 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   S.app = app;
   activeCalls = [];
   document.documentElement.dataset.app = app;
-  S.rid = data.rooms.find((r) => r.id === rid)?.id || data.rooms[0]?.id || 0;
+  const lastRoom = Number(saved.get('room:' + S.user.id + ':' + target));
+  S.rid = data.rooms.find((r) => r.id === (rid || lastRoom))?.id || data.rooms[0]?.id || 0;
+  if (S.sid && S.rid) saved.set('room:' + S.user.id + ':' + S.sid, String(S.rid));
+  if (S.sid) saved.set('last-app:' + S.user.id, app);
   S.query = '';
   S.messages = [];
   S.more = false;
@@ -309,8 +327,12 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   history[replace ? 'replaceState' : 'pushState']({}, '', url);
   document.title = products[app] + (S.space ? ' · ' + S.space.name : '') + ' · Corona';
   $('link[rel=manifest]').href = '/' + app + '.webmanifest';
+  const previous = $('.tabs a[aria-current]')?.getBoundingClientRect();
+  const keyboardNav = document.activeElement?.matches('.tabs a:focus-visible');
   root.innerHTML = shell();
   renderScreen();
+  moveSelection(previous);
+  if (keyboardNav) $('.tabs a[aria-current]')?.focus({ preventScroll: true });
   updateOtherSpaces();
   listen();
   refreshCalls().catch(report);
@@ -321,7 +343,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
 function report(err) {
   if (err?.name === 'AbortError') return;
   console.warn(err?.message || err);
-  notify(err?.message || 'Please try again.');
+  notify(err?.message || tr('Please try again.'));
 }
 async function enter() {
   const target = S.target;
@@ -330,6 +352,10 @@ async function enter() {
   await loadIdentity();
   saved.set('browser-account', String(S.user.id));
   await go(target?.app || 'spaces', target?.sid || 0, target?.rid || 0, true, target?.detail);
+  if (S.afterLoginConnect) {
+    S.afterLoginConnect = false;
+    if (isOwner()) await connectionsPanel();
+  }
   if (S.afterLoginInvite) {
     S.afterLoginInvite = false;
     if (!isOwner() || S.space?.peer) {
@@ -357,11 +383,11 @@ async function route() {
         if (error.code === 404 && S.user) {
           S.invite = '';
           await go('spaces', 0, 0, true);
-          notify('This invitation has already been used or expired.');
+          notify(tr('This invitation has already been used or expired.'));
         } else
           invitationFailed(
             error.code === 404
-              ? 'This invite was used or expired. Ask the host for a new one.'
+              ? tr('This invite was used or expired. Ask the host for a new one.')
               : error.message,
             !S.info.needsSetup
           );
@@ -381,7 +407,7 @@ async function route() {
       const chosen = managed.find((s) => s.id === (sid || previous)) || managed[0];
       await go('spaces', chosen?.id || sid, rid, true);
       if (isOwner() && !S.space?.peer) await invite();
-      else notify('Only a space owner can invite someone.');
+      else notify(tr('Only a space owner can invite someone.'));
     } else {
       S.afterLoginInvite = true;
       landing();
@@ -394,6 +420,14 @@ async function route() {
     guide();
     return;
   }
+  if (app === 'integrations') {
+    if (S.user) {
+      await go('spaces', sid, rid, true);
+      if (isOwner()) await connectionsPanel();
+      return;
+    }
+    S.afterLoginConnect = true;
+  }
   if (!S.user) {
     landing();
     if (Object.hasOwn(products, app)) S.target = { app, sid, rid, detail };
@@ -403,7 +437,14 @@ async function route() {
         await enter();
       } else account(S.info.needsSetup ? 'setup' : 'login');
     }
-  } else await go(app === 'home' && !history.state?.landing ? 'spaces' : app, sid, rid, true, detail);
+  } else
+    await go(
+      app === 'home' && !history.state?.landing ? saved.get('last-app:' + S.user.id, 'spaces') : app,
+      sid,
+      rid,
+      true,
+      detail
+    );
 }
 async function start() {
   try {
@@ -424,14 +465,20 @@ async function start() {
     }
     root.innerHTML = blank(
       'globe',
-      'Can’t reach Corona',
-      'Check your server connection. Your account lives on that server.',
-      button('retry', 'Try again', 'arrow')
+      tr('Can’t reach Corona'),
+      tr('Check your server connection. Your account lives on that server.'),
+      button('retry', tr('Try again'), 'arrow')
     );
   }
 }
 const actions = {
+  ...connectionActions,
+  language: changeLanguage,
   lens: openLens,
+  'lens-upload': () => {
+    closeModal();
+    $('#upload').click();
+  },
   ...callActions,
   'open-product': async (app) => {
     if (S.user) {
@@ -455,7 +502,6 @@ const actions = {
     updatePause();
   },
   guide,
-  learn,
   setup: () => account('setup'),
   login: () => account('login'),
   join,
@@ -481,7 +527,7 @@ const actions = {
   'wifi-settings': shareSettings,
   'start-lan': startLocalNetwork,
   'show-pair': showPair,
-  'copy-pair': () => copy(S.nearby),
+  'copy-pair': (_, el) => copy(S.nearby, el),
   direct: async (id) => {
     const result = await post(base() + '/direct', { user: id });
     await loadIdentity();
@@ -495,29 +541,29 @@ const actions = {
   'direct-space': (id) => go('chat', id),
   revoke: () =>
     confirmAction(
-      'Revoke invites?',
-      'All unused links for this space will stop working.',
-      'Revoke',
+      tr('Revoke invites?'),
+      tr('All unused links for this space will stop working.'),
+      tr('Revoke'),
       'confirm-revoke'
     ),
   'confirm-revoke': async () => {
     await api(base() + '/invites', 'DELETE');
     closeModal();
-    notify('Invitations revoked');
+    notify(tr('Invitations revoked'));
   },
   remove: (id) =>
     confirmAction(
-      'Remove ' + person(id).name + '?',
-      'They will lose access. Their messages and files will stay in this space.',
-      'Remove',
+      tr('Remove') + ' ' + person(id).name + '?',
+      tr('They will lose access. Their messages and files will stay in this space.'),
+      tr('Remove'),
       'confirm-remove',
       id
     ),
   leave: () =>
     confirmAction(
-      'Leave this space?',
-      'You’ll need another invitation to get back in. Your messages and files will stay here.',
-      'Leave',
+      tr('Leave this space?'),
+      tr('You’ll need another invitation to get back in. Your messages and files will stay here.'),
+      tr('Leave'),
       'confirm-remove',
       S.user.id
     ),
@@ -535,18 +581,18 @@ const actions = {
   },
   rename: () =>
     show(
-      'Display name',
-      form('rename', field('Name', 'name', { value: S.user.name, max: 48 }), 'Save changes')
+      tr('Display name'),
+      form('rename', field(tr('Name'), 'name', { value: S.user.name, max: 48 }), tr('Save changes'))
     ),
   password: () =>
     show(
-      'Change password',
+      tr('Change password'),
       form(
         'password',
-        field('Current password', 'current', { type: 'password', max: 512, auto: 'current-password' }) +
+        field(tr('Current password'), 'current', { type: 'password', max: 512, auto: 'current-password' }) +
           passField(true) +
-          '<p class="hint">Other devices will be signed out.</p>',
-        'Update password'
+          `<p class="hint">${tr('This signs out other devices and revokes your integrations.')}</p>`,
+        tr('Update password')
       )
     ),
   logout: async () => {
@@ -562,11 +608,12 @@ const actions = {
   },
 };
 const forms = {
+  ...connectionForms,
   register: async (data, formNode) => {
     if (!data.handle) data.handle = handleSuggestion(data.name);
     if (!data.handle) {
       formNode.showHandle?.();
-      throw Error('Choose a username to sign in later.');
+      throw Error(tr('Choose a username to sign in later.'));
     }
     try {
       await post('/register', data);
@@ -593,12 +640,12 @@ const forms = {
     await api('/me', 'PATCH', data);
     await loadIdentity();
     await go(S.app, S.sid, S.rid, true);
-    notify('Name saved');
+    notify(tr('Name saved'));
   },
   password: async (data) => {
     await post('/password', data);
     closeModal();
-    notify('Password changed');
+    notify(tr('Password changed'));
   },
   'new-space': async (data) => {
     data.color = Number(data.color);
@@ -631,12 +678,12 @@ const forms = {
     data.start = +new Date(data.start);
     data.end = +new Date(data.end);
     data.room = Number(data.room || 0);
-    if (data.end <= data.start) throw Error('Choose an end after the start.');
+    if (data.end <= data.start) throw Error(tr('Choose an end after the start.'));
     const result = await api(base() + '/events' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', data);
     closeModal();
     await refreshSpace();
     eventDetail(result.id);
-    notify(id ? 'Event updated' : 'Event added to Chat and Events');
+    notify(id ? tr('Event updated') : tr('Event added to Chat and Events'));
   },
 };
 document.addEventListener('click', async (e) => {
@@ -644,11 +691,19 @@ document.addEventListener('click', async (e) => {
   if (nav && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
     e.preventDefault();
     const app = nav.dataset.nav;
+    if (nav.hasAttribute('aria-current') && S.app === app && !modal.open) {
+      if (app === 'chat') $('.composer textarea')?.focus({ preventScroll: true });
+      else $('#panel')?.scrollTo({ top: 0 });
+      return;
+    }
+    const finish = indicateWait(nav);
     try {
       await go(app);
       if (app === 'home') history.replaceState({ landing: true }, '', '/');
     } catch (err) {
       report(err);
+    } finally {
+      finish();
     }
     return;
   }
@@ -657,18 +712,23 @@ document.addEventListener('click', async (e) => {
   const action = actions[el.dataset.action];
   if (!action) return;
   const value = el.dataset.id || '';
-  const id = ['invite-register', 'invite-login', 'learn', 'open-product'].includes(el.dataset.action)
+  const id = ['invite-register', 'invite-login', 'open-product'].includes(el.dataset.action)
     ? value
     : Number(value) || 0;
+  let finish;
   try {
     const result = action(id, el);
     if (result?.then) {
       el.disabled = true;
+      el.setAttribute('aria-busy', 'true');
+      finish = indicateWait(el);
       await result;
     }
   } catch (err) {
     report(err);
   } finally {
+    finish?.();
+    el.removeAttribute('aria-busy');
     el.disabled = false;
   }
 });
@@ -681,15 +741,26 @@ document.addEventListener('submit', async (e) => {
   if (feedback) feedback.textContent = '';
   const btn = $('button:not([type=button])', f);
   f.dataset.busy = '1';
-  if (btn) btn.disabled = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+  }
+  const finish = indicateWait(btn);
   try {
     await forms[f.dataset.form](Object.fromEntries(new FormData(f)), f);
   } catch (err) {
     if (feedback && f.isConnected) feedback.textContent = err.message;
     else report(err);
   } finally {
+    finish();
+    btn?.removeAttribute('aria-busy');
     delete f.dataset.busy;
-    if (btn) btn.disabled = f.classList.contains('join-form') && !f.elements.invite.value.trim();
+    if (btn)
+      btn.disabled = f.classList.contains('join-form')
+        ? !f.elements.invite.value.trim()
+        : f.dataset.form === 'message'
+          ? !f.elements.text.value.trim()
+          : false;
   }
 });
 document.addEventListener('input', (e) => {
@@ -718,6 +789,17 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || liveWindow?.open) return;
+  if (
+    e.key === 'Escape' &&
+    !modal.open &&
+    S.app === 'chat' &&
+    S.reply &&
+    e.target.matches('.composer textarea')
+  ) {
+    e.preventDefault();
+    chatActions['cancel-reply']();
+    return;
+  }
   if (e.key === 'Escape' && !modal.open && $('.landing.auth-page')) {
     welcome();
     return;

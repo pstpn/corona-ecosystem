@@ -13,16 +13,17 @@ import (
 
 // Updates contain opaque IDs only. Every fetch of the content checks membership.
 type update struct {
-	Kind   string `json:"kind"`
-	Space  int64  `json:"space"`
-	Room   int64  `json:"room,omitempty"`
-	ID     int64  `json:"id,omitempty"`
-	Target int64  `json:"-"`
-	Actor  int64  `json:"actor,omitempty"`
+	MetadataOnly bool   `json:"-"`
+	Kind         string `json:"kind"`
+	Space        int64  `json:"space"`
+	Room         int64  `json:"room,omitempty"`
+	ID           int64  `json:"id,omitempty"`
+	Target       int64  `json:"-"`
+	Actor        int64  `json:"actor,omitempty"`
 }
 
 func (s *server) broadcast(event update) {
-	if event.Space != 0 && event.Kind != "call" {
+	if !event.MetadataOnly && event.Space != 0 && event.Kind != "call" {
 		s.searches.generation(event.Space).Add(1)
 	}
 	s.listenersMu.Lock()
@@ -106,6 +107,7 @@ func pickRoom(tx *sql.Tx, sid, rid int64) (int64, error) {
 }
 
 const messageCols = `SELECT m.id,m.user,m.room,u.name,u.handle,m.text,m.created,m.edited,m.file,m.event,m.reply,
+ (SELECT kind FROM sources WHERE message=m.id) AS source,
  p.text AS replyText,a.name AS replyName,
  coalesce((SELECT json_group_array(json_object('emoji',emoji,'user',user)) FROM reactions WHERE message=m.id),'[]') AS reactions
  FROM messages m JOIN users u ON m.user=u.id LEFT JOIN messages p ON m.reply=p.id LEFT JOIN users a ON p.user=a.id `
@@ -246,6 +248,13 @@ func (s *server) editMessage(c request) error {
 	if uid != c.uid {
 		return forbidden()
 	}
+	var external bool
+	if err = s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM sources WHERE message=?)", id(c.r, "message")).Scan(&external); err != nil {
+		return err
+	}
+	if external {
+		return forbidden()
+	}
 	var v struct{ Text string }
 	if err = read(c.w, c.r, &v); err != nil {
 		return err
@@ -308,6 +317,6 @@ func (s *server) react(c request) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	s.broadcast(update{Kind: "change", Space: c.sid, Room: rid, ID: mid})
+	s.broadcast(update{MetadataOnly: true, Kind: "change", Space: c.sid, Room: rid, ID: mid})
 	return ok(c.w)
 }

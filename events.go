@@ -101,7 +101,7 @@ func (s *server) rsvp(c request) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return missing()
 	}
-	s.broadcast(update{Kind: "events", Space: c.sid, ID: eid})
+	s.broadcast(update{MetadataOnly: true, Kind: "events", Space: c.sid, ID: eid})
 	return ok(c.w)
 }
 func (s *server) calendar(c request) error {

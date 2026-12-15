@@ -94,14 +94,14 @@ class Service(val origin: String, val token: String = "") {
 
     companion object {
         private fun anchor(encoded: String): X509Certificate {
-            require(encoded.length in 100..3000) { "Check your Nearby code." }
+            require(encoded.length in 100..3000) { localCopy("Check your Nearby code.") }
             val bytes =
                 Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
             val cert =
                 CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream())
                     as X509Certificate
             cert.checkValidity()
-            require(cert.basicConstraints >= 0) { "Invalid Nearby code." }
+            require(cert.basicConstraints >= 0) { localCopy("Invalid Nearby code.") }
             return cert
         }
 
@@ -120,7 +120,7 @@ class Service(val origin: String, val token: String = "") {
             if (text.startsWith("corona://")) {
                 val u =
                     ("https://" + text.removePrefix("corona://")).toHttpUrlOrNull()
-                        ?: error("Copy the full Nearby code.")
+                        ?: error(localCopy("Copy the full Nearby code."))
                 require(
                     local(u.host) &&
                         u.username.isEmpty() &&
@@ -128,7 +128,7 @@ class Service(val origin: String, val token: String = "") {
                         u.query == null &&
                         u.pathSegments.size == 1
                 ) {
-                    "Check your Nearby code."
+                    localCopy("Check your Nearby code.")
                 }
                 anchor(u.pathSegments[0])
                 return ("corona://" + u.host + ":" + u.port + "/" + u.pathSegments[0]) to
@@ -136,13 +136,13 @@ class Service(val origin: String, val token: String = "") {
             }
             val u =
                 (if (text.contains("://")) text else "https://" + text).toHttpUrlOrNull()
-                    ?: error("Enter the full server address.")
+                    ?: error(localCopy("Enter the full server address."))
             require(
                 u.username.isEmpty() &&
                     u.password.isEmpty() &&
                     (u.isHttps || u.host == "127.0.0.1" || u.host == "localhost")
             ) {
-                "Use an HTTPS address or a local test server."
+                localCopy("Use an HTTPS address or a local test server.")
             }
             return u.newBuilder()
                 .encodedPath("/")
@@ -164,9 +164,9 @@ class Service(val origin: String, val token: String = "") {
     fun body(res: Response): ResponseBody {
         if (!res.isSuccessful) {
             val message = runCatching { Obj(res.body!!.string()).optString("error") }.getOrNull()
-            throw ServiceError(res.code, message ?: "Server returned an error.")
+            throw ServiceError(res.code, message ?: localCopy("Server returned an error."))
         }
-        return res.body ?: error("Empty response.")
+        return res.body ?: error(localCopy("Empty response."))
     }
 
     suspend fun api(path: String, method: String = "GET", data: Obj = Obj()): Obj =
@@ -214,7 +214,7 @@ private class Credentials(app: Application) {
         val plain =
             json("origin" to client.origin, "token" to client.token).toString().toByteArray()
         val encoded = Base64.encodeToString(c.iv + c.doFinal(plain), Base64.NO_WRAP)
-        check(prefs.edit().putString("session", encoded).commit()) { "Session could not be saved." }
+        check(prefs.edit().putString("session", encoded).commit()) { localCopy("Session could not be saved.") }
     }
 
     fun clear() {
@@ -228,7 +228,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         private set
 
     val client
-        get() = service ?: error("Sign in first.")
+        get() = service ?: error(localCopy("Sign in first."))
 
     var calls by mutableStateOf(listOf<Obj>())
     var callTarget by mutableStateOf<CallTarget?>(null)
@@ -296,10 +296,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (e is CancellationException) return
         if (e is ServiceError && e.code == 401 && service != null) {
             forget()
-            problem = "Sign in again to continue."
+            problem = localCopy("Sign in again to continue.")
             return
         }
-        problem = e.message ?: "Please try again."
+        problem = e.message ?: localCopy("Please try again.")
     }
 
     fun run(action: suspend () -> Unit) {
@@ -352,7 +352,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     fun call(target: Obj) {
         if (paused) {
-            problem = "Resume this conversation to call."
+            problem = localCopy("Resume this conversation to call.")
             return
         }
         callTarget =
@@ -550,7 +550,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                 if (!it.isNull(1)) length = it.getLong(1)
                             }
                         }
-                    require(length <= 67108864) { "Choose a file up to 64 MB." }
+                    require(length <= 67108864) { localCopy("Choose a file up to 64 MB.") }
                     val fileBody =
                         object : RequestBody() {
                             override fun contentType() = binaryType
@@ -560,7 +560,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                             override fun writeTo(sink: BufferedSink) {
                                 val stream =
                                     resolver.openInputStream(uri)
-                                        ?: throw IOException("Cannot read the file.")
+                                        ?: throw IOException(localCopy("Cannot read the file."))
                                 stream.source().use { sink.writeAll(it) }
                             }
                         }
@@ -586,7 +586,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                         val source = current.body(r)
                         val dest =
                             app.contentResolver.openOutputStream(uri)
-                                ?: throw IOException("Cannot save the file.")
+                                ?: throw IOException(localCopy("Cannot save the file."))
                         dest.use { source.byteStream().copyTo(it) }
                     }
                 }

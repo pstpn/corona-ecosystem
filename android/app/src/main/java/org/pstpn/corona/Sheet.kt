@@ -20,7 +20,7 @@ fun share(context: Context, content: String) {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, content)
             },
-            "Share",
+            localCopy("Share"),
         )
     )
 }
@@ -131,26 +131,26 @@ fun Sheet(h: Hub) {
         ) {
             val title =
                 when (sheet) {
-                    "spaces" -> "Your spaces"
-                    "account" -> "Account"
-                    "space" -> "New space"
-                    "editSpace" -> "Space settings"
-                    "channel" -> "New channel"
-                    "join" -> "Join a space"
-                    "rooms" -> "Channels"
-                    "invite" -> "Invite someone"
-                    "members" -> "Members"
-                    "link" -> "Invitation ready"
-                    "post" -> "Message"
-                    "editPost" -> "Edit message"
-                    "plan" -> "Plan an event"
+                    "spaces" -> localCopy("Your spaces")
+                    "account" -> localCopy("Account")
+                    "space" -> localCopy("New space")
+                    "editSpace" -> localCopy("Space settings")
+                    "channel" -> localCopy("New channel")
+                    "join" -> localCopy("Join a space")
+                    "rooms" -> localCopy("Channels")
+                    "invite" -> localCopy("Invite someone")
+                    "members" -> localCopy("Members")
+                    "link" -> localCopy("Invitation ready")
+                    "post" -> localCopy("Message")
+                    "editPost" -> localCopy("Edit message")
+                    "plan" -> localCopy("Plan an event")
                     "file" -> item.name
                     "event" -> item.title
-                    "deletePost" -> "Remove this message?"
-                    "deleteFile" -> "Delete this file?"
-                    "cancelEvent" -> "Cancel this event?"
-                    "remove" -> "Remove " + item.name + "?"
-                    else -> "Confirm"
+                    "deletePost" -> localCopy("Remove this message?")
+                    "deleteFile" -> localCopy("Delete this file?")
+                    "cancelEvent" -> localCopy("Cancel this event?")
+                    "remove" -> localCopy("Remove") + " " + item.name + "?"
+                    else -> localCopy("Confirm")
                 }
             Text(
                 title,
@@ -177,39 +177,39 @@ fun Sheet(h: Hub) {
                             Text(g.name, Modifier.weight(1f))
                             if (g.optInt("unread") > 0)
                                 Badge { Text(g.optInt("unread").toString()) }
-                            if (g.id == space.id) Text("Current", color = Warm)
+                            if (g.id == space.id) Text(localCopy("Current"), color = Violet)
                         }
                     }
-                    Primary("Create space") { h.panel("space") }
+                    Primary(localCopy("Create space")) { h.panel("space") }
                     OutlinedButton(
                         onClick = { h.panel("join") },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Join with invitation")
+                        Text(localCopy("Join with invitation"))
                     }
                 }
                 "rooms" -> {
                     for (r in h.rooms) Channel(h, r)
-                    if (!h.direct) Primary("Create channel") { h.panel("channel") }
-                    TextButton(onClick = { h.panel("members") }) { Text("Members") }
-                    TextButton(onClick = { h.panel("spaces") }) { Text("Switch space") }
+                    if (!h.direct) Primary(localCopy("Create channel")) { h.panel("channel") }
+                    TextButton(onClick = { h.panel("members") }) { Text(localCopy("Members")) }
+                    TextButton(onClick = { h.panel("spaces") }) { Text(localCopy("Switch space")) }
                 }
                 "account" -> {
                     Text("@" + h.me.text("handle") + " · " + client.endpoint, color = Quiet)
-                    Field("Display name", name, { name = it })
-                    Primary("Save name", name.isNotBlank()) {
+                    Field(localCopy("Display name"), name, { name = it })
+                    Primary(localCopy("Save name"), name.isNotBlank()) {
                         submit {
                             client.api("/me", "PATCH", json("name" to name))
                             h.reload()
                             h.close()
                         }
                     }
-                    TextButton(onClick = h::logout) { Text("Sign out", color = danger) }
+                    TextButton(onClick = h::logout) { Text(localCopy("Sign out"), color = danger) }
                 }
                 "channel" -> {
-                    Field("Channel name", name, { name = it })
-                    Text("Everyone in this space can read the channel.", color = Quiet)
-                    Primary("Create channel", name.isNotBlank()) {
+                    Field(localCopy("Channel name"), name, { name = it })
+                    Text(localCopy("Everyone in this space can read the channel."), color = Quiet)
+                    Primary(localCopy("Create channel"), name.isNotBlank()) {
                         submit {
                             val result = client.api(h.path + "/rooms", "POST", json("name" to name))
                             h.reload()
@@ -219,9 +219,9 @@ fun Sheet(h: Hub) {
                 }
                 "space",
                 "editSpace" -> {
-                    Field("Space name", name, { name = it })
-                    Field("Description", detail, { detail = it }, lines = 4)
-                    Primary("Save space", name.isNotBlank()) {
+                    Field(localCopy("Space name"), name, { name = it })
+                    Field(localCopy("Description"), detail, { detail = it }, lines = 4)
+                    Primary(localCopy("Save space"), name.isNotBlank()) {
                         submit {
                             if (sheet == "space") {
                                 val result =
@@ -253,14 +253,14 @@ fun Sheet(h: Hub) {
                     }
                 }
                 "join" -> {
-                    Field("Link or invitation code", name, { name = it })
-                    Primary("Join", name.isNotBlank()) {
+                    Field(localCopy("Link or invitation code"), name, { name = it })
+                    Primary(localCopy("Join"), name.isNotBlank()) {
                         submit {
                             var token = name.trim()
                             if (token.contains("://")) {
                                 val (origin, code) = Service.address(token)
                                 require(origin == client.origin) {
-                                    "Sign in on the server that sent this invitation."
+                                    localCopy("Sign in on the server that sent this invitation.")
                                 }
                                 token = code
                             }
@@ -272,10 +272,10 @@ fun Sheet(h: Hub) {
                 }
                 "invite" -> {
                     Text(
-                        "Anyone who joins can read this space’s history. Each link works once and expires in seven days.",
+                        localCopy("Anyone who joins can read this space’s history. Each link works once and expires in seven days."),
                         color = Quiet,
                     )
-                    Primary("Create invitation link") {
+                    Primary(localCopy("Create invitation link")) {
                         submit {
                             val result = client.api(h.path + "/invites", "POST")
                             h.ticket = client.invitations + "#" + result.getString("invite")
@@ -284,15 +284,23 @@ fun Sheet(h: Hub) {
                     }
                 }
                 "link" -> {
-                    Text(h.ticket, color = Quiet)
-                    Primary("Share link") { share(ctx, h.ticket) }
-                    TextButton(onClick = { copy(h.ticket) }) { Text("Copy link") }
-                    TextButton(onClick = { copy(h.ticket.substringAfter("#")) }) {
-                        Text("Copy code")
+                    Text(if (h.ticket.startsWith("corona://")) localCopy("Wi-Fi invitation") else localCopy("Invitation ready"), color = Quiet)
+                    Primary(localCopy("Share link")) { share(ctx, h.ticket) }
+                    var copies by remember(h.ticket) { mutableIntStateOf(0) }
+                    var copied by remember(h.ticket) { mutableStateOf(false) }
+                    LaunchedEffect(copies) {
+                        if (copies == 0) return@LaunchedEffect
+                        copied = true
+                        kotlinx.coroutines.delay(1600)
+                        copied = false
                     }
+                    TextButton(onClick = { copy(h.ticket); copies++ }) {
+                        Text(localCopy(if (copied) "Copied" else "Copy link"))
+                    }
+
                 }
                 "members" -> {
-                    if (h.owner) Primary("Invite someone") { h.panel("invite") }
+                    if (h.owner) Primary(localCopy("Invite someone")) { h.panel("invite") }
                     h.members.forEach { p ->
                         Row(
                             Modifier.fillMaxWidth(),
@@ -320,14 +328,14 @@ fun Sheet(h: Hub) {
                                         }
                                     }
                                 ) {
-                                    Text("Chat")
+                                    Text(localCopy("Chat"))
                                 }
                             }
                             if (h.direct) Unit
-                            else if (p.id == space.optLong("owner")) Text("Owner", color = Warm)
+                            else if (p.id == space.optLong("owner")) Text(localCopy("Owner"), color = Violet)
                             else if (h.owner || h.me.id == p.id)
                                 TextButton(onClick = { h.panel("remove", p) }) {
-                                    Text(if (h.owner) "Remove" else "Leave", color = danger)
+                                    Text(if (h.owner) localCopy("Remove") else localCopy("Leave"), color = danger)
                                 }
                         }
                     }
@@ -342,33 +350,33 @@ fun Sheet(h: Hub) {
                                 }
                             }
                         ) {
-                            Text(if (mine) "Resume conversation" else "Pause conversation")
+                            Text(if (mine) localCopy("Resume conversation") else localCopy("Pause conversation"))
                         }
                         TextButton(onClick = { save(h.path + "/export", "Corona.zip") }) {
-                            Text("Export conversation")
+                            Text(localCopy("Export conversation"))
                         }
                     }
                     if (h.owner) {
-                        TextButton(onClick = { h.panel("editSpace") }) { Text("Edit space") }
+                        TextButton(onClick = { h.panel("editSpace") }) { Text(localCopy("Edit space")) }
                         TextButton(onClick = { save(h.path + "/export", "Corona.zip") }) {
-                            Text("Export space")
+                            Text(localCopy("Export space"))
                         }
                         TextButton(onClick = { h.panel("revoke") }) {
-                            Text("Revoke unused invites")
+                            Text(localCopy("Revoke unused invites"))
                         }
                     }
                 }
                 "plan" -> {
-                    Field("Title", name, { name = it })
-                    DateLine("Starts", start) {
+                    Field(localCopy("Title"), name, { name = it })
+                    DateLine(localCopy("Starts"), start) {
                         start = it
                         if (it >= end) end = it + 3600000
                     }
-                    DateLine("Ends", end) { end = it }
-                    Field("Location", place, { place = it })
-                    Field("Details", detail, { detail = it }, lines = 5)
+                    DateLine(localCopy("Ends"), end) { end = it }
+                    Field(localCopy("Location"), place, { place = it })
+                    Field(localCopy("Details"), detail, { detail = it }, lines = 5)
                     val target = if (h.tab == 1) h.room else h.rooms.firstOrNull()
-                    Primary("Announce in #" + target?.name, name.isNotBlank() && end > start) {
+                    Primary(localCopy("Announce in #") + target?.name, name.isNotBlank() && end > start) {
                         submit {
                             client.api(
                                 h.path + "/events",
@@ -403,7 +411,7 @@ fun Sheet(h: Hub) {
                                 it.optLong("event") == event.id && it.text("status") == "going"
                             }
                             .map { it.optLong("user") }
-                    Text(attending.size.toString() + " going", fontWeight = FontWeight.Bold)
+                    Text(attendanceLabel(attending.size), fontWeight = FontWeight.Bold)
                     Text(
                         h.members.filter { it.id in attending }.joinToString(", ") { it.name },
                         color = Quiet,
@@ -419,7 +427,7 @@ fun Sheet(h: Hub) {
                                 },
                                 enabled = !h.paused,
                             ) {
-                                Text("Open channel call", color = Iris)
+                                Text(localCopy("Open channel call"), color = Iris)
                             }
                         }
                     OutlinedButton(
@@ -427,7 +435,7 @@ fun Sheet(h: Hub) {
                             save(h.path + "/events/" + item.id + "/calendar.ics", "Event.ics")
                         }
                     ) {
-                        Text("Save calendar file")
+                        Text(localCopy("Save calendar file"))
                     }
                     if (!client.nearby)
                         TextButton(
@@ -442,16 +450,16 @@ fun Sheet(h: Hub) {
                                 )
                             }
                         ) {
-                            Text("Share link")
+                            Text(localCopy("Share link"))
                         }
                     if (h.owner || item.optLong("user") == h.me.id)
                         TextButton(onClick = { h.panel("cancelEvent", item) }) {
-                            Text("Cancel event", color = danger)
+                            Text(localCopy("Cancel event"), color = danger)
                         }
                 }
                 "file" -> {
                     if (item.picture) Thumb(h, item, Modifier.fillMaxWidth().aspectRatio(1.77f))
-                    Primary("Save file") { save(h.path + "/files/" + item.id, item.name) }
+                    Primary(localCopy("Save file")) { save(h.path + "/files/" + item.id, item.name) }
                     if (!client.nearby)
                         TextButton(
                             onClick = {
@@ -461,11 +469,11 @@ fun Sheet(h: Hub) {
                                 )
                             }
                         ) {
-                            Text("Share link")
+                            Text(localCopy("Share link"))
                         }
                     if (h.owner || item.optLong("user") == h.me.id)
                         TextButton(onClick = { h.panel("deleteFile", item) }) {
-                            Text("Delete file", color = danger)
+                            Text(localCopy("Delete file"), color = danger)
                         }
                 }
                 "post" -> {
@@ -489,7 +497,7 @@ fun Sheet(h: Hub) {
                             }
                         }
                     }
-                    Primary("Reply") {
+                    Primary(localCopy("Reply")) {
                         h.reply = item
                         h.close()
                     }
@@ -500,21 +508,21 @@ fun Sheet(h: Hub) {
                                 h.close()
                             }
                         ) {
-                            Text("Copy message")
+                            Text(localCopy("Copy message"))
                         }
                         if (item.optLong("user") == h.me.id)
                             TextButton(onClick = { h.panel("editPost", item) }) {
-                                Text("Edit message")
+                                Text(localCopy("Edit message"))
                             }
                     }
                     if (h.owner || item.optLong("user") == h.me.id)
                         TextButton(onClick = { h.panel("deletePost", item) }) {
-                            Text("Remove message", color = danger)
+                            Text(localCopy("Remove message"), color = danger)
                         }
                 }
                 "editPost" -> {
-                    Field("Message", detail, { detail = it }, lines = 6)
-                    Primary("Save", detail.isNotBlank()) {
+                    Field(localCopy("Message"), detail, { detail = it }, lines = 6)
+                    Primary(localCopy("Save"), detail.isNotBlank()) {
                         submit {
                             client.api(
                                 h.path + "/messages/" + item.id,
@@ -531,9 +539,9 @@ fun Sheet(h: Hub) {
                 "cancelEvent",
                 "remove",
                 "revoke" -> {
-                    Text("This affects everyone in the space.", color = Quiet)
+                    Text(localCopy("This affects everyone in the space."), color = Quiet)
                     Row {
-                        TextButton(onClick = h::close) { Text("Go back") }
+                        TextButton(onClick = h::close) { Text(localCopy("Go back")) }
                         TextButton(
                             onClick = {
                                 submit {
@@ -551,7 +559,7 @@ fun Sheet(h: Hub) {
                                 }
                             }
                         ) {
-                            Text("Confirm", color = danger)
+                            Text(localCopy("Confirm"), color = danger)
                         }
                     }
                 }
@@ -560,4 +568,4 @@ fun Sheet(h: Hub) {
     }
 }
 
-val ColorSheet = androidx.compose.ui.graphics.Color(0xFF1B1715)
+val ColorSheet = androidx.compose.ui.graphics.Color(0xFF1B1921)

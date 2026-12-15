@@ -40,37 +40,37 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.math.*
 import kotlinx.coroutines.delay
 
-val Coal = Color(0xFF0D0B0A)
-val Warm = Color(0xFFFF9657)
-val Snow = Color(0xFFFFFAF4)
-val Quiet = Color(0xFFC0B4AC)
-val Panel = Color(0xFF201B18)
-val Line = Color(0xFF382E28)
+val Coal = Color(0xFF0D0C11)
+val Violet = Color(0xFFBC9AFF)
+val Snow = Color(0xFFFBFAFF)
+val Quiet = Color(0xFFBCBACB)
+val Panel = Color(0xFF1B1921)
+val Line = Color(0xFF383342)
 val tones =
     listOf(
-        Warm,
+        Violet,
         Color(0xFF9FE8C7),
         Color(0xFF9ED3FF),
-        Color(0xFFDAB7FF),
+        Color(0xFFB5B9FF),
         Color(0xFFFFA59C),
         Color(0xFFFFDD82),
     )
 val scheme =
     darkColorScheme(
-        primary = Warm,
+        primary = Violet,
         onPrimary = Coal,
-        primaryContainer = Color(0xFF432516),
-        onPrimaryContainer = Warm,
-        secondary = Warm,
-        secondaryContainer = Color(0xFF402517),
-        onSecondaryContainer = Warm,
+        primaryContainer = Color(0xFF382554),
+        onPrimaryContainer = Violet,
+        secondary = Violet,
+        secondaryContainer = Color(0xFF34254C),
+        onSecondaryContainer = Violet,
         surface = Coal,
         onSurface = Snow,
         surfaceContainer = Panel,
         background = Coal,
         onBackground = Snow,
         onSurfaceVariant = Quiet,
-        outline = Color(0xFF73655B),
+        outline = Color(0xFF746980),
         outlineVariant = Line,
     )
 
@@ -99,17 +99,17 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Brand()
                             Spacer(Modifier.height(64.dp))
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Warm)
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Violet)
                             Text(
-                                "Waiting for your server",
+                                localCopy("Waiting for your server"),
                                 style = MaterialTheme.typography.headlineLarge,
                             )
                             Text(hub.client.endpoint, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically.",
+                                localCopy("Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."),
                                 color = Quiet,
                             )
-                            TextButton(onClick = hub::logout) { Text("Sign out") }
+                            TextButton(onClick = hub::logout) { Text(localCopy("Sign out")) }
                         }
                     } else if (hub.callTarget != null) CallSurface(hub, hub.callTarget!!)
                     else {
@@ -148,25 +148,18 @@ fun Brand() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Canvas(Modifier.size(31.dp)) {
-            val r = size.width / 2
-            repeat(30) { i ->
-                rotate(i * 12f) {
-                    drawLine(
-                        Snow,
-                        center + Offset(.04f * r, -.42f * r),
-                        center + Offset(-.16f * r, -.94f * r),
-                        r * .074f,
-                    )
-                }
-            }
-        }
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.rays),
+            contentDescription = null,
+            modifier = Modifier.size(31.dp).scale(1.65f),
+            tint = Color.Unspecified,
+        )
         Text("Corona", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.8).sp)
     }
 }
 
 @Composable
-fun Glow(height: Int = 218, ink: Color = Warm) {
+fun Glow(height: Int = 218, ink: Color = Violet) {
     val ctx = LocalContext.current
     val reduced = remember {
         Settings.Global.getFloat(
@@ -244,13 +237,13 @@ fun Glow(height: Int = 218, ink: Color = Warm) {
                     )
             }
             paint.strokeWidth = .65.dp.toPx()
-            if (ink == Warm)
-                paint.setARGB((51 + 16 * fuzz).toInt(), 255, (77 + 24 * sin(4 * v)).toInt(), 17)
-            else paint.setARGB((48 + 14 * fuzz).toInt(), 136, (85 + 23 * sin(4 * v)).toInt(), 255)
+            if (ink == Violet)
+                paint.setARGB((51 + 16 * fuzz).toInt(), (145 + 27 * sin(4 * v)).toInt(), 60, 255)
+            else paint.setARGB((48 + 14 * fuzz).toInt(), 91, (115 + 23 * sin(4 * v)).toInt(), 255)
             canvas.drawPath(path, paint)
             if (i % 3 == 0) {
                 paint.strokeWidth = 4.dp.toPx()
-                if (ink == Warm) paint.setARGB(9, 240, 48, 3) else paint.setARGB(9, 90, 54, 220)
+                if (ink == Violet) paint.setARGB(9, 103, 23, 240) else paint.setARGB(9, 47, 70, 224)
                 canvas.drawPath(path, paint)
             }
         }
@@ -305,6 +298,7 @@ fun Primary(label: String, ready: Boolean = true, tap: () -> Unit) {
     Button(
         onClick = tap,
         enabled = ready,
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) {
         Text(label, fontWeight = FontWeight.SemiBold)
@@ -329,7 +323,7 @@ private fun SignIn(h: Hub) {
         rememberLauncherForActivityResult(ScanContract()) { result ->
             val value = result.contents.orEmpty()
             if (value.startsWith("corona://") || value.startsWith("https://")) address = value
-            else if (value.isNotEmpty()) h.problem = "This is not a Corona connection code."
+            else if (value.isNotEmpty()) h.problem = localCopy("This is not a Corona connection code.")
         }
     fun connectNow() {
         waiting = true
@@ -337,7 +331,7 @@ private fun SignIn(h: Hub) {
             try {
                 val (origin, code) = Service.address(address)
                 val info = Service(origin).api("/status")
-                check(info.name == "Corona") { "Check the server address." }
+                check(info.name == "Corona") { localCopy("Check the server address.") }
                 invite = code
                 join = code.isNotEmpty()
                 status = info
@@ -359,7 +353,7 @@ private fun SignIn(h: Hub) {
     val requestNearby =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) connectNow()
-            else h.problem = "Local network access is required for Nearby."
+            else h.problem = localCopy("Local network access is required for Nearby.")
         }
     fun connect() {
         val perm = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -397,20 +391,20 @@ private fun SignIn(h: Hub) {
             Brand()
             val info = status
             if (info == null) {
-                Glow(240)
+                Glow(195)
                 Text(
-                    "A space of\nyour own.",
+                    localCopy("Your people,\nin one place."),
                     fontSize = 42.sp,
                     lineHeight = 44.sp,
                     letterSpacing = (-1.5).sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    "Enter your server address, an invitation link or a Nearby code from someone you trust.",
+                    localCopy("Paste a link or enter a server address."),
                     color = Quiet,
                 )
-                Field("Server or invitation", address, { address = it })
-                Primary("Continue", !waiting && address.isNotBlank()) { connect() }
+                Field(localCopy("Server or invitation"), address, { address = it })
+                Primary(localCopy("Continue"), !waiting && address.isNotBlank()) { connect() }
                 OutlinedButton(
                     onClick = {
                         scan.launch(
@@ -418,12 +412,12 @@ private fun SignIn(h: Hub) {
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 .setBeepEnabled(false)
                                 .setOrientationLocked(false)
-                                .setPrompt("Scan a trusted Corona code")
+                                .setPrompt(localCopy("Scan a trusted Corona code"))
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Scan a code")
+                    Text(localCopy("Scan a code"))
                 }
                 if (
                     BuildConfig.DEBUG &&
@@ -437,14 +431,14 @@ private fun SignIn(h: Hub) {
                         },
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     ) {
-                        Text("Local test server")
+                        Text(localCopy("Local test server"))
                     }
                 }
             } else {
                 TextButton(onClick = { back() }) {
                     Text(
                         if (address.startsWith("corona://"))
-                            "Nearby · " + address.removePrefix("corona://").substringBefore("/")
+                            localCopy("Nearby ·") + " " + address.removePrefix("corona://").substringBefore("/")
                         else address,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -455,35 +449,35 @@ private fun SignIn(h: Hub) {
                 val create = join || first
                 Text(
                     when {
-                        demo -> "Explore Corona"
-                        first -> "Start a space"
-                        join -> "Join a group"
-                        else -> "Welcome back"
+                        demo -> localCopy("Explore Corona")
+                        first -> localCopy("Start a space")
+                        join -> localCopy("Join a group")
+                        else -> localCopy("Welcome back")
                     },
                     style = MaterialTheme.typography.headlineLarge,
                 )
                 if (demo) {
                     Glow()
-                    Text("This sample group resets when the demo server stops.", color = Quiet)
+                    Text(localCopy("This sample group resets when the demo server stops."), color = Quiet)
                 } else {
                     if (create) {
                         if (first) {
                             if (info.optBoolean("setupCodeRequired"))
-                                Field("Server setup code", setup, { setup = it })
-                            Field("Space name", group, { group = it })
-                        } else Field("Invitation code", invite, { invite = it })
-                        Field("Your name", name, { name = it })
+                                Field(localCopy("Server setup code"), setup, { setup = it })
+                            Field(localCopy("Space name"), group, { group = it })
+                        } else Field(localCopy("Invitation code"), invite, { invite = it })
+                        Field(localCopy("Your name"), name, { name = it })
                     }
-                    Field("Handle", handle, { handle = it })
+                    Field(localCopy("Handle"), handle, { handle = it })
                     Field(
-                        if (create) "Passphrase, 10+ characters" else "Passphrase",
+                        if (create) localCopy("Passphrase, 10+ characters") else localCopy("Passphrase"),
                         password,
                         { password = it },
                         true,
                     )
                 }
                 Primary(
-                    if (demo) "Open demo" else if (create) "Create account" else "Sign in",
+                    if (demo) localCopy("Open demo") else if (create) localCopy("Create account") else localCopy("Sign in"),
                     !waiting,
                 ) {
                     waiting = true
@@ -512,7 +506,7 @@ private fun SignIn(h: Hub) {
                 }
                 if (!demo && !first)
                     TextButton(onClick = { join = !join }) {
-                        Text(if (join) "I already have an account" else "Use an invitation")
+                        Text(if (join) localCopy("I already have an account") else localCopy("Use an invitation"))
                     }
             }
             if (waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -520,7 +514,7 @@ private fun SignIn(h: Hub) {
     }
 }
 
-val labels = listOf("Spaces", "Chat", "Drive", "Events", "Calls")
+val labels = listOf(localCopy("Spaces"), localCopy("Chat"), localCopy("Drive"), localCopy("Events"), localCopy("Calls"))
 
 @Composable
 fun AppSymbol(index: Int) {
@@ -624,7 +618,7 @@ fun Workspace(h: Hub) {
                     }
                 Column(Modifier.weight(1f)) {
                     if (!h.online)
-                        TextButton(onClick = { h.logout() }) { Text("Reconnecting…  Sign out") }
+                        TextButton(onClick = { h.logout() }) { Text(localCopy("Reconnecting…  Sign out")) }
                     if (h.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 64.dp),
@@ -637,7 +631,7 @@ fun Workspace(h: Hub) {
                                 modifier = Modifier.weight(1f, fill = false),
                             ) {
                                 Text(
-                                    if (h.direct) h.space.name else "# " + (h.room?.name ?: "Chat"),
+                                    if (h.direct) h.space.name else "# " + (h.room?.name ?: localCopy("Chat")),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = 18.sp,
@@ -647,31 +641,31 @@ fun Workspace(h: Hub) {
                         } else
                             Text(labels[h.tab], fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        if (h.space.id != 0L && h.tab == 0)
+                        if (h.space.id != 0L && (h.tab == 0 || (h.tab == 1 && wide)))
                             IconButton(onClick = { h.searching = true }) {
-                                Icon(Icons.Outlined.Search, "Search this space")
+                                Icon(Icons.Outlined.Search, localCopy("Search this space"))
                             }
                         if (h.tab == 0) {
                             IconButton(onClick = { h.panel("spaces") }) {
-                                Icon(Icons.AutoMirrored.Outlined.List, "Switch space")
+                                Icon(Icons.AutoMirrored.Outlined.List, localCopy("Switch space"))
                             }
                             IconButton(onClick = { h.panel("account") }) {
-                                Box(Modifier.semantics { contentDescription = "Account" }) {
+                                Box(Modifier.semantics { contentDescription = localCopy("Account") }) {
                                     Face(h.me.name, h.me.id)
                                 }
                             }
                         } else if (h.space.id != 0L) {
                             if (h.tab == 1)
                                 IconButton(onClick = { h.room?.let(h::call) }) {
-                                    Icon(Icons.Outlined.Phone, "Call channel", tint = Sky)
+                                    Icon(Icons.Outlined.Phone, localCopy("Call channel"), tint = Sky)
                                 }
                             if (h.tab == 1 || h.tab == 3)
                                 IconButton(onClick = { h.panel("plan") }) {
-                                    Icon(Icons.Outlined.DateRange, "Plan event")
+                                    Icon(Icons.Outlined.DateRange, localCopy("Plan event"))
                                 }
                             if (h.tab == 2) {
                                 val upload = LocalUpload.current
-                                FilledTonalButton(onClick = upload) { Text("Upload") }
+                                FilledTonalButton(onClick = upload) { Text(localCopy("Upload")) }
                             }
                         }
                     }
@@ -693,7 +687,7 @@ fun Workspace(h: Hub) {
                     }
                     if (!wide && !keyboard)
                         NavigationBar(
-                            containerColor = Color(0xFF171411),
+                            containerColor = Color(0xFF16151B),
                             windowInsets = WindowInsets(0, 0, 0, 0),
                         ) {
                             labels.forEachIndexed { i, title ->

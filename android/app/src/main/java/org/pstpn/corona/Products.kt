@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -38,11 +37,11 @@ fun Empty(h: Hub) {
         Modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Your spaces", style = MaterialTheme.typography.headlineMedium)
-        Text("Create a group or join one with an invitation.", color = Quiet)
-        Primary("Create space") { h.panel("space") }
+        Text(localCopy("Your spaces"), style = MaterialTheme.typography.headlineMedium)
+        Text(localCopy("Create a group or join one with an invitation."), color = Quiet)
+        Primary(localCopy("Create space")) { h.panel("space") }
         OutlinedButton(onClick = { h.panel("join") }, modifier = Modifier.fillMaxWidth()) {
-            Text("Join a space")
+            Text(localCopy("Join a space"))
         }
     }
 }
@@ -51,7 +50,7 @@ fun Empty(h: Hub) {
 fun Section(title: String, add: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        IconButton(onClick = add) { Icon(Icons.Outlined.Add, "Add to $title", tint = Warm) }
+        IconButton(onClick = add) { Icon(Icons.Outlined.Add, localCopy("Add to") + " " + title, tint = Violet) }
     }
 }
 
@@ -81,7 +80,7 @@ fun Spaces(h: Hub) {
     val space = h.space
     LazyColumn(contentPadding = outer, modifier = Modifier.fillMaxSize()) {
         item {
-            Glow()
+            Glow(170)
             Text(
                 space.name,
                 fontSize = 37.sp,
@@ -101,35 +100,37 @@ fun Spaces(h: Hub) {
                 ) {
                     Icon(Icons.Outlined.Person, null, tint = Quiet)
                     Text(
-                        h.members.size.toString() + " members",
+                        memberCount(h.members.size),
                         Modifier.padding(start = 5.dp),
                         color = Snow,
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                if (h.owner) FilledTonalButton(onClick = { h.panel("invite") }) { Text("Invite") }
+                if (h.owner) FilledTonalButton(onClick = { h.panel("invite") }) { Text(localCopy("Invite")) }
             }
+            if(h.rooms.isNotEmpty()) Primary(localCopy("Open chat")) { h.openTab(1) }
+            Spacer(Modifier.height(16.dp))
             HorizontalDivider()
             Spacer(Modifier.height(9.dp))
-            if (h.direct) Text("Direct conversation", style = MaterialTheme.typography.titleLarge)
-            else Section("Channels") { h.panel("channel") }
+            if (h.direct) Text(localCopy("Direct conversation"), style = MaterialTheme.typography.titleLarge)
+            else Section(localCopy("Channels")) { h.panel("channel") }
         }
         items(h.rooms, key = { it.id }) { Channel(h, it) }
         item {
             HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 9.dp))
-            Section("Coming up") { h.panel("plan") }
+            Section(localCopy("Coming up")) { h.panel("plan") }
         }
         val events = h.events.filter { it.end > System.currentTimeMillis() }.take(2)
-        if (events.isEmpty()) item { Text("No upcoming events", color = Quiet) }
+        if (events.isEmpty()) item { Text(localCopy("No upcoming events"), color = Quiet) }
         items(events) { EventRow(h, it) }
         if (h.files.isNotEmpty()) {
             item {
                 HorizontalDivider(Modifier.padding(vertical = 15.dp))
-                Text("Recent files", style = MaterialTheme.typography.titleLarge)
+                Text(localCopy("Recent files"), style = MaterialTheme.typography.titleLarge)
             }
             items(h.files.take(3)) { FileRow(h, it) }
         }
-        item { TextButton(onClick = { h.panel("members") }) { Text("Members and settings") } }
+        item { TextButton(onClick = { h.panel("members") }) { Text(localCopy("Members and settings")) } }
     }
 }
 
@@ -201,7 +202,7 @@ fun FileRow(h: Hub, f: Obj) {
             )
         }
         IconButton(onClick = { save(h.path + "/files/" + f.id, f.name) }) {
-            Icon(Icons.Outlined.KeyboardArrowDown, "Save " + f.name, tint = Jade)
+            Icon(Icons.Outlined.KeyboardArrowDown, localCopy("Save") + " " + f.name, tint = Jade)
         }
     }
 }
@@ -217,7 +218,7 @@ fun Drive(h: Hub) {
                 { term = it },
                 Modifier.fillMaxWidth().padding(bottom = 18.dp),
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                placeholder = { Text("Find a file") },
+                placeholder = { Text(localCopy("Find a file")) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
             )
@@ -225,7 +226,7 @@ fun Drive(h: Hub) {
         if (files.isEmpty())
             item {
                 Text(
-                    if (term.isEmpty()) "Upload files up to 64 MB each." else "No matching files.",
+                    if (term.isEmpty()) localCopy("Upload files up to 64 MB each.") else localCopy("No matching files."),
                     color = Quiet,
                 )
             }
@@ -244,7 +245,7 @@ fun EventRow(h: Hub, item: Obj) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.size(55.dp, 62.dp).background(Color(0xFF362116), RoundedCornerShape(14.dp)),
+            Modifier.size(55.dp, 62.dp).background(Color(0xFF34254C), RoundedCornerShape(14.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -284,7 +285,7 @@ fun Vote(h: Hub, event: Obj) {
             .firstOrNull { it.optLong("event") == event.id && it.optLong("user") == h.me.id }
             ?.text("status")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        listOf("going" to "Going", "maybe" to "Maybe", "declined" to "Can’t go").forEach {
+        listOf("going" to localCopy("Going"), "maybe" to localCopy("Maybe"), "declined" to localCopy("Can’t go")).forEach {
             (status, title) ->
             FilterChip(
                 selected = own == status,
@@ -314,13 +315,13 @@ fun Events(h: Hub) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = outer) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!past, { past = false }, label = { Text("Upcoming") })
-                FilterChip(past, { past = true }, label = { Text("Past") })
+                FilterChip(!past, { past = false }, label = { Text(localCopy("Upcoming")) })
+                FilterChip(past, { past = true }, label = { Text(localCopy("Past")) })
             }
         }
         if (filtered.isEmpty())
             item {
-                Text("Nothing planned here yet.", Modifier.padding(vertical = 24.dp), color = Quiet)
+                Text(localCopy("Nothing planned here yet."), Modifier.padding(vertical = 24.dp), color = Quiet)
             }
         items(if (past) filtered.reversed() else filtered, key = { it.id }) { e ->
             EventRow(h, e)
@@ -329,7 +330,7 @@ fun Events(h: Hub) {
         }
         item {
             TextButton(onClick = { save(h.path + "/calendar.ics", "Events.ics") }) {
-                Text("Export calendar")
+                Text(localCopy("Export calendar"))
             }
         }
     }
@@ -340,7 +341,16 @@ fun Chat(h: Hub) {
     val channel = h.channel
     val pick = LocalUpload.current
     var text by rememberSaveable(channel) { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
+    var sending by remember(channel) { mutableStateOf(false) }
+    var delayed by remember(channel) { mutableStateOf(false) }
+    var retry by remember(channel) { mutableStateOf<Triple<String, Long, String>?>(null) }
+    LaunchedEffect(channel, sending) {
+        delayed = false
+        if (sending) {
+            delay(210)
+            delayed = true
+        }
+    }
     val list = rememberLazyListState()
     val scroll = rememberCoroutineScope()
     var pending by remember(channel) { mutableStateOf(false) }
@@ -351,7 +361,6 @@ fun Chat(h: Hub) {
                 list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < threshold
             }
         }
-    val focus = LocalFocusManager.current
     val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     var following by remember(channel) { mutableStateOf(true) }
     val newest = h.chats.lastOrNull()?.id
@@ -415,11 +424,11 @@ fun Chat(h: Hub) {
             verticalArrangement = Arrangement.spacedBy(19.dp),
         ) {
             items(h.chats.reversed(), key = { it.id }) { Post(h, it) }
-            if (h.chats.isEmpty()) item { Text("Start the conversation", color = Quiet) }
+            if (h.chats.isEmpty()) item { Text(localCopy("Start the conversation"), color = Quiet) }
             if (h.older)
                 item {
                     TextButton(onClick = { h.run { h.refresh(before = true) } }) {
-                        Text("Earlier messages")
+                        Text(localCopy("Earlier messages"))
                     }
                 }
         }
@@ -438,17 +447,23 @@ fun Chat(h: Hub) {
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
-                Text("New messages")
+                Text(localCopy("New messages"))
             }
-        if (h.paused) Text("Conversation paused", Modifier.padding(15.dp), color = Quiet)
+        if (h.paused) Text(localCopy("Conversation paused"), Modifier.padding(15.dp), color = Quiet)
         h.reply?.let { msg ->
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Reply to " + msg.name, Modifier.weight(1f), maxLines = 1, color = Quiet)
+                Box(Modifier.width(3.dp).height(34.dp).background(Sky, RoundedCornerShape(2.dp)))
+                Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                    Text(localCopy("Reply to") + " " + msg.name, maxLines = 1, color = Sky,
+                        style = MaterialTheme.typography.labelMedium, overflow = TextOverflow.Ellipsis)
+                    Text(msg.text("text").ifBlank { localCopy("Attachment") }, maxLines = 1,
+                        color = Quiet, style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
+                }
                 IconButton(onClick = { h.reply = null }) {
-                    Icon(Icons.Outlined.Close, "Cancel reply")
+                    Icon(Icons.Outlined.Close, localCopy("Cancel reply"))
                 }
             }
         }
@@ -457,13 +472,13 @@ fun Chat(h: Hub) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = pick, enabled = !h.paused) {
-                Icon(Icons.Outlined.Add, "Attach file", tint = Sky)
+                Icon(Icons.Outlined.Add, localCopy("Attach file"), tint = Sky)
             }
             OutlinedTextField(
                 text,
                 { if (it.length <= 8000) text = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Message") },
+                placeholder = { Text(localCopy("Message")) },
                 enabled = !h.paused,
                 maxLines = 5,
                 shape = RoundedCornerShape(21.dp),
@@ -474,6 +489,9 @@ fun Chat(h: Hub) {
                 onClick = {
                     val sent = text
                     val reply = h.reply?.id ?: 0L
+                    val key = retry?.takeIf { it.first == sent && it.second == reply }?.third
+                        ?: UUID.randomUUID().toString()
+                    retry = Triple(sent, reply, key)
                     sending = true
                     h.run {
                         try {
@@ -482,15 +500,15 @@ fun Chat(h: Hub) {
                                 "POST",
                                 json(
                                     "text" to sent,
-                                    "client" to UUID.randomUUID().toString(),
+                                    "client" to key,
                                     "reply" to reply,
                                 ),
                             )
+                            retry = null
                             if (channel == h.channel) {
                                 if (sent == text) text = ""
-                                h.reply = null
+                                if ((h.reply?.id ?: 0L) == reply) h.reply = null
                                 h.refresh(incremental = true)
-                                focus.clearFocus()
                                 list.scrollToItem(0)
                             }
                         } finally {
@@ -499,7 +517,9 @@ fun Chat(h: Hub) {
                     }
                 },
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Send, "Send message")
+                if (delayed && sending) {
+                    CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp, color = Sky)
+                } else Icon(Icons.AutoMirrored.Outlined.Send, localCopy("Send message"))
             }
         }
     }

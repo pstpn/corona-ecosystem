@@ -6,7 +6,7 @@ struct Spaces: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
         if let g = h.group {
-          Glow().frame(height: 230).accessibilityHidden(true)
+          Glow().frame(height: 172).accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 10) {
             Text(g.space.name).font(.largeTitle.weight(.medium)).tracking(-1.1)
             if !g.space.about.isEmpty { Text(g.space.about).foregroundStyle(Color.quiet) }
@@ -14,21 +14,22 @@ struct Spaces: View {
               Button {
                 h.sheet = .members
               } label: {
-                Label("\(g.members.count) members", systemImage: "person.2")
+                Label(memberCount(g.members.count), systemImage: "person.2")
               }
               .foregroundStyle(.white).frame(minHeight: 44)
               Spacer()
               if h.owner {
-                Button("Invite", systemImage: "person.badge.plus") { h.sheet = .invite }
+                Button(localCopy("Invite"), systemImage: "person.badge.plus") { h.sheet = .invite }
                   .buttonStyle(.bordered)
               }
             }
           }
+          if !g.rooms.isEmpty { Primary(localCopy("Open chat"), system: "bubble.left") { h.tab = 1 } }
           Divider()
           if h.direct {
-            Text("Direct conversation").font(.headline)
+            Text(localCopy("Direct conversation")).font(.headline)
           } else {
-            BlockTitle("Channels") { h.sheet = .channel }
+            BlockTitle(localCopy("Channels")) { h.sheet = .channel }
           }
           ForEach(g.rooms) { room in
             Button {
@@ -41,30 +42,30 @@ struct Spaces: View {
                 if room.unread > 0 {
                   Text("\(room.unread)").font(.caption.bold()).padding(.horizontal, 9).padding(
                     .vertical, 4
-                  ).background(Color.ember, in: Capsule()).foregroundStyle(Color.coal)
+                  ).background(Color.coronaViolet, in: Capsule()).foregroundStyle(Color.coal)
                 }
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
               }.frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
           }.padding(.vertical, -6)
           Divider()
-          BlockTitle("Coming up") { h.sheet = .plan }
+          BlockTitle(localCopy("Coming up")) { h.sheet = .plan }
           let events = g.events.filter { $0.finish > Date() }.prefix(3)
-          if events.isEmpty { Text("No upcoming events").foregroundStyle(Color.quiet) }
+          if events.isEmpty { Text(localCopy("No upcoming events")).foregroundStyle(Color.quiet) }
           ForEach(events) { EventRow(item: $0) }
           if !g.files.isEmpty {
             Divider()
-            Button("Recent files", systemImage: "folder") { h.tab = 2 }.font(.title3.bold())
+            Button(localCopy("Recent files"), systemImage: "folder") { h.tab = 2 }.font(.title3.bold())
             ForEach(g.files.prefix(3)) { FileRow(file: $0) }
           }
-          Button("Members and settings", systemImage: "gearshape") { h.sheet = .members }.frame(
+          Button(localCopy("Members and settings"), systemImage: "gearshape") { h.sheet = .members }.frame(
             minHeight: 50)
         } else if h.groups.isEmpty {
           ContentUnavailableView(
-            "Your spaces", systemImage: "person.2",
-            description: Text("Create a group or join one with an invitation."))
-          Primary("Create space", system: "plus") { h.sheet = .space }
-          Button("Join a space") { h.sheet = .join }.frame(maxWidth: .infinity, minHeight: 44)
+            localCopy("Your spaces"), systemImage: "person.2",
+            description: Text(localCopy("Create a group or join one with an invitation.")))
+          Primary(localCopy("Create space"), system: "plus") { h.sheet = .space }
+          Button(localCopy("Join a space")) { h.sheet = .join }.frame(maxWidth: .infinity, minHeight: 44)
         } else {
           ProgressView().frame(maxWidth: .infinity)
         }
@@ -74,7 +75,7 @@ struct Spaces: View {
       .refreshable { do { try await h.reload() } catch { h.report(error) } }
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
-          Button("Search this space", systemImage: "magnifyingglass") { h.find = true }.disabled(
+          Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }.disabled(
             h.group == nil)
         }
         ToolbarItem(placement: .principal) { Brand().fixedSize() }
@@ -86,16 +87,16 @@ struct Spaces: View {
               }
             }
             Divider()
-            Button("Create space", systemImage: "plus") { h.sheet = .space }
-            Button("Join space", systemImage: "link") { h.sheet = .join }
+            Button(localCopy("Create space"), systemImage: "plus") { h.sheet = .space }
+            Button(localCopy("Join space"), systemImage: "link") { h.sheet = .join }
           } label: {
-            Label("Switch space", systemImage: "arrow.triangle.swap")
+            Label(localCopy("Switch space"), systemImage: "arrow.triangle.swap")
           }
           Button {
             h.sheet = .account
           } label: {
             Avatar(name: h.person?.name ?? "", id: h.me, size: 32)
-          }.accessibilityLabel("Account")
+          }.accessibilityLabel(localCopy("Account"))
         }
       }
   }
@@ -111,8 +112,8 @@ struct BlockTitle: View {
     HStack {
       Text(name).font(.title2.weight(.semibold))
       Spacer()
-      Button(action: tap) { Image(systemName: "plus").frame(width: 44, height: 44) }
-        .accessibilityLabel("Add to " + name)
+      Button(action: tap) { Image(systemName: "paperclip").frame(width: 44, height: 44) }
+        .accessibilityLabel(localCopy("Add to") + " " + name)
     }
   }
 }
@@ -161,7 +162,7 @@ struct FileRow: View {
         Spacer()
         Image(systemName: "square.and.arrow.up").foregroundStyle(Color.fern)
       }.frame(minHeight: 58).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel("Share " + file.name)
+    }.buttonStyle(.plain).accessibilityLabel(localCopy("Share") + " " + file.name)
   }
 }
 struct Drive: View {
@@ -177,33 +178,33 @@ struct Drive: View {
       LazyVStack(alignment: .leading, spacing: 15) {
         if files.isEmpty {
           ContentUnavailableView(
-            filter.isEmpty ? "No files yet" : "No matches", systemImage: "folder",
-            description: Text("Share files up to 64 MB each."))
+            filter.isEmpty ? localCopy("No files yet") : localCopy("No matches"), systemImage: "folder",
+            description: Text(localCopy("Share files up to 64 MB each.")))
         }
         ForEach(files) { f in
           FileRow(file: f).contextMenu {
             if h.owner || f.user == h.me {
-              Button("Delete file", role: .destructive) { target = f }
+              Button(localCopy("Delete file"), role: .destructive) { target = f }
             }
           }
           Divider()
         }
       }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle("Drive").searchable(
-      text: $filter, prompt: "Find a file"
+    }.background(Color.coal).navigationTitle(localCopy("Drive")).searchable(
+      text: $filter, prompt: localCopy("Find a file")
     )
     .toolbar {
-      Button("Upload", systemImage: "arrow.up.doc", action: upload).disabled(
+      Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
         h.group == nil || h.busy)
     }
     .refreshable { try? await h.reload() }
     .confirmationDialog(
-      "Delete this file for everyone?",
+      localCopy("Delete this file for everyone?"),
       isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
       titleVisibility: .visible
     ) {
       if let file = target {
-        Button("Delete", role: .destructive) {
+        Button(localCopy("Delete"), role: .destructive) {
           h.run {
             try await h.api.send(h.base + "/files/\(file.id)", method: "DELETE")
             try await h.reload()
@@ -261,7 +262,7 @@ struct Votes: View {
           try await h.reload()
         }
       } label: {
-        Text(value == "going" ? "Going" : value == "maybe" ? "Maybe" : "Can’t go")
+        Text(value == "going" ? localCopy("Going") : value == "maybe" ? localCopy("Maybe") : localCopy("Can’t go"))
           .font(.subheadline.bold()).fixedSize().padding(.horizontal, 15).frame(minHeight: 44)
           .foregroundStyle(answer == value ? Color.coal : Color.white)
           .background(answer == value ? Color.bloom : Color.raised, in: Capsule())
@@ -276,26 +277,26 @@ struct Events: View {
     let events = (h.group?.events ?? []).filter { ($0.finish < Date()) == past }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 17) {
-        Picker("Show", selection: $past) {
-          Text("Upcoming").tag(false)
-          Text("Past").tag(true)
+        Picker(localCopy("Show"), selection: $past) {
+          Text(localCopy("Upcoming")).tag(false)
+          Text(localCopy("Past")).tag(true)
         }.pickerStyle(.segmented)
-        if events.isEmpty { ContentUnavailableView("No events", systemImage: "calendar") }
+        if events.isEmpty { ContentUnavailableView(localCopy("No events"), systemImage: "calendar") }
         ForEach(past ? Array(events.reversed()) : events) { event in
           EventRow(item: event)
           if !past { Votes(item: event) }
           Divider()
         }
         if h.group != nil {
-          Button("Export calendar", systemImage: "calendar.badge.plus") {
+          Button(localCopy("Export calendar"), systemImage: "calendar.badge.plus") {
             h.run { try await h.download(h.base + "/calendar.ics", name: "Events.ics") }
           }
           .frame(minHeight: 48)
         }
       }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle("Events")
+    }.background(Color.coal).navigationTitle(localCopy("Events"))
       .toolbar {
-        Button("Plan event", systemImage: "plus") { h.sheet = .plan }.disabled(h.group == nil)
+        Button(localCopy("Plan event"), systemImage: "plus") { h.sheet = .plan }.disabled(h.group == nil)
       }
       .refreshable { try? await h.reload() }
   }
@@ -305,6 +306,10 @@ struct Chat: View {
   @Environment(\.uploadAction) var upload
   @State private var text = ""
   @State private var sending = false
+  @State private var showProgress = false
+  @State private var retry: (channel: String, text: String, reply: Int, key: String)?
+  @State private var copiedPost: Int?
+  @State private var copyCount = 0
   @State private var deletePost: Post?
   @State private var follow = true
   @State private var jump = false
@@ -327,25 +332,35 @@ struct Chat: View {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 20) {
             if h.earlier {
-              Button("Earlier messages") { h.run { try await h.refreshChat(older: true) } }
+              Button(localCopy("Earlier messages")) { h.run { try await h.refreshChat(older: true) } }
             }
             if h.messages.isEmpty {
               ContentUnavailableView(
-                "Start the conversation", systemImage: "bubble.left.and.bubble.right")
+                localCopy("Start the conversation"), systemImage: "bubble.left.and.bubble.right")
             }
             ForEach(h.messages) { msg in
               PostRow(post: msg).id(msg.id)
+                .overlay(alignment: .topTrailing) {
+                  if copiedPost == msg.id {
+                    Label(localCopy("Copied"), systemImage: "checkmark")
+                      .font(.caption.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
+                      .background(Color.raised, in: Capsule())
+                      .allowsHitTesting(false)
+                  }
+                }
                 .contextMenu {
-                  Button("Reply", systemImage: "arrowshape.turn.up.left") {
+                  Button(localCopy("Reply"), systemImage: "arrowshape.turn.up.left") {
                     h.reply = msg
                     focus = true
                   }
                   if !msg.text.isEmpty {
-                    Button("Copy", systemImage: "doc.on.doc") {
+                    Button(localCopy("Copy"), systemImage: "doc.on.doc") {
                       UIPasteboard.general.string = msg.text
+                      copiedPost = msg.id
+                      copyCount += 1
                     }
                   }
-                  Menu("React") {
+                  Menu(localCopy("React")) {
                     ForEach(["👍", "❤️", "🔥", "🙌", "😂", "✅"], id: \.self) { emoji in
                       Button(emoji) {
                         h.run {
@@ -357,10 +372,10 @@ struct Chat: View {
                     }
                   }
                   if msg.user == h.me && !msg.text.isEmpty {
-                    Button("Edit", systemImage: "pencil") { h.sheet = .edit(msg) }
+                    Button(localCopy("Edit"), systemImage: "pencil") { h.sheet = .edit(msg) }
                   }
                   if msg.user == h.me || h.owner {
-                    Button("Delete", role: .destructive) { deletePost = msg }
+                    Button(localCopy("Delete"), role: .destructive) { deletePost = msg }
                   }
                 }
             }
@@ -405,7 +420,7 @@ struct Chat: View {
           }
           .overlay(alignment: .bottom) {
             if jump {
-              Button("New messages", systemImage: "arrow.down") {
+              Button(localCopy("New messages"), systemImage: "arrow.down") {
                 h.run { try await h.refreshChat() }
                 scroll.scrollTo("end", anchor: .bottom)
               }
@@ -434,7 +449,7 @@ struct Chat: View {
                   jump = true
                   follow = false
                 } else {
-                  throw AppIssue("Message no longer available.")
+                  throw AppIssue(localCopy("Message no longer available."))
                 }
               }
               try await Task.sleep(for: .milliseconds(160))
@@ -455,43 +470,78 @@ struct Chat: View {
   var body: some View {
     VStack(spacing: 0) {
       history
-      if h.paused { Text("Conversation paused").font(.caption).foregroundStyle(Color.quiet) }
+        .scrollDismissesKeyboard(.interactively)
+        .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: copyCount) {
+          guard copiedPost != nil else { return }
+          try? await Task.sleep(nanoseconds: 1_500_000_000)
+          if !Task.isCancelled { copiedPost = nil }
+        }
+      if h.paused { Text(localCopy("Conversation paused")).font(.caption).foregroundStyle(Color.quiet) }
       if let reply = h.reply {
         HStack {
-          Text("Reply to " + reply.name).lineLimit(1)
+          RoundedRectangle(cornerRadius: 2).fill(Color.lagoon).frame(width: 3, height: 33)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(localCopy("Reply to") + " " + reply.name).lineLimit(1).font(.caption.weight(.medium))
+              .foregroundStyle(Color.lagoon)
+            Text(reply.text.isEmpty ? localCopy("Attachment") : reply.text)
+              .font(.subheadline).lineLimit(1).foregroundStyle(Color.quiet)
+          }
           Spacer()
-          Button("Cancel") { h.reply = nil }
-        }.font(.subheadline).padding(.horizontal)
+          Button {
+            h.reply = nil
+            focus = true
+          } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+            .accessibilityLabel(localCopy("Cancel reply"))
+        }.padding(.horizontal)
       }
       HStack(alignment: .bottom, spacing: 8) {
         Button(action: upload) { Image(systemName: "plus").frame(width: 44, height: 44) }
-          .accessibilityLabel("Attach file")
-        TextField("Message", text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
+          .accessibilityLabel(localCopy("Attach file"))
+        TextField(localCopy("Message"), text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
           .padding(.horizontal, 14).padding(.vertical, 11).background(
             Color.raised, in: RoundedRectangle(cornerRadius: 20))
         Button(action: send) {
-          Image(systemName: "arrow.up").bold().frame(width: 44, height: 44).foregroundStyle(
-            Color.coal
-          ).background(Color.lagoon, in: Circle())
+          Group {
+            if showProgress { ProgressView().tint(Color.coal) }
+            else { Image(systemName: "arrow.up").bold() }
+          }
+          .frame(width: 44, height: 44).foregroundStyle(Color.coal)
+          .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.quiet : Color.lagoon,
+                      in: RoundedRectangle(cornerRadius: 13))
         }
-        .accessibilityLabel("Send message").disabled(
+        .task(id: sending) {
+          showProgress = false
+          guard sending else { return }
+          try? await Task.sleep(nanoseconds: 210_000_000)
+          if !Task.isCancelled && sending { showProgress = true }
+        }
+        .accessibilityLabel(localCopy("Send message")).disabled(
           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
       }.padding(.horizontal, 12).padding(.vertical, 9).disabled(h.current == nil || h.paused)
     }.background(Color.coal).navigationBarTitleDisplayMode(.inline)
       .toolbarBackground(Color.coal, for: .navigationBar)
       .toolbarBackground(.visible, for: .navigationBar)
       .toolbar {
+        ToolbarItemGroup(placement: .keyboard) {
+          if focus {
+            Spacer()
+            Button { focus = false } label: {
+              Image(systemName: "keyboard.chevron.compact.down")
+            }.accessibilityLabel(localCopy("Hide keyboard"))
+          }
+        }
         ToolbarItem(placement: .topBarLeading) {
           Menu {
             ForEach(h.group?.rooms ?? []) { r in Button("# " + r.name) { h.showRoom(r.id) } }
-            if !h.direct { Button("New channel", systemImage: "plus") { h.sheet = .channel } }
-            Button("Members", systemImage: "person.2") { h.sheet = .members }
+            if !h.direct { Button(localCopy("New channel"), systemImage: "plus") { h.sheet = .channel } }
+            Button(localCopy("Members"), systemImage: "person.2") { h.sheet = .members }
             ForEach(h.groups.filter { ($0.peer ?? 0) != 0 && $0.id != h.group?.space.id }) { g in
               Button(g.name) { h.run { try await h.reload(g.id) } }
             }
           } label: {
             HStack {
-              Text(h.direct ? (h.group?.space.name ?? "Chat") : "# " + (h.current?.name ?? "Chat"))
+              Text(h.direct ? (h.group?.space.name ?? localCopy("Chat")) : "# " + (h.current?.name ?? localCopy("Chat")))
                 .lineLimit(1).frame(maxWidth: 130, alignment: .leading)
               Image(systemName: "chevron.down").font(.caption)
             }
@@ -499,10 +549,10 @@ struct Chat: View {
           .disabled(h.group == nil)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
-          Button("Call channel", systemImage: "phone") {
+          Button(localCopy("Call channel"), systemImage: "phone") {
             if let room = h.current { h.openCall(room) }
           }.disabled(h.current == nil || h.paused)
-          Button("Plan event", systemImage: "calendar.badge.plus") { h.sheet = .plan }.disabled(
+          Button(localCopy("Plan event"), systemImage: "calendar.badge.plus") { h.sheet = .plan }.disabled(
             h.group == nil)
         }
       }
@@ -511,12 +561,12 @@ struct Chat: View {
         h.reply = nil
       }
       .confirmationDialog(
-        "Delete message?",
+        localCopy("Delete message?"),
         isPresented: Binding(get: { deletePost != nil }, set: { if !$0 { deletePost = nil } }),
         titleVisibility: .visible
       ) {
         if let item = deletePost {
-          Button("Delete", role: .destructive) {
+          Button(localCopy("Delete"), role: .destructive) {
             h.run {
               try await h.api.send(h.base + "/messages/\(item.id)", method: "DELETE")
               try await h.refreshChat()
@@ -526,18 +576,26 @@ struct Chat: View {
       }
   }
   func send() {
+    guard !sending, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     let original = text
     let channel = h.channel
     let reply = h.reply?.id ?? 0
+    let key: String
+    if let retry, retry.channel == channel, retry.text == original, retry.reply == reply {
+      key = retry.key
+    } else {
+      key = UUID().uuidString
+    }
+    retry = (channel, original, reply, key)
     sending = true
     h.run {
       defer { sending = false }
       try await h.api.send(
-        channel + "/messages", ["text": original, "reply": reply, "client": UUID().uuidString])
+        channel + "/messages", ["text": original, "reply": reply, "client": key])
+      retry = nil
       guard channel == h.channel else { return }
       if text == original { text = "" }
-      h.reply = nil
-      focus = false
+      if (h.reply?.id ?? 0) == reply { h.reply = nil }
       try await h.refreshChat(incremental: true)
     }
   }

@@ -29,8 +29,8 @@ import org.json.JSONObject
 val Sky = Color(0xFF79CCFF)
 val Jade = Color(0xFF64E3AF)
 val Rose = Color(0xFFFF94B1)
-val Iris = Color(0xFFBCA2FF)
-val productTones = listOf(Warm, Sky, Jade, Rose, Iris)
+val Iris = Color(0xFFA4AFFF)
+val productTones = listOf(Violet, Sky, Jade, Rose, Iris)
 
 data class CallTarget(val path: String, val name: String, val service: Service)
 
@@ -48,13 +48,13 @@ fun Calls(h: Hub) {
         item {
             Glow(170, Iris)
             Text(
-                "Talk or turn on video with up to six people.",
+                localCopy("Talk or turn on video with up to six people."),
                 color = Quiet,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
             Box {
                 TextButton(onClick = { menu = true }) {
-                    Text(if (h.direct) h.space.name else "# " + (current?.name ?: "Channel"))
+                    Text(if (h.direct) h.space.name else "# " + (current?.name ?: localCopy("Channel")))
                     Icon(Icons.Outlined.ArrowDropDown, null)
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -71,15 +71,15 @@ fun Calls(h: Hub) {
             }
         }
         item {
-            Primary("Open call", !h.paused && current != null) {
+            Primary(localCopy("Open call"), !h.paused && current != null) {
                 if (current != null) h.call(current)
             }
         }
         item {
             HorizontalDivider(Modifier.padding(vertical = 9.dp))
-            Text("Live now", style = MaterialTheme.typography.titleLarge)
+            Text(localCopy("Live now"), style = MaterialTheme.typography.titleLarge)
         }
-        if (h.calls.isEmpty()) item { Text("No active calls", color = Quiet) }
+        if (h.calls.isEmpty()) item { Text(localCopy("No active calls"), color = Quiet) }
         items(h.calls) { call ->
             val route =
                 "/spaces/" + call.optLong("space") + "/rooms/" + call.optLong("room") + "/call"
@@ -93,7 +93,7 @@ fun Calls(h: Hub) {
                     Text(call.text("label"), fontWeight = FontWeight.Bold)
                     Text(call.list("peers").joinToString(", ") { it.name }, color = Quiet)
                 }
-                Text("Join", color = Iris)
+                Text(localCopy("Join"), color = Iris)
             }
         }
         items(h.events.filter { it.end > System.currentTimeMillis() }.take(2)) { EventRow(h, it) }
@@ -110,10 +110,10 @@ fun SearchSpace(h: Hub) {
     LaunchedEffect(query, related, h.space.id) {
         hits = emptyList()
         if (query.isBlank()) {
-            status = "Messages, files, people, channels and events in this space."
+            status = localCopy("Messages, files, people, channels and events in this space.")
             return@LaunchedEffect
         }
-        status = "Searching…"
+        status = localCopy("Searching…")
         delay(180)
         try {
             val response =
@@ -124,9 +124,9 @@ fun SearchSpace(h: Hub) {
                 )
             ensureActive()
             hits = response.list("results")
-            status = if (hits.isEmpty()) "No matches" else ""
+            status = if (hits.isEmpty()) localCopy("No matches") else ""
         } catch (e: Exception) {
-            if (e !is CancellationException) status = e.message ?: "Search unavailable"
+            if (e !is CancellationException) status = e.message ?: localCopy("Search unavailable")
         }
     }
     ModalBottomSheet(
@@ -138,14 +138,14 @@ fun SearchSpace(h: Hub) {
             Modifier.fillMaxWidth().fillMaxHeight(.86f).padding(horizontal = 18.dp).imePadding()
         ) {
             Text(
-                "Search " + h.space.name,
+                localCopy("Search") + " " + h.space.name,
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
             )
-            Field("Search this space", query, { query = it.take(180) })
+            Field(localCopy("Search this space"), query, { query = it.take(180) })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(related, { related = it })
-                Text("Related matches")
+                Text(localCopy("Related matches"))
             }
             if (status.isNotEmpty()) Text(status, color = Quiet)
             LazyColumn(Modifier.weight(1f)) {
@@ -155,7 +155,7 @@ fun SearchSpace(h: Hub) {
                         when (type) {
                             "file" -> Jade
                             "event" -> Rose
-                            "person" -> Warm
+                            "person" -> Violet
                             else -> Sky
                         }
                     Column(
@@ -254,7 +254,7 @@ private class Signals(val h: Hub, val route: CallTarget) {
                     json("data" to result)
                 } catch (e: Exception) {
                     json(
-                        "error" to (e.message ?: "Connection lost"),
+                        "error" to (e.message ?: localCopy("Connection lost")),
                         "code" to ((e as? ServiceError)?.code ?: 0),
                     )
                 }

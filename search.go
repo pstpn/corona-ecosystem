@@ -27,7 +27,9 @@ type searchPool struct {
 	epochs   sync.Map
 	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
-	spaces   map[int64]*catalog
+	spaces   map[int64]*searchSlot
+	building chan struct{}
+	closed   bool
 }
 type record struct {
 	Kind    string  `json:"kind"`
@@ -41,11 +43,16 @@ type record struct {
 	Cosine  float64 `json:"cosine"`
 	text    string
 }
+type searchSlot struct {
+	gate     chan struct{}
+	refs     int
+	accessed time.Time
+	item     *catalog
+}
 type catalog struct {
 	module   wasm.Module
 	records  []record
 	revision uint64
-	accessed time.Time
 	source   string
 	cropped  bool
 }
@@ -57,13 +64,66 @@ func (p *searchPool) generation(sid int64) *atomic.Uint64 {
 func (p *searchPool) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.closed = true
 	if p.runtime != nil {
 		_ = p.runtime.Close(context.Background())
 		p.runtime = nil
 		p.spaces = nil
 	}
 }
+
+// Pin before waiting for a module. Eviction never closes a module that a
+// reader is using. Only work on the same space shares a gate.
+func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(), error) {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return nil, nil, context.Canceled
+	}
+	if p.spaces == nil {
+		p.spaces = map[int64]*searchSlot{}
+		p.building = make(chan struct{}, 2)
+	}
+	slot := p.spaces[sid]
+	if slot == nil {
+		if len(p.spaces) >= 4 {
+			var victim int64
+			var oldest *searchSlot
+			for id, other := range p.spaces {
+				if other.refs == 0 && (oldest == nil || other.accessed.Before(oldest.accessed)) {
+					victim, oldest = id, other
+				}
+			}
+			if oldest == nil {
+				p.mu.Unlock()
+				return nil, nil, fail(503, "Search is busy. Try again shortly.")
+			}
+			if oldest.item != nil {
+				oldest.item.module.Close(context.Background())
+			}
+			delete(p.spaces, victim)
+		}
+		slot = &searchSlot{gate: make(chan struct{}, 1)}
+		p.spaces[sid] = slot
+	}
+	slot.refs++
+	p.mu.Unlock()
+	unpin := func() { p.mu.Lock(); slot.refs--; slot.accessed = time.Now(); p.mu.Unlock() }
+	select {
+	case <-ctx.Done():
+		unpin()
+		return nil, nil, ctx.Err()
+	case slot.gate <- struct{}{}:
+		return slot, func() { <-slot.gate; unpin() }, nil
+	}
+}
+
 func (p *searchPool) newModule(ctx context.Context) (wasm.Module, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, context.Canceled
+	}
 	if p.runtime == nil {
 		runtime := wazero.NewRuntimeWithConfig(context.Background(), wazero.NewRuntimeConfig().WithMemoryLimitPages(3072).WithCloseOnContextDone(true))
 		compiled, err := runtime.CompileModule(ctx, lens)
@@ -73,7 +133,6 @@ func (p *searchPool) newModule(ctx context.Context) (wasm.Module, error) {
 		}
 		p.runtime = runtime
 		p.compiled = compiled
-		p.spaces = map[int64]*catalog{}
 	}
 	return p.runtime.InstantiateModule(ctx, p.compiled, wazero.NewModuleConfig().WithName("").WithStartFunctions())
 }
@@ -220,37 +279,32 @@ func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (
 }
 func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind, related uint64) (obj, error) {
 	p := &s.searches
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	slot, release, err := p.acquire(ctx, sid)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	stamp := p.generation(sid)
 	rev := stamp.Load()
-	item := p.spaces[sid]
+	item := slot.item
 	hot := item != nil && !item.module.IsClosed() && item.revision == rev
 	if !hot {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case p.building <- struct{}{}:
+		}
 		if item != nil {
-			item.module.Close(ctx)
-			delete(p.spaces, sid)
+			item.module.Close(context.Background())
+			slot.item = nil
 		}
-		if len(p.spaces) >= 4 {
-			var victim int64
-			var oldest time.Time
-			for id, other := range p.spaces {
-				if oldest.IsZero() || other.accessed.Before(oldest) {
-					oldest = other.accessed
-					victim = id
-				}
-			}
-			p.spaces[victim].module.Close(ctx)
-			delete(p.spaces, victim)
+		item, err = s.buildCatalog(ctx, sid, rev)
+		<-p.building
+		if err != nil {
+			return nil, err
 		}
-		index, e := s.buildCatalog(ctx, sid, rev)
-		if e != nil {
-			return nil, e
-		}
-		item = index
-		p.spaces[sid] = item
+		slot.item = item
 	}
-	item.accessed = time.Now()
 	if e := putBytes(ctx, item.module, []byte(query)); e != nil {
 		return nil, e
 	}

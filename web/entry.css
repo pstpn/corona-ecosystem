@@ -10,7 +10,7 @@
 }
 .welcome .frontbar .tool {
   border-radius: 50%;
-  color: #e0d9d4;
+  color: #dcd9e5;
   border: 1px solid #fff2;
 }
 .welcome .front-copy > .inline {
@@ -67,7 +67,7 @@
   bottom: var(--front);
 }
 .entry {
-  color: #fffaf6;
+  color: #faf9ff;
   animation: openEntry 0.35s var(--ease);
 }
 @keyframes openEntry {
@@ -90,14 +90,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #c6bbb3;
+  color: #c0bdc9;
   font-size: 0.86rem;
   min-height: 44px;
   margin: 0 0 9px -5px;
 }
 .entry-back:hover,
 .entry .auth-switch button:hover {
-  color: var(--orange);
+  color: var(--brand);
 }
 .entry .field {
   margin: 0 0 18px;
@@ -109,20 +109,20 @@
   min-width: 0;
   height: 52px;
   padding: 0 15px;
-  border: 1px solid #ffede832;
+  border: 1px solid #f3eeff32;
   border-radius: 14px;
-  background: #fff6ee0d;
+  background: #fbf7ff0d;
   font-size: 1rem;
   font-weight: 500;
 }
 .entry input:focus,
 .entry-dialog input:focus,
 .entry-dialog select:focus {
-  border-color: var(--orange);
+  border-color: var(--brand);
   outline: none;
 }
 .entry .field > span {
-  color: #e2d9d3;
+  color: #dedbe8;
   font-size: 0.865rem;
   font-weight: 560;
 }
@@ -146,8 +146,8 @@
 }
 .entry .submit:disabled,
 .entry-dialog .submit:disabled {
-  background: #292420;
-  color: #b8ada6;
+  background: #272330;
+  color: #b7b3c2;
   border-color: transparent;
   opacity: 1;
   cursor: default;
@@ -161,11 +161,11 @@
   margin: 9px 0 0;
 }
 .entry .auth-switch button {
-  color: #cdc2bb;
+  color: #c9c4d2;
 }
 .entry .entry-sub,
 .entry-dialog .entry-sub {
-  color: #d4c6bf;
+  color: #cfcbdb;
   margin: -10px 0 24px;
   font-size: 0.95rem;
   line-height: 1.55;
@@ -180,7 +180,7 @@
   height: 44px;
   display: block;
   font-size: 0.77rem;
-  color: var(--orange);
+  color: var(--brand);
   font-weight: 550;
   max-width: 42%;
   padding: 0 6px;
@@ -195,8 +195,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #fff8f00e;
-  border: 1px solid #fff5ed36;
+  background: #fbfaff0e;
+  border: 1px solid #f6efff36;
   border-radius: 15px;
   padding: 0 6px 0 16px;
   min-width: 0;
@@ -205,11 +205,11 @@
 .invite-symbol {
   display: grid;
   place-items: center;
-  color: #bbb0a9;
+  color: #b6b1c2;
 }
 .invite-field:focus-within {
-  border-color: var(--orange);
-  box-shadow: 0 0 0 3px #ff985619;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px #bc9aff19;
 }
 .invite-field:has(.short-invite:not([hidden])) .invite-symbol {
   color: #73efbc;
@@ -228,7 +228,7 @@
   box-shadow: none;
   outline: 0;
   background: none;
-  color: #fffaf4;
+  color: #fbfaff;
 }
 .short-invite {
   height: auto;
@@ -242,14 +242,14 @@
   align-items: center;
   min-height: 44px;
   min-width: 44px;
-  color: var(--orange);
+  color: var(--brand);
   font-weight: 620;
   font-size: 0.86rem;
   border-radius: 11px;
   padding: 0 12px;
 }
 .invite-field .clear-code {
-  color: #c6bdb7;
+  color: #c1bccf;
 }
 .invite-field button:hover,
 .delivery .save-invite:hover {
@@ -267,7 +267,7 @@
 }
 .entry-dialog {
   width: min(420px, calc(100vw - 28px));
-  background: #151312;
+  background: #16151b;
   box-shadow: 0 40px 130px #000b;
   border: 1px solid #fff2;
   border-radius: 22px;
@@ -313,9 +313,9 @@
   border-radius: 24px;
   display: grid;
   place-items: center;
-  color: #ffab72;
-  background: linear-gradient(160deg, #ff873528, #ffac7a0a);
-  border: 1px solid #ff995629;
+  color: #c4adff;
+  background: linear-gradient(160deg, #a271ff28, #c1a4ff0a);
+  border: 1px solid #b493fa29;
 }
 .delivery strong {
   font-weight: 620;
@@ -326,7 +326,7 @@
 .device-sheet p {
   font-size: 0.885rem;
   line-height: 1.55;
-  color: #c6bcb5;
+  color: #c1bece;
   margin: 6px auto 22px;
   max-width: 33ch;
 }
@@ -352,7 +352,7 @@
   min-width: 0;
 }
 .delivery .save-invite {
-  border: 1px solid #ffede834;
+  border: 1px solid #f3eeff34;
   min-width: 52px;
   min-height: 52px;
   color: var(--paper);
@@ -366,7 +366,7 @@
   font-size: 0.87rem;
   font-weight: 560;
   min-height: 44px;
-  color: #c5bab3;
+  color: #c3bfce;
   margin: 9px 0 -7px;
 }
 .delivery .target-swap:hover {
@@ -374,7 +374,7 @@
 }
 .invite-state {
   padding: 32px 0;
-  color: #d0c3bc;
+  color: #cdc7d6;
 }
 .recents:empty {
   display: none;
@@ -387,7 +387,7 @@
 .recents h3,
 .modal-body .recents h3 {
   font-size: 0.82rem;
-  color: #c7bbb4;
+  color: #bfbac9;
   margin: 0 0 6px;
   font-weight: 550;
 }
@@ -417,7 +417,7 @@
 }
 .recents button:hover,
 .recents button:hover span {
-  color: var(--orange);
+  color: var(--brand);
 }
 .recents .recent-forget {
   justify-content: center;
@@ -440,7 +440,7 @@
 .space-page .space-info p {
   font-size: 0.975rem;
   margin-top: 12px;
-  color: #c8bdb6;
+  color: #c3c0cd;
   line-height: 1.55;
 }
 .space-page .space-info .inline {
@@ -826,11 +826,11 @@
 }
 #lan-control .lan-off {
   color: var(--paper);
-  border-color: #ffab684f;
-  background: #ff985612;
+  border-color: #be9dff4f;
+  background: #bc9aff12;
 }
 #lan-control .lan-off svg {
-  color: var(--solar);
+  color: var(--violet);
 }
 #lan-control .btn:hover {
   border-color: currentColor;

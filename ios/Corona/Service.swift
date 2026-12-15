@@ -4,7 +4,7 @@ import SwiftUI
 
 struct AppIssue: LocalizedError {
   let errorDescription: String?
-  init(_ text: String) { errorDescription = text }
+  init(_ text: String) { errorDescription = localCopy(text) }
 }
 struct Health: Decodable {
   let name, version: String
@@ -113,7 +113,7 @@ enum Credential {
     q[kSecValueData as String] = try JSONEncoder().encode(session)
     q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else {
-      throw AppIssue("Could not save your session in Keychain.")
+      throw AppIssue(localCopy("Could not save your session in Keychain."))
     }
   }
 }
@@ -195,7 +195,7 @@ struct Service {
       let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
       url.scheme == "https" || url.scheme == "corona"
         || (url.scheme == "http" && ["127.0.0.1", "localhost", "[::1]"].contains(host))
-    else { throw AppIssue("Use an HTTPS server address or a local test server.") }
+    else { throw AppIssue(localCopy("Use an HTTPS server address or a local test server.")) }
     let invite = url.fragment ?? ""
     if url.scheme == "corona" {
       let parts = host.split(separator: ".").compactMap { UInt8($0) }
@@ -203,18 +203,18 @@ struct Service {
         parts[0] == 10 || parts[0] == 127 || parts[0] == 172 && (16...31).contains(parts[1])
           || parts[0] == 192 && parts[1] == 168,
         let port = url.port, (1...65535).contains(port), anchor(url) != nil
-      else { throw AppIssue("Check the pairing code. Copy the entire code from the host.") }
+      else { throw AppIssue(localCopy("Check the pairing code. Copy the entire code from the host.")) }
     } else {
       url.path = ""
     }
     url.query = nil
     url.fragment = nil
-    guard let origin = url.string else { throw AppIssue("Check the server address.") }
+    guard let origin = url.string else { throw AppIssue(localCopy("Check the server address.")) }
     return (origin, invite)
   }
   func request(_ path: String, _ method: String = "GET") throws -> URLRequest {
     guard let url = URL(string: endpoint + "/api/v1" + path) else {
-      throw AppIssue("Invalid address.")
+      throw AppIssue(localCopy("Invalid address."))
     }
     var req = URLRequest(url: url)
     req.httpMethod = method
@@ -236,12 +236,12 @@ struct Service {
       req.timeoutInterval = 180
     }
     let (data, res) = try await network.data(for: req)
-    guard let http = res as? HTTPURLResponse else { throw AppIssue("Invalid response.") }
+    guard let http = res as? HTTPURLResponse else { throw AppIssue(localCopy("Invalid response.")) }
     if !(200...299).contains(http.statusCode) {
       if http.statusCode == 401 && !token.isEmpty { throw URLError(.userAuthenticationRequired) }
       throw AppIssue(
         (try? JSONDecoder().decode(Problem.self, from: data))?.error
-          ?? "The server could not complete this request.")
+          ?? localCopy("The server could not complete this request."))
     }
     return data
   }
@@ -290,7 +290,7 @@ struct Service {
     if e is CancellationError || (e as? URLError)?.code == .cancelled { return }
     if (e as? URLError)?.code == .userAuthenticationRequired {
       forget()
-      error = "Sign in again to continue."
+      error = localCopy("Sign in again to continue.")
       return
     }
     error = e.localizedDescription
@@ -419,7 +419,7 @@ struct Service {
         req.timeoutInterval = 70
         let (bytes, response) = try await client.network.bytes(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-          throw AppIssue("Server not available.")
+          throw AppIssue(localCopy("Server not available."))
         }
         online = true
         backoff = 2
@@ -457,7 +457,7 @@ struct Service {
     let scope = url.startAccessingSecurityScopedResource()
     defer { if scope { url.stopAccessingSecurityScopedResource() } }
     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-    guard size <= 67_108_864 else { throw AppIssue("Choose a file up to 64 MB.") }
+    guard size <= 67_108_864 else { throw AppIssue(localCopy("Choose a file up to 64 MB.")) }
     let name =
       url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file"
     let path = base + "/files?name=" + name + "&room=\(roomID)"
@@ -469,7 +469,7 @@ struct Service {
     let req = try api.request(path)
     let (source, response) = try await api.network.download(for: req)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw AppIssue("Could not download this item.")
+      throw AppIssue(localCopy("Could not download this item."))
     }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
       UUID().uuidString, isDirectory: true)

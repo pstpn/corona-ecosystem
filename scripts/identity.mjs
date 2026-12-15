@@ -1,6 +1,7 @@
 // Build the Corona radial mark and its five home screen variants.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { halo } from './mark.mjs';
 const assets = new URL('../web/assets/', import.meta.url);
 const web = new URL('../web/', import.meta.url);
 const glyphs = {
@@ -13,25 +14,44 @@ const glyphs = {
   events:
     '<rect x="38" y="40" width="24" height="22" rx="4"/><path d="M44 37v6m12-6v6m-18 5h24m-17 6h2m5 0h2"/>',
 };
+const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${halo(50, 50, 48, (i) => (i < 8 ? '#bc99ff' : '#9056ff'))}</svg>`;
+fs.writeFileSync(new URL('mark.svg', assets), mark + '\n');
+const vector = halo(54, 54, 31, '#ae83ff').replace(
+  /<path fill="([^"]*)" d="([^"]*)"\/>/g,
+  '  <path android:fillColor="$1" android:pathData="$2"/>'
+);
+fs.writeFileSync(
+  new URL('../android/app/src/main/res/drawable/rays.xml', import.meta.url),
+  `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n${vector}\n</vector>\n`
+);
 for (const [id, glyph] of Object.entries(glyphs)) {
   const ink = {
     chat: [67, 180, 255],
     drive: [73, 219, 168],
     events: [255, 110, 167],
-    calls: [170, 141, 255],
+    calls: [125, 139, 255],
   }[id];
-  const mark = Array.from({ length: 36 }, (_, i) => {
-    const length = id === 'app' ? 16 : 21;
-    const c = Math.round(156 + 70 * Math.sin((i / 36) * 2 * Math.PI + 2));
-    const tone = ink
-      ? ink.map((v) => Math.round(v + ((255 - v) * (c - 75)) / 240))
-      : [255, c, Math.round(c * 0.49)];
-    return `<path d="M51 ${50 - length}L44 14" stroke="rgb(${tone.join(',')})" stroke-width="${id === 'app' ? 2.17 : 2.55}" transform="rotate(${i * 10} 50 50)"/>`;
-  }).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect width="100" height="100" fill="#130d09"/>${mark}<g fill="none" stroke="#fff1df" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`;
+  const mark = halo(
+    50,
+    50,
+    38,
+    (i, n) => {
+      const l = (Math.sin((2 * Math.PI * i) / n + 0.25) + 1) / 2;
+      const from = ink || [127, 59, 255];
+      const to = ink ? [238, 248, 255] : [212, 181, 255];
+      return 'rgb(' + from.map((x, j) => Math.round(x + l * (to[j] - x))).join(',') + ')';
+    },
+    id === 'app' ? 0.52 : 0.6
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect width="100" height="100" fill="#110f17"/>${mark}<g fill="none" stroke="#f5f0ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`;
   for (const n of [192, 512, ...(id === 'app' ? [1024] : [])]) {
     const bin = execFileSync('rsvg-convert', ['-w', String(n), '-h', String(n)], { input: svg });
     fs.writeFileSync(new URL(id + '-' + n + '.png', assets), bin);
+    if (n === 1024)
+      fs.writeFileSync(
+        new URL('../ios/Corona/Assets.xcassets/AppIcon.appiconset/Corona.png', import.meta.url),
+        bin
+      );
   }
   const title = id === 'app' ? 'Corona' : 'Corona ' + id.charAt(0).toUpperCase() + id.slice(1);
   const manifest = {
@@ -41,8 +61,8 @@ for (const [id, glyph] of Object.entries(glyphs)) {
     start_url: id === 'app' ? '/' : '/' + id,
     scope: '/',
     display: 'standalone',
-    background_color: '#0d0b0a',
-    theme_color: '#0d0b0a',
+    background_color: '#0d0c11',
+    theme_color: '#0d0c11',
     icons: [192, 512].map((n) => ({
       src: '/assets/' + id + '-' + n + '.png',
       sizes: n + 'x' + n,

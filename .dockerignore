@@ -11,3 +11,12 @@
 !web/**
 !docs
 !docs/NOTICE.txt
+
+!LICENSE
+
+!manual
+!manual/**
+!docs/*.md
+!docs/ru
+!docs/ru/*.md
+!docs/architecture*.svg

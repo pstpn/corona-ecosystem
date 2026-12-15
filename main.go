@@ -36,7 +36,7 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.4.0"
+const version = "0.5.0"
 const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
@@ -56,6 +56,7 @@ type server struct {
 	loopbackOnly bool
 	pairCode     string
 	setup        string
+	publicURL    string
 	authMu       sync.Mutex
 	storageMu    sync.RWMutex
 	listenersMu  sync.Mutex
@@ -230,6 +231,14 @@ func (s *server) routes() http.Handler {
 			}
 		})
 	}
+	mux.HandleFunc("GET /openapi.json", openAPI)
+	mux.HandleFunc("GET /docs", guide)
+	mux.HandleFunc("GET /docs/{$}", guide)
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /readyz", s.health)
+	route("POST", "/connector", false, s.connector)
+	route("GET", "/feed/{token}", false, s.feed)
+	route("POST", "/github/{hook}", false, s.githubHook)
 	route("GET", "/status", false, s.status)
 	if s.desk != nil {
 		mux.HandleFunc("POST "+prefix+"/local/connect", s.desk.guestActions)
@@ -251,6 +260,9 @@ func (s *server) routes() http.Handler {
 	route("POST", "/spaces", true, s.createSpace)
 	const base = "/spaces/{s}"
 	route("GET", base, true, s.snapshot)
+	route("GET", base+"/integrations", true, s.integrations)
+	route("POST", base+"/integrations", true, s.newIntegration)
+	route("DELETE", base+"/integrations/{link}", true, s.removeIntegration)
 	route("POST", base+"/direct", true, s.directChat)
 	route("POST", base+"/pause", true, s.pauseChat)
 	route("PATCH", base, true, s.updateSpace)
@@ -302,11 +314,15 @@ func (s *server) routes() http.Handler {
 		protected.ServeHTTP(w, r)
 	})
 }
-func website() http.Handler {
+
+var cachedWebsite = sync.OnceValue(buildWebsite)
+
+func website() http.Handler { return cachedWebsite() }
+func buildWebsite() http.Handler {
 	root, _ := fs.Sub(bundle, "web")
 	type asset struct {
-		raw, gz []byte
-		typ     string
+		raw, gz  []byte
+		typ, tag string
 	}
 	content := map[string]asset{}
 	fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
@@ -317,7 +333,7 @@ func website() http.Handler {
 		if err != nil {
 			return err
 		}
-		a := asset{raw: data, typ: mime.TypeByExtension(filepath.Ext(path))}
+		a := asset{raw: data, typ: mime.TypeByExtension(filepath.Ext(path)), tag: fmt.Sprintf(`W/"%x"`, digest(string(data))[:16])}
 		switch filepath.Ext(path) {
 		case ".js":
 			a.typ = "text/javascript; charset=utf-8"
@@ -329,7 +345,7 @@ func website() http.Handler {
 		if strings.HasSuffix(path, ".webmanifest") {
 			a.typ = "application/manifest+json"
 		}
-		if len(data) > 600 {
+		if len(data) > 600 && (strings.HasPrefix(a.typ, "text/") || strings.Contains(a.typ, "svg") || strings.Contains(a.typ, "json")) {
 			var b bytes.Buffer
 			g := gzip.NewWriter(&b)
 			g.Write(data)
@@ -344,7 +360,7 @@ func website() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch path {
-		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/guide":
+		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/guide", "/integrations":
 			path = "/index.html"
 		}
 		a, found := content[path]
@@ -357,9 +373,17 @@ func website() http.Handler {
 		data := a.raw
 		if a.gz != nil {
 			w.Header().Set("Vary", "Accept-Encoding")
-			if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			if acceptsGzip(r.Header.Get("Accept-Encoding")) {
 				w.Header().Set("Content-Encoding", "gzip")
 				data = a.gz
+			}
+		}
+		w.Header().Set("ETag", a.tag)
+		for _, value := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+			v := strings.TrimSpace(value)
+			if v == "*" || strings.TrimPrefix(v, "W/") == strings.TrimPrefix(a.tag, "W/") {
+				w.WriteHeader(http.StatusNotModified)
+				return
 			}
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
@@ -367,6 +391,42 @@ func website() http.Handler {
 	})
 }
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "version", "--version", "-version":
+			fmt.Println(version)
+			return
+		case "openapi":
+			data, err := handbook.ReadFile("manual/openapi.json")
+			if err != nil {
+				log.Fatal(err)
+			}
+			if _, err = os.Stdout.Write(data); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "manual":
+			doc, err := buildGuide()
+			if err != nil {
+				log.Fatal(err)
+			}
+			if _, err = os.Stdout.Write(doc.data); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "check":
+			if err := checkReady(os.Args[2:]); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "mcp":
+			if err := serveMCP(os.Stdin, os.Stdout); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+	}
+	publicURL := flag.String("public-url", os.Getenv("CORONA_PUBLIC_URL"), "Canonical HTTPS origin for shared links")
 	listen := flag.String("listen", "127.0.0.1:7474", "HTTP listen address")
 	dir := flag.String("data", "runtime", "Persistent data folder")
 	demo := flag.Bool("demo", false, "Disposable sample group for loopback only")
@@ -383,7 +443,24 @@ func main() {
 	relayIP := flag.String("relay-ip", "", "Reachable IPv4 for an optional closed TURN relay")
 	relayBind := flag.String("relay-bind", "0.0.0.0:3478", "UDP and TCP address for the optional TURN relay")
 	relayOnly := flag.Bool("relay-only", false, "Use only TURN candidates in calls")
+	flag.Usage = func() {
+		out := flag.CommandLine.Output()
+		fmt.Fprintf(out, "Corona %s\n\n", version)
+		fmt.Fprintln(out, "  corona [flags]      Start the server")
+		fmt.Fprintln(out, "  corona -demo -open  Try a temporary group on this computer")
+		fmt.Fprintln(out, "  corona check [URL]  Test readiness")
+		fmt.Fprintln(out, "  corona manual       Write the offline guide to stdout")
+		fmt.Fprintln(out, "  corona openapi      Write the OpenAPI specification to stdout")
+		fmt.Fprintln(out, "  corona mcp          Run the read-only stdio connector")
+		fmt.Fprintln(out, "  corona version      Show the installed version")
+		fmt.Fprintln(out, "\nServer flags")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	if *connect {
 		if err := connectDesktop(); err != nil {
 			log.Fatal(err)
@@ -416,6 +493,10 @@ func main() {
 	defer s.db.Close()
 	defer s.searches.close()
 	s.ice, err = readICE(os.Getenv("CORONA_ICE_SERVERS"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	s.publicURL, err = canonicalURL(*publicURL)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -464,10 +545,23 @@ func main() {
 	}
 	if !local || s.secure {
 		var count int
-		s.db.QueryRow("SELECT count(*) FROM users").Scan(&count)
+		if err := s.db.QueryRow("SELECT count(*) FROM users").Scan(&count); err != nil {
+			log.Fatal(err)
+		}
 		if count == 0 {
-			s.setup = secret(16)
-			fmt.Println("One-time setup code:", s.setup)
+			if path := os.Getenv("CORONA_SETUP_FILE"); path != "" {
+				code, readErr := os.ReadFile(path)
+				if readErr != nil {
+					log.Fatal("Cannot read setup file")
+				}
+				s.setup = strings.TrimSpace(string(code))
+				if len(s.setup) < 16 || len(s.setup) > 128 || strings.ContainsAny(s.setup, "\n\r") {
+					log.Fatal("Use a single setup code of 16 to 128 bytes")
+				}
+			} else {
+				s.setup = secret(16)
+				fmt.Println("One-time setup code:", s.setup)
+			}
 		}
 	}
 	var link *nearby

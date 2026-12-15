@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestSearchIsolationAndFreshness(t *testing.T) {
@@ -85,5 +88,49 @@ func BenchmarkSearch(b *testing.B) {
 		if _, err = s.queryCatalog(ctx, 1, fmt.Sprintf("point%d group%d", i%320, i%81), 0, 1); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestIndependentCatalogs(t *testing.T) {
+	s, h := fixture(t)
+	defer s.searches.close()
+	key := setup(t, h)
+	api(t, h, "POST", "/spaces/1/rooms/1/messages", key, obj{"text": "Тёплый вечер на набережной"}, 200)
+	answer := api(t, h, "POST", "/spaces/1/search", key, obj{"query": "набережнои", "related": true}, 200)
+	if hits := answer["results"].([]any); len(hits) != 1 || hits[0].(obj)["related"] != true {
+		t.Fatal(answer)
+	}
+	api(t, h, "POST", "/spaces/1/messages/1/react", key, obj{"emoji": "👍"}, 200)
+	if !api(t, h, "POST", "/spaces/1/search", key, obj{"query": "теплый"}, 200)["coverage"].(obj)["cached"].(bool) {
+		t.Fatal("reaction invalidated text")
+	}
+	_, release, err := s.searches.acquire(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*5)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i := 2; i <= 4; i++ {
+		wg.Add(1)
+		go func(n int64) {
+			defer wg.Done()
+			_, err := s.queryCatalog(ctx, n, "теплый", 0, 0)
+			if err != nil {
+				t.Error(err)
+			}
+		}(int64(i))
+	}
+	wg.Wait()
+	for i := 5; i < 10; i++ {
+		if _, err := s.queryCatalog(ctx, int64(i), "unrelated", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	canceled, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := s.queryCatalog(canceled, 1, "вечер", 0, 0); err == nil {
+		t.Fatal("waiter did not cancel")
 	}
 }

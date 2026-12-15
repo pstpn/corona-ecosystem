@@ -2,15 +2,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest="${1:-$PWD/dist}/Corona.app"
+if [[ -e "$dest" || -L "$dest" ]]; then
+  printf 'Choose an empty output directory. Found %s\n' "$dest" >&2
+  exit 1
+fi
 out="$dest/Contents"
 mkdir -p "$out/MacOS" "$out/Resources"
 cp mac/Info.plist "$out/Info.plist"
+mkdir -p "$out/Resources/ru.lproj"
+cp ios/Corona/ru.lproj/Localizable.strings "$out/Resources/ru.lproj/"
+cp LICENSE "$out/Resources/LICENSE"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 for arch in arm64 amd64;do
   cpu="$arch"; if [[ "$arch" = amd64 ]]; then cpu=x86_64;fi
-  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$temp/server-$arch" .
-  swiftc -parse-as-library -O -target "$cpu-apple-macosx14.0" mac/Host.swift ios/Corona/Glow.swift -o "$temp/host-$arch"
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$temp/server-$arch" .
+  swiftc -parse-as-library -O -file-prefix-map "$PWD"=. -target "$cpu-apple-macosx14.0" mac/Host.swift ios/Corona/Glow.swift -o "$temp/host-$arch"
 done
 lipo -create "$temp/server-arm64" "$temp/server-amd64" -output "$out/MacOS/corona-server"
 lipo -create "$temp/host-arm64" "$temp/host-amd64" -output "$out/MacOS/Corona"
@@ -21,7 +28,7 @@ for n in 16 32 128 256 512;do
   sips -z "$((n*2))" "$((n*2))" web/assets/app-1024.png --out "$iconset/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset" -o "$out/Resources/Corona.icns"
-if [[ -f docs/NOTICE.txt ]]; then cp docs/NOTICE.txt "$out/Resources/NOTICE.txt"; fi
+cp docs/NOTICE.txt "$out/Resources/NOTICE.txt"
 identity="${DEVELOPER_ID_APPLICATION:--}"
 stamp=()
 if [[ "$identity" != "-" ]];then stamp=(--options runtime --timestamp);fi

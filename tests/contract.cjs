@@ -1,0 +1,162 @@
+// Check the offline examples against a disposable server using only local addresses.
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const binary = path.resolve(process.env.CORONA_BINARY || 'build/corona');
+const spec = JSON.parse(execFileSync(binary, ['openapi']));
+const operations = new Map();
+for (const [url, methods] of Object.entries(spec.paths)) {
+  for (const [method, op] of Object.entries(methods)) {
+    assert(!operations.has(op.operationId), 'Duplicate operation');
+    assert(fs.existsSync(op['x-source']), op['x-source']);
+    operations.set(op.operationId, { ...op, url, method: method.toUpperCase() });
+  }
+}
+// Cover the JSON types and required fields that these examples use.
+function check(value, schema, key) {
+  if (schema.$ref) return check(value, spec.components.schemas[schema.$ref.split('/').pop()], key);
+  if (schema.oneOf) {
+    const valid = schema.oneOf.filter((item) => {
+      try {
+        check(value, item, key);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    assert.equal(valid.length, 1, key + ' response variant');
+    return;
+  }
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const kind = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  assert(
+    types.includes(kind) || (types.includes('integer') && Number.isSafeInteger(value)),
+    key + ' type ' + kind
+  );
+  if (schema.const !== undefined) assert.equal(value, schema.const, key);
+  if (schema.enum) assert(schema.enum.includes(value), key + ' enum');
+  if (kind === 'array') value.forEach((item) => check(item, schema.items, key + '[]'));
+  if (kind !== 'object') return;
+  for (const name of schema.required || []) assert(Object.hasOwn(value, name), key + ' missing ' + name);
+  for (const [name, field] of Object.entries(schema.properties || {}))
+    if (Object.hasOwn(value, name)) check(value[name], field, key + '.' + name);
+}
+function example(op) {
+  return op.requestBody?.content['application/json']?.example;
+}
+function paramsFor(op) {
+  return Object.fromEntries(op.parameters.filter((p) => p.in !== 'header').map((p) => [p.name, p.example]));
+}
+function checkLocalExamples() {
+  const data = fs.readFileSync('search/index.wasm');
+  const context = vm.createContext({
+    spec,
+    structuredClone,
+    TextEncoder,
+    performance,
+    engine: new WebAssembly.Module(data),
+  });
+  const helpers = fs.readFileSync('manual/tools.js', 'utf8');
+  const examples = fs.readFileSync('manual/examples.js', 'utf8');
+  const create = vm.runInContext(helpers + '\n' + examples + '\nsampleSpace', context);
+  let count = 0;
+  for (const op of operations.values()) {
+    const input = example(op);
+    if (input) check(input, op.requestBody.content['application/json'].schema, op.operationId + ' body');
+    if (!op['x-interactive']) continue;
+    const result = create().run(op, paramsFor(op), input);
+    assert.equal(result.status, 200, op.operationId);
+    check(result.body, op.responses['200'].content['application/json'].schema, op.operationId);
+    count++;
+  }
+  return count;
+}
+(async () => {
+  const n = checkLocalExamples();
+  const server = spawn(binary, ['-demo', '-listen', '127.0.0.1:0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    const [msg] = await once(server.stdout, 'data');
+    const origin = String(msg).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    assert.deepEqual(await (await fetch(origin + '/openapi.json')).json(), spec);
+    const completed = new Set();
+    let session = '';
+    async function run(key, values = {}, body, expected = 200) {
+      const op = operations.get(key);
+      const params = { ...paramsFor(op), ...values };
+      const route = op.url.replace(/{(\w+)}/g, (_, name) => encodeURIComponent(params[name]));
+      const url = new URL('/api/v1' + route, origin);
+      for (const field of op.parameters)
+        if (field.in === 'query' && params[field.name] !== undefined)
+          url.searchParams.set(field.name, params[field.name]);
+      const headers = { 'X-Corona-Client': 'native', 'Content-Type': 'application/json' };
+      if (session) headers.Authorization = 'Bearer ' + session;
+      const res = await fetch(url, { headers, method: op.method, body: JSON.stringify(body ?? example(op)) });
+      assert.equal(res.status, expected, key);
+      const data = await res.json();
+      check(data, op.responses[String(expected)].content['application/json'].schema, key);
+      if (expected === 200) completed.add(key);
+      return data;
+    }
+    await run('status');
+    await run('me', {}, undefined, 401);
+    session = (await run('demo')).token;
+    assert(session);
+    await run('me');
+    await run('snapshot');
+    await run('profile');
+    await run('liveCalls');
+    await run('spaceCalls');
+    const saved = await run('sendMessage');
+    assert.deepEqual(await run('sendMessage'), saved);
+    await run('sendMessage', {}, { text: '' }, 400);
+    const message = saved.id;
+    const rows = await run('listMessages', { after: message - 1 });
+    assert.equal(rows.messages[0].id, message);
+    await run('editMessage', { message });
+    await run('react', { message });
+    await run('markRead', {}, { last: message });
+    const results = await run('search');
+    assert(results.results.some((v) => v.id === message && v.kind === 'message'));
+    await run('search', {}, { query: ' ' }, 400);
+    await run('deleteMessage', { message });
+    await run('updateSpace');
+    await run('createRoom');
+    await run('createRoom', {}, undefined, 409);
+    const { id: event } = await run('createEvent');
+    await run('updateEvent', { event });
+    await run('rsvp', { event });
+    await run('deleteEvent', { event });
+    await run('integrations');
+    const { id: link } = await run('newIntegration');
+    await run('integrations');
+    await run('removeIntegration', { link });
+    const call = await run('call');
+    await run('spaceCalls');
+    await run('call', {}, { action: 'leave', peer: call.peer, key: call.key });
+    await run('logout');
+    for (const op of operations.values())
+      if (op['x-interactive'])
+        assert(completed.has(op.operationId), 'Missing server check ' + op.operationId);
+    console.log(
+      operations.size,
+      'operations,',
+      n,
+      'interactive examples and',
+      completed.size,
+      'live JSON responses passed'
+    );
+  } finally {
+    if (server.exitCode === null) {
+      const done = once(server, 'exit');
+      server.kill('SIGTERM');
+      await done;
+    }
+  }
+})().catch((err) => {
+  console.error(err.message);
+  process.exitCode = 1;
+});

@@ -172,6 +172,29 @@ async function waitForMedia(page, count, video) {
       assert.deepEqual(route, ['relay', 'relay']);
       console.log('Verified selected pair:', route);
     }
+    await click(a, 'saver');
+    await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
+    const maxRate = (p) =>
+      p.evaluate(
+        () =>
+          rtcPeers[0]
+            .getSenders()
+            .find((s) => s.track?.kind === 'video')
+            ?.getParameters().encodings?.[0]?.maxBitrate
+      );
+    await a.waitForFunction(() =>
+      rtcPeers[0]
+        .getSenders()
+        .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 300000)
+    );
+    assert.equal(await maxRate(a), 300000);
+    await click(a, 'saver');
+    await a.waitForFunction(() =>
+      rtcPeers[0]
+        .getSenders()
+        .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 1350000)
+    );
+    console.log('Camera caps changed from 300 kbit/s to 1.35 Mbit/s');
     await click(b, 'camera');
     await waitForMedia(a, 1, true);
     await click(a, 'mic');

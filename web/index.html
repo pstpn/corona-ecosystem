@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#090706" />
+    <meta name="theme-color" content="#09080e" />
     <meta
       name="description"
       content="A home for your group. Stay in touch, keep shared files together and plan your next gathering on a server you control."
@@ -21,7 +21,9 @@
     <link rel="stylesheet" href="/spectrum.css" />
     <link rel="stylesheet" href="/search.css" />
     <link rel="stylesheet" href="/entry.css" />
+    <link rel="stylesheet" href="/workspace.css" />
     <title>Corona</title>
+    <script defer src="/src/locale.js"></script>
     <script defer src="/src/light.js"></script>
     <script defer src="/src/motion.js"></script>
     <script defer src="/src/ui.js"></script>
@@ -32,6 +34,7 @@
     <script defer src="/src/rtc.js"></script>
     <script defer src="/src/calls.js"></script>
     <script defer src="/src/search.js"></script>
+    <script defer src="/src/connect.js"></script>
     <script defer src="/src/app.js"></script>
   </head>
   <body>
@@ -39,6 +42,7 @@
       <div class="boot"><img width="50" height="50" alt="Opening Corona" src="/assets/mark.svg" /></div>
     </div>
     <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+    <div class="sr-status" id="announcement" role="status" aria-live="polite"></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <input id="upload" type="file" multiple hidden />
     <noscript>Enable JavaScript to use Corona in this browser.</noscript>

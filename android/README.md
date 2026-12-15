@@ -1,6 +1,6 @@
 # Corona for Android
 
-The minimum Android version is 8. Use JDK 17, Android SDK 37 and the included Gradle wrapper.
+Corona supports Android 8 and later. Use JDK 17 and Android SDK 37. Run the included Gradle wrapper from this directory.
 
 ```sh
 ./gradlew :app:lintDebug :app:assembleDebug

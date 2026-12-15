@@ -14,23 +14,24 @@ function callsScreen() {
   return `<div class="page calls-page">
    <div class="calls-cover">
     <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
-    <div class="call-copy"><h1>Calls</h1>
-     <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="Call channel">
+    <div class="call-copy"><h1>${tr('Calls')}</h1>
+     <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="${tr('Call channel')}">
       ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
      </select></label>
-     <div class="inline">${button('audio', 'Audio call', 'calls', 'primary')}${button('video', 'Video call', 'video')}</div>
+     <div class="inline">${button('audio', tr('Audio call'), 'calls', 'primary')}${button('video', tr('Video call'), 'video')}</div>
     </div>
-    ${tool('voice-motion', 'Pause animation', 'pause', '', 'motion')}
+    ${tool('voice-motion', tr('Pause animation'), 'pause', '', 'motion')}
    </div>
    <div class="calls-body">
-    <section><div class="section-title"><h2>Live now</h2></div><div id="call-list"></div></section>
-    <section><div class="section-title"><h2>Upcoming</h2>${tool('new-event', 'Plan an event', 'plus')}</div>
+    <section><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div></section>
+    <section><div class="section-title"><h2>${tr('Upcoming')}</h2>${tool('new-event', tr('Plan an event'), 'plus')}</div>
       ${
         S.events
           .filter((e) => e.end > Date.now())
           .slice(0, 4)
           .map(eventRow)
-          .join('') || blank('events', 'No plans yet', '', button('new-event', 'Plan an event', 'plus'))
+          .join('') ||
+        blank('events', tr('No plans yet'), '', button('new-event', tr('Plan an event'), 'plus'))
       }
     </section>
    </div></div>`;
@@ -47,7 +48,7 @@ function drawWaves() {
     previous = 0,
     time = 0.1;
   function paint(now) {
-    if (!canvas.isConnected) return;
+    if (!canvas.isConnected || document.hidden || liveWindow?.open) return;
     if (!frozen && now - previous < 40) {
       frame = requestAnimationFrame(paint);
       return;
@@ -64,11 +65,13 @@ function drawWaves() {
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'lighter';
-    for (let j = 0; j < 147; j++) {
-      const f = j / 146;
+    const strands = w < 520 ? 56 : 101;
+    const steps = Math.max(80, Math.min(190, Math.ceil(w / 4)));
+    for (let j = 0; j < strands; j++) {
+      const f = j / (strands - 1);
       ctx.beginPath();
-      for (let i = 0; i <= 230; i++) {
-        const x = i / 230,
+      for (let i = 0; i <= steps; i++) {
+        const x = i / steps,
           k = x * 9.8 + time * 0.72,
           v = f * 2.7;
         const env = Math.pow(Math.sin(Math.PI * x), 1.25);
@@ -82,7 +85,7 @@ function drawWaves() {
         ctx.lineTo(x * w, y * h);
       }
       ctx.lineWidth = 0.85;
-      ctx.strokeStyle = `rgba(${110 + f * 124},${92 + Math.round(65 * Math.cos(f * 5.7))},255,.112)`;
+      ctx.strokeStyle = `rgba(${110 + f * 124},${92 + Math.round(65 * Math.cos(f * 5.7))},255,${16 / strands})`;
       ctx.stroke();
     }
     if (!frozen) frame = requestAnimationFrame(paint);
@@ -95,17 +98,25 @@ function drawWaves() {
   const update = () => {
     const btn = $('[data-action="voice-motion"]');
     btn.innerHTML = icon(frozen ? 'play' : 'pause');
-    btn.title = frozen ? 'Play animation' : 'Pause animation';
+    btn.title = frozen ? tr('Play animation') : tr('Pause animation');
     btn.setAttribute('aria-label', btn.title);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(paint);
   };
+  const resume = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(paint);
+  };
+  document.addEventListener('corona-resume', resume);
+  document.addEventListener('visibilitychange', resume);
   waveMotion = {
     toggle() {
       frozen = !frozen;
       update();
     },
     stop() {
+      document.removeEventListener('corona-resume', resume);
+      document.removeEventListener('visibilitychange', resume);
       resize.disconnect();
       cancelAnimationFrame(frame);
     },
@@ -131,10 +142,10 @@ function displayCalls() {
           .map((call) => {
             const names = call.peers.map((p) => p.name);
             const label = call.label;
-            return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? 'Return' : 'Join'}</strong></button>`;
+            return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? tr('Return') : tr('Join')}</strong></button>`;
           })
           .join('')
-      : `<div class="quiet-call">${icon('calls', 26)}<div><b>No active calls</b><small></small></div></div>`;
+      : `<div class="quiet-call">${icon('calls', 26)}<div><b>${tr('No active calls')}</b><small></small></div></div>`;
   }
   const badge = $('[data-nav="calls"]');
   if (badge) badge.classList.toggle('on-air', show.length > 0);
@@ -146,7 +157,7 @@ function displayCalls() {
   }
   const current = call.label;
   bar.hidden = false;
-  bar.innerHTML = `${icon('calls', 17)}<span class="trim">${esc(call.peers[0]?.name)} · ${esc(current)}</span>${button('call-join', 'Join', '', 'quiet', call.room)}${tool('call-ignore', 'Dismiss call', 'close', call.room)}`;
+  bar.innerHTML = `${icon('calls', 17)}<span class="trim">${esc(call.peers[0]?.name)} · ${esc(current)}</span>${button('call-join', tr('Join'), '', 'quiet', call.room)}${tool('call-ignore', tr('Dismiss call'), 'close', call.room)}`;
 }
 function openCall(id, mode) {
   if (liveWindow) {
@@ -155,7 +166,7 @@ function openCall(id, mode) {
     return;
   }
   if (!S.space || S.space.paused) {
-    notify('Resume this conversation first.');
+    notify(tr('Resume this conversation first.'));
     return;
   }
   const r = S.rooms.find((v) => v.id === (id || Number($('#target-room')?.value) || S.rid));
@@ -166,15 +177,16 @@ function openCall(id, mode) {
   const path = base() + '/rooms/' + r.id + '/call';
   liveWindow = document.createElement('dialog');
   liveWindow.id = 'rtc-window';
-  liveWindow.setAttribute('aria-label', 'Call in ' + roomName(r));
+  liveWindow.setAttribute('aria-label', tr('Call in') + ' ' + roomName(r));
   liveWindow.innerHTML = '<div class="rtc"></div>';
   document.body.append(liveWindow);
   liveWindow.showModal();
   const minimize = () => {
     liveWindow.close();
+    document.dispatchEvent(new Event('corona-resume'));
     const back = document.createElement('button');
     back.id = 'return-call';
-    back.innerHTML = icon('calls') + 'Return to call';
+    back.innerHTML = icon('calls') + tr('Return to call');
     back.onclick = () => openCall(openChannel);
     document.body.append(back);
   };
@@ -194,6 +206,7 @@ function openCall(id, mode) {
       liveWindow?.close();
       liveWindow?.remove();
       liveWindow = null;
+      document.dispatchEvent(new Event('corona-resume'));
       liveRoom = null;
       liveSpace = 0;
       openChannel = 0;

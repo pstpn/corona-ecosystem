@@ -6,6 +6,7 @@ require (
 	github.com/pion/turn/v5 v5.1.4
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tetratelabs/wazero v1.12.0
+	github.com/yuin/goldmark v1.8.7
 	golang.org/x/crypto v0.61.0
 	modernc.org/sqlite v1.64.0
 )

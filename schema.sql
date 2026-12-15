@@ -75,4 +75,21 @@ CREATE TABLE IF NOT EXISTS direct (
 CREATE TRIGGER IF NOT EXISTS pair_limit BEFORE INSERT ON members
  WHEN EXISTS(SELECT 1 FROM direct WHERE space=NEW.space)
  BEGIN SELECT RAISE(ABORT,'This conversation is limited to two members'); END;
-PRAGMA user_version=2;
+CREATE TABLE IF NOT EXISTS integrations (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, space INTEGER NOT NULL, user INTEGER NOT NULL,
+ kind TEXT NOT NULL CHECK(kind IN ('calendar','github','mcp')), label TEXT NOT NULL,
+ room INTEGER REFERENCES rooms ON DELETE CASCADE, key BLOB NOT NULL UNIQUE,
+ endpoint TEXT UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL,
+ FOREIGN KEY(space,user) REFERENCES members(space,user) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS integrations_owner ON integrations(space,user);
+CREATE TABLE IF NOT EXISTS deliveries (
+ hook INTEGER NOT NULL REFERENCES integrations ON DELETE CASCADE,
+ delivery TEXT NOT NULL, payload BLOB NOT NULL, created INTEGER NOT NULL,
+ PRIMARY KEY(hook,delivery), UNIQUE(hook,payload)
+);
+CREATE INDEX IF NOT EXISTS deliveries_age ON deliveries(created);
+CREATE TABLE IF NOT EXISTS sources (
+ message INTEGER PRIMARY KEY REFERENCES messages ON DELETE CASCADE, kind TEXT NOT NULL
+);
+PRAGMA user_version=3;

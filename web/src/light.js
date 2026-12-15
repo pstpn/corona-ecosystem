@@ -93,8 +93,8 @@ function makeLight(canvas, target = canvas, options = {}) {
    float glow=level(2.2)*.49+level(4.1)*.52+level(5.8)*.57+level(7.7)*.55;
    float x=fine*1.14+glow*.52;
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
-   vec3 c=vec3(.0)+vec3(1.-exp(-x*7.7),1.-exp(-x*x*3.2-.17*x),1.-exp(-x*x*x*1.12));
-   c+=vec3(.48,.074,.006)*glow;
+   vec3 c=vec3(1.-exp(-x*2.85-x*x*.94),1.-exp(-x*.84-x*x*.87),1.-exp(-x*7.7));
+   c+=vec3(.18,.044,.48)*glow;
    c+=grain*(.018+.063*min(glow,1.));
    color=vec4(c,1.);
  }`
@@ -193,7 +193,7 @@ function drawFallback(canvas, target = canvas) {
     ctx.globalCompositeOperation = 'lighter';
     const radius = Math.min(w, h) * (1 - f * 0.22 + p * 0.17);
     ctx.lineWidth = Math.max(0.68, density);
-    ctx.strokeStyle = 'rgba(255,87,23,' + (0.177 + f * 0.115) + ')';
+    ctx.strokeStyle = 'rgba(145,73,255,' + (0.177 + f * 0.115) + ')';
     for (let i = 0; i < count; i++) {
       const v = (i * tau) / count;
       const a = v + t * 0.3,

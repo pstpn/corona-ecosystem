@@ -28,6 +28,7 @@ function sculpture(host, options = {}) {
   function paint(now) {
     frame = 0;
     if (!active || document.hidden || !host.isConnected) return;
+    if (document.querySelector('#rtc-window[open]')) return;
     if (!still && now - last < 1000 / (options.fps || 30) - 1) return kick();
     const dt = Math.min(0.067, Math.max((now - last) / 1000, 0));
     last = now;
@@ -54,6 +55,25 @@ function sculpture(host, options = {}) {
   const scope = new AbortController();
   const on = (el, key, fn) => el.addEventListener(key, fn, { signal: scope.signal });
   on(document, 'visibilitychange', kick);
+  on(document, 'corona-resume', kick);
+  const mark = (v) => {
+    held = v;
+    if (!v) {
+      flash = power;
+      ax = ay = 0;
+    }
+    kick();
+  };
+  on(document, 'corona-pulse', () => {
+    if (!still) {
+      flash = 0.8;
+      kick();
+    }
+  });
+  on(surface, 'webglcontextrestored', () => {
+    draw = makeLight(surface, host, options);
+    kick();
+  });
   on(reduced, 'change', () => {
     still = reduced.matches;
     kick();
@@ -66,12 +86,10 @@ function sculpture(host, options = {}) {
   on(host, 'pointerdown', (e) => {
     if (e.button !== 0 || still) return;
     host.setPointerCapture(e.pointerId);
-    held = true;
+    mark(true);
   });
   on(host, 'lostpointercapture', () => {
-    held = false;
-    flash = power;
-    ax = ay = 0;
+    mark(false);
   });
   on(host, 'pointerleave', () => {
     ax = ay = 0;

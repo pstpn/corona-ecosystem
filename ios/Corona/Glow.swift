@@ -22,7 +22,7 @@ struct Glow: View {
               x: center.x - scale * 1.35, y: center.y - scale, width: scale * 2.7, height: scale * 2
             )),
           with: .radialGradient(
-            Gradient(colors: [.clear, .orange.opacity(0.13), .clear]), center: center,
+            Gradient(colors: [.clear, Color.coronaViolet.opacity(0.13), .clear]), center: center,
             startRadius: scale * 0.36, endRadius: scale * 1.12))
         var filaments = Path()
         for i in 0..<234 {
@@ -53,17 +53,17 @@ struct Glow: View {
               let particle = CGRect(
                 x: point.x + fuzz * 21, y: point.y + sin(a * 14 + v + t) * 18, width: 0.9,
                 height: 0.9)
-              context.fill(Path(ellipseIn: particle), with: .color(Color.ember.opacity(0.65)))
+              context.fill(Path(ellipseIn: particle), with: .color(Color.coronaViolet.opacity(0.65)))
             }
           }
-          let color = Color(red: 1, green: 0.32 + 0.12 * sin(v * 4), blue: 0.058)
+          let color = Color(red: 0.54 + 0.11 * sin(v * 4), green: 0.235, blue: 1)
           context.stroke(strand, with: .color(color.opacity(0.16 + 0.06 * fuzz)), lineWidth: 0.53)
           if i % 3 == 0 { filaments.addPath(strand) }
         }
         context.drawLayer { layer in
           layer.addFilter(.blur(radius: 4))
           layer.stroke(
-            filaments, with: .color(Color(red: 1, green: 0.21, blue: 0).opacity(0.32)),
+            filaments, with: .color(Color(red: 0.405, green: 0.09, blue: 1).opacity(0.32)),
             lineWidth: 2.6)
         }
       }
@@ -74,4 +74,38 @@ struct Glow: View {
           if !reduced { energy = active ? 1 : 0 }
         })
   }
+}
+
+// The same 16 curved segments as the app and document marks.
+struct CoronaMark: View {
+  var body: some View {
+    Canvas { context,size in
+      let radius = min(size.width,size.height) * 0.49
+      context.translateBy(x:size.width/2,y:size.height/2)
+      func point(_ ratio: CGFloat,_ angle: CGFloat) -> CGPoint {
+        let a = (angle - 86) * .pi / 180
+        return CGPoint(x:radius*ratio*cos(a),y:radius*ratio*sin(a))
+      }
+      for i in 0..<16 {
+        var path = Path()
+        path.move(to:point(0.54,0))
+        path.addQuadCurve(to:point(1,28),control:point(0.77,5))
+        path.addQuadCurve(to:point(0.974,43),control:point(1,35))
+        path.addQuadCurve(to:point(0.54,19),control:point(0.77,21))
+        path.addQuadCurve(to:point(0.54,0),control:point(0.528,11))
+        context.fill(path,with:.color(Color(red: i < 8 ? 0.737 : 0.565, green: i < 8 ? 0.60 : 0.337, blue: 1)))
+        context.rotate(by:.degrees(22.5))
+      }
+    }.accessibilityHidden(true)
+  }
+}
+func localCopy(_ text: String) -> String {
+  NSLocalizedString(text, tableName: "Localizable", bundle: .main, value: text, comment: "")
+}
+func memberCount(_ n: Int)->String{
+ if Locale.preferredLanguages.first?.hasPrefix("ru")==true {
+  let suffix = n%10 == 1 && n%100 != 11 ? "участник" : (2...4).contains(n%10) && !(12...14).contains(n%100) ? "участника" : "участников"
+  return String(n)+" "+suffix
+ }
+ return String(n)+(n==1 ? " member" : " members")
 }

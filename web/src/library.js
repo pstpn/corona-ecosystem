@@ -16,7 +16,7 @@ function fileDetail(id) {
   const f = S.files.find((item) => item.id === id);
   if (!f) {
     closeModal();
-    notify('File no longer available');
+    notify(tr('File no longer available'));
     return;
   }
   let media = '';
@@ -29,29 +29,29 @@ function fileDetail(id) {
   show(
     f.name,
     `${media}<p>${esc(person(f.user).name)} · ${day(f.created)} · ${bytes(f.size)}</p>
- <div class="inline"><a class="btn primary" download="${esc(f.name)}" href="${fileURL(id)}">${icon('download', 18)} Download</a>
- ${button('file-link', 'Copy link', 'link', 'secondary', id)}${allows(f) ? tool('delete-file', 'Delete file', 'trash', id, 'red') : ''}</div>`,
+ <div class="inline"><a class="btn primary" download="${esc(f.name)}" href="${fileURL(id)}">${icon('download', 18)} ${tr('Download')}</a>
+ ${button('file-link', tr('Copy link'), 'link', 'secondary', id)}${allows(f) ? tool('delete-file', tr('Delete file'), 'trash', id, 'red') : ''}</div>`,
     'media-dialog'
   );
 }
 function driveScreen() {
   return `<div class="page collection">
-   <div class="page-title"><div><h1>Drive</h1><p class="muted" id="file-count"></p></div>${button('upload', 'Upload files', 'upload', 'primary')}</div>
+   <div class="page-title"><div><h1>${tr('Drive')}</h1><p class="muted" id="file-count"></p></div>${button('upload', tr('Upload files'), 'upload', 'primary')}</div>
    <div class="library-tools">
-     <label class="find">${icon('search', 18)}<input type="search" placeholder="Find a file" aria-label="Find a file" id="file-search" value="${esc(S.filter)}"></label>
+     <label class="find">${icon('search', 18)}<input type="search" placeholder="${tr('Find a file')}" aria-label="${tr('Find a file')}" id="file-search" value="${esc(S.filter)}"></label>
      <div class="inline">
-     <select id="sort" aria-label="Sort files">${[
-       ['latest', 'Newest first'],
-       ['name', 'Name'],
-       ['size', 'Largest first'],
+     <select id="sort" aria-label="${tr('Sort files')}">${[
+       ['latest', tr('Newest first')],
+       ['name', tr('Name')],
+       ['size', tr('Largest first')],
      ]
        .map(([key, label]) => `<option value="${key}" ${S.order === key ? 'selected' : ''}>${label}</option>`)
        .join('')}</select>
-     ${tool('view-grid', 'Grid view', 'grid', '', 'view-button')}${tool('view-list', 'List view', 'list', '', 'view-button')}
+     ${tool('view-grid', tr('Grid view'), 'grid', '', 'view-button')}${tool('view-list', tr('List view'), 'list', '', 'view-button')}
      </div>
    </div>
    <div id="files"></div>
-   <p class="hint drop-hint">Drop files anywhere in Drive to share. Up to 64 MB each.</p>
+   <p class="hint drop-hint">${tr('Drop files anywhere in Drive to share. Up to 64 MB each.')}</p>
  </div>`;
 }
 function renderFiles() {
@@ -67,12 +67,12 @@ function renderFiles() {
   region.innerHTML = list.length
     ? `<div class="file-${S.view}">${list.map(S.view === 'list' ? fileRow : tile).join('')}</div>`
     : S.filter
-      ? blank('search', 'No matching files', 'Try a different name.')
+      ? blank('search', tr('No matching files'), tr('Try a different name.'))
       : blank(
           'drive',
-          'Share a file',
-          'Your group will see it here and in the general channel.',
-          button('upload', 'Choose files', 'plus')
+          tr('Share a file'),
+          tr('Your group will see it here and in the general channel.'),
+          button('upload', tr('Choose files'), 'plus')
         );
 }
 let uploading = false;
@@ -88,8 +88,16 @@ async function uploadFiles(list) {
     const failures = [];
     for (const file of list) {
       try {
-        if (file.size > S.info.maxUpload) throw Error('More than 64 MB');
-        notify('Uploading ' + (complete + failures.length + 1) + ' of ' + list.length + ' — ' + file.name);
+        if (file.size > S.info.maxUpload) throw Error(tr('More than 64 MB'));
+        notify(
+          tr('Uploading') +
+            ' ' +
+            (complete + failures.length + 1) +
+            (lang === 'ru' ? ' из ' : ' of ') +
+            list.length +
+            ' — ' +
+            file.name
+        );
         await post(endpoint + '/files?' + new URLSearchParams({ name: file.name, room: rid }), file);
         complete++;
       } catch (e) {
@@ -101,8 +109,11 @@ async function uploadFiles(list) {
       if (S.app === 'chat') await loadMessages('sent');
     }
     if (failures.length)
-      show('Upload report', `<p>${complete} shared.</p>${failures.map((v) => `<p>${esc(v)}</p>`).join('')}`);
-    else notify(number(complete, 'file') + ' shared in Drive and #' + channel);
+      show(
+        tr('Upload report'),
+        `<p>${complete} shared.</p>${failures.map((v) => `<p>${esc(v)}</p>`).join('')}`
+      );
+    else notify(number(complete, 'file') + ' ' + tr('shared in Drive and #') + channel);
   } finally {
     uploading = false;
   }
@@ -112,11 +123,11 @@ const going = (e) =>
 const response = (e) => S.responses.find((r) => r.user === S.user.id && r.event === e.id)?.status;
 function voteButtons(e, compact = false) {
   const current = response(e);
-  if (e.end < Date.now()) return '<small>Ended</small>';
+  if (e.end < Date.now()) return `<small>${tr('Ended')}</small>`;
   return `<div class="votes ${compact ? 'compact' : ''}">${[
-    ['going', 'Going'],
-    ['maybe', 'Maybe'],
-    ['declined', 'Can’t go'],
+    ['going', tr('Going')],
+    ['maybe', tr('Maybe')],
+    ['declined', tr('Can’t go')],
   ]
     .map(
       ([key, text]) =>
@@ -133,7 +144,7 @@ function eventDetail(id) {
   const e = S.events.find((item) => item.id === id);
   if (!e) {
     closeModal();
-    notify('Event no longer available');
+    notify(tr('Event no longer available'));
     return;
   }
   const group = going(e);
@@ -143,13 +154,13 @@ function eventDetail(id) {
   <div class="detail-line">${icon('events')}<span>${day(e.start)} · ${clock(e.start)} – ${day(e.start) !== day(e.end) ? day(e.end) + ' · ' : ''}${clock(e.end)}</span></div>
   ${e.location ? `<div class="detail-line">${icon('pin')}<span>${esc(e.location)}</span></div>` : ''}
   <p class="words">${formatText(e.details)}</p>
-  <div class="detail-line">${stack(group, 5)}${group.length} going</div>
+  <div class="detail-line">${stack(group, 5)}${group.length} ${lang === 'ru' ? (plural(group.length) === 0 ? 'идёт' : 'идут') : 'going'}</div>
   ${voteButtons(e)}
   <div class="picker">
-  <a href="${base()}/events/${e.id}/calendar.ics" download>${icon('download', 18)} Add to calendar (.ics)</a>
-  ${button('event-call', 'Open channel call', 'video', 'bare', e.room || S.rooms[0].id)}
-  ${button('event-link', 'Copy event link', 'link', 'bare', e.id)}
-  ${allows(e) ? button('edit-event', 'Edit event', 'edit', 'bare', e.id) + button('delete-event', 'Cancel event', 'trash', 'bare red', e.id) : ''}
+  <a href="${base()}/events/${e.id}/calendar.ics" download>${icon('download', 18)} ${tr('Add to calendar (.ics)')}</a>
+  ${button('event-call', tr('Open channel call'), 'video', 'bare', e.room || S.rooms[0].id)}
+  ${button('event-link', tr('Copy event link'), 'link', 'bare', e.id)}
+  ${allows(e) ? button('edit-event', tr('Edit event'), 'edit', 'bare', e.id) + button('delete-event', tr('Cancel event'), 'trash', 'bare red', e.id) : ''}
   </div></div>`
   );
 }
@@ -161,36 +172,37 @@ function eventForm(e, idea = '') {
     end = e?.end || start + 3600000;
   const longIdea = [...idea].length > 120;
   const fields =
-    field('Title', 'title', {
+    field(tr('Title'), 'title', {
       max: 120,
-      hint: 'Dinner in the garden',
+      hint: tr('Dinner in the garden'),
       value: e?.title || (longIdea ? '' : idea),
     }) +
-    field('Starts', 'start', { type: 'datetime-local', value: datetime(start) }) +
-    field('Ends', 'end', { type: 'datetime-local', value: datetime(end) }) +
-    field('Location (optional)', 'location', {
+    field(tr('Starts'), 'start', { type: 'datetime-local', value: datetime(start) }) +
+    field(tr('Ends'), 'end', { type: 'datetime-local', value: datetime(end) }) +
+    field(tr('Location (optional)'), 'location', {
       optional: true,
       max: 280,
-      hint: 'Address or meeting link',
+      hint: tr('Address or meeting link'),
       value: e?.location,
     }) +
-    area('Details (optional)', 'details', e?.details || (longIdea ? idea.slice(0, 3000) : ''), 3000) +
+    area(tr('Details (optional)'), 'details', e?.details || (longIdea ? idea.slice(0, 3000) : ''), 3000) +
     (e
       ? ''
-      : `<label class="field"><span>Announce in</span><select name="room">${S.rooms.map((r) => `<option value="${r.id}" ${S.app === 'chat' && r.id === S.rid ? 'selected' : ''}>#${esc(r.name)}</option>`).join('')}</select></label>`);
+      : `<label class="field"><span>${tr('Announce in')}</span><select name="room">${S.rooms.map((r) => `<option value="${r.id}" ${S.app === 'chat' && r.id === S.rid ? 'selected' : ''}>#${esc(r.name)}</option>`).join('')}</select></label>`);
   show(
-    e ? 'Edit event' : 'New event',
-    form('event', fields, e ? 'Save changes' : 'Create event', `data-id="${e?.id || 0}"`)
+    e ? tr('Edit event') : tr('New event'),
+    form('event', fields, e ? tr('Save changes') : tr('Create event'), `data-id="${e?.id || 0}"`)
   );
 }
 function eventsScreen() {
   return `<div class="page collection">
-  <div class="page-title"><div><h1>Events</h1><p class="muted">Times in ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div>
-  ${button('new-event', 'New event', 'plus', 'primary')}</div>
+  <div class="page-title"><div><h1>${tr('Events')}</h1><p class="muted">${tr('Times in')} ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div>
+  ${button('new-event', tr('New event'), 'plus', 'primary')}</div>
   <div class="events-layout">
    <section class="event-list"><div class="event-filter">
-    ${button('upcoming', 'Upcoming', '', 'bare')}${button('past', 'Past', '', 'bare')}
-    <a class="tool" aria-label="Export all events as iCalendar" title="Export calendar" download href="${base()}/calendar.ics">${icon('download')}</a>
+    ${button('upcoming', tr('Upcoming'), '', 'bare')}${button('past', tr('Past'), '', 'bare')}
+    ${isOwner() ? tool('feed-add', tr('Subscribe to calendar'), 'link') : ''}
+    <a class="tool" aria-label="${tr('Export all events as iCalendar')}" title="${tr('Export calendar')}" download href="${base()}/calendar.ics">${icon('download')}</a>
    </div><div id="agenda"></div></section>
    <section id="month"></section>
   </div>
@@ -207,10 +219,10 @@ function renderEvents() {
     (_, i) => new Date(y, m, i + 1 - ((new Date(y, m, 1).getDay() + 6) % 7), 12)
   );
   $('#month').innerHTML =
-    `<div class="month-top"><h2>${monthTitle}</h2>${tool('prev-month', 'Previous month', 'left')}${tool('next-month', 'Next month', 'right')}</div>
- <div class="month-grid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((n) => `<span>${n}</span>`).join('')}
+    `<div class="month-top"><h2>${monthTitle}</h2>${tool('prev-month', tr('Previous month'), 'left')}${tool('next-month', tr('Next month'), 'right')}</div>
+ <div class="month-grid">${[tr('Mo'), tr('Tu'), tr('We'), tr('Th'), tr('Fr'), tr('Sa'), tr('Su')].map((n) => `<span>${n}</span>`).join('')}
  ${days.map((d) => `<button data-action="day" data-id="${+d}" class="${d.getMonth() === m ? '' : 'out'} ${sameDate(d, Date.now()) ? 'today' : ''} ${S.events.some((e) => sameDate(e.start, d)) ? 'has-event' : ''}" aria-label="${day(d)}" aria-pressed="${!!S.selectedDate && sameDate(d, S.selectedDate)}">${d.getDate()}</button>`).join('')}</div>
- ${button('today', 'Today', '', 'quiet')}`;
+ ${button('today', tr('Today'), '', 'quiet')}`;
   const filtered = S.events.filter((e) =>
     S.selectedDate ? sameDate(e.start, S.selectedDate) : S.past ? e.end < Date.now() : e.end >= Date.now()
   );
@@ -219,20 +231,24 @@ function renderEvents() {
   $('[data-action="past"]').setAttribute('aria-pressed', !S.selectedDate && S.past);
   $('#agenda').innerHTML =
     (S.selectedDate
-      ? `<div class="day-filter">${day(S.selectedDate)}${tool('upcoming', 'Show all', 'close')}</div>`
+      ? `<div class="day-filter">${day(S.selectedDate)}${tool('upcoming', tr('Show all'), 'close')}</div>`
       : '') +
     (filtered.length
       ? filtered
           .map(
             (e) =>
-              `<article class="event-entry">${eventRow(e)}<div class="event-bottom">${voteButtons(e)}<small>${going(e).length} going</small></div></article>`
+              `<article class="event-entry">${eventRow(e)}<div class="event-bottom">${voteButtons(e)}<small>${going(e).length} ${lang === 'ru' ? (plural(going(e).length) === 0 ? 'идёт' : 'идут') : 'going'}</small></div></article>`
           )
           .join('')
       : blank(
           'events',
-          S.selectedDate ? 'No plans for this date' : S.past ? 'No past events' : 'Nothing scheduled yet',
+          S.selectedDate
+            ? tr('No plans for this date')
+            : S.past
+              ? tr('No past events')
+              : tr('Nothing scheduled yet'),
           '',
-          S.past && !S.selectedDate ? '' : button('new-event', 'Plan an event', 'plus')
+          S.past && !S.selectedDate ? '' : button('new-event', tr('Plan an event'), 'plus')
         ));
 }
 const libraryActions = {
@@ -246,13 +262,13 @@ const libraryActions = {
     renderFiles();
   },
   file: fileDetail,
-  'file-link': (id) => copy(location.origin + '/drive?space=' + S.sid + '&file=' + id),
+  'file-link': (id, el) => copyMemberLink('/drive?space=' + S.sid + '&file=' + id, el),
   upload: () => $('#upload').click(),
   'delete-file': (id) =>
     confirmAction(
-      'Delete file?',
-      'It will disappear from Drive and Chat for all members.',
-      'Delete',
+      tr('Delete file?'),
+      tr('It will disappear from Drive and Chat for all members.'),
+      tr('Delete'),
       'remove-file',
       id
     ),
@@ -260,15 +276,15 @@ const libraryActions = {
     await api(base() + '/files/' + id, 'DELETE');
     closeModal();
     await refreshSpace();
-    notify('File deleted');
+    notify(tr('File deleted'));
   },
   'new-event': () => eventForm(),
   'edit-event': (id) => eventForm(S.events.find((e) => e.id === id)),
   'delete-event': (id) =>
     confirmAction(
-      'Cancel event?',
-      'The event and its announcement will be removed for everyone.',
-      'Cancel event',
+      tr('Cancel event?'),
+      tr('The event and its announcement will be removed for everyone.'),
+      tr('Cancel event'),
       'remove-event',
       id
     ),
@@ -276,15 +292,15 @@ const libraryActions = {
     await api(base() + '/events/' + id, 'DELETE');
     closeModal();
     await refreshSpace();
-    notify('Event cancelled');
+    notify(tr('Event cancelled'));
   },
-  'event-link': (id) => copy(location.origin + '/events?space=' + S.sid + '&event=' + id),
+  'event-link': (id, el) => copyMemberLink('/events?space=' + S.sid + '&event=' + id, el),
   event: eventDetail,
   vote: async (id, el) => {
     await post(base() + '/events/' + id + '/rsvp', { status: el.dataset.vote });
     await refreshSpace();
     if ($('.event-detail', modal)) eventDetail(id);
-    notify('Response saved');
+    announce(tr('Response saved'));
   },
   'prev-month': () => {
     S.month.setMonth(S.month.getMonth() - 1);

@@ -1,0 +1,27 @@
+# Behind an existing HTTPS proxy on the same host.
+services:
+  corona:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 12s
+    environment:
+      CORONA_PUBLIC_URL: https://${CORONA_DOMAIN:?Specify the hostname of the TLS proxy}
+      GOMEMLIMIT: ${CORONA_MEMORY_TARGET:-512MiB}
+    ports:
+      - "127.0.0.1:${CORONA_PORT:-7474}:7474"
+    volumes:
+      - workspace:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/corona", "check"]
+      interval: 30s
+      timeout: 5s
+      start_period: 8s
+      start_interval: 2s
+      retries: 3
+volumes:
+  workspace:

@@ -1,0 +1,32 @@
+[Unit]
+Description=Corona group server
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=corona
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/corona
+UMask=0077
+Environment=GOMEMLIMIT=512MiB
+EnvironmentFile=-/etc/corona/server.env
+ExecStart=/usr/local/bin/corona -listen 127.0.0.1:7474 -data /var/lib/corona -proxy
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

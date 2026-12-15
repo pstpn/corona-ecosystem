@@ -7,6 +7,7 @@ const esc = (value) =>
     (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
   );
 const paths = {
+  connect: '<path d="M7 3v5m5-5v5M5 8h9v2a4.5 4.5 0 0 1-9 0zm4.5 6.5V17a4 4 0 0 0 8 0v-3m-2-2h4v2h-4z"/>',
   spaces:
     '<ellipse cx="9.5" cy="12" rx="6.8" ry="9" transform="rotate(32 9.5 12)"/><ellipse cx="14.5" cy="12" rx="6.8" ry="9" transform="rotate(32 14.5 12)"/>',
   chat: '<path d="M21 11a9 8.5 0 0 1-9 8.5 10 10 0 0 1-3.7-.7L3 21l1.5-5A8 8 0 0 1 3 11a9 8.5 0 0 1 18 0Z"/><path d="M8 10h8m-8 4h5"/>',
@@ -63,13 +64,19 @@ paths.wifi =
 paths.computer = '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M2 20h20"/>';
 paths.qr = '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h2v3h-2zM20 14v4m-6 3h4m3 0h.1"/>';
 paths.retry = '<path d="M4 10a8.4 8.4 0 1 1 1.6 7M4 4v6h6"/>';
-const products = { spaces: 'Spaces', chat: 'Chat', drive: 'Drive', events: 'Events', calls: 'Calls' };
+const products = {
+  spaces: tr('Spaces'),
+  chat: tr('Chat'),
+  drive: tr('Drive'),
+  events: tr('Events'),
+  calls: tr('Calls'),
+};
 const describe = {
-  spaces: 'Bring your group together',
-  chat: 'Talk in real time',
-  drive: 'Keep files within reach',
-  events: 'Make plans together',
-  calls: 'Talk face to face',
+  spaces: tr('Bring your group together'),
+  chat: tr('Talk in real time'),
+  drive: tr('Keep files within reach'),
+  events: tr('Make plans together'),
+  calls: tr('Talk face to face'),
 };
 const brand = () => `<a href="/" data-nav="home" class="brand"><img src="/assets/mark.svg" alt="">Corona</a>`;
 const button = (action, label, glyph = '', kind = 'secondary', id = '') =>
@@ -99,17 +106,33 @@ const stack = (people, n = 4) =>
     .map((p) => avatar(p, 32))
     .join('')}${people.length > n ? `<span class="face tint-4">+${people.length - n}</span>` : ''}</span>`;
 const shortDate = (date, params = { month: 'short', day: 'numeric' }) =>
-  new Date(date).toLocaleDateString('en', params);
-const clock = (date) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  new Date(date).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en', params);
+const clock = (date) =>
+  new Date(date).toLocaleTimeString(lang === 'ru' ? 'ru-RU' : [], { hour: '2-digit', minute: '2-digit' });
 const day = (date) => shortDate(date, { weekday: 'short', day: 'numeric', month: 'short' });
 const bytes = (n) =>
-  n < 1024 ? n + ' B' : n < 1048576 ? Math.ceil(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  n < 1024
+    ? n + (lang === 'ru' ? ' Б' : ' B')
+    : n < 1048576
+      ? Math.ceil(n / 1024) + (lang === 'ru' ? ' КБ' : ' KB')
+      : (n / 1048576).toFixed(1) + (lang === 'ru' ? ' МБ' : ' MB');
 const datetime = (date) =>
   new Date(+date - new Date(+date).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-const number = (count, single, many = single + 's') => count + ' ' + (count === 1 ? single : many);
+function number(count, single, many = single + 's') {
+  if (lang === 'ru') {
+    const forms = {
+      member: ['участник', 'участника', 'участников'],
+      file: ['файл', 'файла', 'файлов'],
+      match: ['результат', 'результата', 'результатов'],
+    };
+    const form = forms[single];
+    if (form) return count + ' ' + form[plural(count)];
+  }
+  return count + ' ' + (count === 1 ? single : many);
+}
 const rowTitle = (title, extra = '') => `<div class="section-title"><h2>${esc(title)}</h2>${extra}</div>`;
 const maxText = (s, len) => ([...s].length > len ? [...s].slice(0, len).join('') + '…' : s);
-const person = (id) => S.members.find((m) => m.id === id) || { id, name: 'Former member' };
+const person = (id) => S.members.find((m) => m.id === id) || { id, name: tr('Former member') };
 const fileURL = (id, preview = false) => base() + '/files/' + id + (preview ? '?preview=1' : '');
 const isPicture = (f) => /^image\/(webp|png|gif|jpeg)$/.test(f.mime);
 const activeSpace = () => S.space || S.spaces.find((s) => s.id === S.sid);
@@ -128,18 +151,30 @@ function notify(msg) {
   el.classList.add('show');
   noticeTimer = setTimeout(() => el.classList.remove('show'), 3600);
 }
+let popoverOwner;
+function clearPlacement() {
+  if (!popoverOwner) return;
+  popoverOwner.removeAttribute('aria-expanded');
+  modal.style.removeProperty('--action-x');
+  modal.style.removeProperty('--action-y');
+  popoverOwner = null;
+}
 function show(title, html, style = '') {
+  clearPlacement();
   modal.className = style;
   if ($('#toast', modal)) document.body.append($('#toast', modal));
-  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${tool('close', 'Close', 'close')}</header><div class="modal-body">${html}</div>`;
+  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${tool('close', tr('Close'), 'close')}</header><div class="modal-body">${html}</div>`;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
   if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
 }
 function closeModal() {
+  const owner = popoverOwner;
+  clearPlacement();
   if ($('#toast', modal)) document.body.append($('#toast', modal));
   if (modal.open) modal.close();
   modal.replaceChildren();
+  if (owner?.isConnected) owner.focus({ preventScroll: true });
 }
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
@@ -151,19 +186,65 @@ modal.addEventListener('click', (e) => {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeModal();
   }
 });
-const copy = async (value) => {
+// Keep transient feedback attached to the control that changed.
+function announce(message) {
+  const status = $('#announcement');
+  if (status) status.replaceChildren(document.createTextNode(message));
+}
+const confirmations = new WeakMap();
+function copiedAt(button) {
+  const text = tr('Copied');
+  if (!button?.isConnected) {
+    notify(text);
+    return;
+  }
+  const old = confirmations.get(button);
+  if (old) old();
+  const glyph = $('svg', button);
+  const stamp = document.createElement('span');
+  stamp.className = 'copy-stamp';
+  stamp.setAttribute('role', 'status');
+  stamp.textContent = text;
+  const check = document.createElement('span');
+  check.className = 'copy-result';
+  check.innerHTML = icon('check', 18);
+  if (glyph) glyph.replaceWith(check);
+  button.append(stamp);
+  button.classList.add('just-copied');
+  if (stamp.getBoundingClientRect().left < 6) stamp.classList.add('align-right');
+  const reset = () => {
+    clearTimeout(timer);
+    button.classList.remove('just-copied');
+    if (glyph) check.replaceWith(glyph);
+    stamp.remove();
+    confirmations.delete(button);
+  };
+  const timer = setTimeout(reset, 1450);
+  confirmations.set(button, reset);
+}
+function indicateWait(el) {
+  if (!el) return () => {};
+  const timer = setTimeout(() => {
+    if (el.isConnected) el.dataset.waiting = '';
+  }, 210);
+  return () => {
+    clearTimeout(timer);
+    delete el.dataset.waiting;
+  };
+}
+const copy = async (value, source) => {
   try {
     await navigator.clipboard.writeText(value);
-    notify('Copied');
+    copiedAt(source);
   } catch {
-    show('Copy this text', area('Select and copy', 'value', value, 8192, 'readonly'));
+    show(tr('Copy this text'), area(tr('Select and copy'), 'value', value, 8192, 'readonly'));
     $('textarea', modal).select();
   }
 };
 function confirmAction(title, text, label, action, id = '') {
   show(
     title,
-    `<p>${esc(text)}</p><div class="inline end">${button('close', 'Cancel')}${button(action, label, '', 'danger', id)}</div>`
+    `<p>${esc(text)}</p><div class="inline end">${button('close', tr('Cancel'))}${button(action, label, '', 'danger', id)}</div>`
   );
 }
 const saved = {
@@ -182,6 +263,16 @@ const saved = {
   },
 };
 const apiRoot = '/api/v1';
+const shareOrigin = () =>
+  S.info.publicURL || (location.protocol === 'https:' && !loopback(location.hostname) ? location.origin : '');
+function copyMemberLink(path, source) {
+  const origin = shareOrigin();
+  if (!origin) {
+    notify(tr('Use a public HTTPS address to share links.'));
+    return;
+  }
+  return copy(origin + path, source);
+}
 const base = () => apiRoot + '/spaces/' + S.sid;
 async function api(path, method = 'GET', body) {
   const init = {
@@ -200,9 +291,9 @@ async function api(path, method = 'GET', body) {
   try {
     res = await fetch(path.startsWith(apiRoot) ? path : apiRoot + path, init);
   } catch {
-    throw Error('Connection interrupted. Check your server and try again.');
+    throw Error(tr('Connection interrupted. Check your server and try again.'));
   }
-  const data = await res.json().catch(() => ({ error: 'The server returned an unexpected response.' }));
+  const data = await res.json().catch(() => ({ error: tr('The server returned an unexpected response.') }));
   if (path === '/status' && res.headers.get('X-Corona-Guest') === '1' && here()) {
     data.localGuest = true;
     data.localDesktop = false;
@@ -212,10 +303,32 @@ async function api(path, method = 'GET', body) {
       disconnect();
       location.assign('/login');
     }
-    const err = Error(data.error || 'Please try again.');
+    const err = Error(tr(data.error) || tr('Please try again.'));
     err.code = res.status;
     throw err;
   }
   return data;
 }
 const post = (path, value = {}) => api(path, 'POST', value);
+
+function languageButton() {
+  return `<button type="button" class="language" data-action="language" aria-label="${lang === 'ru' ? 'EN · English' : 'RU · Русский'}">${icon('globe', 16)}${lang === 'ru' ? 'EN' : 'RU'}</button>`;
+}
+function changeLanguage() {
+  if (typeof liveRoom !== 'undefined' && liveRoom) {
+    notify(tr('Finish the call to change language.'));
+    return;
+  }
+  const next = lang === 'ru' ? 'en' : 'ru';
+  try {
+    localStorage.setItem('corona:language', next);
+  } catch {
+    notify(tr('Enable site storage to save language.'));
+    return;
+  }
+  if (S.invite && /^[-_a-zA-Z0-9]{32}$/.test(S.invite)) history.replaceState(null, '', '/join#' + S.invite);
+  else if (!S.user && $('.account-entry'))
+    history.replaceState(null, '', S.info.needsSetup ? '/start' : '/login');
+  else if (!S.user && $('.join-entry')) history.replaceState(null, '', '/join');
+  location.reload();
+}

@@ -1,3 +1,6 @@
 {$CORONA_DOMAIN} {
-    reverse_proxy corona:7474
+    encode zstd gzip
+    reverse_proxy corona:7474 {
+        flush_interval -1
+    }
 }

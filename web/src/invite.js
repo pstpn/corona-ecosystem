@@ -6,7 +6,7 @@ const loopback = (hostname) => hostname === 'localhost' || hostname === '[::1]' 
 const here = () => loopback(location.hostname) && location.protocol === 'http:';
 const canBridge = () => here() && (S.info.localDesktop || S.info.localGuest);
 const localAPI = (action, body = {}) => {
-  if (!canBridge()) throw Error('Open the invitation in Corona for Mac.');
+  if (!canBridge()) throw Error(tr('Open the invitation in Corona for Mac.'));
   return post('/local/' + action, body);
 };
 const invitePath = /^[-_a-zA-Z0-9]{32}$/;
@@ -27,9 +27,9 @@ const cleanInvite = (text) => {
   if (/^[A-Za-z0-9_-]{88}$/.test(value)) return 'corona://join/' + value;
   return value.replace(/^#/, '');
 };
-const originalLinkError = 'That link opens only on the host. Ask for a Wi-Fi invite.';
-const noAddress = 'That code has no address. Ask the host for the full invite.';
-const incomplete = 'Copy the whole invitation and try again.';
+const originalLinkError = tr('That link opens only on the host. Ask for a Wi-Fi invite.');
+const noAddress = tr('That code has no address. Ask the host for the full invite.');
+const incomplete = tr('Copy the whole invitation and try again.');
 
 function entry(title, content, kind = '') {
   if (S.user || !$('.landing')) {
@@ -39,7 +39,7 @@ function entry(title, content, kind = '') {
   closeModal();
   const front = $('.front-copy');
   $('.landing').classList.add('auth-page');
-  front.innerHTML = `<section class="entry ${kind}"><button type="button" class="entry-back" data-action="welcome">${icon('left', 16)}Back</button><h1>${esc(title)}</h1>${content}</section>`;
+  front.innerHTML = `<section class="entry ${kind}"><button type="button" class="entry-back" data-action="welcome">${icon('left', 16)}${tr('Back')}</button><h1>${esc(title)}</h1>${content}</section>`;
   document.title = title + ' · Corona';
   if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden])', front)?.focus();
   return front;
@@ -68,29 +68,41 @@ function account(mode, invite = '', spaceName = '') {
     create = setup || mode === 'register';
   if (spaceName) S.inviteName = spaceName;
   const group = invite && S.inviteName;
-  const top = setup ? 'Create a space' : create ? (group ? 'Join ' + group : 'Join a space') : 'Sign in';
+  const top = setup
+    ? tr('Create a space')
+    : create
+      ? group
+        ? tr('Join') + ' ' + group
+        : tr('Join a space')
+      : tr('Sign in');
   const fields =
     (setup
-      ? (S.info.setupCodeRequired ? field('Setup code', 'setup') : '') +
-        field('Space name', 'space', { max: 64, hint: 'Friends' })
+      ? (S.info.setupCodeRequired ? field(tr('Setup code'), 'setup') : '') +
+        field(tr('Space name'), 'space', { max: 64, hint: tr('Friends') })
       : '') +
     (create
-      ? `<div class="name-field">${field('Your name', 'name', { max: 48, auto: 'name' })}
-     <button hidden type="button" class="auto-name" aria-label="Edit username"></button></div><div class="choose-handle" hidden>${handleField()}</div>`
+      ? `<div class="name-field">${field(tr('Your name'), 'name', { max: 48, auto: 'name' })}
+     <button hidden type="button" class="auto-name" aria-label="${tr('Edit username')}"></button></div><div class="choose-handle" hidden>${handleField()}</div>`
       : handleField()) +
     passField(create) +
     `<input type="hidden" name="invite" value="${esc(invite)}">`;
   const subtitle =
-    !setup && invite && !create ? `<p class="entry-sub">${esc(group || 'Your group')}</p>` : '';
+    !setup && invite && !create ? `<p class="entry-sub">${esc(group || tr('Your group'))}</p>` : '';
   const ui = entry(
     top,
     subtitle +
       form(
         create ? 'register' : 'login',
         fields,
-        setup ? 'Create space' : create ? 'Join space' : invite ? 'Sign in and join' : 'Sign in'
+        setup
+          ? tr('Create space')
+          : create
+            ? tr('Join space')
+            : invite
+              ? tr('Sign in and join')
+              : tr('Sign in')
       ) +
-      `<div class="auth-switch">${invite ? (create ? button('invite-login', 'I already have an account', '', 'bare', invite) : button('invite-register', 'Create an account', '', 'bare', invite)) : button('join', 'Join with an invite', 'link', 'bare')}</div>`,
+      `<div class="auth-switch">${invite ? (create ? button('invite-login', tr('I already have an account'), '', 'bare', invite) : button('invite-register', tr('Create an account'), '', 'bare', invite)) : button('join', tr('Join with an invite'), 'link', 'bare')}</div>`,
     'account-entry'
   );
   if (!create) return;
@@ -112,8 +124,8 @@ function account(mode, invite = '', spaceName = '') {
     if (!editor.hidden) return;
     const candidate = handleSuggestion(name.value);
     handle.value = candidate;
-    suggestion.textContent = candidate ? '@' + candidate : 'Set username';
-    suggestion.setAttribute('aria-label', candidate ? 'Edit username @' + candidate : 'Set username');
+    suggestion.textContent = candidate ? '@' + candidate : tr('Set username');
+    suggestion.setAttribute('aria-label', candidate ? tr('Edit username @') + candidate : tr('Set username'));
     suggestion.hidden = !name.value.trim();
   };
   $('form', ui).showHandle = reveal;
@@ -121,8 +133,8 @@ function account(mode, invite = '', spaceName = '') {
 }
 function invitationFailed(message, allowLogin = false) {
   const ui = entry(
-    'Check the invite',
-    `<p class="entry-sub" role="alert">${esc(message)}</p><div class="compact-buttons">${button('join', 'Try another invite', 'link', 'primary')}${allowLogin ? button('login', 'Sign in instead', '', 'bare') : ''}</div>`,
+    tr('Check the invite'),
+    `<p class="entry-sub" role="alert">${esc(message)}</p><div class="compact-buttons">${button('join', tr('Try another invite'), 'link', 'primary')}${allowLogin ? button('login', tr('Sign in instead'), '', 'bare') : ''}</div>`,
     'retry-entry'
   );
   $('button[data-action=join]', ui)?.focus();
@@ -143,8 +155,8 @@ async function previewInvite(invite) {
     return;
   }
   show(
-    'Join ' + sp.name + '?',
-    `<div class="invite-preview">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span></div>${button('accept', 'Join as ' + S.user.name, 'arrow', 'primary')}`,
+    tr('Join') + ' ' + sp.name + '?',
+    `<div class="invite-preview">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span></div>${button('accept', tr('Join as') + ' ' + S.user.name, 'arrow', 'primary')}`,
     'entry-dialog accept-invite'
   );
 }
@@ -160,7 +172,7 @@ async function openRemote(data, active = () => true) {
     target.password ||
     !['/', '/join'].includes(target.pathname)
   )
-    throw Error('Could not open this invitation.');
+    throw Error(tr('Could not open this invitation.'));
   location.assign(target.href);
 }
 async function routeInvite(data, f) {
@@ -174,7 +186,7 @@ async function routeInvite(data, f) {
   const progress = (label) => {
     if (submit) submit.textContent = label;
   };
-  progress('Connecting…');
+  progress(tr('Connecting…'));
   try {
     if (code.startsWith('corona://')) {
       if (S.nearby && code.startsWith(S.nearby + '#')) {
@@ -182,7 +194,7 @@ async function routeInvite(data, f) {
         return;
       }
       if (!canBridge()) {
-        throw Error('Paste this Wi-Fi invite into the Corona app on your Mac.');
+        throw Error(tr('Paste this Wi-Fi invite into the Corona app on your Mac.'));
       }
       return await openRemote({ code }, active);
     }
@@ -212,7 +224,7 @@ async function routeInvite(data, f) {
         }
       }
       if (u.origin !== location.origin) {
-        if (u.protocol !== 'https:') throw Error('Ask for a secure invitation.');
+        if (u.protocol !== 'https:') throw Error(tr('Ask for a secure invitation.'));
         location.assign(u.href);
         return;
       }
@@ -232,23 +244,23 @@ async function routeInvite(data, f) {
       [incomplete, originalLinkError, noAddress].includes(e.message) ||
       /incomplete|new invite|no address|expired/i.test(e.message);
     if (replace) f.dataset.replace = '1';
-    progress(replace ? 'Change invite' : 'Try again');
+    progress(replace ? tr('Change invite') : tr('Try again'));
     throw e;
   }
 }
 function join() {
   const ui = entry(
-    'Join a space',
+    tr('Join a space'),
     `<form data-form="preview" class="join-form">
   <div class="invite-field">
   <span class="invite-symbol">${icon('link', 20)}</span>
-  <input aria-label="Invitation" placeholder="Invitation link" autocomplete="off" spellcheck="false" autocapitalize="off" name="invite" maxlength="8192" required>
+  <input aria-label="${tr('Invitation')}" placeholder="${tr('Invitation link')}" autocomplete="off" spellcheck="false" autocapitalize="off" name="invite" maxlength="8192" required>
   <span class="short-invite" hidden></span>
-  <button type="button" class="paste-code">Paste</button>
-  <button type="button" class="clear-code" aria-label="Clear invitation" hidden>${icon('close', 17)}</button>
+  <button type="button" class="paste-code">${tr('Paste')}</button>
+  <button type="button" class="clear-code" aria-label="${tr('Clear invitation')}" hidden>${icon('close', 17)}</button>
   </div>
   <div class="feedback" role="alert"></div>
-  <button class="btn primary submit" disabled>Continue ${icon('arrow', 18)}</button>
+  <button class="btn primary submit" disabled>${tr('Continue')} ${icon('arrow', 18)}</button>
  </form><div class="recents"></div>`,
     'join-entry'
   );
@@ -272,10 +284,10 @@ function join() {
     input.required = !hide;
     caption.hidden = !hide;
     caption.textContent = nearby
-      ? 'Wi-Fi invitation'
+      ? tr('Wi-Fi invitation')
       : str.includes('://')
-        ? 'Invitation link'
-        : 'Invitation code';
+        ? tr('Invitation link')
+        : tr('Invitation code');
     if (hide && /^https:\/\//.test(str)) {
       try {
         caption.textContent = new URL(str).hostname;
@@ -285,7 +297,7 @@ function join() {
     clear.hidden = !str;
     $('.feedback', formNode).textContent = '';
     submit.disabled = !str;
-    submit.innerHTML = 'Continue ' + icon('arrow', 18);
+    submit.innerHTML = tr('Continue') + ' ' + icon('arrow', 18);
     if (hide) submit.focus({ preventScroll: true });
   };
   input.oninput = ready;
@@ -301,8 +313,8 @@ function join() {
     } catch {
       input.focus();
       $('.feedback', formNode).textContent = /Mac/.test(navigator.platform)
-        ? 'Press ⌘V to paste.'
-        : 'Paste into the field.';
+        ? tr('Press ⌘V to paste.')
+        : tr('Paste into the field.');
     }
   };
   input.addEventListener('paste', (event) => {
@@ -337,7 +349,7 @@ async function displayRecent(root) {
   try {
     const { recent } = await localAPI('recents');
     if (!root?.isConnected || !recent.length) return;
-    root.innerHTML = `<h3>Recent spaces</h3>`;
+    root.innerHTML = `<h3>${tr('Recent spaces')}</h3>`;
     for (const item of recent) {
       const row = document.createElement('div');
       row.innerHTML = `<button type="button" class="recent-open">${icon('computer', 20)}<span>${esc(item.name)}</span>${icon('right', 16)}</button><button type="button" class="recent-forget" aria-label="Forget connection for ${esc(item.name)}">${icon('close', 16)}</button>`;
@@ -366,26 +378,26 @@ async function displayRecent(root) {
   } catch {}
 }
 function pairingCard(image, description = '') {
-  return `<img class="qr" src="${esc(image)}" alt="Scan in the Corona app">${description ? '<p>' + esc(description) + '</p>' : ''}`;
+  return `<img class="qr" src="${esc(image)}" alt="${tr('Scan in the Corona app')}">${description ? '<p>' + esc(description) + '</p>' : ''}`;
 }
 async function showPair() {
   const { image, code } = await api('/pair');
   show(
-    'Connect a device',
-    pairingCard(image, 'Scan with Corona on the same Wi-Fi.') +
-      button('copy-pair', 'Copy connection', 'copy', 'secondary'),
+    tr('Connect a device'),
+    pairingCard(image, tr('Scan with Corona on the same Wi-Fi.')) +
+      button('copy-pair', tr('Copy connection'), 'copy', 'secondary'),
     'entry-dialog device-sheet'
   );
   S.nearby = code;
 }
 function choicePicker(choices) {
   if (!choices || choices.length < 2) return '';
-  return `<label class="field"><span>Network</span><select id="wifi-choice">${choices.map((c) => `<option value="${esc(c.ip)}">${esc(c.label)} · ${esc(c.ip)}</option>`).join('')}</select></label>`;
+  return `<label class="field"><span>${tr('Network')}</span><select id="wifi-choice">${choices.map((c) => `<option value="${esc(c.ip)}">${esc(c.label)} · ${esc(c.ip)}</option>`).join('')}</select></label>`;
 }
 function networkButton() {
   return S.nearby || S.info.wifi
-    ? button('wifi-settings', 'Local network on', 'wifi', 'secondary lan-on')
-    : button('start-lan', 'Start local network', 'wifi', 'secondary lan-off');
+    ? button('wifi-settings', tr('Local network on'), 'wifi', 'secondary lan-on')
+    : button('start-lan', tr('Start local network'), 'wifi', 'secondary lan-off');
 }
 function redrawNetwork() {
   const control = $('#lan-control');
@@ -400,19 +412,19 @@ async function startLocalNetwork() {
     await loadIdentity();
     redrawNetwork();
     if (S.sid === id && isOwner() && !S.space?.peer && !modal.open) await invite();
-    else notify('Local network on');
+    else notify(tr('Local network on'));
   } catch (error) {
     show(
-      'Local network',
-      `<div class="delivery"><p role="alert">${esc(error.message)}</p>${button('wifi-settings', 'Check Wi-Fi', 'wifi', 'primary')}</div>`,
+      tr('Local network'),
+      `<div class="delivery"><p role="alert">${esc(error.message)}</p>${button('wifi-settings', tr('Check Wi-Fi'), 'wifi', 'primary')}</div>`,
       'entry-dialog'
     );
   }
 }
 function shareSettings() {
   show(
-    'Local network',
-    '<div class="delivery" role="status">Checking Wi-Fi…</div>',
+    tr('Local network'),
+    `<div class="delivery" role="status">${tr('Checking Wi-Fi…')}</div>`,
     'entry-dialog share-settings'
   );
   const view = $('.delivery', modal);
@@ -420,8 +432,8 @@ function shareSettings() {
     .then((data) => {
       if (!view.isConnected) return;
       view.innerHTML = data.active
-        ? `<p>Local network on · ${esc(data.active)}</p>${data.fixed ? '' : button('wifi-stop', 'Stop local network', 'close', 'secondary')}`
-        : `<p>Only this Mac can connect.</p>${choicePicker(data.choices)}${button('wifi-enable', 'Start local network', 'wifi', 'primary')}`;
+        ? `<p>${tr('Local network on ·')} ${esc(data.active)}</p>${data.fixed ? '' : button('wifi-stop', tr('Stop local network'), 'close', 'secondary')}`
+        : `<p>${tr('Only this Mac can connect.')}</p>${choicePicker(data.choices)}${button('wifi-enable', tr('Start local network'), 'wifi', 'primary')}`;
     })
     .catch((err) => {
       view.textContent = err.message;
@@ -440,54 +452,54 @@ async function setSharing(on, inviting = false) {
     else shareSettings();
   } catch (e) {
     if (!target.isConnected) return;
-    target.innerHTML = `<p role="alert">${esc(e.message)}</p>${button(inviting ? 'invite' : 'wifi-settings', 'Try again', 'retry', 'secondary')}`;
+    target.innerHTML = `<p role="alert">${esc(e.message)}</p>${button(inviting ? 'invite' : 'wifi-settings', tr('Try again'), 'retry', 'secondary')}`;
   }
 }
 async function invite() {
   const sid = S.sid;
   show(
-    'Invite to ' + S.space.name,
-    `<div class="delivery"><div class="invite-state" role="status">Preparing invitation…</div></div>`,
+    tr('Invite to') + ' ' + S.space.name,
+    `<div class="delivery"><div class="invite-state" role="status">${tr('Preparing invitation…')}</div></div>`,
     'entry-dialog delivery-dialog'
   );
   const view = $('.delivery', modal);
   const alive = () => view.isConnected && S.sid === sid;
-  const local = here() || location.protocol !== 'https:';
+  const local = !shareOrigin();
   try {
     if (S.info.demo) {
-      view.innerHTML = `<p>Invites work in your own space.</p>${button('close', 'Got it', 'check', 'primary')}`;
+      view.innerHTML = `<p>${tr('Invites work in your own space.')}</p>${button('close', tr('Got it'), 'check', 'primary')}`;
       return;
     }
-    if (S.info.localDesktop && here()) {
+    if (local && S.info.localDesktop && here()) {
       if (S.user.id === 1) {
         const env = await localAPI('sharing', { action: 'status' });
         if (!alive()) return;
         if (!env.active) {
           if (!env.choices.length) {
-            view.innerHTML = `<div class="share-art">${icon('wifi', 36)}</div><p>Join a Wi-Fi network to invite someone.</p>${button('invite', 'Check again', 'retry', 'primary')}`;
+            view.innerHTML = `<div class="share-art">${icon('wifi', 36)}</div><p>${tr('Join a Wi-Fi network to invite someone.')}</p>${button('invite', tr('Check again'), 'retry', 'primary')}`;
             return;
           }
           view.innerHTML = `<div class="share-art">${icon('wifi', 36)}</div>
-          <p>Let people join on this Wi-Fi by invitation.</p>
+          <p>${tr('Let people join on this Wi-Fi by invitation.')}</p>
           ${choicePicker(env.choices)}
-          ${button('wifi-invite', 'Start local network', 'wifi', 'primary')}`;
+          ${button('wifi-invite', tr('Start local network'), 'wifi', 'primary')}`;
           return;
         }
       } else if (!S.nearby) {
-        view.innerHTML = '<p>Ask the Mac owner to turn on Wi-Fi sharing.</p>';
+        view.innerHTML = `<p>${tr('Ask the Mac owner to turn on Wi-Fi sharing.')}</p>`;
         return;
       }
     }
     if (local && !S.info.localDesktop && !S.info.localGuest && !S.nearby) {
-      view.innerHTML = '<p>Use Corona for Mac or a reachable HTTPS address to invite others.</p>';
+      view.innerHTML = `<p>${tr('Use Corona for Mac or a reachable HTTPS address to invite others.')}</p>`;
       return;
     }
     const result = await post(base() + '/invites');
     if (!alive()) return;
     const full = result.nearby || (result.image && S.nearby ? S.nearby + '#' + result.invite : '');
-    const link = local ? result.mac || full : new URL('/join#' + result.invite, location.origin).href;
+    const link = local ? result.mac || full : new URL('/join#' + result.invite, shareOrigin()).href;
     if (!link || (local && !link.startsWith('corona://')))
-      throw Error('Wi-Fi sharing stopped. Reopen Invite.');
+      throw Error(tr('Wi-Fi sharing stopped. Reopen Invite.'));
     const code = result.mac || full;
     const previousMembers = new Set(S.members.map((m) => m.id));
     let verifying = false;
@@ -502,9 +514,9 @@ async function invite() {
         if (!alive() || error.code !== 404) return;
         view.checkAcceptance = null;
         view.innerHTML = `<div class="share-art accepted">${icon('check', 36)}</div>
-          <strong role="status">${esc(member.name)} joined</strong>
-          <div class="compact-buttons">${button('room', 'Open chat', 'chat', 'primary', S.rooms[0]?.id || 0)}
-          ${button('invite', 'Invite someone else', '', 'bare')}</div>`;
+          <strong role="status">${esc(member.name)} ${tr('joined')}</strong>
+          <div class="compact-buttons">${button('room', tr('Open chat'), 'chat', 'primary', S.rooms[0]?.id || 0)}
+          ${button('invite', tr('Invite someone else'), '', 'bare')}</div>`;
       } finally {
         verifying = false;
       }
@@ -513,27 +525,23 @@ async function invite() {
       const target = phone ? full : link;
       view.innerHTML = `
        ${phone ? pairingCard(result.image) : `<div class="share-art">${icon(local ? 'computer' : 'link', 35)}</div>`}
-       <strong>${phone ? 'Scan in Corona' : local ? 'Another Mac on this Wi-Fi' : 'Share an invite link'}</strong>
-       <p>${phone ? 'Use the same Wi-Fi.' : 'One use · Shares group history'}</p>
+       <strong>${phone ? tr('Scan in Corona') : local ? tr('Another Mac on this Wi-Fi') : tr('Share an invite link')}</strong>
+       <p>${phone ? tr('Use the same Wi-Fi.') : tr('One use · Shares group history')}</p>
        <div class="invite-commands">
-        <button type="button" class="btn primary copy-invitation">${icon('copy', 18)}Copy invite</button>
-        ${!phone && local && code ? `<button type="button" class="save-invite" title="Save invite file" aria-label="Save invite file">${icon('download', 20)}</button>` : ''}
+        <button type="button" class="btn primary copy-invitation">${icon('copy', 18)}${tr('Copy invite')}</button>
+        ${!phone && local && code ? `<button type="button" class="save-invite" title="${tr('Save invite file')}" aria-label="${tr('Save invite file')}">${icon('download', 20)}</button>` : ''}
        </div>
-       ${local && result.image ? `<button type="button" class="target-swap">${icon(phone ? 'computer' : 'qr', 18)}${phone ? 'Invite a Mac' : 'Invite a phone'}</button>` : ''}`;
+       ${local && result.image ? `<button type="button" class="target-swap">${icon(phone ? 'computer' : 'qr', 18)}${phone ? tr('Invite a Mac') : tr('Invite a phone')}</button>` : ''}`;
       const copyBtn = $('.copy-invitation', view);
       copyBtn.onclick = async () => {
         try {
           await navigator.clipboard.writeText(target);
-          copyBtn.innerHTML = icon('check', 18) + 'Copied';
-          copyBtn.setAttribute('aria-live', 'polite');
-          setTimeout(() => {
-            if (copyBtn.isConnected) copyBtn.innerHTML = icon('copy', 18) + 'Copy invite';
-          }, 2400);
+          copiedAt(copyBtn);
         } catch {
           const field = document.createElement('input');
           field.value = target;
           field.readOnly = true;
-          field.setAttribute('aria-label', 'Select and copy the invitation');
+          field.setAttribute('aria-label', tr('Select and copy the invitation'));
           copyBtn.replaceWith(field);
           field.focus();
           field.select();
@@ -555,6 +563,6 @@ async function invite() {
     render();
   } catch (err) {
     if (alive())
-      view.innerHTML = `<p role="alert">${esc(err.message)}</p>${button('invite', 'Try again', 'retry', 'secondary')}`;
+      view.innerHTML = `<p role="alert">${esc(err.message)}</p>${button('invite', tr('Try again'), 'retry', 'secondary')}`;
   }
 }

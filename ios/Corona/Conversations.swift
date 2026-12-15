@@ -5,8 +5,8 @@ extension Color {
   static let lagoon = Color(red: 0.47, green: 0.80, blue: 1)
   static let fern = Color(red: 0.39, green: 0.89, blue: 0.69)
   static let bloom = Color(red: 1, green: 0.58, blue: 0.69)
-  static let iris = Color(red: 0.74, green: 0.64, blue: 1)
-  static let products: [Color] = [.ember, .lagoon, .fern, .bloom, .iris]
+  static let iris = Color(red: 0.643, green: 0.686, blue: 1)
+  static let products: [Color] = [.coronaViolet, .lagoon, .fern, .bloom, .iris]
 }
 
 struct LiveRoom: Decodable, Identifiable {
@@ -35,7 +35,7 @@ extension Hub {
   }
   func openCall(_ room: Room) {
     if paused {
-      error = "Resume the conversation to start a call."
+      error = localCopy("Resume the conversation to start a call.")
       return
     }
     let title = direct ? group?.space.name ?? room.name : "#" + room.name
@@ -49,10 +49,10 @@ struct PhoneCalls: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        Glow().hueRotation(.degrees(235)).frame(height: 178).accessibilityHidden(true)
+        Glow().hueRotation(.degrees(-21)).frame(height: 178).accessibilityHidden(true)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
-          Text("Talk or turn on video with up to six people.").foregroundStyle(Color.quiet)
+          Text(localCopy("Talk or turn on video with up to six people.")).foregroundStyle(Color.quiet)
           Menu {
             ForEach(group.rooms) { item in Button("# " + item.name) { choice = item.id } }
           } label: {
@@ -61,14 +61,14 @@ struct PhoneCalls: View {
           Button {
             h.openCall(room)
           } label: {
-            Label("Open call", systemImage: "phone.fill").font(.headline).frame(
+            Label(localCopy("Open call"), systemImage: "phone.fill").font(.headline).frame(
               maxWidth: .infinity, minHeight: 44)
           }
           .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(Color.coal)
           .disabled(h.paused)
           Divider()
-          Text("Live now").font(.title2.weight(.semibold))
-          if h.calls.isEmpty { Text("No active calls").foregroundStyle(Color.quiet) }
+          Text(localCopy("Live now")).font(.title2.weight(.semibold))
+          if h.calls.isEmpty { Text(localCopy("No active calls")).foregroundStyle(Color.quiet) }
           ForEach(h.calls) { live in
             Button {
               h.call = CallDestination(
@@ -82,16 +82,16 @@ struct PhoneCalls: View {
                     .foregroundStyle(Color.quiet)
                 }
                 Spacer()
-                Text("Join")
+                Text(localCopy("Join"))
               }.frame(minHeight: 48)
             }
           }
           ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
         } else {
-          Text("Join a space to start calling.").foregroundStyle(Color.quiet)
+          Text(localCopy("Join a space to start calling.")).foregroundStyle(Color.quiet)
         }
       }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle("Calls").task { await h.getCalls() }.refreshable {
+    }.background(Color.coal).navigationTitle(localCopy("Calls")).task { await h.getCalls() }.refreshable {
       await h.getCalls()
     }
   }
@@ -112,7 +112,7 @@ struct RoomPage: UIViewRepresentable {
     view.isOpaque = false
     view.backgroundColor = UIColor(Color.coal)
     view.scrollView.isScrollEnabled = false
-    if let page = Bundle.main.url(forResource: "Call", withExtension: "html"),
+    if let page = Bundle.main.url(forResource: localCopy("Call"), withExtension: "html"),
       let html = try? String(contentsOf: page, encoding: .utf8)
     {
       view.loadHTMLString(html, baseURL: URL(string: "https://room.corona.invalid/"))
@@ -232,7 +232,7 @@ struct SearchAnswer: Decodable {
     }
     var tone: Color {
       ["file": Color.fern, "message": Color.lagoon, "channel": Color.lagoon, "event": Color.bloom][
-        kind] ?? Color.ember
+        kind] ?? Color.coronaViolet
     }
   }
   let results: [Match]
@@ -250,21 +250,21 @@ struct FindInSpace: View {
       List {
         HStack {
           Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet)
-          TextField("Search this space", text: $text).submitLabel(.search).autocorrectionDisabled()
+          TextField(localCopy("Search this space"), text: $text).submitLabel(.search).autocorrectionDisabled()
             .textInputAutocapitalization(.never)
           if !text.isEmpty {
-            Button("Clear", systemImage: "xmark.circle.fill") { text = "" }.labelStyle(.iconOnly)
+            Button(localCopy("Clear"), systemImage: "xmark.circle.fill") { text = "" }.labelStyle(.iconOnly)
               .buttonStyle(.borderless)
           }
         }
-        Toggle("Related matches", isOn: $related)
+        Toggle(localCopy("Related matches"), isOn: $related)
         if loading { ProgressView() }
         if !issue.isEmpty { Text(issue).foregroundStyle(Color.quiet) }
         if text.isEmpty {
-          Text("Search the current space for messages, files, people, channels and events.")
+          Text(localCopy("Search the current space for messages, files, people, channels and events."))
             .foregroundStyle(.secondary)
         }
-        if !loading && !text.isEmpty && hits.isEmpty && issue.isEmpty { Text("No matches") }
+        if !loading && !text.isEmpty && hits.isEmpty && issue.isEmpty { Text(localCopy("No matches")) }
         ForEach(hits, id: \.unique) { item in
           Button {
             open(item)
@@ -282,8 +282,8 @@ struct FindInSpace: View {
             }.padding(.vertical, 4)
           }
         }
-      }.navigationTitle("Search").navigationBarTitleDisplayMode(.inline).toolbar {
-        Button("Done") { dismiss() }
+      }.navigationTitle(localCopy("Search")).navigationBarTitleDisplayMode(.inline).toolbar {
+        Button(localCopy("Done")) { dismiss() }
       }
       .scrollDismissesKeyboard(.interactively)
       .task(id: text + (related ? "1" : "0")) {

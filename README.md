@@ -1,86 +1,54 @@
-# Corona
+# <img src="web/assets/mark.svg" width="32" height="32" alt=""> Corona
 
-A private place to talk, share files and make plans. Five connected web apps run on one small server. The same account works on Mac, iPhone, iPad and Android.
+Self-hosted chat, files, events and calls for small groups. Run one server and invite people from a browser, Mac, iPhone, iPad or Android device.
 
-![The Corona home screen with the original moving ring](docs/screens/home.jpg)
+**[Download](https://github.com/pstpn/corona-ecosystem/releases/latest)** · [Guide](https://pstpn.github.io/corona-ecosystem/#en/start) · [Deployment](docs/Server.md) · [Diagrams](https://pstpn.github.io/corona-ecosystem/#en/trace/message) · [API](https://pstpn.github.io/corona-ecosystem/#en/api/sendMessage) · [Русский](README.ru.md)
 
-**Private preview · 0.4.0**
-
-Corona runs on your own hardware without a vendor login, subscription, analytics service or remote font request. Data stays on the server you choose. Friends can join by invitation. A space can be as small as two people.
-
-## Connect two Macs
-
-1. In Corona 0.4 on the host, choose **Start local network**. This opens the invitation in your browser. Sign in if asked.
-2. Select **Copy invite** and send it privately. Use the download icon to send an invite file instead.
-3. On the other Mac, choose **Join a space**, paste the invitation and continue. Both the Mac app and the local browser accept it.
-
-![The Start local network button in Corona for Mac](docs/screens/mac.png)
-
-Corona 0.4 runs on Intel and Apple silicon Macs with macOS 14 or newer. The Mac share button creates an app-only ZIP. A locally signed preview may be blocked on another Mac. Read the [sharing and signing guide](docs/Sharing.md) for VPNs, saved connections, app sharing and older invitations.
+![A photography group in Corona with channels, upcoming walks and shared files](docs/screens/spaces.jpg)
 
 ## Try it locally
 
-Build with Go 1.26 and run the sample group.
+Download the archive for your system, extract it and run the command below. The demo creates a temporary photography group and discards it on normal exit.
 
 ```sh
-go build -trimpath -o corona .
 ./corona -demo -open
 ```
 
-Open [127.0.0.1:7474](http://127.0.0.1:7474/) if the browser does not open automatically. This temporary group contains sample conversations, two landscape studies and events. Stop with Control-C. Use `./corona -open` for a persistent server and create the first space. There is no separate front-end build step.
+On Windows use `.\corona.exe -demo -open` in PowerShell. For a permanent space on this computer, run without `-demo`.
 
-To connect phones and other Macs on one Wi-Fi network, use **Start local network** on the Mac, or supply `-nearby` with the host's private IPv4 address and a dedicated port. See the [server guide](docs/Server.md) for QR pairing, trusted HTTPS, backup and restore.
+## Invite your group
 
-## The five apps
+For access across networks, use a domain pointed at your server. From this repository, replace the example hostname and start the HTTPS stack.
 
-| App | Where to go | What carries across |
-| --- | --- | --- |
-| Spaces | `/spaces` | One membership list, invitations, channels and upcoming events |
-| Chat | `/chat` | Live channels, replies, reactions and direct conversations |
-| Drive | `/drive` | Files shared from chat and phone file pickers, with original downloads |
-| Events | `/events` | Group invitations, responses, local times and iCalendar files |
-| Calls | `/calls` | WebRTC audio, video, listen-only access and desktop screen sharing in a channel or direct conversation |
+```sh
+export CORONA_DOMAIN=chat.example.org
+docker compose up -d --build --wait
+docker compose logs corona
+```
 
-![Chat with a group image and event announcement](docs/screens/chat.jpg)
+Open the HTTPS address. Use the private setup code from the log to create the first account. Choose **Invite** in Spaces. Each link works once for seven days. The group’s history is visible to new members.
 
-Post an image in a channel and it appears in Drive. Turn a web message into an event and the invitation appears in Chat. Use **Members** to open a direct conversation. A direct conversation has its own files and calendar. Its participants can pause activity. Other group members have no access through the app.
+## Inside Corona
 
-Start a call from an event and the group meets in its channel. Web callers can minimize the call and open a shared file while they talk. Calls allow up to six people. Nearby includes a private relay. Use the [relay guide](docs/Calls.md) to plan for different networks.
-
-![Calls and the group calendar](docs/screens/calls.jpg)
-
-Press **⌘ K** or **Ctrl K** in the browser to search within the current space. A local Rust index runs inside the server as WebAssembly. It combines term sharding, sparse vector similarity and word associations. The [search notes](docs/Search.md) cover data boundaries, optional phrase sets and a routing comparison.
-
-![A single search across messages, events and files](docs/screens/search.jpg)
-
-## Run or build
-
-| Target | Entry point |
+| Task | Where to start |
 | --- | --- |
-| Web | Embedded in every server. Individual web app manifests and home screen shortcuts |
-| Mac host and guest | `bash scripts/mac-app.sh` on macOS with Xcode and Go. Output is `dist/Corona.app` |
-| Apple mobile | Open `ios/Corona.xcodeproj`. Use an iOS 17 or later simulator, or set your signing team for a device |
-| Android | Open `android` in Android Studio or use `./gradlew :app:assembleDebug` there. JDK 17, SDK 37, Android 8 or later |
-| Linux, Windows and macOS | `bash scripts/servers.sh` produces archives for x64 and ARM64 |
-| Search module | `bash scripts/index.sh` rebuilds the included module with Rust and the `wasm32-unknown-unknown` target |
-| Mobile call view | Run `node scripts/room.mjs` after editing `web/src/rtc.js`, `web/rtc.css` or `mobile/entry.js` |
-| Docker with HTTPS | Set `CORONA_DOMAIN` for a hostname you control and run `docker compose up -d --build` on the intended host. Retrieve the initial setup code with `docker compose logs corona` |
+| Share a file or turn a message into an event | [Chat and Drive](docs/Start.md) |
+| Hold a call with up to six people or share a screen | [WebRTC and TURN](docs/Calls.md) |
+| Find a conversation, file or event with ⌘ K or Ctrl K | [Rust search index](docs/Search.md) |
+| Subscribe to a calendar, connect GitHub or run an MCP client | [Integrations](docs/Integrations.md) |
+| Export, back up or move a space | [Data and invitations](docs/Sharing.md) |
 
-The default Compose file exposes Caddy on ports 80 and 443. The optional `compose.relay.yaml` overlay publishes port 3478 on TCP and UDP and requires `CORONA_RELAY_IP`. Keep the data and certificate volumes. The [deployment guide](docs/Server.md) also explains using a certificate directly. Standard HTTPS is the best choice for people on different networks.
+The host can read stored messages and uploads. Stored group content has no end-to-end encryption. Choose a trusted operator. Review the [security notes](SECURITY.md) before deployment.
 
-## What to know before inviting people
+## Build and verify
 
-This is a self-hosted preview for small, trusted groups. Keep the server running for live activity. The operator can access stored messages and files. Transport protection does not provide end-to-end encryption. The server does not supply password recovery, public discovery, federation or offline delivery through an outside push service. It has not had an independent security audit.
+Go 1.26 builds the server with its embedded web client, search module and guide. Open `/docs` on a running server or [download the offline guide](https://github.com/pstpn/corona-ecosystem/releases/latest/download/Corona-Guide.html).
 
-The Mac app is locally signed. Use **Invite a phone** for the mobile QR code. The Android package is a signed development build. For an iPhone or iPad, use the Xcode project with your own signing credentials. No store publication is part of this preview. The [Apple membership comparison](https://developer.apple.com/support/compare-memberships/) describes device testing and distribution.
+```sh
+go build -trimpath -o corona .
+go test ./...
+```
 
-## Inside this repository
+[macOS](docs/Build.md) · [iOS](ios/README.md) · [Android](android/README.md) · [Architecture](docs/Architecture.md) · [OpenAPI](manual/openapi.json) · [Verification](docs/Checks.md) · [Release notes](docs/Release.md)
 
-- [iOS](ios/README.md) and [Android](android/README.md) cover device builds and pairing.
-- [Protocol](docs/Protocol.md) documents HTTP, live updates and portable data.
-- [Verification](docs/Checks.md) describes the checks and how to repeat them.
-- [Design](docs/Design.md) describes the shared visual identity, motion and platform choices.
-- [Third-party notices](docs/NOTICE.txt) and the [Manrope license](web/assets/OFL.txt) accompany the source and packages.
-- `kit/start.html` and `scripts/kit.mjs` assemble the local download guide. `node scripts/kit.mjs dist` writes the guide into the release folder.
-
-This repository is private. A public distribution license for the original code and artwork has not been selected.
+[Contribute](CONTRIBUTING.md) · [Apache-2.0](LICENSE) · [Third-party notices](docs/NOTICE.txt)

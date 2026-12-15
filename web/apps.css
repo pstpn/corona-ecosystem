@@ -51,7 +51,7 @@
 }
 .space-info > p {
   margin-top: 19px;
-  color: #dacbc1;
+  color: #d4cede;
   font-size: 1.02rem;
   max-width: 42ch;
   overflow-wrap: anywhere;
@@ -138,7 +138,7 @@
 }
 .channel.selected > svg:first-child,
 .channel:hover > svg:first-child {
-  color: var(--orange);
+  color: var(--brand);
 }
 .recent {
   margin-top: 29px;
@@ -179,7 +179,7 @@
 }
 .view-button[aria-pressed='true'] {
   color: var(--accent);
-  background: #ff93530f;
+  background: #a682fc0f;
 }
 .find {
   border: 1px solid var(--line);
@@ -223,7 +223,7 @@
 .file-art {
   width: 100%;
   aspect-ratio: 1.66;
-  background: #1f1b18;
+  background: #1c1a22;
   border-radius: 16px;
 }
 .file-art img,
@@ -235,7 +235,7 @@
 }
 .document {
   position: relative;
-  color: #ffad7d;
+  color: #c6abff;
   gap: 7px;
   flex-direction: column;
   font-size: 0.73rem;
@@ -270,7 +270,7 @@
 }
 .file-tile:hover img,
 .file-row:hover img {
-  transform: scale(1.05);
+  transform: scale(1.016);
 }
 .file-tile:hover,
 .file-row:hover,
@@ -311,7 +311,7 @@
   width: 100%;
   max-height: 53vh;
   object-fit: contain;
-  background: #0d0b0a;
+  background: #0d0c11;
   border-radius: 12px;
 }
 .media-dialog .file-art {
@@ -328,8 +328,8 @@
   content: 'Drop to share';
   position: fixed;
   inset: 30px;
-  background: #140e0bf2;
-  border: 2px dashed var(--orange);
+  background: #121017f2;
+  border: 2px dashed var(--brand);
   border-radius: 23px;
   display: grid;
   place-items: center;
@@ -356,9 +356,9 @@
 }
 .event-filter .btn[aria-pressed='true'],
 .votes button[aria-pressed='true'] {
-  background: #ff945017;
+  background: #ad84ff17;
   color: var(--accent);
-  border-color: #ff945024;
+  border-color: #ad84ff24;
 }
 .event-filter .tool {
   margin-left: auto;
@@ -371,8 +371,8 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  background: #2c1c14;
-  color: #ffe9db;
+  background: #241933;
+  color: #eee8ff;
   width: 56px;
   height: 61px;
   flex-shrink: 0;
@@ -437,7 +437,7 @@
   margin: 12px 0;
 }
 .detail-line svg {
-  color: var(--orange);
+  color: var(--brand);
 }
 .event-detail .votes {
   margin: 20px 0;
@@ -479,7 +479,7 @@
   background: #ffffff0b;
 }
 .month-grid [aria-pressed='true'] {
-  background: var(--orange) !important;
+  background: var(--brand) !important;
   color: var(--black);
 }
 .has-event::after {
@@ -491,7 +491,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--orange);
+  background: var(--brand);
 }
 .has-event[aria-pressed='true']::after {
   background: var(--black);
@@ -507,7 +507,7 @@
 .chat-context {
   padding: 25px 22px;
   overflow: auto;
-  background: #100e0d;
+  background: #100f14;
   display: flex;
   flex-direction: column;
 }
@@ -572,7 +572,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #0e0c0b;
+  background: #0e0c12;
 }
 .chat-head {
   min-height: 75px;
@@ -670,7 +670,7 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
   white-space: pre-wrap;
-  color: #eee6e0;
+  color: #ebe7f2;
 }
 .words a {
   color: var(--accent);
@@ -690,7 +690,7 @@
 }
 .message .photo {
   aspect-ratio: 16/9;
-  background: #191615;
+  background: #191820;
 }
 .message .photo img {
   width: 100%;
@@ -699,11 +699,11 @@
   transition: transform 0.48s var(--ease);
 }
 .message .photo:hover img {
-  transform: scale(1.025);
+  transform: scale(1.012);
 }
 .attachment {
   padding: 0 16px;
-  background: #1b1715;
+  background: #1b1921;
   border: 1px solid var(--line);
 }
 .attachment .event-row {
@@ -734,8 +734,8 @@
 }
 .reactions button[aria-pressed='true'],
 .emoji-line button[aria-pressed='true'] {
-  background: #ff902220;
-  border-color: #ff99554a;
+  background: #ae82ff20;
+  border-color: #ba97ff4a;
 }
 .reactions span {
   font-size: 0.79rem;
@@ -755,20 +755,21 @@
   padding: 3px 6px;
 }
 .emoji-line button:hover {
-  transform: translateY(-3px);
+  background: var(--light);
+  border-color: var(--border);
 }
 .composer-wrap {
   padding: 10px clamp(14px, 2vw, 36px) 24px;
 }
 .composer {
   gap: 5px;
-  background: #201c1a;
+  background: #201e26;
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 7px;
 }
 .composer:focus-within {
-  border-color: #ffa87394;
+  border-color: #c1a8ff94;
 }
 .composer textarea {
   border: 0;
@@ -786,11 +787,11 @@
   place-items: center;
   border-radius: 14px;
   flex: none;
-  color: #231408;
-  background: var(--orange);
+  color: #170d26;
+  background: var(--brand);
 }
 .send-btn:hover {
-  background: #ffc496;
+  background: #dac1ff;
 }
 #reply-bar:not(:empty),
 .quote {

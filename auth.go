@@ -125,7 +125,7 @@ func (s *server) status(c request) error {
 	if s.demo && c.r.TLS == nil && c.r.Header.Get("X-Corona-Client") == "native" {
 		localTest = s.nearbyCode()
 	}
-	return send(c.w, obj{"name": "Corona", "localDesktop": s.desk != nil && c.r.TLS == nil, "wifi": s.nearbyCode() != "" && c.r.TLS == nil, "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
+	return send(c.w, obj{"name": "Corona", "publicURL": s.publicURL, "localDesktop": s.desk != nil && c.r.TLS == nil, "wifi": s.nearbyCode() != "" && c.r.TLS == nil, "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
 }
 
 type credentials struct{ Name, Handle, Password, Invite, Space, Setup string }
@@ -287,6 +287,9 @@ func (s *server) changePassword(c request) error {
 		return fail(409, "Your passphrase already changed. Sign in again.")
 	}
 	if _, err = tx.Exec("DELETE FROM sessions WHERE user=? AND token<>?", c.uid, digest(s.token(c.r))); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM integrations WHERE user=?", c.uid); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

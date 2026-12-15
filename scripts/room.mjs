@@ -11,6 +11,8 @@ const html =
   read('web/rtc.css') +
   '</style></head>' +
   '<body><div class="rtc"></div><script>' +
+  read('web/src/locale.js') +
+  '\n' +
   read('web/src/rtc.js') +
   '\n' +
   read('mobile/entry.js') +

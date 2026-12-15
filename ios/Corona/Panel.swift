@@ -11,22 +11,24 @@ struct Panel: View {
   @State private var start = Date().addingTimeInterval(3600)
   @State private var end = Date().addingTimeInterval(7200)
   @State private var waiting = false
+  @State private var copiedInvite = false
+  @State private var copyCount = 0
   @State private var confirm = false
   @State private var removal: Member?
   @Environment(\.dismiss) var dismiss
   var title: String {
     switch route {
-    case .account: return "Account"
-    case .invite, .link: return "Invite someone"
-    case .join: return "Join a space"
-    case .members: return "Members"
-    case .space: return "New space"
-    case .channel: return "New channel"
-    case .event: return "Event"
-    case .plan: return "New event"
-    case .edit: return "Edit message"
-    case .editGroup: return "Space settings"
-    case .share: return "Share"
+    case .account: return localCopy("Account")
+    case .invite, .link: return localCopy("Invite someone")
+    case .join: return localCopy("Join a space")
+    case .members: return localCopy("Members")
+    case .space: return localCopy("New space")
+    case .channel: return localCopy("New channel")
+    case .event: return localCopy("Event")
+    case .plan: return localCopy("New event")
+    case .edit: return localCopy("Edit message")
+    case .editGroup: return localCopy("Space settings")
+    case .share: return localCopy("Share")
     }
   }
   func save(_ body: @escaping @MainActor () async throws -> Void) {
@@ -44,7 +46,7 @@ struct Panel: View {
         if waiting { ProgressView() }
       }.scrollContentBackground(.hidden).background(Color.coal)
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Done") { dismiss() } }
+        .toolbar { Button(localCopy("Done")) { dismiss() } }
         .alert(
           "Corona",
           isPresented: Binding(
@@ -69,13 +71,13 @@ struct Panel: View {
   @ViewBuilder var content: some View {
     switch route {
     case .account:
-      Section("Server") {
+      Section(localCopy("Server")) {
         Text(h.api.endpoint).textSelection(.enabled)
         Text("@" + (h.person?.handle ?? ""))
       }
-      Section("Display name") {
-        TextField("Full name", text: $name)
-        Button("Save name") {
+      Section(localCopy("Display name")) {
+        TextField(localCopy("Full name"), text: $name)
+        Button(localCopy("Save name")) {
           save {
             try await h.api.send("/me", ["name": name], method: "PATCH")
             let profile: Me = try await h.api.fetch("/me")
@@ -87,17 +89,17 @@ struct Panel: View {
           }
         }
       }
-      Button("Sign out", role: .destructive) { h.logout() }
+      Button(localCopy("Sign out"), role: .destructive) { h.logout() }
     case .join:
-      TextField("Invitation link or code", text: $code).textInputAutocapitalization(.never)
+      TextField(localCopy("Invitation link or code"), text: $code).textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-      Button("Join space") {
+      Button(localCopy("Join space")) {
         save {
           var raw = code.trimmingCharacters(in: .whitespacesAndNewlines)
           if raw.contains("://") {
             let (origin, value) = try Service.address(raw)
             guard origin == h.api.origin else {
-              throw AppIssue("Sign in on the server that sent this invitation.")
+              throw AppIssue(localCopy("Sign in on the server that sent this invitation."))
             }
             raw = value
           }
@@ -107,9 +109,9 @@ struct Panel: View {
         }
       }
     case .space, .editGroup:
-      TextField("Space name", text: $name)
-      TextField("Description", text: $details, axis: .vertical).lineLimit(2...5)
-      Button("Save space") {
+      TextField(localCopy("Space name"), text: $name)
+      TextField(localCopy("Description"), text: $details, axis: .vertical).lineLimit(2...5)
+      Button(localCopy("Save space")) {
         save {
           if case .editGroup = route {
             try await h.api.send(
@@ -125,10 +127,10 @@ struct Panel: View {
         }
       }
     case .channel:
-      TextField("Channel name", text: $name)
-      Text("All members of this space can read the channel.").font(.footnote).foregroundStyle(
+      TextField(localCopy("Channel name"), text: $name)
+      Text(localCopy("All members of this space can read the channel.")).font(.footnote).foregroundStyle(
         Color.quiet)
-      Button("Create channel") {
+      Button(localCopy("Create channel")) {
         save {
           let room: NewID = try await h.api.fetch(h.base + "/rooms", "POST", ["name": name])
           try await h.reload()
@@ -140,24 +142,34 @@ struct Panel: View {
       members
     case .invite:
       Text(
-        "New members can read this space’s history. Each link works once and expires in seven days."
+        localCopy("New members can read this space’s history. Each link works once and expires in seven days.")
       )
-      Button("Create invitation link") {
+      Button(localCopy("Create invitation link")) {
         save {
           let ticket: Ticket = try await h.api.fetch(h.base + "/invites", "POST", [:])
           h.sheet = .link(h.api.invitationBase + "#" + ticket.invite)
         }
       }
     case .link(let link):
-      Text(link).font(.callout).textSelection(.enabled)
+      Label(link.hasPrefix("corona://") ? localCopy("Wi-Fi invitation") : localCopy("Invitation ready"), systemImage:"link")
       ShareLink(item: link)
-      Button("Copy code") {
-        UIPasteboard.general.string = String(link.split(separator: "#").last ?? "")
-        h.sheet = nil
+      Button {
+        UIPasteboard.general.string = link
+        copiedInvite = true
+        copyCount += 1
+      } label: {
+        Label(localCopy(copiedInvite ? "Copied" : "Copy invite"),
+              systemImage: copiedInvite ? "checkmark" : "doc.on.doc")
+      }
+      .sensoryFeedback(.success, trigger: copyCount)
+      .task(id: copyCount) {
+        guard copiedInvite else { return }
+        try? await Task.sleep(nanoseconds: 1_600_000_000)
+        if !Task.isCancelled { copiedInvite = false }
       }
     case .edit(let post):
-      TextField("Message", text: $details, axis: .vertical)
-      Button("Save") {
+      TextField(localCopy("Message"), text: $details, axis: .vertical)
+      Button(localCopy("Save")) {
         save {
           try await h.api.send(h.base + "/messages/\(post.id)", ["text": details], method: "PATCH")
           try await h.refreshChat()
@@ -165,15 +177,15 @@ struct Panel: View {
         }
       }
     case .plan:
-      TextField("Title", text: $name)
-      DatePicker("Starts", selection: $start).onChange(of: start) { _, now in
+      TextField(localCopy("Title"), text: $name)
+      DatePicker(localCopy("Starts"), selection: $start).onChange(of: start) { _, now in
         if end <= now { end = now.addingTimeInterval(3600) }
       }
-      DatePicker("Ends", selection: $end, in: start...)
-      TextField("Location", text: $place)
-      TextField("Details", text: $details, axis: .vertical).lineLimit(2...5)
+      DatePicker(localCopy("Ends"), selection: $end, in: start...)
+      TextField(localCopy("Location"), text: $place)
+      TextField(localCopy("Details"), text: $details, axis: .vertical).lineLimit(2...5)
       let channel = h.tab == 1 ? h.current : h.group?.rooms.first
-      Button("Create and announce in #" + (channel?.name ?? "general")) {
+      Button(localCopy("Create and announce in #") + (channel?.name ?? "general")) {
         save {
           try await h.api.send(
             h.base + "/events",
@@ -193,8 +205,8 @@ struct Panel: View {
   }
   @ViewBuilder var members: some View {
     if h.owner {
-      Button("Invite someone", systemImage: "person.badge.plus") { h.sheet = .invite }
-      Button("Edit space", systemImage: "pencil") { h.sheet = .editGroup }
+      Button(localCopy("Invite someone"), systemImage: "person.badge.plus") { h.sheet = .invite }
+      Button(localCopy("Edit space"), systemImage: "pencil") { h.sheet = .editGroup }
     }
     ForEach(h.group?.members ?? []) { p in
       HStack {
@@ -205,25 +217,25 @@ struct Panel: View {
         }
         Spacer()
         if !h.direct && p.id != h.me {
-          Button("Message", systemImage: "bubble.left") { save { try await h.openDirect(p.id) } }
+          Button(localCopy("Message"), systemImage: "bubble.left") { save { try await h.openDirect(p.id) } }
             .labelStyle(.iconOnly).buttonStyle(.borderless)
         }
         if h.direct {
           EmptyView()
         } else if h.group?.space.owner == p.id {
-          Text("Owner").font(.footnote)
+          Text(localCopy("Owner")).font(.footnote)
         } else if h.owner || h.me == p.id {
-          Button(h.me == p.id ? "Leave" : "Remove", role: .destructive) {
+          Button(h.me == p.id ? localCopy("Leave") : localCopy("Remove"), role: .destructive) {
             removal = p
             confirm = true
           }.buttonStyle(.borderless)
         }
       }
     }.confirmationDialog(
-      "Remove access to this space?", isPresented: $confirm, titleVisibility: .visible
+      localCopy("Remove access to this space?"), isPresented: $confirm, titleVisibility: .visible
     ) {
       if let p = removal {
-        Button("Remove access", role: .destructive) {
+        Button(localCopy("Remove access"), role: .destructive) {
           save {
             try await h.api.send(h.base + "/members/\(p.id)", method: "DELETE")
             try await h.reload()
@@ -232,11 +244,11 @@ struct Panel: View {
         }
       }
     } message: {
-      Text("Messages and files will stay in this space.")
+      Text(localCopy("Messages and files will stay in this space."))
     }
     if h.direct {
       let mine = h.group?.space.pausedByMe == 1
-      Button(mine ? "Resume conversation" : "Pause conversation") {
+      Button(mine ? localCopy("Resume conversation") : localCopy("Pause conversation")) {
         save {
           try await h.api.send(h.base + "/pause", ["paused": !mine])
           try await h.reload()
@@ -245,12 +257,12 @@ struct Panel: View {
       }
     }
     if h.owner || h.direct {
-      Button("Export as ZIP") {
+      Button(localCopy("Export as ZIP")) {
         save { try await h.download(h.base + "/export", name: "Corona.zip") }
       }
     }
     if h.owner {
-      Button("Revoke unused invites") {
+      Button(localCopy("Revoke unused invites")) {
         save {
           try await h.api.send(h.base + "/invites", method: "DELETE")
           h.sheet = nil
@@ -267,7 +279,7 @@ struct Panel: View {
       if !item.details.isEmpty { Text(item.details).textSelection(.enabled) }
     }
     if item.finish > Date() { Votes(item: item) }
-    Section("Going") {
+    Section(localCopy("Going")) {
       let replies = h.group?.responses.filter { $0.event == item.id && $0.status == "going" } ?? []
       ForEach(replies, id: \.user) { r in
         if let p = h.group?.members.first(where: { $0.id == r.user }) {
@@ -279,7 +291,7 @@ struct Panel: View {
       }
     }
     if let target = h.group?.rooms.first(where: { $0.id == item.room }) {
-      Button("Open channel call", systemImage: "video") {
+      Button(localCopy("Open channel call"), systemImage: "video") {
         h.sheet = nil
         Task { @MainActor in
           try? await Task.sleep(for: .milliseconds(360))
@@ -287,15 +299,15 @@ struct Panel: View {
         }
       }.disabled(h.paused)
     }
-    Button("Share calendar file", systemImage: "square.and.arrow.up") {
+    Button(localCopy("Share calendar file"), systemImage: "square.and.arrow.up") {
       save { try await h.download(h.base + "/events/\(item.id)/calendar.ics", name: "Event.ics") }
     }
     if h.owner || item.user == h.me {
-      Button("Cancel event", role: .destructive) { confirm = true }
+      Button(localCopy("Cancel event"), role: .destructive) { confirm = true }
         .confirmationDialog(
-          "Cancel this event for everyone?", isPresented: $confirm, titleVisibility: .visible
+          localCopy("Cancel this event for everyone?"), isPresented: $confirm, titleVisibility: .visible
         ) {
-          Button("Cancel event", role: .destructive) {
+          Button(localCopy("Cancel event"), role: .destructive) {
             save {
               try await h.api.send(h.base + "/events/\(item.id)", method: "DELETE")
               try await h.reload()

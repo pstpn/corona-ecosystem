@@ -9,6 +9,6 @@ Open `Corona.xcodeproj` in Xcode and choose the Corona scheme. The minimum deplo
 
 Use **Search this space** to look across group content and **Calls** to open a channel’s room. Choose **Listen only** to avoid capture permissions. Keep the app in the foreground for calls. The bundled `Corona/Call.html` uses WebKit for WebRTC and a local bridge for signaling. Native code handles the server credentials. In the full source tree run `node scripts/room.mjs` at the repository root to regenerate the shared call screen. The standalone Xcode project already includes it.
 
-The prebuilt Simulator archive belongs in Simulator. It does not install on a physical iPhone. The Xcode project provides the device target. See [Apple’s developer membership comparison](https://developer.apple.com/support/compare-memberships/) for device testing and distribution.
+Choose the physical phone as your Xcode run destination for a signed device build. Keep provisioning profiles, developer credentials and exported archives outside the repository. See [Apple’s developer membership comparison](https://developer.apple.com/support/compare-memberships/) for device testing and distribution.
 
 The Xcode project is checked in. To regenerate it after changing file membership, use `xcodegen generate` from this directory. The private UI tests are intended for an isolated simulator.
