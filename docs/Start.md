@@ -1,10 +1,10 @@
 # Get started
 
-Corona brings chat, files, events and calls to one server you control. Run a demo on this computer or [join a group](#join-a-group) with an invitation.
+Corona keeps a group’s messages, files, events and calls on one server. If someone sent you an invitation, [join their group](#join-a-group). You can also try Corona on your computer.
 
-## Run the demo
+## Try the demo
 
-[Download the server](https://github.com/pstpn/corona-ecosystem/releases/latest), unpack it and open a terminal in the extracted folder.
+[Download the server archive](https://github.com/pstpn/corona-ecosystem/releases/latest) for your system. Unpack it and open a terminal in the folder that contains the executable.
 
 ```sh
 ./corona -demo -open
@@ -12,24 +12,30 @@ Corona brings chat, files, events and calls to one server you control. Run a dem
 
 On Windows, run `.\corona.exe -demo -open` in PowerShell.
 
-Your browser opens a sample group at [127.0.0.1:7474](http://127.0.0.1:7474). Anyone on this computer can use it. Keep personal data out of the demo. Press **Ctrl C** to stop the server and discard your changes.
+Open [127.0.0.1:7474](http://127.0.0.1:7474) and choose **Explore the demo**. Anyone using this computer can enter the sample group. Use test data only. Press **Ctrl C** in the terminal to stop the server and discard your changes.
 
 ## Join a group
 
-1. Open your invitation. Check the server address and group name.
-2. Enter a name and a password, or select **I already have an account**.
-3. Choose **Open chat** to enter your first channel.
+1. Open the link. Check the server address and group name.
+2. Enter your name, username and password. If you already have an account on this server, select **I already have an account**.
+3. Choose **Open chat**.
 
-On a phone, paste the full link into **Server or invitation**. On a Mac choose **Join or sign in**. Save the server address for next time. An invitation works once and expires in seven days.
+On iPhone or Android, paste the entire link into **Server or invitation**. On a Mac choose **Join or sign in**. Keep the server address for next time. The invitation works once and expires in seven days.
 
-## Host a group
+## Start your own group
 
-Run `./corona -open` to keep your data on this computer. To invite people over the internet, [set up HTTPS](Server.md) before sharing a link.
+For a permanent group on this computer, run `./corona -open`. To let people connect over the internet, [set up HTTPS](Server.md) first.
 
-Choose **Create a space** and enter the setup code if prompted. Select **Invite** and send the link privately. New members can read the group’s history. For a private conversation, open **Members** and select the message icon beside a person.
+Choose **Create a space**. If prompted, enter the setup code from the server. Use [Spaces](Spaces.md) to invite the first member.
 
-## Find your way around
+## Find a feature
 
-Press **⌘ K** or **Ctrl K** for [search](Search.md) and quick actions. A file sent in Chat appears in Drive. Select **Turn into event** on a message to create an invitation. From the event, you can start a [call](Calls.md).
+| In Corona | What you can do |
+| --- | --- |
+| [Spaces](Spaces.md) | Invite people and start private conversations |
+| [Chat](Chat.md) | Reply, react and make an event from a message |
+| [Drive](Drive.md) | Share files and find earlier attachments |
+| [Events](Events.md) | Plan a meeting or add it to your calendar |
+| [Calls](Calls.md) | Join by voice or video and share a screen |
 
-Switch languages on the welcome screen or in **Account**. Native clients follow the system language.
+Use [Search](Search.md) to find a person or message. Open [Account](Account.md) to change language or manage notifications.

@@ -88,6 +88,15 @@ const post = async (p, url, data = {}) => {
     const guest = await launch(['-connect-stdin'], people.nearby + '#' + ticket.invite);
     const engine = process.env.GUEST || 'webkit';
     const b = await windowFor(engine, 940);
+    const help = await b.request.get(guest + '/docs');
+    assert.equal(help.status(), 200);
+    assert.equal(help.headers()['x-corona-document'], 'guide');
+    const page = await help.text();
+    assert(page.includes('data-slug="calls"'));
+    assert(!page.includes(ticket.invite));
+    assert(!page.includes(people.nearby));
+    const spec = await b.request.get(guest + '/openapi.json');
+    assert.equal((await spec.json()).openapi, '3.1.0');
     await b.addInitScript(() => {
       window.sessions = [];
       if (!window.RTCPeerConnection) return;

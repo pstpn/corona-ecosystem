@@ -1,6 +1,6 @@
 # Run a server
 
-Use a hostname you control for people on different networks. One instance serves a group from a persistent directory. A single instance can host many spaces.
+Use a hostname you control for people on different networks. One Corona process can serve multiple groups from the same data directory.
 
 ## Docker Compose with HTTPS
 
@@ -56,4 +56,4 @@ The default endpoint is `http://127.0.0.1:7474`. For direct HTTPS, set `-listen`
 | `GET /readyz` | SQLite is reachable and the server is accepting work |
 | `corona check` | Exit 0 for a ready local server. An explicit readiness URL is optional |
 
-The supplied Compose profiles and unit set a soft Go memory target of 512 MiB. Use `CORONA_MEMORY_TARGET` with Compose to adjust it. Plan disk space for attachments and backups. For restricted networks add the [call relay](Calls.md). Stop the host and [back up](Sharing.md) before upgrading.
+The supplied Compose profiles and unit set a soft Go memory target of 512 MiB. Use `CORONA_MEMORY_TARGET` with Compose to adjust it. Plan disk space for attachments and backups. For restricted networks add the [call relay](Relay.md). Stop the host and [back up](Sharing.md) before upgrading.

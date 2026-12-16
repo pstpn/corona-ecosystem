@@ -81,7 +81,7 @@ const play = require('playwright');
         }),
         'Clear space between art and introduction'
       );
-      assert.equal(await page.locator('article').count(), 20);
+      assert.equal(await page.locator('article').count(), 34);
       const demo = page.locator('article[data-slug=start]:visible');
       const command = async (key, expected) => {
         await demo.locator('[data-variant=' + key + ']').click();
@@ -108,6 +108,10 @@ const play = require('playwright');
       await demo.locator('a[href="#en/start/demo"]').waitFor();
       await page.click('#language');
       await page.waitForURL(/#ru\/start\/demo$/);
+      await page.locator('article[lang=ru][data-slug=start]').waitFor();
+      await command('win', '.\\corona.exe -demo -demo-lang ru -open');
+      await command('go', 'go run . -demo -demo-lang ru -open');
+      await command('unix', './corona -demo -demo-lang ru -open');
       await page.locator('article:visible a.hash[href="#ru/start/demo"]').waitFor();
       await page.click('#language');
       await page.waitForURL(/#en\/start\/demo$/);
@@ -127,6 +131,14 @@ const play = require('playwright');
       assert.equal(await page.inputValue('#query'), 'webhook');
       assert.deepEqual(errors, []);
       await page.locator('#results a[href*="/connect/"]').first().waitFor();
+      if (w <= 560) {
+        const bounds = await page.locator('#results').boundingBox();
+        const mast = await page.locator('.mast').boundingBox();
+        assert(
+          Math.abs(bounds.width - mast.width) < 2 && bounds.x >= 0 && bounds.width + bounds.x <= w,
+          'Align mobile results with the full header, including the scrollbar gutter'
+        );
+      }
       assert(await page.evaluate(() => window.wasmRan), 'Guide must use the embedded module');
       await shot('results');
       await page.keyboard.press('ArrowDown');
@@ -137,7 +149,7 @@ const play = require('playwright');
       await page.click('#language');
       await page.waitForSelector('article[lang=ru][data-slug=connect]');
       await page.fill('#query', 'ретранслятор');
-      await page.locator('#results a[href*="/calls/"]').first().waitFor();
+      await page.locator('#results a[href*="/relay/"]').first().waitFor();
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#query').inputValue(), '');
       await page.click('#theme');
@@ -152,6 +164,19 @@ const play = require('playwright');
       await page.waitForSelector('dialog[open]');
       await page.keyboard.press('Escape');
       await page.waitForSelector('dialog[open]', { state: 'hidden' });
+      await page.goto(url + '#ru/checks/video');
+      await page.waitForSelector('article:visible .video-study');
+      const chart = page.locator('article:visible .video-study');
+      const baseline = await chart.locator('.study-rate').first().textContent();
+      await chart.locator('button[value="6"]').click();
+      assert.equal(await chart.locator('button[value="6"]').getAttribute('aria-pressed'), 'true');
+      assert.notEqual(await chart.locator('.study-rate').first().textContent(), baseline);
+      assert.equal(await chart.locator('.study-row').count(), 5);
+      assert(await chart.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+      await shot('video');
+      await chart.locator('button[value="4"]').click();
+      await page.goto(url + '#ru/structure');
+      await page.waitForSelector('article[lang=ru] .node-view:visible');
       const invalid = await page.evaluate(() => {
         const issues = [];
         const pages = [...document.querySelectorAll('article')];
@@ -160,6 +185,25 @@ const play = require('playwright');
             if (!img.complete || !img.naturalWidth) issues.push('Image ' + img.alt);
           for (const link of a.querySelectorAll('a')) {
             const h = link.getAttribute('href');
+            if (link.matches('.app-link')) {
+              const routes = {
+                spaces: 'spaces',
+                chat: 'chat',
+                drive: 'drive',
+                events: 'events',
+                calls: 'calls',
+                account: 'settings',
+                search: 'search',
+                connect: 'integrations',
+              };
+              const slug = a.dataset.slug;
+              const expected =
+                location.protocol === 'file:'
+                  ? 'https://pstpn.github.io/corona-ecosystem/#tour/' + a.lang + '/' + slug
+                  : '/' + routes[slug];
+              if (h !== expected) issues.push('Screen ' + h);
+              continue;
+            }
             if (h.startsWith('https://') || h.startsWith('http://127.0.0.1:')) continue;
             if (link.download === 'corona-openapi.json' && h.startsWith('data:application/json;')) {
               if (JSON.parse(decodeURIComponent(h.split(',')[1])).openapi !== '3.1.0') issues.push('Spec');
@@ -210,7 +254,7 @@ const play = require('playwright');
       await shot('trace');
       await page.fill('.trial', 'Hello from offline docs');
       await page.click('.trial-submit');
-      await page.click('.play');
+      await page.waitForSelector('.play:disabled');
       await page.click('.receiver-state');
       assert.equal(await page.getAttribute('.receiver-state', 'aria-pressed'), 'true');
       assert.equal(await page.getAttribute('.trace-cursor', 'max'), '3');

@@ -22,16 +22,23 @@ import (
 var handbook embed.FS
 
 var chapters = []struct{ slug, file, en, ru string }{
-	{"start", "Start", "Get started", "Первый запуск"},
-	{"host", "Server", "Deployment", "Установка"},
-	{"structure", "Architecture", "Architecture", "Архитектура"},
-	{"connect", "Integrations", "Integrations", "Интеграции"},
-	{"search", "Search", "Search", "Поиск"},
+	{"start", "Start", "Get started", "Начало работы"},
+	{"spaces", "Spaces", "Spaces", "Группы"},
+	{"chat", "Chat", "Chat", "Чат"},
+	{"drive", "Drive", "Drive", "Диск"},
+	{"events", "Events", "Events", "События"},
 	{"calls", "Calls", "Calls", "Звонки"},
-	{"data", "Sharing", "Invites and backups", "Приглашения и копии"},
-	{"protocol", "Protocol", "Protocol", "Протокол"},
-	{"checks", "Checks", "Verification", "Проверки"},
-	{"release", "Release", "Release notes", "Новая версия"},
+	{"search", "Search", "Search", "Поиск"},
+	{"account", "Account", "Account", "Аккаунт"},
+	{"connect", "Integrations", "Integrations", "Интеграции"},
+	{"host", "Server", "Deployment", "Установка"},
+	{"data", "Sharing", "Invitations and backups", "Приглашения и копии"},
+	{"relay", "Relay", "Call setup", "Настройка звонков"},
+	{"structure", "Architecture", "Architecture", "Архитектура"},
+	{"index", "Index", "Search index", "Поисковый индекс"},
+	{"protocol", "Protocol", "HTTP API", "HTTP API"},
+	{"checks", "Checks", "Tests and measurements", "Тесты и замеры"},
+	{"release", "Release", "Release notes", "Что нового"},
 }
 
 type guideAsset struct {
@@ -102,7 +109,7 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 	}
 	script := strings.Join([]string{
 		read("tools.js"), read("examples.js"), read("trace.js"), read("explorer.js"),
-		read("reader.js"), read("maps.js"), "window.onhashchange=display;\ndisplay();",
+		read("performance.js"), read("reader.js"), read("maps.js"), "window.onhashchange=display;\ndisplay();",
 	}, "\n")
 	sum := sha256.Sum256([]byte(script))
 	policy := "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -130,6 +137,7 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 		"@CSS@", style, "@JS@", script, "@EN@", navEN.String(), "@RU@", navRU.String(),
 		"@WASM@", base64.StdEncoding.EncodeToString(lens), "@CONTENT@", content.String(),
 		"@MARK@", asset("mark.svg"), "@VERSION@", version,
+		"@MEASUREMENTS@", strings.ReplaceAll(read("video.json"), "<", `\u003c`),
 		"@SPEC@", strings.ReplaceAll(spec.String(), "<", `\u003c`),
 		"@LICENSES@", html.EscapeString(licenses.String()),
 	).Replace(read("index.html")))
@@ -152,6 +160,7 @@ func openAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Corona-Document", "openapi")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
 }
@@ -168,6 +177,7 @@ func guide(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-cache")
 	h.Set("Vary", "Accept-Encoding")
 	h.Set("ETag", a.tag)
+	h.Set("X-Corona-Document", "guide")
 	if r.Header.Get("If-None-Match") == a.tag {
 		w.WriteHeader(304)
 		return

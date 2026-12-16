@@ -14,7 +14,9 @@ Corona is designed for small groups that trust their server operator. The operat
 - Share the setup code and invitations privately. A new member can read the group’s earlier messages.
 - Use test data in `-demo`. Anyone with local access can sign in to that temporary group.
 - Keep host data, exports, connection bookmarks, private keys and signing profiles outside the source tree. Limit access to database files, backups and setup logs.
-- Direct WebRTC connections can reveal network addresses to peers. Review [relay options](docs/Calls.md) before calling across networks.
+- Direct WebRTC connections can reveal network addresses to peers. Review [relay options](docs/Relay.md) before calling across networks.
+
+The web client caches its interface and the public guide for offline use. It never writes group API responses to the service worker cache. Sign out on shared devices to clear local drafts and end your session.
 
 ## Revoke access
 

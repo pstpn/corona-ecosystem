@@ -1,5 +1,5 @@
 // Cache static UI only. Account data, conversations, invitations and uploads never enter this cache.
-const cacheName = 'corona-ui-v11';
+const cacheName = 'corona-ui-v13';
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const { space, room } = event.notification.data || {};
@@ -34,6 +34,8 @@ const shell = [
   '/assets/mark.svg',
   '/src/light.js',
   '/src/motion.js',
+  '/src/sound.js',
+  '/sound.css',
   '/src/ui.js',
   '/src/home.js',
   '/src/chat.js',
@@ -64,15 +66,46 @@ self.addEventListener('fetch', (event) => {
   const req = event.request,
     u = new URL(req.url);
   if (req.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
+  // Save only the two public documents returned by this host. A reverse proxy's
+  // sign-in page must never displace the cached guide during an outage.
+  const guide = u.pathname === '/docs' || u.pathname === '/docs/';
+  if (guide || u.pathname === '/openapi.json') {
+    if (u.search) return;
+    const key = guide ? '/docs' : '/openapi.json';
+    const network = fetch(req);
+    event.waitUntil(
+      network
+        .then(async (response) => {
+          if (
+            !response.ok ||
+            response.redirected ||
+            response.status !== 200 ||
+            response.headers.get('X-Corona-Document') !== (guide ? 'guide' : 'openapi') ||
+            /private|no-store/i.test(response.headers.get('Cache-Control') || '')
+          )
+            return;
+          const snapshot = response.clone();
+          const cache = await caches.open(cacheName);
+          await cache.put(key, snapshot);
+        })
+        .catch(() => {})
+    );
+    event.respondWith(network.catch(async () => (await caches.match(key)) || Response.error()));
+    return;
+  }
   if (req.mode === 'navigate') {
     event.respondWith(fetch(req).catch(() => caches.match('/')));
     return;
   }
-  if (shell.includes(u.pathname))
+  if (!u.search && shell.includes(u.pathname))
     event.respondWith(
       fetch(req)
         .then((response) => {
-          if (response.ok) {
+          if (
+            response.ok &&
+            !response.redirected &&
+            !/private|no-store/i.test(response.headers.get('Cache-Control') || '')
+          ) {
             const clone = response.clone();
             caches.open(cacheName).then((c) => c.put(req, clone));
           }

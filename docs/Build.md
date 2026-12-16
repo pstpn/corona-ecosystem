@@ -9,7 +9,7 @@ go build -trimpath -o build/corona .
 ./build/corona -demo -open
 ```
 
-Open `/docs` on that server. Stop it with **Ctrl C**. Run `./build/corona --help` for flags and commands.
+Open `/docs` on that server. To seed Russian sample messages, events and a packing list, add `-demo-lang ru` to the demo command. The interface follows your browser or the language you selected. Stop it with **Ctrl C**. Run `./build/corona --help` for flags and commands.
 
 ## Change a component
 
@@ -43,6 +43,21 @@ NODE_PATH="$tools/node_modules" bash scripts/check.sh --browsers
 ```
 
 Use `CHROME_CHANNEL=chrome` to test an installed Chrome. Set `PREVIOUS_CORONA_BINARY` to an absolute path to the previous server for the optional upgrade test. See [verification](Checks.md) for what each suite covers.
+
+## Build the public site
+
+The website and tour are static. They use local assets from `site/` and `samples/`. The guide and API specification come from the release executable.
+
+```sh
+mkdir -p build
+go build -trimpath -o build/corona .
+node scripts/site.mjs dist/site
+node scripts/site.mjs dist/pages --web
+```
+
+Open `dist/site/index.html` directly. For a web server, publish only the contents of `dist/pages/`. The second version loads the photos separately. Neither version connects to a workspace.
+
+Use `NODE_PATH="$tools/node_modules" SITE=dist/site node tests/site.cjs` to check the tour. Run the same command with `tests/sound.cjs` to verify the sound controls in a muted browser. To update the fallback and link card after a shader change, run `NODE_PATH="$tools/node_modules" node scripts/artwork.cjs` and rebuild both site versions.
 
 ## Package the server
 

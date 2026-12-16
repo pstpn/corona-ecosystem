@@ -20,7 +20,9 @@ The desktop rail keeps the active space, search, product switcher and account in
 
 The entrance ring tightens while held and releases on pointer up. Product focus changes its color. A new message enters once. A speaking indicator follows audio level. Background artwork pauses during a full-screen call. Reading and composing stay still.
 
-Use the motion control to pause the ring or wave. The system’s reduced motion preference suppresses the default animations.
+The system’s reduced motion setting stills the artwork. Hold the ring, the logo or the download button on the website to change their color together. Color moves through the mark’s segments. Two small waves follow the edge of the download button from the contact point.
+
+Sound starts off. The welcome screen and website generate slow chords and a soft stereo texture on the device. A hold slows the transitions and brings in the bass. Drag left or right to move the sound and up or down to change its tone. A brief swell on release restores the original pace. With the logo or Download focused, hold **Space** for the same effect. **Enter** activates the link. Scrolling past the artwork, hiding the page or entering the workspace silences it.
 
 ## Documentation
 

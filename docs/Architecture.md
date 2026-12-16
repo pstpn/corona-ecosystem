@@ -16,11 +16,11 @@ SQLite in WAL mode holds accounts, memberships, messages, file metadata, invitat
 
 ## Data in memory
 
-Presence, call negotiation and temporary relay credentials are process-local. The Rust [search engine](Search.md) runs in WebAssembly and keeps a bounded cache of per-space indexes. It rebuilds from the server’s own content.
+Presence, call negotiation and temporary relay credentials are process-local. The Rust [search engine](Index.md) runs in WebAssembly and keeps a bounded cache of per-space indexes. It rebuilds from the server’s own content.
 
 ## An audio or video call
 
-The server checks who may join and exchanges connection information. Devices send encrypted WebRTC media directly when possible. A TURN relay can carry media across restrictive networks. See [Calls](Calls.md).
+The server checks who may join and exchanges connection information. Devices send encrypted WebRTC media directly when possible. A TURN relay can carry media across restrictive networks. See [call setup](Relay.md).
 
 ## Trust and capacity
 

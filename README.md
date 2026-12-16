@@ -2,7 +2,7 @@
 
 Self-hosted chat, files, events and calls for small groups. Run one server and invite people from a browser, Mac, iPhone, iPad or Android device.
 
-**[Download](https://github.com/pstpn/corona-ecosystem/releases/latest)** · [Guide](https://pstpn.github.io/corona-ecosystem/#en/start) · [Deployment](docs/Server.md) · [Diagrams](https://pstpn.github.io/corona-ecosystem/#en/trace/message) · [API](https://pstpn.github.io/corona-ecosystem/#en/api/sendMessage) · [Русский](README.ru.md)
+[Website](https://pstpn.github.io/corona-ecosystem/) · [Try the tour](https://pstpn.github.io/corona-ecosystem/#tour/en/chat) · **[Download](https://github.com/pstpn/corona-ecosystem/releases/latest)** · [Guide](https://pstpn.github.io/corona-ecosystem/#en/start) · [Deployment](docs/Server.md) · [Diagrams](https://pstpn.github.io/corona-ecosystem/#en/trace/message) · [API](https://pstpn.github.io/corona-ecosystem/#en/api/sendMessage) · [Русский](README.ru.md)
 
 ![A photography group in Corona with channels, upcoming walks and shared files](docs/screens/spaces.jpg)
 
@@ -28,15 +28,17 @@ docker compose logs corona
 
 Open the HTTPS address. Use the private setup code from the log to create the first account. Choose **Invite** in Spaces. Each link works once for seven days. The group’s history is visible to new members.
 
-## Inside Corona
+## In the app
 
-| Task | Where to start |
+| Open | What you can do |
 | --- | --- |
-| Share a file or turn a message into an event | [Chat and Drive](docs/Start.md) |
-| Hold a call with up to six people or share a screen | [WebRTC and TURN](docs/Calls.md) |
-| Find a conversation, file or event with ⌘ K or Ctrl K | [Rust search index](docs/Search.md) |
-| Subscribe to a calendar, connect GitHub or run an MCP client | [Integrations](docs/Integrations.md) |
-| Export, back up or move a space | [Data and invitations](docs/Sharing.md) |
+| [Spaces](docs/Spaces.md) | Invite someone, manage members or start a direct conversation |
+| [Chat](docs/Chat.md) | Reply, react, attach a file or turn a message into an event |
+| [Drive](docs/Drive.md) | Preview, share and download group files |
+| [Events](docs/Events.md) | Schedule a meeting, respond or export a calendar |
+| [Calls](docs/Calls.md) | Talk with up to six people or share a screen |
+
+Use [Search](docs/Search.md) to jump directly to a result. In [Account](docs/Account.md), choose your language and notifications. Group owners can [connect calendars, GitHub and MCP](docs/Integrations.md).
 
 The host can read stored messages and uploads. Stored group content has no end-to-end encryption. Choose a trusted operator. Review the [security notes](SECURITY.md) before deployment.
 
@@ -49,6 +51,6 @@ go build -trimpath -o corona .
 go test ./...
 ```
 
-[macOS](docs/Build.md) · [iOS](ios/README.md) · [Android](android/README.md) · [Architecture](docs/Architecture.md) · [OpenAPI](manual/openapi.json) · [Verification](docs/Checks.md) · [Release notes](docs/Release.md)
+[macOS](docs/Build.md) · [iOS](ios/README.md) · [Android](android/README.md) · [Architecture](docs/Architecture.md) · [OpenAPI](manual/openapi.json) · [Verification](docs/Checks.md) · [Benchmarks](bench/README.md) · [Release notes](docs/Release.md)
 
 [Contribute](CONTRIBUTING.md) · [Apache-2.0](LICENSE) · [Third-party notices](docs/NOTICE.txt)

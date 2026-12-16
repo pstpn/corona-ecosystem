@@ -334,7 +334,7 @@ function renderTrace(container, type, view = 'live') {
     t('Next step', 'Вперёд')
   );
   next.append(symbol('arrow'));
-  const play = action('', () => (running ? stop() : start()), 'run play');
+  const play=action('',()=>{stop();if(step>=flow.steps.length-1)step=0;start()},'run play');
   const playbackStatus = tag('span', 'trace-status');
   const controls = tag('div', 'player-buttons');
   controls.append(prev, play, next);
@@ -479,10 +479,8 @@ function renderTrace(container, type, view = 'live') {
     prev.disabled = step === 0;
     next.disabled = step === limit;
     playbackStatus.textContent = String(step + 1).padStart(2, '0') + ' / ' + String(n).padStart(2, '0');
-    play.replaceChildren(
-      symbol(running ? 'pause' : step === limit ? 'reset' : 'play'),
-      running ? t('Pause', 'Пауза') : step === limit ? t('Replay', 'Повтор') : t('Play', 'Пуск')
-    );
+    play.disabled=running;
+    play.replaceChildren(symbol(step===limit?'reset':'play'),step===limit?t('Replay','Повтор'):t('Play','Пуск'));
   }
   function go(to) {
     stop();

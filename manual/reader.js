@@ -43,6 +43,15 @@ one('#theme').onclick = () => {
   diagrams();
 };
 const symbols = {
+  chat: 'M21 11a9 8.5 0 0 1-9 8.5 10 10 0 0 1-3.7-.7L3 21l1.5-5A8 8 0 0 1 3 11a9 8.5 0 0 1 18 0ZM8 10h8m-8 4h5',
+  drive: 'M4 5h6l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20',
+  events:
+    'M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM7.5 3v4m9-4v4M3 10h18m-13 5h2m4 0h2',
+  spaces: 'M12 5C5-1-2 13 5 19S20 10 12 5ZM12 19C19 25 26 11 19 5S4 14 12 19Z',
+  account: 'M16 7.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
+  relay:
+    'M6 5a9.5 9.5 0 0 0 0 14m12 0a9.5 9.5 0 0 0 0-14M9 8a5.5 5.5 0 0 0 0 8m6 0a5.5 5.5 0 0 0 0-8m-2 4a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  index: 'M3 5q9-5 18 0v14q-9 5-18 0ZM3 5q9 5 18 0M3 12q9 5 18 0',
   start: 'M4 10l8-7 8 7v10h-6v-6h-4v6H4z',
   host: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h1M7 17h1',
   structure: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
@@ -82,16 +91,17 @@ function symbol(key) {
   node.append(path);
   return node;
 }
+const groups = {
+  start: ['Start here', 'Знакомство'],
+  spaces: ['In the app', 'В приложении'],
+  host: ['Self-hosting', 'Свой сервер'],
+  structure: ['Developers', 'Разработка'],
+};
 for (const nav of all('nav')) {
-  const labels =
-    nav.lang === 'en' ? ['Guide', 'Features', 'Developers'] : ['Руководство', 'Возможности', 'Разработка'];
-  for (const [i, link] of all('a', nav).entries()) {
-    link.prepend(symbol(link.dataset.target));
-    if ([0, 3, 7].includes(i)) {
-      const section = document.createElement('h2');
-      section.textContent = labels[[0, 3, 7].indexOf(i)];
-      link.before(section);
-    }
+  for (const link of all('a', nav)) {
+    const slug = link.dataset.target;
+    link.prepend(symbol(slug));
+    if (groups[slug]) link.before(tag('h2', '', groups[slug][nav.lang === 'ru' ? 1 : 0]));
   }
 }
 for (const a of all('article')) {
@@ -121,6 +131,7 @@ for (const a of all('article')) {
       content: (title + ' ' + heading + ' ' + content).replace(/[\n\r\t]/g, ' '),
     });
   }
+  if (slug === 'checks') videoComparison(a);
   const lead = one('section', a);
   lead.classList.add('chapter-lead');
   if (slug !== 'structure') {
@@ -141,10 +152,38 @@ for (const a of all('article')) {
     specLink.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(one('#spec').textContent);
     specLink.download = 'corona-openapi.json';
   }
+  const server = /^https?:$/.test(location.protocol) && /^\/docs\/?$/.test(location.pathname);
+  const screens = {
+    spaces: 'spaces',
+    chat: 'chat',
+    drive: 'drive',
+    events: 'events',
+    calls: 'calls',
+    account: 'settings',
+    search: 'search',
+    connect: 'integrations',
+  };
+  const route = screens[slug];
+  if (route && (server || ['spaces', 'chat', 'drive', 'events', 'calls'].includes(slug))) {
+    const lang = a.lang;
+    const url = server ? '/' + route : 'https://pstpn.github.io/corona-ecosystem/#tour/' + lang + '/' + route;
+    const title = server
+      ? lang === 'ru'
+        ? 'Открыть в Corona'
+        : 'Open in Corona'
+      : lang === 'ru'
+        ? 'Попробовать в демо'
+        : 'Try in the tour';
+    const cta = anchor(title, url, 'interactive-link app-link');
+    cta.target = '_blank';
+    cta.rel = 'noopener noreferrer';
+    cta.append(symbol('external'));
+    lead.append(cta);
+  }
   const jumpTargets = {
     structure: ['trace/message', 'Trace a message', 'Путь сообщения'],
-    search: ['trace/search', 'Run a search', 'Проверить поиск'],
-    calls: ['trace/call', 'Trace a call', 'Схема звонка'],
+    index: ['trace/search', 'Run a search', 'Проверить поиск'],
+    relay: ['trace/call', 'Trace a call', 'Схема звонка'],
     protocol: ['api/sendMessage', 'Try the API', 'Примеры API'],
   };
   if (jumpTargets[slug]) {
@@ -196,7 +235,18 @@ function reset() {
   menuState(false);
 }
 function display() {
-  const [l, route, jump, subview] = location.hash.slice(1).split('/');
+  const [l, original, section, subview] = location.hash.slice(1).split('/');
+  const oldSections = {
+    calls: ['overview', 'controls', 'screen', 'quality', 'adapt', 'relay', 'external'],
+    search: ['overview', 'matches', 'guide', 'index', 'routing', 'phrases', 'limits'],
+  };
+  const jump = oldSections[original]?.[/^s(\d+)$/.exec(section)?.[1]] || section;
+  const route =
+    original === 'calls' && ['adapt', 'relay', 'external'].includes(jump)
+      ? 'relay'
+      : original === 'search' && ['index', 'routing', 'phrases', 'limits'].includes(jump)
+        ? 'index'
+        : original;
   const slug = route === 'api' && /^s\d+$/.test(jump) ? 'protocol' : route;
   stopTrace();
   language = ['en', 'ru'].includes(l) ? l : preferred === 'ru' ? 'ru' : 'en';
@@ -241,7 +291,7 @@ function display() {
     lastApi = 'api/' + (operations.find((op) => op.operationId === jump)?.operationId || 'sendMessage');
   const currentPath = { guide: lastGuide, trace: lastTrace, api: lastApi }[mode];
   for (const [id, title, path] of [
-    ['guide', choose('Guide', 'Гид'), lastGuide],
+    ['guide', choose('Guide', 'Руководство'), lastGuide],
     ['trace', choose('Diagrams', 'Схемы'), lastTrace],
     ['api', 'API', lastApi],
   ]) {

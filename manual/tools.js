@@ -5,8 +5,15 @@ const sectionIds = {
   host: ['compose', 'proxy', 'systemd', 'binary', 'operations'],
   structure: ['message', 'disk', 'memory', 'media', 'capacity'],
   connect: ['calendar', 'github', 'access', 'mcp', 'tools', 'revoke'],
-  search: ['matches', 'guide', 'index', 'routing', 'phrases', 'limits'],
-  calls: ['controls', 'screen', 'quality', 'adapt', 'relay', 'external'],
+  spaces: ['switch', 'invite', 'direct', 'members'],
+  chat: ['channels', 'send', 'reply', 'attach', 'event', 'edit'],
+  drive: ['upload', 'find', 'share', 'delete'],
+  events: ['create', 'respond', 'share', 'calendar', 'edit'],
+  calls: ['join', 'controls', 'screen', 'devices', 'quality'],
+  search: ['matches', 'related', 'files', 'guide'],
+  account: ['profile', 'alerts', 'devices', 'password'],
+  relay: ['routes', 'relay', 'external', 'budgets', 'adapt'],
+  index: ['index', 'routing', 'phrases', 'limits'],
   data: ['invite', 'wifi', 'network', 'export', 'backups', 'restore', 'mac'],
   protocol: [
     'status',
@@ -21,8 +28,19 @@ const sectionIds = {
     'connections',
     'sources',
   ],
-  checks: ['tests', 'search', 'reproduce', 'linux', 'scenarios'],
-  release: ['upgrade', 'downloads'],
+  checks: [
+    'video',
+    'audio',
+    'recovery',
+    'ranking',
+    'search',
+    'tasks',
+    'linux',
+    'tests',
+    'reproduce',
+    'scenarios',
+  ],
+  release: ['changes', 'upgrade', 'downloads'],
 };
 function tag(name, cls = '', text) {
   const node = document.createElement(name);
@@ -251,7 +269,11 @@ function terminal(pre, lang, demo) {
     const pref = prefers('example-os', /Win/.test(navigator.platform) ? 'win' : 'unix');
     const initial = variants.some(([key]) => key === pref) ? pref : 'unix';
     const select = (key) => {
-      const cmds = { unix: raw, win: '.\\corona.exe -demo -open', go: 'go run . -demo -open' };
+      const cmds = {
+        unix: raw,
+        win: raw.replace('./corona', '.\\corona.exe'),
+        go: raw.replace('./corona', 'go run .'),
+      };
       colorCode(code, cmds[key], key === 'win' ? 'ps1' : 'sh');
       foot.textContent =
         key === 'go'
