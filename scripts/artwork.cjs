@@ -34,7 +34,7 @@ const read = (file) => fs.readFileSync(source(file), 'utf8');
       await document.fonts.ready;
       const host = document.querySelector('figure'),
         canvas = host.firstElementChild;
-      const draw = makeField(canvas, host);
+      const draw = window.makeField(canvas, host);
       if (!draw) throw Error('WebGL 2 is required for generating artwork');
       const color = [3.5, 4.2, 5.55, 1.2, 0.9, 0.4];
       draw(0.69, 0, 0, 0, 0, color);

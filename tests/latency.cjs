@@ -76,7 +76,7 @@ async function benchmark() {
       if (i >= 10) timings.push(elapsed);
     }
     timings.sort((a, b) => a - b);
-    const p = (q) => +timings[Math.ceil(q * timings.length) - 1].toFixed(2);
+    const p = (q) => Number(timings[Math.ceil(q * timings.length) - 1].toFixed(2));
     console.log(
       JSON.stringify({
         os: os.platform(),

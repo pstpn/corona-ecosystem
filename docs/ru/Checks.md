@@ -107,8 +107,8 @@ go test -race -count=1 ./...
 Установите Rust, Python и PyArrow. Подготовьте локальный файл Parquet с запросами и фрагментами документов по [описанию выборки](https://github.com/pstpn/corona-ecosystem/blob/main/bench/README.md#search).
 
 ```sh
-python3 tests/evaluate.py /path/to/pairs.parquet --source content
-python3 tests/evaluate.py /path/to/pairs.parquet --source queries
+python3 bench/evaluate.py /path/to/pairs.parquet --source content
+python3 bench/evaluate.py /path/to/pairs.parquet --source queries
 ```
 
 ## Что проверяют тесты

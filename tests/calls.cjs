@@ -2,8 +2,7 @@
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process'),
   { once } = require('node:events');
-const fs = require('node:fs'),
-  path = require('node:path'),
+const path = require('node:path'),
   assert = require('node:assert/strict');
 let browser, server;
 const pages = [];
@@ -103,7 +102,7 @@ async function waitForMedia(page, count, video) {
               }));
             }
             super(...p);
-            rtcPeers.push(this);
+            window.rtcPeers.push(this);
           }
         };
         // A test card stands in for a desktop. It is the only shareable stream here.
@@ -113,6 +112,10 @@ async function waitForMedia(page, count, video) {
           c.height = 320;
           const ctx = c.getContext('2d');
           const timer = setInterval(() => {
+            if (!stream.active) {
+              clearInterval(timer);
+              return;
+            }
             ctx.fillStyle = '#153040';
             ctx.fillRect(0, 0, 640, 320);
             ctx.font = '36px sans-serif';
@@ -160,7 +163,7 @@ async function waitForMedia(page, count, video) {
     await b.waitForSelector('#rtc-window[open]');
     if (process.env.RELAY) {
       const route = await a.evaluate(async () => {
-        const s = await rtcPeers[0].getStats();
+        const s = await window.rtcPeers[0].getStats();
         let pair;
         s.forEach((v) => {
           if (v.type === 'transport' && v.selectedCandidatePairId) pair = s.get(v.selectedCandidatePairId);
@@ -185,14 +188,14 @@ async function waitForMedia(page, count, video) {
       await p.waitForSelector('#rtc-window[open]');
     }
     if (!process.env.RELAY) {
-      const leader = (await a.evaluate(() => rtcPeers[0].localDescription.type === 'offer')) ? a : b;
+      const leader = (await a.evaluate(() => window.rtcPeers[0].localDescription.type === 'offer')) ? a : b;
       await leader.evaluate(() => {
-        const pc = rtcPeers[0];
+        const pc = window.rtcPeers[0];
         window.originalDescription = pc.localDescription.sdp.match(/^a=ice-ufrag:.+$/m)[0];
         window.restarts = 0;
         const offer = pc.createOffer.bind(pc);
         pc.createOffer = (opts) => {
-          if (opts?.iceRestart) restarts++;
+          if (opts?.iceRestart) window.restarts++;
           return offer(opts);
         };
         // Browsers can report both events for one interrupted path.
@@ -202,14 +205,14 @@ async function waitForMedia(page, count, video) {
         delete pc.iceConnectionState;
       });
       await leader.waitForFunction(() => {
-        const pc = rtcPeers[0];
+        const pc = window.rtcPeers[0];
         return (
           pc.signalingState === 'stable' &&
           pc.connectionState === 'connected' &&
-          !pc.localDescription.sdp.includes(originalDescription)
+          !pc.localDescription.sdp.includes(window.originalDescription)
         );
       });
-      assert.equal(await leader.evaluate(() => restarts), 1);
+      assert.equal(await leader.evaluate(() => window.restarts), 1);
       await waitForMedia(b, 1, true);
       console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
       const inputs = a.locator('.rtc-inputs select');
@@ -231,20 +234,20 @@ async function waitForMedia(page, count, video) {
     const maxRate = (p) =>
       p.evaluate(
         () =>
-          rtcPeers[0]
+          window.rtcPeers[0]
             .getSenders()
             .find((s) => s.track?.kind === 'video')
             ?.getParameters().encodings?.[0]?.maxBitrate
       );
     await a.waitForFunction(() =>
-      rtcPeers[0]
+      window.rtcPeers[0]
         .getSenders()
         .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 300000)
     );
     assert.equal(await maxRate(a), 300000);
     await click(a, 'saver');
     await a.waitForFunction(() =>
-      rtcPeers[0]
+      window.rtcPeers[0]
         .getSenders()
         .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 1350000)
     );
@@ -274,7 +277,7 @@ async function waitForMedia(page, count, video) {
     await b.waitForSelector('.rtc-featured', { state: 'detached' });
     assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
     console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
-    assert.equal(await a.evaluate(() => testCapture.getTracks()[0].readyState), 'ended');
+    assert.equal(await a.evaluate(() => window.testCapture.getTracks()[0].readyState), 'ended');
     await c.click('.live-row');
     await click(c, 'listen');
     await waitForMedia(c, 2, false);
@@ -287,14 +290,14 @@ async function waitForMedia(page, count, video) {
       }
       for (const p of pages) {
         await p.waitForFunction(
-          () => rtcPeers.filter((pc) => pc.connectionState === 'connected').length === 5,
+          () => window.rtcPeers.filter((pc) => pc.connectionState === 'connected').length === 5,
           null,
           { timeout: 24000 }
         );
         await p.waitForSelector('.rtc-stage[data-total="6"]');
         await p.waitForFunction(async () => {
           let received = 0;
-          for (const pc of rtcPeers) {
+          for (const pc of window.rtcPeers) {
             const report = await pc.getStats();
             report.forEach((v) => {
               if (v.type === 'inbound-rtp' && v.kind === 'audio' && v.bytesReceived > 0) received++;
@@ -327,7 +330,7 @@ async function waitForMedia(page, count, video) {
     for (const p of pages)
       assert.ok(
         await p.evaluate(() =>
-          rtcPeers.every(
+          window.rtcPeers.every(
             (pc) =>
               pc.connectionState === 'closed' &&
               pc.getSenders().every((s) => !s.track || s.track.readyState === 'ended')

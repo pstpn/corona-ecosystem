@@ -133,14 +133,14 @@ func wiFiDevice() -> String {
   @Published var lastServer: String = UserDefaults.standard.string(forKey: "lastServer") ?? ""
   func openSavedServer() {
     guard !verification, let parts = URLComponents(string: lastServer),
-          parts.scheme=="https", parts.user==nil, parts.password==nil, parts.host != nil,
-          parts.query==nil, parts.fragment==nil, parts.path.isEmpty, let url=parts.url
+      parts.scheme == "https", parts.user == nil, parts.password == nil, parts.host != nil,
+      parts.query == nil, parts.fragment == nil, parts.path.isEmpty, let url = parts.url
     else { return }
     NSWorkspace.shared.open(url)
   }
   func forgetServer() {
     lastServer = ""
-    if !verification { UserDefaults.standard.removeObject(forKey:"lastServer") }
+    if !verification { UserDefaults.standard.removeObject(forKey: "lastServer") }
   }
   @Published var recent: [RecentMac] = []
   @Published var wifiActive = false
@@ -305,12 +305,12 @@ func wiFiDevice() -> String {
           return
         }
         if !verification {
-          var origin=dest
-          origin.fragment=nil
-          origin.path=""
-          if let address=origin.string {
-            lastServer=address
-            UserDefaults.standard.set(address,forKey:"lastServer")
+          var origin = dest
+          origin.fragment = nil
+          origin.path = ""
+          if let address = origin.string {
+            lastServer = address
+            UserDefaults.standard.set(address, forKey: "lastServer")
           }
           NSWorkspace.shared.open(url)
         }
@@ -769,7 +769,10 @@ struct HostView: View {
           }.buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
         } else {
-          HStack(spacing:7){CoronaMark().frame(width:19,height:19);Text("Corona " + host.appVersion)}.font(.system(size: 12, weight: .medium))
+          HStack(spacing: 7) {
+            CoronaMark().frame(width: 19, height: 19)
+            Text("Corona " + host.appVersion)
+          }.font(.system(size: 12, weight: .medium))
         }
         Spacer()
         if home {
@@ -779,7 +782,7 @@ struct HostView: View {
           }.buttonStyle(.plain).help(localCopy("Share the Mac app")).accessibilityLabel(localCopy("Share app"))
         }
         Menu {
-          if !host.lastServer.isEmpty { Button(localCopy("Forget server")) {host.forgetServer()} }
+          if !host.lastServer.isEmpty { Button(localCopy("Forget server")) { host.forgetServer() } }
           if !host.wifiActive { Button(localCopy("Start local network")) { host.startNetwork() } }
           if host.pane != 1 { Button(localCopy("Join a space…")) { host.show(1) } }
           Button(localCopy("Open invite file…")) { host.chooseFile() }
@@ -824,7 +827,7 @@ struct HostView: View {
         if joining { invitation }
         if host.pane == 2 { sharing }
       }.id(host.pane).transition(reduced ? .identity : .opacity)
-       .animation(reduced ? nil : .easeOut(duration:0.18),value:host.pane)
+        .animation(reduced ? nil : .easeOut(duration: 0.18), value: host.pane)
       if !host.message.isEmpty && host.pane != 2 {
         Text(localCopy(host.message)).font(.system(size: 13, weight: .medium)).foregroundStyle(
           host.failure ? Color(red: 1, green: 0.69, blue: 0.6) : Color.quiet
@@ -885,15 +888,20 @@ struct HostView: View {
       Button(action: {
         if host.lastServer.isEmpty { host.start() } else { host.openSavedServer() }
       }) {
-        Label(host.starting ? localCopy("Opening…") : (host.lastServer.isEmpty ? localCopy("Open Corona") : (URL(string:host.lastServer)?.host ?? localCopy("Open last server"))), systemImage: host.lastServer.isEmpty ? "arrow.up.right" : "globe")
-      }.buttonStyle(ActionStyle(primary:true)).disabled(host.changingNetwork || host.starting || host.connecting)
+        Label(
+          host.starting
+            ? localCopy("Opening…")
+            : (host.lastServer.isEmpty
+              ? localCopy("Open Corona") : (URL(string: host.lastServer)?.host ?? localCopy("Open last server"))),
+          systemImage: host.lastServer.isEmpty ? "arrow.up.right" : "globe")
+      }.buttonStyle(ActionStyle(primary: true)).disabled(host.changingNetwork || host.starting || host.connecting)
       Button(action: { host.show(1) }) {
         Label(localCopy("Join or sign in"), systemImage: "link")
       }.buttonStyle(ActionStyle()).disabled(host.changingNetwork || host.starting || host.connecting)
       if !host.lastServer.isEmpty {
         Button(action: { host.start() }) {
-          Label(localCopy("Open on this Mac"),systemImage:"desktopcomputer")
-        }.buttonStyle(.plain).font(.system(size:13,weight:.medium)).frame(minHeight:30)
+          Label(localCopy("Open on this Mac"), systemImage: "desktopcomputer")
+        }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).frame(minHeight: 30)
       }
       Button(action: { host.startNetwork() }) {
         if host.changingNetwork {
@@ -906,8 +914,8 @@ struct HostView: View {
         } else {
           Label(localCopy("Start local network"), systemImage: "wifi")
         }
-      }.buttonStyle(.plain).font(.system(size:14,weight:.medium))
-        .frame(minHeight:34).foregroundStyle(host.wifiActive ? Color.mint : Color.quiet)
+      }.buttonStyle(.plain).font(.system(size: 14, weight: .medium))
+        .frame(minHeight: 34).foregroundStyle(host.wifiActive ? Color.mint : Color.quiet)
         .disabled(host.changingNetwork || host.starting || host.connecting)
       if !host.recent.isEmpty {
         Menu {
@@ -967,7 +975,8 @@ struct HostView: View {
           Text(
             host.connecting
               ? localCopy("Connecting…")
-              : host.replaceInvite ? localCopy("Change invite") : host.failure ? localCopy("Try again") : localCopy("Continue"))
+              : host.replaceInvite
+                ? localCopy("Change invite") : host.failure ? localCopy("Try again") : localCopy("Continue"))
           if host.connecting {
             ProgressView().controlSize(.small)
           } else {
@@ -1023,7 +1032,7 @@ struct CoronaMenu: View {
     } else {
       Button(localCopy("Start local network")) { host.startNetwork() }
     }
-    if !host.lastServer.isEmpty { Button(localCopy("Open last server")) {host.openSavedServer()} }
+    if !host.lastServer.isEmpty { Button(localCopy("Open last server")) { host.openSavedServer() } }
     if host.online { Button(localCopy("Open workspace")) { host.start() } }
     Divider()
     Button(localCopy("Quit Corona")) { NSApplication.shared.terminate(nil) }

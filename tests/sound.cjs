@@ -66,7 +66,7 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'dist/site', 'index.
     await page.goto(site);
     await page.waitForSelector('.ambience');
     assert.equal(await page.evaluate(() => !!window.ambient), false);
-    const level = () => page.evaluate(() => readMix());
+    const level = () => page.evaluate(() => window.readMix());
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text().slice(0, 120));
     });
@@ -80,19 +80,21 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'dist/site', 'index.
     await page.mouse.move(x(0.26), y(0.5));
     await page.mouse.down();
     await page.waitForFunction(
-      () => readMix().pitch < -12 && readMix().bass > 0.055 && readMix().speed < 0.9
+      () => window.readMix().pitch < -12 && window.readMix().bass > 0.055 && window.readMix().speed < 0.9
     );
     assert.equal(await page.locator('html[data-holding]').count(), 1);
     await page.mouse.move(x(0.9), y(0.1), { steps: 6 });
-    await page.waitForFunction(() => readMix().pan > 0.15 && readMix().tone > 3);
+    await page.waitForFunction(() => window.readMix().pan > 0.15 && window.readMix().tone > 3);
     await page.mouse.move(x(0.08), y(0.91), { steps: 6 });
-    await page.waitForFunction(() => readMix().tone < -4 && readMix().pan < -0.1 && readMix().speed < 0.62);
+    await page.waitForFunction(
+      () => window.readMix().tone < -4 && window.readMix().pan < -0.1 && window.readMix().speed < 0.62
+    );
     const held = await level();
     await page.mouse.up();
-    await page.waitForFunction(() => readMix().tone > 1);
+    await page.waitForFunction(() => window.readMix().tone > 1);
     const release = await level();
     assert(release.pitch > held.pitch);
-    await page.waitForFunction(() => readMix().bass < 0.016 && readMix().speed > 0.95);
+    await page.waitForFunction(() => window.readMix().bass < 0.016 && window.readMix().speed > 0.95);
     assert.equal(await page.locator('[data-holding]').count(), 0);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, f = 0.5) =>
@@ -101,26 +103,26 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'dist/site', 'index.
         touchPoints: type === 'touchEnd' ? [] : [{ x: x(0.48), y: y(f) }],
       });
     await touch('touchStart');
-    await page.waitForFunction(() => readMix().bass > 0.075);
+    await page.waitForFunction(() => window.readMix().bass > 0.075);
     await touch('touchMove', 0.22);
-    await page.waitForFunction(() => readMix().tone > 1.8);
+    await page.waitForFunction(() => window.readMix().tone > 1.8);
     await touch('touchEnd');
     assert.equal(await page.evaluate(() => scrollY), 0);
     for (const name of ['.site-head .brand', '.hero [data-download]']) {
       const element = page.locator(name);
       await element.focus();
       await page.keyboard.down('Space');
-      await page.waitForFunction(() => readMix().bass > 0.14);
+      await page.waitForFunction(() => window.readMix().bass > 0.14);
       await page.keyboard.up('Space');
-      await page.waitForFunction(() => readMix().bass < 0.05);
+      await page.waitForFunction(() => window.readMix().bass < 0.05);
       assert.equal(await page.locator('dialog[open]').count(), 0);
     }
     await page.evaluate(() => document.querySelector('#tour').scrollIntoView());
-    await page.waitForFunction(() => readMix().state === 'suspended');
+    await page.waitForFunction(() => window.readMix().state === 'suspended');
     await page.evaluate(() => scrollTo(0, 0));
-    await page.waitForFunction(() => readMix().state === 'running');
+    await page.waitForFunction(() => window.readMix().state === 'running');
     await page.tap('.ambience');
-    await page.waitForFunction(() => readMix().state === 'suspended');
+    await page.waitForFunction(() => window.readMix().state === 'suspended');
     assert.deepEqual(errors, []);
     console.log(
       'Silent load, warm bass, slow hold, touch, stereo, release, keyboard, offscreen suspension and mute passed'

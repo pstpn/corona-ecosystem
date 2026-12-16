@@ -79,22 +79,22 @@ struct Glow: View {
 // The same 16 curved segments as the app and document marks.
 struct CoronaMark: View {
   var body: some View {
-    Canvas { context,size in
-      let radius = min(size.width,size.height) * 0.49
-      context.translateBy(x:size.width/2,y:size.height/2)
-      func point(_ ratio: CGFloat,_ angle: CGFloat) -> CGPoint {
+    Canvas { context, size in
+      let radius = min(size.width, size.height) * 0.49
+      context.translateBy(x: size.width / 2, y: size.height / 2)
+      func point(_ ratio: CGFloat, _ angle: CGFloat) -> CGPoint {
         let a = (angle - 86) * .pi / 180
-        return CGPoint(x:radius*ratio*cos(a),y:radius*ratio*sin(a))
+        return CGPoint(x: radius * ratio * cos(a), y: radius * ratio * sin(a))
       }
       for i in 0..<16 {
         var path = Path()
-        path.move(to:point(0.54,0))
-        path.addQuadCurve(to:point(1,28),control:point(0.77,5))
-        path.addQuadCurve(to:point(0.974,43),control:point(1,35))
-        path.addQuadCurve(to:point(0.54,19),control:point(0.77,21))
-        path.addQuadCurve(to:point(0.54,0),control:point(0.528,11))
-        context.fill(path,with:.color(Color(red: i < 8 ? 0.737 : 0.565, green: i < 8 ? 0.60 : 0.337, blue: 1)))
-        context.rotate(by:.degrees(22.5))
+        path.move(to: point(0.54, 0))
+        path.addQuadCurve(to: point(1, 28), control: point(0.77, 5))
+        path.addQuadCurve(to: point(0.974, 43), control: point(1, 35))
+        path.addQuadCurve(to: point(0.54, 19), control: point(0.77, 21))
+        path.addQuadCurve(to: point(0.54, 0), control: point(0.528, 11))
+        context.fill(path, with: .color(Color(red: i < 8 ? 0.737 : 0.565, green: i < 8 ? 0.60 : 0.337, blue: 1)))
+        context.rotate(by: .degrees(22.5))
       }
     }.accessibilityHidden(true)
   }
@@ -102,10 +102,12 @@ struct CoronaMark: View {
 func localCopy(_ text: String) -> String {
   NSLocalizedString(text, tableName: "Localizable", bundle: .main, value: text, comment: "")
 }
-func memberCount(_ n: Int)->String{
- if Locale.preferredLanguages.first?.hasPrefix("ru")==true {
-  let suffix = n%10 == 1 && n%100 != 11 ? "участник" : (2...4).contains(n%10) && !(12...14).contains(n%100) ? "участника" : "участников"
-  return String(n)+" "+suffix
- }
- return String(n)+(n==1 ? " member" : " members")
+func memberCount(_ n: Int) -> String {
+  if Locale.preferredLanguages.first?.hasPrefix("ru") == true {
+    let suffix =
+      n % 10 == 1 && n % 100 != 11
+      ? "участник" : (2...4).contains(n % 10) && !(12...14).contains(n % 100) ? "участника" : "участников"
+    return String(n) + " " + suffix
+  }
+  return String(n) + (n == 1 ? " member" : " members")
 }

@@ -7,7 +7,7 @@ services:
     stop_grace_period: 12s
     cap_drop: [ALL]
     healthcheck:
-      test: ["CMD", "/corona", "check"]
+      test: ['CMD', '/corona', 'check']
       interval: 30s
       timeout: 5s
       start_period: 8s
@@ -30,8 +30,8 @@ services:
     environment:
       CORONA_DOMAIN: ${CORONA_DOMAIN:?Specify a hostname with DNS pointing to your server}
     ports:
-      - "80:80"
-      - "443:443"
+      - '80:80'
+      - '443:443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data

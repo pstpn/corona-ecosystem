@@ -178,12 +178,12 @@
   background: var(--accent);
 }
 .trace-field {
-  margin: 0 0 9px;
+  margin: 15px 0 9px;
   background: var(--rail);
-  padding: 5px 6px 5px 15px;
+  padding: 4px 6px 4px 18px;
   gap: 10px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--sub);
   font-size: 15px;
 }
@@ -195,18 +195,19 @@
   padding: 0;
   color: var(--ink);
   font-size: 16px;
+  text-align: left;
 }
 .trace-field:focus-within {
   border-color: var(--accent);
 }
 .trial-submit {
-  font-weight: 550;
+  font-weight: 600;
   min-height: 40px;
-  padding-inline: 16px;
-  gap: 7px;
+  gap: 8px;
   border-radius: 6px;
   background: var(--selected);
   color: var(--accent);
+  padding: 0 12px;
 }
 .trial-submit:hover {
   color: var(--ink);
@@ -228,11 +229,8 @@
 .trace-options {
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
-  gap: 10px 24px;
-}
-.trace-options {
-  padding-block: 7px;
   gap: 6px 12px;
+  padding-block: 7px;
 }
 .trace-options .variants {
   gap: 4px;
@@ -281,6 +279,10 @@
 .sequence {
   min-width: 0;
   isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  overflow-anchor: none;
 }
 .live-stage,
 .component-map {
@@ -807,54 +809,6 @@
   font-size: 14px;
   margin-top: 8px;
   color: var(--sub);
-}
-.trace-field {
-  margin-top: 15px;
-  gap: 10px;
-  padding: 4px 6px 4px 18px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--sub);
-  font-size: 15px;
-}
-.trace-field .trial {
-  text-align: left;
-  justify-content: start;
-  min-width: 0;
-  flex: 1;
-  padding: 0;
-  outline: 0;
-  color: var(--ink);
-  font-size: 16px;
-}
-.trace-field:focus-within {
-  border-color: var(--accent);
-}
-.trial-submit {
-  gap: 8px;
-  font-weight: 600;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 6px;
-  color: var(--accent);
-  background: var(--selected);
-}
-.trial-submit:hover {
-  color: var(--ink);
-}
-.trial-submit svg {
-  width: 17px;
-}
-.trace-field .variants {
-  margin-left: auto;
-  margin-right: 8px;
-}
-.trace-field .variants button {
-  font-size: 14px;
-}
-.trace-error {
-  font-size: 14px;
-  color: var(--accent);
 }
 
 .component-map {
@@ -1403,13 +1357,6 @@
     flex-direction: row;
     align-items: center;
   }
-}
-
-.sequence {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  overflow-anchor: none;
 }
 .diagram-view {
   grid-area: 1/1;

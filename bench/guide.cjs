@@ -12,7 +12,7 @@ const series = results.video.rows.map(({ variant, people, median, endSizes, fail
     people,
     Math.round(median.upVideoKbps),
     Math.round(median.firstMs),
-    +median.receiveFps.toFixed(1),
+    Number(median.receiveFps.toFixed(1)),
     endSizes.join(' / '),
     completed,
     results.video.samples,

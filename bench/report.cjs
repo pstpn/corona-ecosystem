@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const assert = require('node:assert/strict');
 const load = (file) =>
   JSON.parse(fs.readFileSync(path.resolve(process.argv[2] || '.', file + '.json'), 'utf8'));
-const number = (n) => +n.toFixed(3);
+const number = (n) => Number(n.toFixed(3));
 const median = (values) => {
   const sorted = values.toSorted((a, b) => a - b);
   const i = Math.floor(sorted.length / 2);

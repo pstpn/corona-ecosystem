@@ -25,7 +25,8 @@ function videoComparison(article) {
   const numberOfPeople = (n) => n + local(' people', n === 6 ? ' человек' : ' человека');
   const limit = Math.max(...data.map((row) => row[2]));
   const show = (n) => {
-    for (const button of controls.children) button.setAttribute('aria-pressed', String(+button.value === n));
+    for (const button of controls.children)
+      button.setAttribute('aria-pressed', String(Number(button.value) === n));
     rows.replaceChildren();
     for (const [client, label] of labels) {
       const entry = data.find(([name, count]) => name === client && count === n);

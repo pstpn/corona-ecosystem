@@ -107,8 +107,8 @@ go test -race -count=1 ./...
 Install Rust, Python and PyArrow. Supply a local Parquet file of query and passage pairs as described in the [benchmark instructions](https://github.com/pstpn/corona-ecosystem/blob/main/bench/README.md#search).
 
 ```sh
-python3 tests/evaluate.py /path/to/pairs.parquet --source content
-python3 tests/evaluate.py /path/to/pairs.parquet --source queries
+python3 bench/evaluate.py /path/to/pairs.parquet --source content
+python3 bench/evaluate.py /path/to/pairs.parquet --source queries
 ```
 
 ## Coverage

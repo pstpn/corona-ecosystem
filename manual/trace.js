@@ -334,7 +334,15 @@ function renderTrace(container, type, view = 'live') {
     t('Next step', 'Вперёд')
   );
   next.append(symbol('arrow'));
-  const play=action('',()=>{stop();if(step>=flow.steps.length-1)step=0;start()},'run play');
+  const play = action(
+    '',
+    () => {
+      stop();
+      if (step >= flow.steps.length - 1) step = 0;
+      start();
+    },
+    'run play'
+  );
   const playbackStatus = tag('span', 'trace-status');
   const controls = tag('div', 'player-buttons');
   controls.append(prev, play, next);
@@ -446,7 +454,7 @@ function renderTrace(container, type, view = 'live') {
     document.title = flow.title + ' · Corona';
     stage.replaceChildren();
     steps.replaceChildren();
-    flow.steps.forEach(([a, b, label, summary], i) => {
+    flow.steps.forEach(([, , , summary], i) => {
       const entry = action('', () => go(i), 'transfer');
       entry.append(tag('span', 'step-no', digits(i + 1)), tag('span', 'step-name', summary));
       entry.disabled = ctx.offline && i > 3;
@@ -479,8 +487,11 @@ function renderTrace(container, type, view = 'live') {
     prev.disabled = step === 0;
     next.disabled = step === limit;
     playbackStatus.textContent = String(step + 1).padStart(2, '0') + ' / ' + String(n).padStart(2, '0');
-    play.disabled=running;
-    play.replaceChildren(symbol(step===limit?'reset':'play'),step===limit?t('Replay','Повтор'):t('Play','Пуск'));
+    play.disabled = running;
+    play.replaceChildren(
+      symbol(step === limit ? 'reset' : 'play'),
+      step === limit ? t('Replay', 'Повтор') : t('Play', 'Пуск')
+    );
   }
   function go(to) {
     stop();

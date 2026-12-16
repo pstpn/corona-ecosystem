@@ -19,6 +19,10 @@ const html =
   '</script></body></html>';
 for (const name of ['ios/Corona/Call.html', 'android/app/src/main/assets/Call.html']) {
   const dest = path.join(root, name);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, html);
+  if (process.argv.includes('--check')) {
+    if (fs.readFileSync(dest, 'utf8') !== html) throw Error('Run node scripts/room.mjs to update ' + name);
+  } else {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, html);
+  }
 }

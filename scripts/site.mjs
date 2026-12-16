@@ -19,7 +19,9 @@ const symbol = text('web/assets/mark.svg')
   .replaceAll('#bc99ff', 'var(--tint)')
   .replaceAll('#9056ff', 'var(--beam)');
 const icons = {};
-for (const [, key, value] of text('web/src/ui.js').matchAll(/(?:^  |^paths\.)(\w+)(?::| =)\s*'(<[^']+)'/gm)) {
+for (const [, key, value] of text('web/src/ui.js').matchAll(
+  /(?:^ {2}|^paths\.)(\w+)(?::| =)\s*'(<[^']+)'/gm
+)) {
   if (
     [
       'chat',

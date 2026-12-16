@@ -50,7 +50,9 @@ struct CoronaApp: App {
             Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
             Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
             Text(
-              localCopy("Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically.")
+              localCopy(
+                "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
+              )
             ).foregroundStyle(Color.quiet)
             Spacer()
             Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
@@ -274,7 +276,8 @@ struct Primary: View {
         Text(text)
         Image(systemName: system)
       }.font(.headline).frame(maxWidth: .infinity, minHeight: 40)
-    }.buttonStyle(.borderedProminent).tint(.coronaViolet).foregroundStyle(Color.coal).buttonBorderShape(.roundedRectangle(radius: 14))
+    }.buttonStyle(.borderedProminent).tint(.coronaViolet).foregroundStyle(Color.coal).buttonBorderShape(
+      .roundedRectangle(radius: 14))
   }
 }
 struct Products: View {

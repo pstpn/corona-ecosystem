@@ -3,7 +3,8 @@
 const callbacks = new Map();
 let instance,
   nonce = 0;
-function complete(id, envelope) {
+// Called from WKWebView and Android WebView after the native request returns.
+window.complete = function complete(id, envelope) {
   const pair = callbacks.get(id);
   if (!pair) return;
   callbacks.delete(id);
@@ -12,7 +13,7 @@ function complete(id, envelope) {
     problem.code = envelope.code;
     pair.reject(problem);
   } else pair.resolve(envelope.data);
-}
+};
 function bridge(body) {
   const id = ++nonce;
   return new Promise((resolve, reject) => {
@@ -20,7 +21,10 @@ function bridge(body) {
     const payload = JSON.stringify({ id, body });
     if (window.webkit?.messageHandlers?.corona) window.webkit.messageHandlers.corona.postMessage(payload);
     else if (window.CoronaAndroid) window.CoronaAndroid.request(payload);
-    else reject(Error('Missing native session'));
+    else {
+      callbacks.delete(id);
+      reject(Error('Missing native session'));
+    }
   });
 }
 let requested = false;

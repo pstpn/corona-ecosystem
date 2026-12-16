@@ -72,11 +72,14 @@ const { once } = require('node:events');
     await visit.click('.video-study:visible button[value="6"]');
     assert.equal(await visit.locator('.video-study:visible .study-row').count(), 5);
     // The guide itself has a no-network CSP and reads its specification inline.
-    assert.equal(await visit.evaluate(()=>JSON.parse(document.getElementById('spec').textContent).openapi),'3.1.0');
-    const specTab=await context.newPage();
-    const response=await specTab.goto(origin+'/openapi.json');
+    assert.equal(
+      await visit.evaluate(() => JSON.parse(document.getElementById('spec').textContent).openapi),
+      '3.1.0'
+    );
+    const specTab = await context.newPage();
+    const response = await specTab.goto(origin + '/openapi.json');
     assert(response.fromServiceWorker());
-    assert.equal((await response.json()).openapi,'3.1.0');
+    assert.equal((await response.json()).openapi, '3.1.0');
     console.log(
       'Offline guide, chart and contract survived shutdown. No API responses or query-bearing URLs in static cache.'
     );

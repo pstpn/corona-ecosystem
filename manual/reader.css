@@ -410,6 +410,9 @@ kbd {
   font-weight: 520;
   color: var(--ink);
   border-radius: 6px;
+  position: relative;
+  padding-right: 38px;
+  transition: none;
 }
 #results a[aria-selected='true'] {
   background: var(--soft);
@@ -422,11 +425,6 @@ kbd {
   top: 50%;
   transform: translateY(-50%);
   color: var(--accent);
-}
-#results a {
-  position: relative;
-  padding-right: 38px;
-  transition: none;
 }
 #results mark {
   background: transparent;

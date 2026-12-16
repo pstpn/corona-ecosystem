@@ -231,12 +231,13 @@
   background: #7854b9;
   outline: 1px solid #d5beff66;
   outline-offset: 9px;
+  position: relative;
 }
 .rtc-label {
   position: absolute;
   left: 15px;
   bottom: 15px;
-  max-width: calc(100% - 30px);
+  max-width: calc(100% - 24px);
   color: white;
   background: #100e18c9;
   padding: 7px 13px;
@@ -353,9 +354,6 @@
   font-size: 14px;
   text-align: center;
   max-width: 48ch;
-}
-.rtc-portrait span {
-  position: relative;
 }
 .rtc-portrait span:before,
 .rtc-portrait span:after {
@@ -490,10 +488,6 @@
   transition:
     background 0.16s ease,
     color 0.15s;
-}
-
-.rtc-label {
-  max-width: calc(100% - 24px);
 }
 .rtc .rtc-state {
   line-height: 1.35;
@@ -1168,8 +1162,6 @@ const translations = {
   'This integration needs a space owner.': 'Только владелец может настроить подключение.',
   'Search is busy. Try again shortly.': 'Поиск занят. Повторите попытку позже.',
 };
-const plural = (n) =>
-  n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);
 
 // Shared by the browser and the two native call views. No media starts on page load.
@@ -2282,7 +2274,8 @@ function coronaRoom(host, options) {
 const callbacks = new Map();
 let instance,
   nonce = 0;
-function complete(id, envelope) {
+// Called from WKWebView and Android WebView after the native request returns.
+window.complete = function complete(id, envelope) {
   const pair = callbacks.get(id);
   if (!pair) return;
   callbacks.delete(id);
@@ -2291,7 +2284,7 @@ function complete(id, envelope) {
     problem.code = envelope.code;
     pair.reject(problem);
   } else pair.resolve(envelope.data);
-}
+};
 function bridge(body) {
   const id = ++nonce;
   return new Promise((resolve, reject) => {
@@ -2299,7 +2292,10 @@ function bridge(body) {
     const payload = JSON.stringify({ id, body });
     if (window.webkit?.messageHandlers?.corona) window.webkit.messageHandlers.corona.postMessage(payload);
     else if (window.CoronaAndroid) window.CoronaAndroid.request(payload);
-    else reject(Error('Missing native session'));
+    else {
+      callbacks.delete(id);
+      reject(Error('Missing native session'));
+    }
   });
 }
 let requested = false;

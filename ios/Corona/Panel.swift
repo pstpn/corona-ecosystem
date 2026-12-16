@@ -151,15 +151,18 @@ struct Panel: View {
         }
       }
     case .link(let link):
-      Label(link.hasPrefix("corona://") ? localCopy("Wi-Fi invitation") : localCopy("Invitation ready"), systemImage:"link")
+      Label(
+        link.hasPrefix("corona://") ? localCopy("Wi-Fi invitation") : localCopy("Invitation ready"), systemImage: "link"
+      )
       ShareLink(item: link)
       Button {
         UIPasteboard.general.string = link
         copiedInvite = true
         copyCount += 1
       } label: {
-        Label(localCopy(copiedInvite ? "Copied" : "Copy invite"),
-              systemImage: copiedInvite ? "checkmark" : "doc.on.doc")
+        Label(
+          localCopy(copiedInvite ? "Copied" : "Copy invite"),
+          systemImage: copiedInvite ? "checkmark" : "doc.on.doc")
       }
       .sensoryFeedback(.success, trigger: copyCount)
       .task(id: copyCount) {

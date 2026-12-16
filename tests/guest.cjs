@@ -104,7 +104,7 @@ const post = async (p, url, data = {}) => {
       window.RTCPeerConnection = class extends native {
         constructor(...args) {
           super(...args);
-          sessions.push(this);
+          window.sessions.push(this);
         }
       };
       const play = HTMLMediaElement.prototype.play;

@@ -181,7 +181,9 @@ struct Drive: View {
           TextField(localCopy("Find a file"), text: $filter)
             .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
           if !filter.isEmpty {
-            Button { filter = "" } label: {
+            Button {
+              filter = ""
+            } label: {
               Image(systemName: "xmark.circle.fill").foregroundStyle(Color.quiet)
                 .frame(width: 44, height: 44)
             }.accessibilityLabel(localCopy("Clear"))
@@ -203,26 +205,26 @@ struct Drive: View {
         }
       }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
     }.background(Color.coal).navigationTitle(localCopy("Drive"))
-    .scrollDismissesKeyboard(.interactively)
-    .toolbar {
-      Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
-        h.group == nil || h.busy)
-    }
-    .refreshable { try? await h.reload() }
-    .confirmationDialog(
-      localCopy("Delete this file for everyone?"),
-      isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
-      titleVisibility: .visible
-    ) {
-      if let file = target {
-        Button(localCopy("Delete"), role: .destructive) {
-          h.run {
-            try await h.api.send(h.base + "/files/\(file.id)", method: "DELETE")
-            try await h.reload()
+      .scrollDismissesKeyboard(.interactively)
+      .toolbar {
+        Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
+          h.group == nil || h.busy)
+      }
+      .refreshable { try? await h.reload() }
+      .confirmationDialog(
+        localCopy("Delete this file for everyone?"),
+        isPresented: Binding(get: { target != nil }, set: { if !$0 { target = nil } }),
+        titleVisibility: .visible
+      ) {
+        if let file = target {
+          Button(localCopy("Delete"), role: .destructive) {
+            h.run {
+              try await h.api.send(h.base + "/files/\(file.id)", method: "DELETE")
+              try await h.reload()
+            }
           }
         }
       }
-    }
   }
 }
 struct EventRow: View {
@@ -502,8 +504,10 @@ struct Chat: View {
           Button {
             h.reply = nil
             focus = true
-          } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-            .accessibilityLabel(localCopy("Cancel reply"))
+          } label: {
+            Image(systemName: "xmark").frame(width: 44, height: 44)
+          }
+          .accessibilityLabel(localCopy("Cancel reply"))
         }.padding(.horizontal)
       }
       HStack(alignment: .bottom, spacing: 8) {
@@ -513,7 +517,9 @@ struct Chat: View {
           .padding(.horizontal, 14).padding(.vertical, 11).background(
             Color.raised, in: RoundedRectangle(cornerRadius: 20))
         if focus && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending {
-          Button { focus = false } label: {
+          Button {
+            focus = false
+          } label: {
             Image(systemName: "keyboard.chevron.compact.down")
               .frame(width: 44, height: 44).foregroundStyle(Color.lagoon)
               .background(Color.raised, in: RoundedRectangle(cornerRadius: 13))
@@ -521,12 +527,12 @@ struct Chat: View {
         } else {
           Button(action: send) {
             Group {
-              if showProgress { ProgressView().tint(Color.coal) }
-              else { Image(systemName: "arrow.up").bold() }
+              if showProgress { ProgressView().tint(Color.coal) } else { Image(systemName: "arrow.up").bold() }
             }
             .frame(width: 44, height: 44).foregroundStyle(Color.coal)
-            .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.quiet : Color.lagoon,
-                        in: RoundedRectangle(cornerRadius: 13))
+            .background(
+              text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.quiet : Color.lagoon,
+              in: RoundedRectangle(cornerRadius: 13))
           }
           .task(id: sending) {
             showProgress = false
@@ -552,8 +558,10 @@ struct Chat: View {
             }
           } label: {
             HStack {
-              Text(h.direct ? (h.group?.space.name ?? localCopy("Chat")) : "# " + (h.current?.name ?? localCopy("Chat")))
-                .lineLimit(1).frame(maxWidth: 130, alignment: .leading)
+              Text(
+                h.direct ? (h.group?.space.name ?? localCopy("Chat")) : "# " + (h.current?.name ?? localCopy("Chat"))
+              )
+              .lineLimit(1).frame(maxWidth: 130, alignment: .leading)
               Image(systemName: "chevron.down").font(.caption)
             }
           }

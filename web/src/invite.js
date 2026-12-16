@@ -219,7 +219,7 @@ async function routeInvite(data, f) {
           await previewInvite(u.hash.slice(1));
           return;
         } catch (e) {
-          if (e.code === 404) throw Error(originalLinkError);
+          if (e.code === 404) throw Error(originalLinkError, { cause: e });
           throw e;
         }
       }
@@ -235,7 +235,7 @@ async function routeInvite(data, f) {
     try {
       await previewInvite(code);
     } catch (err) {
-      if (err.code === 404 && here() && !S.info.localGuest) throw Error(noAddress);
+      if (err.code === 404 && here() && !S.info.localGuest) throw Error(noAddress, { cause: err });
       throw err;
     }
   } catch (e) {

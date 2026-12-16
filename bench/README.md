@@ -81,12 +81,32 @@ Recovery counts whole seconds from the end of shaping to the first observed deco
 
 ## Search
 
-Run with Python 3 and PyArrow. Supply [MS MARCO v2.1](https://huggingface.co/datasets/microsoft/ms_marco) training Parquet files in dataset order or a local extract with `query`, `doc_id`, `doc_text` and `is_selected`. Keep the corpus private and follow its terms of use.
+The quick check uses Python 3.10 or later, Node.js and Rust. The example contains four synthetic documents. These commands exercise the code and do not produce representative timing or relevance measurements.
+
+```sh
+npm ci --prefix bench --ignore-scripts
+python3 bench/evaluate.py bench/example.jsonl --train 2 --test 2
+python3 bench/search.py bench/example.jsonl --train 2 --test 2 --rounds 1
+```
+
+Each line in [example.jsonl](example.jsonl) is a query paired with a document. The Boolean `is_selected` identifies a relevant document. Group records by query. The scripts use the first `--train` distinct queries for training and the next `--test` for evaluation.
+
+### Reproduce the passage study
+
+PyArrow reads the original Parquet files in batches. Only this input format needs it. For a Parquet run, create a private environment outside the repository.
+
+```sh
+python3 -m venv "$LAB/venv"
+. "$LAB/venv/bin/activate"
+python -m pip install pyarrow
+```
+
+Supply [MS MARCO v2.1](https://huggingface.co/datasets/microsoft/ms_marco) training Parquet files in dataset order or a local extract with `query`, `doc_id`, `doc_text` and `is_selected`. Keep the corpus private and follow its terms of use.
 
 ```sh
 python3 bench/search.py --rounds 5 /path/to/pairs.parquet > "$LAB/search-main.json"
-python3 tests/evaluate.py /path/to/pairs.parquet --source content > "$LAB/routing-content.json"
-python3 tests/evaluate.py /path/to/pairs.parquet --source queries > "$LAB/routing-queries.json"
+python3 bench/evaluate.py /path/to/pairs.parquet --source content > "$LAB/routing-content.json"
+python3 bench/evaluate.py /path/to/pairs.parquet --source queries > "$LAB/routing-queries.json"
 ```
 
 For the engine comparison alone, pass `--raw` before the raw Parquet paths. Keep at most two distinct passages per query, selected passages first. Skip queries with no selected passage. Normalize to lowercase Latin and Cyrillic alphanumeric runs. Deduplicate passages by content. The first 9,000 unique queries can supply term associations. The next 1,000 are evaluation queries. All variants index the same 19,979 passages, including the passages for evaluation queries.

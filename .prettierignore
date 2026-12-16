@@ -1,0 +1,28 @@
+# Generated output and third-party data
+build/
+dist/
+**/node_modules/
+**/package-lock.json
+manual/openapi.json
+manual/video.json
+bench/measurements.json
+ios/Corona/Call.html
+android/app/src/main/assets/Call.html
+# Source templates contain placeholders inserted at build time.
+manual/index.html
+site/index.html
+site/product.html
+# Wrap prose by paragraph. Keep code examples as readers type them.
+*.md
+**/*.md
+*.txt
+**/*.txt
+*.svg
+*.xml
+*.pbxproj
+*.xcscheme
+*.xcworkspacedata
+*.xcassets/
+*.webmanifest
+*.plist
+**/gradle/**

@@ -35,7 +35,7 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         window.touchedDevices = 0;
         if (navigator.mediaDevices)
           navigator.mediaDevices.getUserMedia = async () => {
-            touchedDevices++;
+            window.touchedDevices++;
             throw Error('Media access');
           };
         try {
@@ -167,7 +167,7 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await visible('.speaker img');
         await fit('calls');
         await shot('call-' + l);
-        assert.equal(await page.evaluate(() => touchedDevices), 0);
+        assert.equal(await page.evaluate(() => window.touchedDevices), 0);
         await page.click('#hangup');
         await visible('[data-preview-call]');
         await tab('events');

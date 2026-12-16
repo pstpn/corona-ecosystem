@@ -1,0 +1,8 @@
+{"query":"camera batteries","doc_id":"a","doc_text":"charge both camera batteries","is_selected":true}
+{"query":"camera batteries","doc_id":"b","doc_text":"pack a tripod for night photography","is_selected":false}
+{"query":"train station","doc_id":"c","doc_text":"meet outside the train station","is_selected":true}
+{"query":"train station","doc_id":"d","doc_text":"leave the car at the bridge","is_selected":false}
+{"query":"night photography","doc_id":"b","doc_text":"pack a tripod for night photography","is_selected":true}
+{"query":"night photography","doc_id":"a","doc_text":"charge both camera batteries","is_selected":false}
+{"query":"bridge","doc_id":"d","doc_text":"leave the car at the bridge","is_selected":true}
+{"query":"bridge","doc_id":"c","doc_text":"meet outside the train station","is_selected":false}

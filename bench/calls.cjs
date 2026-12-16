@@ -17,8 +17,8 @@ const root = path.resolve(__dirname, '..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'corona-rtc-'));
 const variations = (process.env.CLIENTS || 'Corona,PeerJS,LiveKit').split(',');
 const size = (process.env.ROOMS || '2,4').split(',').map(Number);
-const seconds = +(process.env.SECONDS_PER_TRIAL || 10),
-  samples = +(process.env.ROUNDS || 5);
+const seconds = Number(process.env.SECONDS_PER_TRIAL || 10),
+  samples = Number(process.env.ROUNDS || 5);
 const voiceOnly = process.env.AUDIO_ONLY === '1';
 const impairment =
   process.env.IMPAIR === '1'
@@ -203,17 +203,17 @@ async function run(variant, n, trial) {
         testRelay: link ? (i === 0 ? link.port : relayPort) : null,
         liveURL: 'ws://127.0.0.1:' + lkPort,
       });
-      if (i) await page.evaluate(() => localTest.listen());
+      if (i) await page.evaluate(() => window.localTest.listen());
       assert.equal(err.length, 0, 'Browser errors');
     }
     const listeners = pages.slice(1);
     if (isCorona && n > 2)
       await Promise.all(
-        listeners.map((p) => p.waitForFunction((count) => localTest.connected() >= count, n - 2))
+        listeners.map((p) => p.waitForFunction((count) => window.localTest.connected() >= count, n - 2))
       );
-    const snap = () => Promise.all(pages.map((page) => page.evaluate(() => localTest.snapshot())));
+    const snap = () => Promise.all(pages.map((page) => page.evaluate(() => window.localTest.snapshot())));
     const start = performance.now();
-    const pub = pages[0].evaluate(([a, b]) => localTest.publish(a, b), [ids.slice(1), voiceOnly]);
+    const pub = pages[0].evaluate(([a, b]) => window.localTest.publish(a, b), [ids.slice(1), voiceOnly]);
     let firstAudio = null,
       firstVideo = null,
       first = null;
@@ -232,7 +232,7 @@ async function run(variant, n, trial) {
           await wait(32);
         }
         const diagnosis = await Promise.all(
-          pages.map((page) => page.evaluate(() => localTest.diagnostics()))
+          pages.map((page) => page.evaluate(() => window.localTest.diagnostics()))
         );
         console.log('Media and signaling counters', JSON.stringify(diagnosis));
         if (link) console.log('Loopback relay counters', link.counters);
@@ -246,9 +246,9 @@ async function run(variant, n, trial) {
       const at = performance.now();
       if (link && (second === impairment.begin || second === impairment.end))
         link.shape(second === impairment.begin);
-      const data = await pages[0].evaluate(() => localTest.telemetry());
+      const data = await pages[0].evaluate(() => window.localTest.telemetry());
       if (link) {
-        const inbound = await listeners[0].evaluate(() => localTest.snapshot());
+        const inbound = await listeners[0].evaluate(() => window.localTest.snapshot());
         for (const v of data)
           v.receiver = {
             decoded: inbound.frames,

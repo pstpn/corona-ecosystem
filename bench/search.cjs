@@ -124,7 +124,7 @@ console.log(
       rounds,
       rows,
     },
-    (_, v) => (typeof v === 'number' ? +v.toFixed(5) : v),
+    (_, v) => (typeof v === 'number' ? Number(v.toFixed(5)) : v),
     2
   )
 );

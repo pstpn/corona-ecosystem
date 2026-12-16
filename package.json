@@ -1,0 +1,24 @@
+{
+  "name": "corona-development",
+  "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
+  },
+  "scripts": {
+    "lint": "node scripts/lint.mjs && stylelint \"{web,manual,site}/*.css\" && npm run format:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "bash scripts/check.sh",
+    "test:browsers": "bash scripts/check.sh --browsers",
+    "site": "node scripts/site.mjs dist/site --web"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "stylelint": "18.2.0",
+    "stylelint-config-recommended": "19.1.0"
+  }
+}

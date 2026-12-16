@@ -73,7 +73,7 @@ async function post(page, url, body) {
             await page.addScriptTag({ path: path.join(root, 'web/src/' + module + '.js') });
           await page.addStyleTag({ path: path.join(root, 'web/rtc.css') });
           await page.evaluate(
-            (variant) => localTest.prepare({ variant, endpoint: '/api/v1/spaces/1/rooms/1/call' }),
+            (variant) => window.localTest.prepare({ variant, endpoint: '/api/v1/spaces/1/rooms/1/call' }),
             variant
           );
         })
@@ -81,15 +81,15 @@ async function post(page, url, body) {
       const receiver = group.slice(1);
       let status = 'joined';
       const start = performance.now();
-      const details = () => Promise.all(group.map((p) => p.evaluate(() => localTest.diagnostics())));
+      const details = () => Promise.all(group.map((p) => p.evaluate(() => window.localTest.diagnostics())));
       try {
-        await Promise.all(receiver.map((page) => page.evaluate(() => localTest.listen())));
-        await group[0].evaluate(() => localTest.publish([], false));
+        await Promise.all(receiver.map((page) => page.evaluate(() => window.localTest.listen())));
+        await group[0].evaluate(() => window.localTest.publish([], false));
         await Promise.all(
           receiver.map((p) =>
             p.waitForFunction(
               async (count) => {
-                const state = await localTest.snapshot();
+                const state = await window.localTest.snapshot();
                 return state.links >= count && state.downAudio > 0 && state.frames >= 2;
               },
               people - 1,
@@ -106,7 +106,7 @@ async function post(page, url, body) {
         status = error.name;
         process.exitCode = 1;
       } finally {
-        await Promise.all(group.map((page) => page.evaluate(() => localTest.close())));
+        await Promise.all(group.map((page) => page.evaluate(() => window.localTest.close())));
         const roster = await (await pages[0].request.get(base + '/spaces/1/calls')).json();
         assert.deepEqual(roster.calls, [], 'Room left on server');
         rounds.push({ people, variant, status });

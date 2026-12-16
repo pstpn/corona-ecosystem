@@ -248,18 +248,18 @@ const photos = {
   list: { name: 'Field-kit.md', label: ['Field kit', 'Что взять с собой'], author: 2 },
 };
 const today = new Date();
-const when = (days) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 18, 30);
+const eventTime = (days) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 18, 30);
 const walks = [
   {
     title: ['Moonrise walk', 'Вечерняя фотопрогулка'],
     place: ['North overlook', 'Северная смотровая'],
-    start: when(2),
+    start: eventTime(2),
     rsvps: 2,
   },
   {
     title: ['Print night', 'Печать фотографий'],
     place: ['Studio 04', 'Студия 04'],
-    start: when(7),
+    start: eventTime(7),
     rsvps: 3,
   },
 ];

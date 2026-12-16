@@ -19,7 +19,7 @@ const root = path.resolve(__dirname, '..');
       const canvas = document.querySelector('canvas');
       if (!canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false }))
         throw Error('Use a browser with WebGL 2');
-      const render = makeLight(canvas, canvas, { pixelRatio: 1, scale: 0.91 });
+      const render = window.makeLight(canvas, canvas, { pixelRatio: 1, scale: 0.91 });
       render(0.63, -0.16, 0.11, 0, 0);
       return canvas.toDataURL('image/webp', 0.8);
     });

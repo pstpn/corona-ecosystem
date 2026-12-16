@@ -19,7 +19,7 @@ function fileDetail(id) {
     notify(tr('File no longer available'));
     return;
   }
-  let media = '';
+  let media;
   if (isPicture(f)) media = `<img class="large-photo" src="${fileURL(id, true)}" alt="${esc(f.name)}">`;
   else if (['video/mp4', 'video/webm'].includes(f.mime))
     media = `<video class="large-photo" controls src="${fileURL(id, true)}"></video>`;
@@ -221,7 +221,7 @@ function renderEvents() {
   $('#month').innerHTML =
     `<div class="month-top"><h2>${monthTitle}</h2>${tool('prev-month', tr('Previous month'), 'left')}${tool('next-month', tr('Next month'), 'right')}</div>
  <div class="month-grid">${[tr('Mo'), tr('Tu'), tr('We'), tr('Th'), tr('Fr'), tr('Sa'), tr('Su')].map((n) => `<span>${n}</span>`).join('')}
- ${days.map((d) => `<button data-action="day" data-id="${+d}" class="${d.getMonth() === m ? '' : 'out'} ${sameDate(d, Date.now()) ? 'today' : ''} ${S.events.some((e) => sameDate(e.start, d)) ? 'has-event' : ''}" aria-label="${day(d)}" aria-pressed="${!!S.selectedDate && sameDate(d, S.selectedDate)}">${d.getDate()}</button>`).join('')}</div>
+ ${days.map((d) => `<button data-action="day" data-id="${d.getTime()}" class="${d.getMonth() === m ? '' : 'out'} ${sameDate(d, Date.now()) ? 'today' : ''} ${S.events.some((e) => sameDate(e.start, d)) ? 'has-event' : ''}" aria-label="${day(d)}" aria-pressed="${!!S.selectedDate && sameDate(d, S.selectedDate)}">${d.getDate()}</button>`).join('')}</div>
  ${button('today', tr('Today'), '', 'quiet')}`;
   const filtered = S.events.filter((e) =>
     S.selectedDate ? sameDate(e.start, S.selectedDate) : S.past ? e.end < Date.now() : e.end >= Date.now()
@@ -312,7 +312,7 @@ const libraryActions = {
   },
   today: () => {
     S.month = new Date();
-    S.selectedDate = +S.month;
+    S.selectedDate = S.month.getTime();
     S.month.setDate(1);
     renderEvents();
   },

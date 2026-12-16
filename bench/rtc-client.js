@@ -31,7 +31,7 @@ function observeRTC() {
       this.variant = variant;
       if (variant === 'PeerJS') {
         this.client = await new Promise((resolve, reject) => {
-          const c = new Peer(user, {
+          const c = new window.Peer(user, {
             host: '127.0.0.1',
             port: peerPort,
             secure: false,
@@ -46,12 +46,12 @@ function observeRTC() {
           });
         });
       } else if (variant === 'LiveKit') {
-        const room = new LivekitClient.Room({
+        const room = new window.LivekitClient.Room({
           adaptiveStream: false,
           dynacast: false,
           disconnectOnPageLeave: true,
         });
-        room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
+        room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track) => {
           const el = track.attach();
           el.autoplay = true;
           el.muted = true;
@@ -62,7 +62,7 @@ function observeRTC() {
         await room.connect(liveURL, token, { autoSubscribe: true, rtcConfig: { iceServers: [] } });
         this.client = room;
       } else {
-        this.client = coronaRoom(document.querySelector('.rtc'), {
+        this.client = window.coronaRoom(document.querySelector('.rtc'), {
           name: 'Camera study',
           request: async (body) => {
             const request = fetch(endpoint, {
@@ -122,8 +122,8 @@ function observeRTC() {
               simulcast: false,
               source:
                 t.kind === 'video'
-                  ? LivekitClient.Track.Source.Camera
-                  : LivekitClient.Track.Source.Microphone,
+                  ? window.LivekitClient.Track.Source.Camera
+                  : window.LivekitClient.Track.Source.Microphone,
               videoEncoding: { maxBitrate: 1350000, maxFramerate: 24 },
             })
           )

@@ -69,3 +69,10 @@ playwright-report/
 *.parquet
 calls-measured.json
 /bench/raw/
+
+# Tool caches and local benchmark inputs
+__pycache__/
+.venv/
+.ruff_cache/
+*.jsonl
+!bench/example.jsonl

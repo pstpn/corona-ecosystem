@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 27px 0 10px;
+  margin: 25px 0 10px;
 }
 .heading-row h2,
 .heading-row h3 {
@@ -21,13 +21,10 @@
   align-items: center;
   text-decoration: none;
   font: 500 19px/1 var(--mono);
-  color: var(--sub);
+  color: var(--accent);
   width: 34px;
   min-height: 34px;
   border-radius: 6px;
-}
-.hash {
-  color: var(--accent);
 }
 .hash:hover,
 .hash.copied {
@@ -255,6 +252,7 @@
   color: var(--sub);
   font-size: 13px;
   border-top: 1px solid var(--line);
+  font-family: var(--sans);
 }
 .terminal-result summary:hover {
   color: var(--accent);
@@ -694,7 +692,7 @@
   resize: none;
   appearance: none;
   display: block;
-  font: 480 14px/var(--line-height) var(--mono);
+  font: 410 14px/var(--line-height) var(--mono);
   padding: 18px 19px;
   margin: 0;
   tab-size: 2;
@@ -767,7 +765,7 @@
   color: var(--sub);
 }
 .restore:hover {
-  color: var(--ink);
+  color: var(--accent);
   background: var(--soft);
 }
 .response .code-head {
@@ -999,26 +997,14 @@
 .operation-example .follow {
   margin-top: 4px;
 }
-.console .api-code code,
-.console .api-output code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .console .json-input:focus-within {
   box-shadow: inset 2px 0 var(--tint);
-}
-.json-input textarea,
-.json-input pre {
-  font-weight: 410;
 }
 .restore .glyph,
 .copy .glyph,
 .response-size .glyph {
   width: 16px;
   height: 16px;
-}
-.heading-row {
-  margin-top: 25px;
 }
 .heading-row .hash {
   font-size: 17px;
@@ -1028,9 +1014,6 @@
 .heading-row .hash:hover,
 .heading-row .hash.copied {
   color: var(--accent);
-}
-.terminal-result summary {
-  font-family: var(--sans);
 }
 .terminal code {
   font-weight: 440;
@@ -1101,9 +1084,6 @@
 }
 .run:disabled {
   cursor: default;
-}
-.restore:hover {
-  color: var(--accent);
 }
 .run:focus-visible,
 .restore:focus-visible,

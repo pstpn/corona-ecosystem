@@ -231,12 +231,13 @@
   background: #7854b9;
   outline: 1px solid #d5beff66;
   outline-offset: 9px;
+  position: relative;
 }
 .rtc-label {
   position: absolute;
   left: 15px;
   bottom: 15px;
-  max-width: calc(100% - 30px);
+  max-width: calc(100% - 24px);
   color: white;
   background: #100e18c9;
   padding: 7px 13px;
@@ -353,9 +354,6 @@
   font-size: 14px;
   text-align: center;
   max-width: 48ch;
-}
-.rtc-portrait span {
-  position: relative;
 }
 .rtc-portrait span:before,
 .rtc-portrait span:after {
@@ -490,10 +488,6 @@
   transition:
     background 0.16s ease,
     color 0.15s;
-}
-
-.rtc-label {
-  max-width: calc(100% - 24px);
 }
 .rtc .rtc-state {
   line-height: 1.35;

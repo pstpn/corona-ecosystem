@@ -121,8 +121,7 @@ function makeLight(canvas, target = canvas, options = {}) {
     );
     const W = Math.round(width * d),
       H = Math.round(height * d),
-      ratio = W / H,
-      portrait = ratio < 0.92;
+      ratio = W / H;
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;

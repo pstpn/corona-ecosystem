@@ -699,8 +699,8 @@ const forms = {
   },
   event: async (data, f) => {
     const id = Number(f.dataset.id);
-    data.start = +new Date(data.start);
-    data.end = +new Date(data.end);
+    data.start = new Date(data.start).getTime();
+    data.end = new Date(data.end).getTime();
     data.room = Number(data.room || 0);
     if (data.end <= data.start) throw Error(tr('Choose an end after the start.'));
     const result = await api(base() + '/events' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', data);
@@ -798,7 +798,7 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.matches('[data-form="event"] [name="start"]')) {
     const end = e.target.form.elements.end;
-    if (end.value <= e.target.value) end.value = datetime(+new Date(e.target.value) + 3600000);
+    if (end.value <= e.target.value) end.value = datetime(new Date(e.target.value).getTime() + 3600000);
   }
 });
 document.addEventListener('change', (e) => {

@@ -8,7 +8,7 @@ services:
       CORONA_PUBLIC_URL: https://${CORONA_DOMAIN:?Specify the hostname of the TLS proxy}
       GOMEMLIMIT: ${CORONA_MEMORY_TARGET:-512MiB}
     ports:
-      - "127.0.0.1:${CORONA_PORT:-7474}:7474"
+      - '127.0.0.1:${CORONA_PORT:-7474}:7474'
     volumes:
       - workspace:/data
     tmpfs:
@@ -17,7 +17,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
-      test: ["CMD", "/corona", "check"]
+      test: ['CMD', '/corona', 'check']
       interval: 30s
       timeout: 5s
       start_period: 8s

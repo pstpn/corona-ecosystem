@@ -60,12 +60,16 @@ struct PhoneCalls: View {
           }.frame(minHeight: 44)
           VStack(spacing: 8) {
             HStack(spacing: 10) {
-              Button { h.openCall(room, mode: "audio") } label: {
+              Button {
+                h.openCall(room, mode: "audio")
+              } label: {
                 Label(localCopy("Audio only"), systemImage: "phone.fill")
                   .frame(maxWidth: .infinity, minHeight: 40)
               }
               .buttonStyle(.borderedProminent).foregroundStyle(Color.coal)
-              Button { h.openCall(room, mode: "video") } label: {
+              Button {
+                h.openCall(room, mode: "video")
+              } label: {
                 Label(localCopy("With video"), systemImage: "video.fill")
                   .frame(maxWidth: .infinity, minHeight: 40)
               }.buttonStyle(.bordered)
@@ -73,7 +77,9 @@ struct PhoneCalls: View {
             .font(.callout.weight(.semibold))
             .buttonBorderShape(.roundedRectangle(radius: 16))
             .lineLimit(1).minimumScaleFactor(0.82)
-            Button { h.openCall(room, mode: "listen") } label: {
+            Button {
+              h.openCall(room, mode: "listen")
+            } label: {
               Text(localCopy("Listen only")).frame(maxWidth: .infinity, minHeight: 44)
             }.foregroundStyle(Color.quiet)
           }.disabled(h.paused)

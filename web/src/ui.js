@@ -72,13 +72,6 @@ const products = {
   events: tr('Events'),
   calls: tr('Calls'),
 };
-const describe = {
-  spaces: tr('Bring your group together'),
-  chat: tr('Talk in real time'),
-  drive: tr('Keep files within reach'),
-  events: tr('Make plans together'),
-  calls: tr('Talk face to face'),
-};
 const brand = () => `<a href="/" data-nav="home" class="brand"><img src="/assets/mark.svg" alt="">Corona</a>`;
 const button = (action, label, glyph = '', kind = 'secondary', id = '') =>
   `<button type="button" class="btn ${kind}" data-action="${action}" data-id="${id}">${glyph ? icon(glyph, 18) : ''}${esc(label)}</button>`;
@@ -118,7 +111,9 @@ const bytes = (n) =>
       ? Math.ceil(n / 1024) + (lang === 'ru' ? ' КБ' : ' KB')
       : (n / 1048576).toFixed(1) + (lang === 'ru' ? ' МБ' : ' MB');
 const datetime = (date) =>
-  new Date(+date - new Date(+date).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  new Date(Number(date) - new Date(Number(date)).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const plural = (n) =>
+  n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;
 function number(count, single, many = single + 's') {
   if (lang === 'ru') {
     const forms = {

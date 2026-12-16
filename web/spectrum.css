@@ -6,6 +6,8 @@
   --rose: #ff94b1;
   --iris: #a4afff;
   --tone: var(--violet);
+  --brand: var(--tone);
+  --accent: var(--tone);
 }
 [data-app='chat'] {
   --tone: var(--sky);
@@ -34,10 +36,6 @@
   --raised: #1b1529;
   --light: #302740;
   --sub: #bcb0d2;
-}
-:root {
-  --brand: var(--tone);
-  --accent: var(--tone);
 }
 body {
   transition: background 0.28s;
