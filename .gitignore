@@ -63,3 +63,9 @@ playwright-report/
 *.ipa.zip
 *.secrets
 *.token
+
+# Local performance inputs and raw trial outputs
+*.y4m
+*.parquet
+calls-measured.json
+/bench/raw/
