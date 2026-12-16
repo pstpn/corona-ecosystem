@@ -113,8 +113,18 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     const colors = [];
     for (const choice of await choices.all()) {
       await choice.click();
-      await page.waitForTimeout(220);
-      colors.push(await choice.evaluate((el) => getComputedStyle(el).backgroundColor));
+      assert.equal(await choice.getAttribute('aria-pressed'), 'true');
+      const { actual, expected } = await choice.evaluate(async (el) => {
+        // A busy renderer can still be interpolating after the nominal duration.
+        const transitions = el.getAnimations().filter((a) => a.transitionProperty === 'background-color');
+        await Promise.all(transitions.map((a) => a.finished));
+        const style = getComputedStyle(el);
+        const swatch = document.createElement('span').style;
+        swatch.backgroundColor = style.getPropertyValue('--reply').trim();
+        return { actual: style.backgroundColor, expected: swatch.backgroundColor };
+      });
+      assert.equal(actual, expected);
+      colors.push(actual);
     }
     assert.equal(new Set(colors).size, 3);
     await page.fill('#find-input', 'studio');
