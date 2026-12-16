@@ -42,6 +42,6 @@ go build -trimpath -o corona .
 go test ./...
 ```
 
-[Architecture](docs/architecture.md) · [API explorer](https://ecorona.space/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md)
+[Architecture](docs/architecture.md) · [API explorer](https://ecorona.space/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/publishing.md)
 
 [Release notes](docs/release.md) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Third-party notices](docs/notice.txt)

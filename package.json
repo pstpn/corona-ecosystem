@@ -10,7 +10,9 @@
     "format:check": "prettier --check .",
     "test": "bash scripts/check.sh",
     "test:browsers": "bash scripts/check.sh --browsers",
-    "site": "node scripts/site.mjs dist/site --web"
+    "site": "node scripts/site.mjs dist/site --web",
+    "release:draft": "node scripts/publish.mjs draft",
+    "pages:deploy": "node scripts/publish.mjs pages"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

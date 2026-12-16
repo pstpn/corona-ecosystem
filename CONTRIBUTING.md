@@ -41,3 +41,7 @@ The full lint script needs golangci-lint 2, Rust 1.89 with Clippy and rustfmt, P
 4. Summarize the visible result and list the platforms you tested. Mention any migration, permissions or compatibility considerations.
 
 Contributions use the project’s [Apache-2.0 license](LICENSE).
+
+## Publish a release or website update
+
+Maintainers can [prepare a release draft and deploy Pages](docs/publishing.md) from a checked commit. The website can also be updated independently. [Инструкция на русском](docs/ru/publishing.md).

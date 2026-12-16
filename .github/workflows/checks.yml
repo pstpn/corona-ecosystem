@@ -87,8 +87,8 @@ jobs:
           RACE: '1'
           PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-previous
         run: bash scripts/check.sh --browsers
-      - name: Build the public site
-        run: npm run site
+      - name: Verify the Pages build without publishing
+        run: npm run pages:deploy -- --dry-run
 
   packages:
     name: Archives and Docker

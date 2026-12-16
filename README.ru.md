@@ -42,6 +42,6 @@ go build -trimpath -o corona .
 go test ./...
 ```
 
-[Архитектура](docs/ru/architecture.md) · [Примеры API](https://ecorona.space/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](CONTRIBUTING.md)
+[Архитектура](docs/ru/architecture.md) · [Примеры API](https://ecorona.space/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](CONTRIBUTING.md) · [Публикация](docs/ru/publishing.md)
 
 [Что нового](docs/ru/release.md) · [Справка для чтения без интернета](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Сторонние лицензии](docs/notice.txt)
