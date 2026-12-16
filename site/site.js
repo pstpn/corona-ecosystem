@@ -210,7 +210,9 @@ function lightMotion() {
   ];
   const colorTargets = [one('.site-head .brand svg'), one('.hero [data-download]')];
   const stillImage = one('.fallback', host);
-  function holdColors(u) {
+  function holdColors(now) {
+    // A frame timestamp can precede the event that initiated a hold.
+    const u = paused ? 0 : Math.max(0, now - started) / 2350;
     const i = Math.floor(u) % inks.length,
       q = u - Math.floor(u),
       p = q * q * (3 - 2 * q);
@@ -238,7 +240,7 @@ function lightMotion() {
     if (!(draw && onscreen) && !(tourDraw && inTour)) {
       if (held && !paused) {
         if (now - prev > 1000 / 26) {
-          holdColors(Math.max(0, now - started) / 2350);
+          holdColors(now);
           prev = now;
         }
         kick();
@@ -259,7 +261,7 @@ function lightMotion() {
       charge += ((held ? 1 : 0) - charge) * blend;
       pulse *= Math.exp(-dt * 3.05);
     }
-    if (held) holdColors(paused ? 0 : (now - started) / 2350);
+    if (held) holdColors(now);
     const palette = lightColor(now, started, dt, held, paused);
     if (onscreen && draw) {
       draw(elapsed, x, y, charge, pulse, palette);
@@ -312,7 +314,7 @@ function lightMotion() {
     pointer = keyboard ? null : e.pointerId;
     if (!tourFrame?.contains(el)) contour(true, keyboard ? { target: host } : e);
     host.classList.add('holding');
-    holdColors(0);
+    holdColors(started);
     html.setAttribute('data-holding', '');
     if (keyboard) host.dispatchEvent(new CustomEvent('ring-key', { detail: 'down' }));
     else el.setPointerCapture(e.pointerId);

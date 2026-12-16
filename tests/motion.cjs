@@ -18,8 +18,11 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     });
     page.setDefaultTimeout(12000);
     const errors = [];
-    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('pageerror', (err) => errors.push(err.stack || err.message));
     await page.addInitScript(() => {
+      window.addEventListener('error', () => {
+        window.renderFailed = true;
+      });
       const draw = CanvasRenderingContext2D.prototype.clearRect;
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
         this.canvas.ticks = (this.canvas.ticks || 0) + 1;
@@ -29,6 +32,7 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
       const render = target.drawArrays;
       target.drawArrays = function (...args) {
         const result = render.apply(this, args);
+        if (args[0] === this.TRIANGLES && this.canvas.closest('.field-art.holding')) window.heldFrame = true;
         if (args[0] === this.TRIANGLES && !this.canvas.sampled) {
           const w = this.drawingBufferWidth,
             h = this.drawingBufferHeight;
@@ -54,6 +58,20 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     await page.waitForSelector('.field-art.ready');
     assert((await page.locator('.field-art canvas').evaluate((el) => el.edgePeak)) <= 2);
     const button = page.locator('.hero [data-download]');
+    // A pointer or key event can arrive between the browser sampling
+    // the frame timestamp and calling our renderer. Force that ordering.
+    await button.evaluate((el) => {
+      const now = performance.now.bind(performance);
+      try {
+        performance.now = () => now() + 1000;
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
+      } finally {
+        performance.now = now;
+      }
+    });
+    await page.waitForFunction(() => window.heldFrame || window.renderFailed);
+    assert.deepEqual(errors, []);
+    await button.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })));
     await button.hover({ position: { x: 12, y: 14 } });
     await page.waitForSelector('[data-magnet=button]');
     await page.mouse.down();
