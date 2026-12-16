@@ -6,7 +6,7 @@ Start with the [architecture](docs/architecture.md) and [local build](docs/build
 
 Include the operating system, Corona version, deployment method and steps to reproduce the issue. Explain what you expected and what happened. Use sample data in screenshots.
 
-For security issues, use the [private reporting process](security.md). Keep session cookies, invitations, setup codes, logs with personal data and signing material out of issues and patches.
+For security issues, use the [private reporting process](SECURITY.md). Keep session cookies, invitations, setup codes, logs with personal data and signing material out of issues and patches.
 
 ## Check a change
 
@@ -36,7 +36,7 @@ The full lint script needs golangci-lint 2, Rust 1.89 with Clippy and rustfmt, P
 ## Open a pull request
 
 1. Keep related changes together. For a bug fix, include a test that would have caught it.
-2. Update the English and Russian chapters together. Keep existing section links working and use lowercase filenames.
+2. Update the English and Russian chapters together. Edit shared UI translations in [locales/ru.json](locales/ru.json) and run `node scripts/locales.mjs`, then `node scripts/room.mjs`. Keep existing section links working and use lowercase names under `docs/` and uppercase names for root documents.
 3. Refresh the [generated files](docs/build.md#rebuild-generated-files) affected by your change. Run `python3 scripts/schema.py` after a database change.
 4. Summarize the visible result and list the platforms you tested. Mention any migration, permissions or compatibility considerations.
 

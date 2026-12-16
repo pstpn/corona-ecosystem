@@ -164,7 +164,7 @@ class Service(val origin: String, val token: String = "") {
     fun body(res: Response): ResponseBody {
         if (!res.isSuccessful) {
             val message = runCatching { Obj(res.body.string()).optString("error") }.getOrNull()
-            throw ServiceError(res.code, message ?: localCopy("Server returned an error."))
+            throw ServiceError(res.code, localCopy(message?.takeIf { it.isNotBlank() } ?: "Server returned an error."))
         }
         return res.body
     }

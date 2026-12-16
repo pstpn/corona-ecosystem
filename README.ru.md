@@ -2,7 +2,7 @@
 
 Чат, общие файлы, встречи и звонки на вашем сервере. Corona бесплатна, исходный код открыт. На одном сервере можно создать несколько групп. У каждой будет свой состав участников и своя история переписки.
 
-**[Попробовать в браузере](https://pstpn.github.io/corona-ecosystem/#tour/ru/chat)** · [Скачать](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Руководство](https://pstpn.github.io/corona-ecosystem/#ru/start) · [English](readme.md)
+**[Попробовать в браузере](https://ecorona.space/#tour/ru/chat)** · [Скачать](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Руководство](https://ecorona.space/#ru/start) · [English](README.md)
 
 ![Группа фотоклуба с каналами, ближайшими встречами и общими файлами](docs/screens/spaces.ru.jpg)
 
@@ -42,6 +42,6 @@ go build -trimpath -o corona .
 go test ./...
 ```
 
-[Архитектура](docs/ru/architecture.md) · [Примеры API](https://pstpn.github.io/corona-ecosystem/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](contributing.md)
+[Архитектура](docs/ru/architecture.md) · [Примеры API](https://ecorona.space/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](CONTRIBUTING.md)
 
 [Что нового](docs/ru/release.md) · [Справка для чтения без интернета](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Сторонние лицензии](docs/notice.txt)

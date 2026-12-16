@@ -11,6 +11,7 @@ clippy-driver --edition=2021 --test -D warnings search/lib.rs -o build/index-tes
 build/index-tests
 python3 scripts/schema.py --check
 node scripts/docs.mjs
+node scripts/locales.mjs --check
 node scripts/architecture.mjs --check
 ruff check bench scripts
 ruff format --check bench scripts

@@ -2,7 +2,7 @@
 
 Group chat, shared files, events and calls on your own server. Corona is free and open source. One server can host several groups, each with its own members and history.
 
-**[Try the tour](https://pstpn.github.io/corona-ecosystem/#tour/en/chat)** · [Download](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Guide](https://pstpn.github.io/corona-ecosystem/#en/start) · [Русский](readme.ru.md)
+**[Try the tour](https://ecorona.space/#tour/en/chat)** · [Download](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Guide](https://ecorona.space/#en/start) · [Русский](README.ru.md)
 
 ![A photo club’s space with channels, upcoming walks and shared files](docs/screens/spaces.jpg)
 
@@ -31,7 +31,7 @@ For a group you can return to on this computer, run `./start.sh` or `start.bat`.
 
 Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. [Search](docs/search.md) opens a result in its original channel.
 
-The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](security.md) before choosing a host.
+The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](SECURITY.md) before choosing a host.
 
 ## Build from source
 
@@ -42,6 +42,6 @@ go build -trimpath -o corona .
 go test ./...
 ```
 
-[Architecture](docs/architecture.md) · [API explorer](https://pstpn.github.io/corona-ecosystem/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](contributing.md)
+[Architecture](docs/architecture.md) · [API explorer](https://ecorona.space/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md)
 
 [Release notes](docs/release.md) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Third-party notices](docs/notice.txt)
