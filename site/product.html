@@ -4,7 +4,7 @@
    <h2 id="tour-title" data-ru="Попробуйте Corona">Try Corona</h2>
    <p data-ru="Напишите в чат фотоклуба Afterglow или отправьте снимок. Это демо, ваши изменения видны только в этой вкладке.">Join the Afterglow photo club for a demo. Send a message or share a shot. Your changes stay in this tab.</p>
   </div>
-  <noscript><p>Enable JavaScript to try the interactive tour. You can also <a href="@REPO@/releases/latest">download Corona</a> and run the local demo.</p></noscript>
+  <noscript><p><span data-ru="Для интерактивного обзора нужен JavaScript. Можно также">Enable JavaScript for the tour or</span> <a href="@REPO@/releases/latest" data-ru="скачать Corona">download Corona</a> <span data-ru="и попробовать демоверсию на компьютере.">and try the demo on your computer.</span></p></noscript>
   <div class="tour-frame" data-view="chat">
    <div class="tour-rail">
     <button type="button" class="demo-group"><svg aria-hidden="true" viewBox="0 0 100 100">@SYMBOL@</svg>Afterglow</button>
@@ -14,7 +14,7 @@
    <section role="tabpanel" tabindex="0" id="demo"></section>
   </div>
   <div class="tour-caption">
-   <a class="arrow-link" id="tour-doc" href="docs/index.html#en/chat"><span>Read the Chat guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a class="arrow-link" id="tour-doc" href="docs/index.html#en/chat"><span data-ru="О чате в документации">Read the Chat guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
    <button id="restart" type="button" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span data-ru="Сбросить демо">Reset demo</span></button>
   </div>
   <div id="tour-status" role="status" class="sr"></div>
@@ -44,35 +44,35 @@
   </div>
  </div>
 </section>
-<section class="questions" aria-labelledby="questions-title">
+<section class="questions" id="faq" aria-labelledby="questions-title">
  <div class="wrap">
   <div class="source-row">
-   <div><h2 id="questions-title" data-ru="О проекте">About Corona</h2>
+   <div><h2 id="questions-title" data-ru="Частые вопросы">Common questions</h2>
    <a class="button secondary" href="@REPO@/releases/latest" id="get-corona" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать Corona">Download Corona</span></a></div>
-   <div>
-    <details>
-      <summary data-ru="Сколько стоит Corona?">What does Corona cost?</summary>
-      <p data-ru="Corona бесплатна. Код доступен по лицензии Apache 2.0. Если вы арендуете сервер или покупаете домен, эти расходы остаются за вами.">Corona is free to use and modify under Apache 2.0. You cover any costs for a domain and hosting.</p>
+   <div class="answers">
+    <details data-topic="cost">
+      <summary data-ru="Сколько стоит Corona?">Is Corona free?</summary>
+      <p data-ru="Corona бесплатна. Код доступен по лицензии Apache 2.0. Если вы арендуете сервер или покупаете домен, эти расходы остаются за вами.">Yes. You can use and modify Corona for free under Apache 2.0. You pay only for hosting or a domain if you need them.</p>
       <a href="@REPO@/blob/main/LICENSE" data-ru="Условия лицензии">Read the license</a>
     </details>
-    <details>
-      <summary data-ru="Что видит администратор?">Who can read my messages?</summary>
-      <p data-ru="Администратор сервера может читать сохранённые сообщения и открывать файлы. Участники группы видят историю переписки. Выбирайте сервер, которому доверяете.">The server operator can read stored messages and files. New members can see their group’s shared history. Choose a host you trust.</p>
+    <details data-topic="privacy">
+      <summary data-ru="Кто видит мою переписку?">Who can read my messages?</summary>
+      <p data-ru="Администратор сервера может читать сохранённые сообщения и открывать файлы. Участники группы видят историю переписки. Выбирайте сервер, которому доверяете.">Members see the group’s history when they join. The server operator can read saved messages and files, so choose a host you trust.</p>
       <a data-doc="structure" href="docs/index.html#en/structure" data-ru="Архитектура и хранение данных">Architecture and storage</a>
     </details>
-    <details>
-      <summary data-ru="Можно подключиться из другой сети?">Can I join from another network?</summary>
-      <p data-ru="Да. Откройте приглашение с адресом HTTPS. Если сеть блокирует прямые звонки, владелец сервера может настроить TURN.">Yes. Open an invitation with a reachable HTTPS address. If your network blocks direct calls, the server operator can enable a TURN relay.</p>
+    <details data-topic="network">
+      <summary data-ru="Нужна ли общая сеть Wi-Fi?">Do we need the same Wi-Fi?</summary>
+      <p data-ru="Нет. Откройте ссылку-приглашение по HTTPS из любой сети, где доступен сервер. Если прямые звонки заблокированы, администратор может настроить TURN.">No. Open the group’s HTTPS invitation from any network that can reach the server. If direct calls are blocked, the host can use a TURN relay.</p>
       <a data-doc="relay" href="docs/index.html#en/relay" data-ru="Как настроить звонки">Set up calls</a>
     </details>
-    <details>
+    <details data-topic="mobile">
       <summary data-ru="Как открыть Corona на телефоне?">How do I use it on my phone?</summary>
-      <p data-ru="Откройте приглашение в Safari или Chrome. Через меню браузера можно добавить Corona на главный экран. Исходный код приложений для iOS и Android доступен на GitHub.">Open your server in a mobile browser. The iOS and Android projects are on GitHub if you want to build and sign the native apps.</p>
+      <p data-ru="Откройте приглашение в Safari или Chrome. Через меню браузера можно добавить Corona на главный экран. Исходный код приложений для iOS и Android доступен на GitHub.">Open the invitation in Safari or Chrome and add Corona to your Home Screen. You can also build the native apps from source.</p>
       <a href="@REPO@/tree/main/ios">iOS</a><a href="@REPO@/tree/main/android">Android</a>
     </details>
-    <details>
+    <details data-topic="integrations">
       <summary data-ru="Какие сервисы можно подключить?">Which services can I connect?</summary>
-      <p data-ru="Подпишитесь на календарь группы, получайте уведомления GitHub в канале или подключите клиент MCP с доступом на чтение. Владелец группы может отозвать доступ.">Subscribe to your group calendar, route GitHub updates to a channel or use the read-only MCP connector. Group owners can revoke each connection.</p>
+      <p data-ru="Подпишитесь на календарь группы, получайте уведомления GitHub в канале или подключите клиент MCP с доступом на чтение. Владелец группы может отозвать доступ.">Subscribe to the group calendar, send GitHub updates to a channel, or connect an MCP client with read-only access.</p>
       <a data-doc="connect" href="docs/index.html#en/connect" data-ru="Настроить интеграции">Set up integrations</a>
     </details>
    </div>
@@ -80,7 +80,7 @@
  </div>
 </section>
 </main>
-<footer class="site-foot">
+<footer class="site-foot" id="closing">
  <div class="wrap">
   <a class="wordmark" href="#top" aria-label="Corona"><svg aria-hidden="true"><use href="#sun"/></svg>Corona</a>
   <div class="resources">
@@ -100,6 +100,13 @@
  </div>
  <button type="button" class="sunrise" aria-label="Hold to lift the corona"><canvas></canvas></button>
 </footer>
+<dialog id="contents" aria-label="Navigation">
+  <div class="menu-inner">
+    <div class="sheet-head"><span class="menu-title" data-ru="Меню">Menu</span><button class="dismiss" type="button" data-dismiss><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <nav id="chapters"></nav>
+    <div class="menu-foot"><a href="@REPO@" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a><button type="button" data-choose><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать">Download</span></button></div>
+  </div>
+</dialog>
 <dialog id="downloads" aria-labelledby="download-title">
  <div class="sheet-head"><h2 id="download-title" data-ru="Скачать Corona">Download Corona</h2><button class="dismiss" type="button" data-dismiss><svg aria-hidden="true"><use href="#close"/></svg></button></div>
  <div id="packages"></div>

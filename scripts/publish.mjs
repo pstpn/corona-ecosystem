@@ -134,7 +134,7 @@ function pages() {
   const host = new URL(html.match(/<link rel="canonical" href="([^"]+)"/)[1]).hostname;
   const names = fs.readdirSync(out, { recursive: true }).sort();
   const allow =
-    /^(?:\.nojekyll|index\.html|favicon\.ico|openapi\.json|share\.jpg|docs\/index\.html|media\/(?:index\.wasm|[a-z0-9.-]+\.(?:jpg|png|md|webp)))$/;
+    /^(?:\.nojekyll|(?:ru\/)?(?:docs\/)?index\.html|favicon\.ico|openapi\.json|share\.jpg|robots\.txt|sitemap\.xml|media\/(?:index\.wasm|onest-cyrillic\.woff2|[a-z0-9.-]+\.(?:jpg|png|md|webp)))$/;
   const files = [];
   for (const name of names) {
     const item = fs.lstatSync(path.join(out, name));
@@ -147,6 +147,11 @@ function pages() {
   for (const required of [
     'index.html',
     'docs/index.html',
+    'ru/index.html',
+    'ru/docs/index.html',
+    'robots.txt',
+    'sitemap.xml',
+    'media/onest-cyrillic.woff2',
     'openapi.json',
     'favicon.ico',
     'media/index.wasm',

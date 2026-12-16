@@ -1,6 +1,6 @@
 'use strict';
 // Local ambient sound. No device input or network access.
-function ringSound(button, surface, translate) {
+function ringSound(button, surface, translate, viewOptions) {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!button || !surface || !Audio) {
     if (button) button.hidden = true;
@@ -372,10 +372,10 @@ function ringSound(button, surface, translate) {
   });
   on(document, 'visibilitychange', () => sync().catch(failed));
   on(document, 'site-language', setLabel);
-  const view = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
+  const view = new IntersectionObserver((entries) => {
+    visible = entries.at(-1).isIntersecting;
     sync().catch(failed);
-  });
+  }, viewOptions);
   view.observe(surface);
   function destroy() {
     if (disposed) return;

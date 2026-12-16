@@ -1,0 +1,102 @@
+// Intercept every request, including the public hostname. Exercise the
+// output of the Pages build without starting a server or using the network.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { chromium } = require('playwright');
+
+const host = 'https://ecorona.space';
+const routes = ['/', '/ru/', '/docs/', '/ru/docs/'];
+const output = fs.mkdtempSync(path.join(os.tmpdir(), 'corona-pages-'));
+const read = (name) => fs.readFileSync(path.join(output, name), 'utf8');
+
+async function run() {
+  execFileSync(process.execPath, ['scripts/site.mjs', output, '--web']);
+  assert.match(read('robots.txt'), /^Sitemap: https:\/\/ecorona\.space\/sitemap\.xml$/m);
+  const locations = [...read('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locations.sort(), routes.map((r) => host + r).sort());
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || undefined,
+    args: ['--disable-webgl', '--mute-audio'],
+  });
+  const errors = [];
+  try {
+    const context = await browser.newContext({
+      locale: 'ru',
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+    });
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      const name = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+      const file = path.join(output, name);
+      if (url.origin !== host || !file.startsWith(output + path.sep) || !fs.existsSync(file)) {
+        errors.push(url.pathname);
+        return route.abort();
+      }
+      return route.fulfill({ path: file });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(7500);
+    page.on('pageerror', (err) => errors.push(err.message));
+    for (const route of routes) {
+      const isGuide = route.includes('docs/');
+      const lang = route.startsWith('/ru/') ? 'ru' : 'en';
+      const section = isGuide ? 'docs/' : '';
+      const original = read(route + 'index.html');
+      assert(original.includes('<html lang="' + lang + '"'));
+      assert(!original.includes('noindex'));
+      assert(original.includes('<link rel="canonical" href="' + host + route + '">'));
+      assert(
+        original.includes('<link rel="alternate" hreflang="ru" href="' + host + '/ru/' + section + '">')
+      );
+      assert(original.includes('<link rel="alternate" hreflang="en" href="' + host + '/' + section + '">'));
+      const graph = JSON.parse(original.match(/<script id="page-graph"[^>]+>(.*?)<\/script>/)[1])['@graph'];
+      const entry = graph.find((item) => item['@type'] === 'WebPage');
+      assert.equal(entry.url, host + route);
+      assert.equal(entry.inLanguage, lang);
+      assert.equal(/[А-Яа-я]/.test(entry.description), lang === 'ru');
+      await page.goto(host + route);
+      assert.equal(await page.title(), entry.name);
+      assert.equal(await page.locator('link[rel=canonical]').count(), 1);
+      assert.equal(await page.getAttribute('html', 'lang'), lang);
+      assert.equal(await page.locator('h1:visible').count(), 1);
+      if (isGuide) {
+        assert.equal(await page.locator('article[lang="' + lang + '"]').count(), 18);
+        await page.goto(host + route + '#' + lang + '/install/mobile');
+        await page.waitForSelector('article[data-slug=install]:visible');
+        await page.click('#language');
+        await page.waitForSelector('article[data-slug=install]:visible');
+        assert.equal(new URL(page.url()).pathname, lang === 'ru' ? '/docs/' : '/ru/docs/');
+      } else {
+        const app = graph.find((item) => item['@type'] === 'SoftwareApplication');
+        assert.equal(app.offers.price, '0');
+        assert.equal(await page.getAttribute('.release', 'href'), app.downloadUrl);
+        assert.equal(await page.getAttribute('.legal a', 'href'), app.license);
+        assert.equal(await page.getAttribute('#tour-doc', 'href'), route + 'docs/#' + lang + '/chat');
+        await page.fill('#line', 'Keep the draft');
+        await page.click('#lang');
+        const other = lang === 'ru' ? '/' : '/ru/';
+        assert.equal(await page.inputValue('#line'), 'Keep the draft');
+        assert.equal(new URL(page.url()).pathname, other);
+        assert.equal(await page.getAttribute('link[rel=canonical]', 'href'), host + other);
+        assert.equal(await page.getAttribute('meta[property="og:url"]', 'content'), host + other);
+      }
+    }
+    await page.goto(host + '/docs/index.html#ru/host');
+    await page.waitForSelector('article[data-slug=host]:visible');
+    assert.equal(page.url(), host + '/ru/docs/#ru/host');
+    assert.deepEqual(errors, []);
+    console.log('Static pages, both languages, downloads, alternate links, metadata and legacy URLs passed');
+  } finally {
+    await browser.close();
+  }
+}
+run()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => fs.rmSync(output, { recursive: true, force: true }));

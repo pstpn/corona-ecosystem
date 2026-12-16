@@ -20,6 +20,46 @@ function preference(key, otherwise) {
   }
 }
 const releaseURL = 'https://github.com/pstpn/corona-ecosystem/releases';
+// The portable download uses one document. On the web each language also
+// has its own static entry point and can be shared without a fragment.
+const editions = one('#editions') ? JSON.parse(one('#editions').textContent) : null;
+function guideURL(path, locale = lang) {
+  const prefix = editions ? editions[locale].path + 'docs/' : 'docs/index.html';
+  return prefix + '#' + locale + '/' + path;
+}
+function setEdition() {
+  const target = editions[lang];
+  const other = editions[say('ru', 'en')];
+  const link = one('#lang');
+  link.href = other.path;
+  link.lang = link.hreflang = other.lang;
+  html.dataset.edition = lang;
+  if (location.protocol !== 'file:' && location.pathname !== target.path) {
+    const hash = location.hash.replace(/^#tour\/(en|ru)\//, '#tour/' + lang + '/');
+    history.replaceState(history.state, '', target.path + location.search + hash);
+  }
+  if (document.title === target.title && one('link[rel=canonical]').href === target.url) return;
+  document.title = target.title;
+  one('link[rel=canonical]').href = target.url;
+  one('meta[name=description]').content = target.description;
+  for (const name of ['title', 'description', 'url', 'locale', 'image:alt', 'locale:alternate']) {
+    one('meta[property="og:' + name + '"]').content =
+      name === 'image:alt' ? target.alt : name === 'locale:alternate' ? other.locale : target[name];
+  }
+  for (const key of ['title', 'description', 'image:alt'])
+    one('meta[name="twitter:' + key + '"]').content = key === 'image:alt' ? target.alt : target[key];
+  const schema = one('#page-graph');
+  const data = JSON.parse(schema.textContent);
+  const page = data['@graph'].find((item) => item['@type'] === 'WebPage');
+  Object.assign(page, {
+    '@id': target.url + '#page',
+    url: target.url,
+    name: target.title,
+    description: target.description,
+    inLanguage: lang,
+  });
+  schema.textContent = JSON.stringify(data);
+}
 function switchLanguage(choice) {
   lang = choice === 'ru' ? 'ru' : 'en';
   html.lang = lang;
@@ -27,37 +67,30 @@ function switchLanguage(choice) {
     n.dataset.en ??= n.textContent;
     n.textContent = say(n.dataset.en, n.dataset.ru);
   }
-  for (const n of all('[data-doc]')) n.href = 'docs/index.html#' + lang + '/' + n.dataset.doc;
+  for (const n of all('[data-doc]')) n.href = guideURL(n.dataset.doc);
   one('#lang span').textContent = say('RU', 'EN');
   one('#lang').setAttribute('aria-label', say('RU · Русский', 'EN · English'));
   one('.menu').setAttribute('aria-label', say('Menu', 'Меню'));
   one('#nav').setAttribute('aria-label', say('Navigation', 'Навигация'));
-  document.title = say(
-    'Corona · Self-hosted chat for small groups',
-    'Corona · Чат для группы на вашем сервере'
-  );
+  if (editions) setEdition();
+  else
+    document.title = say(
+      'Corona · Self-hosted chat for small groups',
+      'Corona · Чат для группы на вашем сервере'
+    );
   document.dispatchEvent(new Event('site-language'));
 }
-one('#lang').onclick = () => {
+if (editions)
+  window.addEventListener('popstate', () => {
+    const desired = location.pathname.startsWith('/ru/') ? 'ru' : 'en';
+    if (lang !== desired) switchLanguage(desired);
+  });
+one('#lang').onclick = (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
   switchLanguage(say('ru', 'en'));
   remember('lang', lang);
 };
-function menu(open) {
-  one('#nav').classList.toggle('open', open);
-  one('.menu').setAttribute('aria-expanded', String(open));
-  one('.menu use').setAttribute('href', open ? '#close' : '#more');
-}
-one('.menu').onclick = () => menu(!one('#nav').classList.contains('open'));
-document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('.site-head')) menu(false);
-});
-one('#nav').addEventListener('click', () => menu(false));
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && one('#nav').classList.contains('open')) {
-    menu(false);
-    one('.menu').focus();
-  }
-});
 // Sample the rounded perimeter once, then displace its normal at the contact point.
 // The two waves travel in opposite directions and die away on release.
 function edgeMotion(button) {
@@ -178,6 +211,8 @@ function tabMark() {
     link.href = canvas.toDataURL('image/png');
   };
 }
+// Ignore the strip hidden behind the fixed navigation.
+const ringViewport = { rootMargin: '-72px 0px 0px' };
 function lightMotion() {
   const paintTab = tabMark();
   const tourFrame = one('.tour-frame');
@@ -188,7 +223,8 @@ function lightMotion() {
     elapsed = 0.48,
     prev = 0,
     frame = 0,
-    onscreen = true;
+    onscreen = false,
+    initialized = false;
   let paused = reduce.matches;
   let x = 0,
     y = 0,
@@ -231,12 +267,17 @@ function lightMotion() {
     paintTab(ink, edge);
   }
   function kick() {
-    if (!frame && ((draw && onscreen) || (tourDraw && inTour) || held) && !document.hidden)
+    if (
+      !frame &&
+      ((draw && onscreen) || (tourDraw && inTour) || held) &&
+      !document.hidden &&
+      !document.querySelector('dialog[open]')
+    )
       frame = requestAnimationFrame(tick);
   }
   function tick(now) {
     frame = 0;
-    if (document.hidden) return;
+    if (document.hidden || document.querySelector('dialog[open]')) return;
     if (!(draw && onscreen) && !(tourDraw && inTour)) {
       if (held && !paused) {
         if (now - prev > 1000 / 26) {
@@ -247,7 +288,7 @@ function lightMotion() {
       }
       return;
     }
-    if (!paused && now - prev < 1000 / 26 - 1) {
+    if (!paused && now - prev < 1000 / 30 - 1) {
       kick();
       return;
     }
@@ -267,10 +308,15 @@ function lightMotion() {
       draw(elapsed, x, y, charge, pulse, palette);
       host.classList.add('ready');
     }
-    if (inTour && tourDraw) tourDraw(elapsed, x, y, charge, pulse, palette);
+    if (inTour && tourDraw) {
+      tourDraw(elapsed, x, y, charge, pulse, palette);
+      // Keep the poster visible until the first frame has actually been drawn.
+      if (miniature.clientWidth && miniature.clientHeight) miniature.toggleAttribute('data-lit', true);
+    }
     if (!paused) kick();
   }
   function attach() {
+    initialized = true;
     try {
       draw = makeLight(canvas, host, { poster: true });
     } catch {
@@ -364,7 +410,8 @@ function lightMotion() {
   }
   for (const el of [host, one('.site-head .brand'), one('.hero [data-download]'), one('.demo-group')])
     bindRing(el);
-  const tourView = new IntersectionObserver(([entry]) => {
+  const tourView = new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
     if (entry.target !== miniature) return;
     inTour = entry.isIntersecting;
     if (inTour && !tourDraw && !paused) {
@@ -375,7 +422,7 @@ function lightMotion() {
       }
     }
     miniature.hidden = false;
-    miniature.toggleAttribute('data-lit', !!tourDraw);
+    if (!tourDraw) miniature.removeAttribute('data-lit');
     kick();
   });
   miniature.onwebglcontextlost = (event) => {
@@ -392,6 +439,7 @@ function lightMotion() {
     tourView.disconnect();
     inTour = false;
     miniature.remove();
+    miniature.removeAttribute('data-lit');
     if (!e.detail) return;
     bindRing(e.detail);
     e.detail.append(miniature);
@@ -408,26 +456,28 @@ function lightMotion() {
     host.classList.remove('ready');
   };
   canvas.onwebglcontextrestored = attach;
-  new IntersectionObserver(([entry]) => {
-    onscreen = entry.isIntersecting;
-    kick();
-  }).observe(host);
+  new IntersectionObserver((entries) => {
+    onscreen = entries[entries.length - 1].isIntersecting;
+    if (onscreen && !initialized && !paused) attach();
+    else kick();
+  }, ringViewport).observe(host);
   new ResizeObserver(kick).observe(host);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) end();
     else kick();
   });
   document.addEventListener('site-color', kick);
+  document.addEventListener('layer-change', kick);
   reduce.onchange = () => {
     paused = reduce.matches;
+    if (onscreen && !paused && !initialized) attach();
     if (miniature.isConnected && !paused && !tourDraw) {
       tourView.disconnect();
       tourView.observe(miniature);
     }
     kick();
   };
-  attach();
 }
 all('.site-head .brand svg path').forEach((path, index) => path.style.setProperty('--n', index));
 lightMotion();
-ringSound(one('.ambience'), one('.field-art'), say);
+ringSound(one('.ambience'), one('.field-art'), say, ringViewport);

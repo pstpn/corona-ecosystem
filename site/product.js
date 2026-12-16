@@ -77,53 +77,67 @@ function tabs(node, options, selected, panelId, activate) {
 function choosePackage(system = osName()) {
   const d = one('#downloads'),
     list = one('#packages');
-  const row = (asset, name, desc) =>
-    `<a href="${baseRelease + asset}" class="package"><span><strong>${name}</strong><small>${desc}</small></span>${svg('download')}</a>`;
-  const desktop =
-    row('corona-mac.zip', say('Mac app', 'Приложение для Mac'), 'macOS 14+ · Apple silicon + Intel') +
-    `<p>${say('Move Corona to Applications. macOS may warn that it can’t verify the developer.', 'Перенесите Corona в папку «Программы». macOS может предупредить, что не удалось проверить разработчика.')} <a href="docs/index.html#${lang}/install/mac">${say('Installation help', 'Как установить')}</a></p>`;
-  const phone = `<h3>${say('iPhone, iPad and Android', 'iPhone, iPad и Android')}</h3>
-  <p>${say('Open your invitation in Safari or Chrome. You can add Corona to your Home Screen from the browser menu.', 'Откройте приглашение в Safari или Chrome. Через меню браузера можно добавить Corona на главный экран.')}</p>
-  <div class="sources"><a href="docs/index.html#${lang}/install/mobile">${say('Phone setup', 'Как войти с телефона')} ${svg('right')}</a></div>`;
-  let os = ['darwin', 'windows', 'linux'].includes(system) ? system : 'linux';
-  const server = `<h3>${say('Portable server', 'Сервер из архива')}</h3>
- <div id="os-options" role="tablist" aria-label="${say('Operating system', 'Операционная система')}"></div><div role="tabpanel" id="binaries"></div>
- <p><a href="docs/index.html#${lang}/install/portable">${say('Which archive do I need?', 'Какой архив выбрать?')}</a></p>`;
-  const sections =
-    system === 'mobile'
-      ? [phone, desktop, server]
-      : system === 'darwin'
-        ? [desktop, server, phone]
-        : [server, desktop, phone];
-  list.innerHTML =
-    sections.map((content) => `<div>${content}</div>`).join('') +
-    `<p class="verify">v@VERSION@ · <a href="${baseRelease}sha256sums.txt">SHA-256</a> · <a href="${releaseURL}/tag/v@VERSION@">${say('All downloads', 'Все файлы')}</a></p>`;
-  const select = (id) => {
-    os = id;
-    const systems = { darwin: 'macOS', windows: 'Windows', linux: 'Linux' };
-    tabs(one('#os-options'), Object.entries(systems), os, 'binaries', (v) => {
-      select(v);
-      one('#binaries-' + v).focus({ preventScroll: true });
-    });
-    const chip = (arch) =>
+  const row = (asset, name, desc, primary = false) =>
+    `<a href="${baseRelease + asset}" class="package${primary ? ' suggested' : ''}"><span><strong>${name}</strong><small>${desc}</small></span>${svg('download')}</a>`;
+  const labels = { darwin: 'Mac', windows: 'Windows', linux: 'Linux', mobile: say('Mobile', 'Телефон') };
+  const link = (chapter, label) => `<a href="${guideURL('install/' + chapter)}">${label} ${svg('right')}</a>`;
+  list.innerHTML = `<div role="tablist" id="os-options" aria-label="${say('Device', 'Устройство')}"></div><div role="tabpanel" id="binaries"></div>
+    <p class="verify"><a href="${releaseURL}/tag/v@VERSION@">v@VERSION@ ${svg('external')}</a><a href="${baseRelease}sha256sums.txt">SHA-256</a></p>`;
+  const section = one('#binaries');
+  function select(id, focus = false) {
+    tabs(one('#os-options'), Object.entries(labels), id, 'binaries', (v) => select(v, true));
+    const previous = section.offsetHeight;
+    const OS = id === 'darwin' ? 'macOS' : labels[id];
+    const cpu = (arch) =>
       row(
-        'corona-' + os + '-' + arch + '.zip',
-        systems[os] + ' · ' + (arch === 'arm64' ? 'ARM64' : 'x86-64'),
-        arch === 'arm64'
-          ? os === 'darwin'
+        'corona-' + id + '-' + arch + '.zip',
+        OS + ' · ' + (arch === 'amd64' ? 'x86-64' : 'ARM64'),
+        (arch === 'arm64'
+          ? id === 'darwin'
             ? 'Apple silicon'
-            : 'ARM64'
-          : os === 'darwin'
+            : 'Arm'
+          : id === 'darwin'
             ? 'Intel'
-            : 'Intel / AMD'
+            : 'Intel / AMD') + ' · ZIP',
+        arch === 'amd64' && id !== 'darwin'
       );
-    one('#binaries').innerHTML =
-      os === 'darwin' ? chip('arm64') + chip('amd64') : chip('amd64') + chip('arm64');
-  };
-  select(os);
+    if (id === 'mobile')
+      section.innerHTML = `<h3>${say('iPhone, iPad and Android', 'iPhone, iPad и Android')}</h3>
+      <p>${say('Open your invitation in Safari or Chrome, then add Corona to your Home Screen.', 'Откройте приглашение в Safari или Chrome и добавьте Corona на главный экран.')}</p>
+      ${link('mobile', say('How to join on a phone', 'Как войти с телефона'))}
+      <p>${say('Build the native app from source', 'Исходный код приложений')}</p>
+      <div class="sources"><a href="${homeRepo}/tree/main/ios">iOS ${svg('external')}</a><a href="${homeRepo}/tree/main/android">Android ${svg('external')}</a></div>`;
+    else if (id === 'darwin')
+      section.innerHTML = `${row('corona-mac.zip', say('Download for Mac', 'Скачать для Mac'), 'macOS 14+ · Apple silicon & Intel', true)}
+       <p>${say('Unzip the app and move it to Applications. If macOS blocks it, see the installation guide.', 'Распакуйте архив и перенесите Corona в «Программы». В инструкции описано, что делать, если macOS блокирует запуск.')}</p>
+       ${link('mac', say('Mac installation guide', 'Как установить на Mac'))}
+       <details class="server-files"><summary>${say('Server only', 'Только сервер')}${svg('down')}</summary><div>${cpu('arm64')}${cpu('amd64')}</div></details>`;
+    else
+      section.innerHTML = `<h3>${say('Portable server', 'Сервер из архива')}</h3>
+      <p>${say('Choose the processor of the computer that will host your group.', 'Выберите процессор компьютера, на котором будет работать сервер.')}</p>
+      ${cpu('amd64')}${cpu('arm64')}${link('portable', say('How to start the server', 'Как запустить сервер'))}`;
+    if (focus) {
+      one('#binaries-' + id).focus({ preventScroll: true });
+      if (!reduce.matches) {
+        const h = section.offsetHeight;
+        section.getAnimations().forEach((a) => a.cancel());
+        section.animate(
+          [
+            { opacity: 0.46, height: previous + 'px' },
+            { opacity: 1, height: h + 'px' },
+          ],
+          { duration: 280, easing: 'cubic-bezier(.16,.76,.32,1)' }
+        );
+      }
+    }
+  }
+  select(Object.hasOwn(labels, system) ? system : 'darwin');
   d.showModal();
   d.scrollTop = 0;
 }
+one('#downloads').addEventListener('close', () => {
+  if (!one('#downloads').open) one('#packages').replaceChildren();
+});
 const download = one('.hero [data-download]');
 download.setAttribute('aria-haspopup', 'dialog');
 for (const link of [download, one('#get-corona')])
@@ -133,7 +147,7 @@ for (const link of [download, one('#get-corona')])
     choosePackage();
   });
 for (const d of all('dialog')) {
-  one('[data-dismiss]', d).onclick = () => d.close();
+  one('[data-dismiss]', d).onclick = () => dismissLayer(d);
   d.onclick = (event) => {
     if (event.target !== d) return;
     const r = d.getBoundingClientRect();
@@ -143,7 +157,7 @@ for (const d of all('dialog')) {
       event.clientY < r.top ||
       event.clientY > r.bottom
     )
-      d.close();
+      dismissLayer(d);
   };
 }
 let profile = { windows: 'local', linux: 'service', darwin: 'mac', mobile: 'mac' }[osName()];
@@ -158,7 +172,7 @@ function install(id, focus = false) {
         'Скачайте приложение для Mac с чипом Apple или Intel. Понадобится macOS 14 или новее.'
       ),
       steps: say(
-        'Unzip the archive and drag Corona to Applications. Open the app and choose Join or sign in, or start a group on this Mac.',
+        'Unzip the archive and drag Corona to Applications. Open Corona to join an existing server or create a group on your Mac.',
         'Распакуйте архив и перетащите Corona в папку «Программы». Откройте приложение и нажмите «Войти» или создайте группу на этом Mac.'
       ),
       route: 'install/mac',
@@ -255,7 +269,7 @@ function install(id, focus = false) {
   one('#shell-name').textContent = method.shell || '';
   const note = one('#install-note');
   note.textContent = method.steps + ' ';
-  note.append(el('a', { href: 'docs/index.html#' + lang + '/' + method.route }, method.link));
+  note.append(el('a', { href: guideURL(method.route) }, method.link));
   resetCopy();
   if (focus && !reduce.matches)
     one('#instructions').animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 165 });
@@ -573,7 +587,7 @@ function renderView() {
     if (posts.length > 3) thread.scrollTop = thread.scrollHeight;
   }
   const guide = one('#tour-doc');
-  guide.href = 'docs/index.html#' + lang + '/' + view;
+  guide.href = guideURL(view);
   one('span', guide).textContent = say(
     'Read the ' + screenTitle(view) + ' guide',
     'Руководство · ' + screenTitle(view)
@@ -613,7 +627,13 @@ function selectView(id, focus = false, route = true) {
     );
     effect.onfinish = () => indicator.remove();
     panel.getAnimations().forEach((a) => a.cancel());
-    panel.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 180 });
+    panel.animate(
+      [
+        { opacity: 0.55, transform: 'translate' + axis + '(' + Math.sign(delta) * 9 + 'px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 255, easing: 'cubic-bezier(.16,1,.3,1)' }
+    );
   }
   if (route) history.replaceState(null, '', '#tour/' + lang + '/' + id);
 }
@@ -708,7 +728,7 @@ one('#restart').onclick = () => {
 function routeToTour() {
   const [target, l, product] = location.hash.slice(1).split('/');
   if (languages.includes(target)) {
-    location.replace('docs/index.html' + location.hash);
+    location.replace(guideURL(location.hash.slice(4), target));
     return;
   }
   if (target === 'tour') {
@@ -724,5 +744,9 @@ document.addEventListener('site-language', () => {
 });
 addEventListener('hashchange', routeToTour);
 view = products.includes(initial[2]) ? initial[2] : 'chat';
-switchLanguage(languageHint || preference('lang', navigator.language.startsWith('ru') ? 'ru' : 'en'));
+switchLanguage(
+  languageHint ||
+    html.dataset.edition ||
+    preference('lang', navigator.language.startsWith('ru') ? 'ru' : 'en')
+);
 routeToTour();

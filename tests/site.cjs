@@ -79,6 +79,11 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
             'dialog[open]',
             '.speakers',
             '.source-row',
+            '.faq-switch',
+            '.faq-panels',
+            '.faq-index',
+            '.answer-text',
+            '.menu-inner',
             '.legal',
             '#install-tabs',
             '.finder',
@@ -224,12 +229,17 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await page.fill('#find-input', '');
         await page.click('#call-path-relay');
         await visible('.signal[data-route=relay]');
-        assert.match(await page.textContent('#path-caption'), /TURN/);
+        assert.equal(await page.getAttribute('#call-path', 'aria-labelledby'), 'call-path-relay');
+        assert.equal(await page.getAttribute('#call-path-relay', 'aria-selected'), 'true');
+        assert.equal(
+          await page.locator('#calls #path-caption,#calls .signal-hint,#calls [data-doc]').count(),
+          0
+        );
         await page.keyboard.press('ArrowLeft');
         await visible('.signal[data-route=direct]');
         assert.equal(await page.locator('#try-calls').getAttribute('href'), '#tour/' + l + '/calls');
         assert.equal(
-          await page.locator('.scene-links [data-doc]').getAttribute('href'),
+          await page.locator('.site-foot [data-doc="structure/full"]').getAttribute('href'),
           'docs/index.html#' + l + '/structure/full'
         );
         await fit('call routes');
@@ -249,10 +259,43 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         }
         await page.locator('#host').scrollIntoViewIfNeeded();
         await shot('install-' + l);
-        for (const summary of await page.locator('summary').all()) {
-          await summary.click();
-          await fit('faq');
-          await summary.click();
+        const split = w >= 800;
+        const topics = ['cost', 'privacy', 'network', 'mobile', 'integrations'];
+        const hues = new Set();
+        if (w < 1000) {
+          await page.click('.menu');
+          await visible('#contents[open]');
+          await fit('navigation');
+          await page.click('#chapters [href="#faq"]');
+          await page.waitForSelector('#contents[open]', { state: 'detached' });
+        } else await page.click('#nav [href="#faq"]');
+        await page.waitForURL(/#faq$/);
+        const heading = await page.locator('#questions-title').boundingBox();
+        assert(heading.y >= 55 && heading.y < 240, 'Skip the fixed header when opening questions');
+        for (const key of topics) {
+          const label = page.locator(split ? '#topic-' + key : '.answers [data-topic="' + key + '"] summary');
+          if (split || (await label.getAttribute('aria-expanded')) !== 'true') await label.click();
+          const answer = page.locator('#answer-' + key);
+          await answer.waitFor({ state: 'visible' });
+          assert.equal(await label.getAttribute(split ? 'aria-selected' : 'aria-expanded'), 'true');
+          assert.equal(await page.locator('.answer-text:visible').count(), 1);
+          assert.equal(/[А-Яа-я]/.test(await answer.locator('h3').textContent()), l === 'ru');
+          const tint = await label.locator('.topic-art').evaluate((n) => getComputedStyle(n).color);
+          assert.equal(tint, await label.evaluate((n) => getComputedStyle(n).color));
+          hues.add(tint);
+          await fit('faq ' + key);
+        }
+        assert.equal(hues.size, topics.length);
+        if (split) {
+          await page.focus('#topic-integrations');
+          await page.keyboard.press('ArrowDown');
+          assert.equal(await page.evaluate(() => document.activeElement.id), 'topic-cost');
+          await visible('#panel-cost');
+          await page.keyboard.press('End');
+          await visible('#panel-integrations');
+        } else {
+          await page.click('.answers [data-topic="integrations"] summary');
+          assert.equal(await page.locator('.answers [open]').count(), 0);
         }
         await page.click('#get-corona');
         await page.waitForSelector('#downloads[open]');

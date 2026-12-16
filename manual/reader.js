@@ -28,7 +28,18 @@ function save(key, value) {
   } catch {}
 }
 const choose = (en, ru) => (language === 'ru' ? ru : en);
-const preferred = prefers('language', navigator.language.startsWith('ru') ? 'ru' : 'en');
+// Public editions have language-specific URLs. Downloads and self-hosted
+// guides keep both languages in the same document.
+const hostedEdition = document.documentElement.dataset.edition;
+const guideTitle = document.title;
+const preferred = hostedEdition || prefers('language', navigator.language.startsWith('ru') ? 'ru' : 'en');
+function guideEditionURL(lang) {
+  return hostedEdition ? (lang === 'ru' ? '/ru/docs/' : '/docs/') : '';
+}
+function alternateChapter(path) {
+  const next = choose('ru', 'en');
+  one('#language').href = guideEditionURL(next) + '#' + next + '/' + path;
+}
 function diagrams() {
   const dark = document.documentElement.classList.contains('dark');
   for (const img of all('article img[data-dark]')) {
@@ -155,6 +166,7 @@ for (const a of all('article')) {
     specLink.download = 'corona-openapi.json';
   }
   const server =
+    !hostedEdition &&
     /^https?:$/.test(location.protocol) &&
     !['ecorona.space', 'www.ecorona.space'].includes(location.hostname) &&
     /^\/docs\/?$/.test(location.pathname);
@@ -171,7 +183,8 @@ for (const a of all('article')) {
   const route = screens[slug];
   if (route && (server || ['spaces', 'chat', 'drive', 'events', 'calls'].includes(slug))) {
     const lang = a.lang;
-    const url = server ? '/' + route : 'https://ecorona.space/#tour/' + lang + '/' + route;
+    const base = hostedEdition ? (lang === 'ru' ? '/ru/' : '/') : 'https://ecorona.space/';
+    const url = server ? '/' + route : base + '#tour/' + lang + '/' + route;
     const title = server
       ? lang === 'ru'
         ? 'Открыть в Corona'
@@ -238,6 +251,10 @@ function reset() {
 }
 function display() {
   const [l, original, section, subview] = location.hash.slice(1).split('/');
+  if (hostedEdition && (l === 'ru' || l === 'en') && l !== hostedEdition) {
+    location.replace(guideEditionURL(l) + location.hash);
+    return;
+  }
   const oldSections = {
     structure: ['overview', 'message', 'disk', 'memory', 'media', 'capacity'],
     host: ['overview', 'compose', 'proxy', 'systemd', 'systemd', 'operations'],
@@ -350,15 +367,17 @@ function display() {
   link.onclick = () => clipboard(permalink(lastGuide), link);
   print.onclick = () => window.print();
 
-  const other = choose('ru', 'en');
   one('#language').textContent = choose('RU', 'EN');
   hint(one('#language'), choose('RU · Русский', 'EN · English'));
-  one('#language').href = '#' + other + '/' + currentPath;
+  alternateChapter(currentPath);
   one('.word').href = '#' + language + '/start';
   input.placeholder = choose('Search guide', 'Найти в справке');
   input.setAttribute('aria-label', input.placeholder);
   one('kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
-  document.title = one('h1', activeArticle).textContent + ' · Corona';
+  document.title =
+    hostedEdition && (!location.hash || location.hash === '#' + language + '/start')
+      ? guideTitle
+      : one('h1', activeArticle).textContent + ' · Corona';
   const entries = all('nav[lang="' + language + '"] a[data-target]');
   const idx = pages.indexOf(activeArticle);
   all('nav a').forEach((a) => a.removeAttribute('aria-current'));

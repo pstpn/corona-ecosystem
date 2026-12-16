@@ -1,5 +1,6 @@
 // Build the standalone product site with the guide from the matching executable.
 import fs from 'node:fs';
+import { webPages } from './search-pages.mjs';
 import { pearl } from './mark.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -56,7 +57,7 @@ const mediaFile = (name, mime, filename = path.basename(name)) => {
   const relative = 'media/' + filename;
   fs.mkdirSync(path.join(folder, 'media'), { recursive: true });
   fs.copyFileSync(path.join(root, name), path.join(folder, relative));
-  return relative;
+  return '/' + relative;
 };
 const media = {
   index: mediaFile('search/index.wasm', 'application/wasm'),
@@ -83,7 +84,7 @@ const tokens = {
   SCENES: text('site/scenes.html'),
   NIGHT: night,
   RESPONSIVE: publish
-    ? `sizes="100vw" srcset="${media.previews['north-light-820']} 820w, ${night} 1600w"`
+    ? `hidden fetchpriority="low" sizes="100vw" srcset="${media.previews['north-light-820']} 820w, ${night} 1600w"`
     : '',
   STYLE: [
     text('site/site.css'),
@@ -95,6 +96,7 @@ const tokens = {
     text('web/sound.css'),
     text('site/product.css'),
     text('site/scenes.css'),
+    text('site/experience.css'),
   ].join('\n'),
   JS: [
     text('web/src/sound.js'),
@@ -105,12 +107,15 @@ const tokens = {
     text('manual/indexer.js'),
     text('site/motion.js'),
     text('site/scenes.js'),
+    text('site/cursor.js'),
+    text('site/controls.js'),
   ].join('\n'),
   SYMBOL: symbol,
   TAB: mediaFile('site/pearl-tab.png', 'image/png'),
   TOUCH: mediaFile('web/assets/app-192.png', 'image/png', 'pearl-touch.png'),
-  LATIN: b64('manual/fonts/onest-latin.woff2'),
-  CYR: b64('manual/fonts/onest-cyrillic.woff2'),
+  // Keep the first render independent of an extra font request.
+  LATIN: 'data:font/woff2;base64,' + b64('manual/fonts/onest-latin.woff2'),
+  CYR: mediaFile('manual/fonts/onest-cyrillic.woff2', 'font/woff2'),
   HALO: mediaFile('manual/corona.webp', 'image/webp', 'pearl-tour.webp'),
   FIELD: mediaFile('site/pearl.webp', 'image/webp'),
   FONTS: text('manual/fonts/onest.txt'),
@@ -124,13 +129,11 @@ for (const [key, value] of Object.entries(tokens)) html = html.split('@' + key +
 assert(!/@[A-Z]+@/.test(html), 'Unresolved site token');
 const guide = run('manual'),
   api = run('openapi');
-fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
-for (const [file, body] of Object.entries({
-  '.nojekyll': '',
-  'index.html': html,
-  'docs/index.html': guide,
-  'openapi.json': api,
-})) {
+const pages = publish
+  ? webPages(html, guide.toString(), version, tokens.REPO)
+  : { 'index.html': html, 'docs/index.html': guide };
+for (const [file, body] of Object.entries({ '.nojekyll': '', ...pages, 'openapi.json': api })) {
+  fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
   fs.writeFileSync(path.join(folder, file), body);
 }
 fs.copyFileSync(path.join(root, 'site/share.jpg'), path.join(folder, 'share.jpg'));
@@ -147,4 +150,12 @@ if (publish) {
   icon.writeUInt32LE(icon.length, 18);
   fs.writeFileSync(path.join(folder, 'favicon.ico'), Buffer.concat([icon, png]));
 }
-console.log('Corona', version, '· site', Buffer.byteLength(html), 'bytes · guide', guide.length, 'bytes');
+console.log(
+  'Corona',
+  version,
+  '· site',
+  Buffer.byteLength(pages['index.html']),
+  'bytes · guide',
+  Buffer.byteLength(pages['docs/index.html']),
+  'bytes'
+);

@@ -22,6 +22,8 @@ const entries = {
     'manual/indexer.js',
     'site/motion.js',
     'site/scenes.js',
+    'site/cursor.js',
+    'site/controls.js',
   ],
   manual: [...read('manual.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(([, file]) => 'manual/' + file),
 };

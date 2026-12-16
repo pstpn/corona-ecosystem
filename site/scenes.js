@@ -222,125 +222,40 @@ function groupFinder() {
       return;
     e.preventDefault();
     input.focus({ preventScroll: true });
-    input.scrollIntoView({ block: 'center' });
+    input.scrollIntoView({ block: 'center', behavior: reduce.matches ? 'instant' : 'smooth' });
   });
   document.addEventListener('site-language', () => refresh(true));
   document.addEventListener('tour-content', (e) => refresh(e.detail === 'reset'));
   refresh();
   const observer = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry.isIntersecting) return;
+    (entries) => {
+      if (!entries.at(-1).isIntersecting) return;
       observer.disconnect();
+      one('.night', root).hidden = false;
       prepare();
     },
-    { rootMargin: '250px' }
+    { rootMargin: '580px' }
   );
   observer.observe(root);
 }
 
-// Two ends of the same bundle. The relay draws both halves through a third
-// point. The wave travels once per interaction, then leaves a still trace.
+// Interpolate the media path while switching between direct and relayed calls.
 function callRoutes() {
   const node = one('.signal'),
-    dock = one('#path-tabs'),
-    canvas = one('canvas', node);
-  const ctx = canvas.getContext('2d');
-  const caption = one('#path-caption');
-  let kind = 'direct',
-    amount = 0,
-    startValue = 0,
-    began = 0;
-  const width = () => node.clientWidth;
-  function plot({ time, pressure, x, echo }, now) {
-    if (!ctx) return;
-    const elapsed = reduce.matches ? 2200 : Math.max(0, now - began);
-    const target = Number(kind === 'relay');
-    amount = target + (startValue - target) * Math.pow(1 - Math.min(1, elapsed / 620), 3);
-    const t = Math.min(1, elapsed / 2200);
-    const w = width(),
-      h = node.clientHeight;
-    if (!w || !h) return;
-    const d = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1500000 / (w * h)));
-    const W = Math.round(w * d),
-      H = Math.round(h * d);
-    if (canvas.width !== W || canvas.height !== H) {
-      canvas.width = W;
-      canvas.height = H;
-    }
-    ctx.setTransform(d, 0, 0, d, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const margin = one('.left', node).offsetWidth / 2 + 1;
-    const span = w - margin * 2;
-    const steps = Math.max(120, Math.ceil(span / 4.5));
-    const tau = Math.PI * 2;
-    const amp = Math.min(h * 0.327, span * 0.206);
-    const base = h * 0.52;
-    const pulse = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
-    ctx.globalCompositeOperation = 'lighter';
-    const color = ctx.createLinearGradient(margin, 0, w - margin, 0);
-    color.addColorStop(0, '#83cfff');
-    color.addColorStop(0.24, '#92b9ef');
-    color.addColorStop(0.5, kind === 'direct' ? '#dce4f9' : '#90e3c9');
-    if (pressure > 0)
-      color.addColorStop(0.06 + x * 0.88, 'rgba(255,255,255,' + (0.72 + 0.28 * pressure) + ')');
-    color.addColorStop(0.78, '#9bafff');
-    color.addColorStop(1, '#c7caff');
-    ctx.strokeStyle = color;
-    ctx.lineWidth = w < 520 ? 0.72 : 0.89;
-    const count = w < 520 ? 54 : 86;
-    const field = Array.from({ length: steps + 1 }, (_, j) => {
-      const u = j / steps,
-        m = Math.sin(u * Math.PI);
-      const envelope = m ** 0.68;
-      const route = -h * 0.265 * amount * m ** 3;
-      const throat = 1 - amount * Math.exp(-600 * (u - 0.5) ** 2);
-      const pinch = pressure * Math.exp(-68 * (u - x) ** 2);
-      const release = echo * Math.exp(-240 * (Math.abs(u - x) - (1 - echo) * 0.82) ** 2);
-      const raw = Math.min(
-        amp * envelope * throat * (1 - 0.82 * pinch + 0.18 * release),
-        (base + route - 4) * 0.68
-      );
-      const twist =
-        tau *
-        (u * 1.35 +
-          0.24 * Math.sin(tau * u * 1.84 + 0.51 * Math.sin(time * 0.52)) +
-          pulse * 0.1 * Math.cos(tau * u) +
-          0.044 * Math.sin(19 * u - time * 0.81) +
-          0.12 * pinch);
-      const extra = 0.66 + 0.24 * Math.cos(tau * u * 2.7 + 0.3 + 0.59 * Math.sin(time * 0.89));
-      return {
-        x: margin + u * span,
-        y: base + route,
-        main: raw * extra,
-        twist,
-        shoulder: raw * 0.18 * Math.cos(13 * u + 0.5 + time * 0.48),
-        pulse: Math.exp(-200 * (u - t) ** 2) * pulse,
-      };
-    });
-    for (let i = 0; i < count; i++) {
-      const n = i / (count - 1),
-        k = 2 * n - 1;
-      const phase = tau * (n + 0.095 * Math.cos(9 * n)) + pulse * 0.62 + time * 0.56;
-      ctx.beginPath();
-      for (const point of field) {
-        const { x, main, twist, shoulder } = point;
-        const y =
-          point.y +
-          main *
-            (0.82 * Math.sin(twist + phase) + 0.17 * Math.sin(2.4 * twist - 3 * phase) + 0.075 * k) *
-            (1 + 0.3 * point.pulse) +
-          shoulder * Math.sin(phase * 3.1);
-        ctx.lineTo(x, y);
-      }
-      ctx.globalAlpha =
-        0.12 + 0.2 * (0.5 + 0.5 * Math.sin(6 * n + 1 + time * 0.4)) + pressure * 0.065 + echo * 0.08;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    dock = one('#path-tabs');
+  let draw;
+  let amount = 0,
+    kind = 'direct',
+    began = 0,
+    startValue = 0;
+  function plot(ctx, view, now, frozen) {
+    const t = frozen ? 1 : waveClamp((now - began) / 480);
+    amount = waveMix(startValue, Number(kind === 'relay'), t * t * (3 - 2 * t));
+    draw ??= ribbon();
+    draw(ctx, view, amount);
   }
   const refresh = kineticSurface(node, plot, [
-    'Hold to send a pulse',
+    'Hold to send a pulse through the call',
     'Удерживайте, чтобы отправить импульс',
   ]);
   function show(id, focus = false) {
@@ -356,27 +271,25 @@ function callRoutes() {
       'call-path',
       (key) => show(key, true)
     );
+    const ways = [
+      '<path d="M5 10h14"/><circle cx="3" cy="10" r="2"/><circle cx="21" cy="10" r="2"/>',
+      '<path d="m4 14 6-7m4 0 6 7"/><circle cx="3" cy="15" r="2"/><circle cx="21" cy="15" r="2"/><circle cx="12" cy="5" r="2"/>',
+    ];
+    all('button', dock).forEach((el, i) =>
+      el.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 24 20">' + ways[i] + '</svg>')
+    );
     dock.setAttribute('aria-label', say('Media path', 'Передача звука и видео'));
-    caption.textContent =
-      id === 'relay'
-        ? say(
-            'When a direct connection fails, a TURN relay can forward the encrypted stream.',
-            'Если устройства не могут соединиться напрямую, ретранслятор TURN передаёт зашифрованный поток между ними.'
-          )
-        : say(
-            'The server connects the participants. Audio and video travel directly between devices.',
-            'Сервер помогает установить связь. Звук и видео передаются с устройства на устройство.'
-          );
     const tryCalls = one('#try-calls');
     tryCalls.href = '#tour/' + lang + '/calls';
     tryCalls.onclick = (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (location.hash === tryCalls.hash) {
-        event.preventDefault();
-        routeToTour();
-      }
+      event.preventDefault();
+      if (location.hash !== tryCalls.hash) history.pushState(null, '', tryCalls.hash);
+      selectView('calls', false, false);
+      document.dispatchEvent(new CustomEvent('follow-call', { detail: event.detail === 0 }));
     };
     if (focus) one('#call-path-' + id).focus({ preventScroll: true });
+    dock.dataset.route = id;
     began = performance.now();
     startValue = amount;
     refresh();

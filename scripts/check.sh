@@ -37,6 +37,7 @@ if [[ "${1:-}" = "--browsers" ]]; then
     BROWSER=$engine node tests/hold.cjs
   done
   node tests/motion.cjs
+  node tests/site-web.cjs
   node tests/hosted.cjs
   node tests/private.cjs
   if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then node tests/mixed-calls.cjs; fi

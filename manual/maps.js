@@ -546,7 +546,7 @@ function tableExplorer(article, selected) {
       const route = 'structure/database/' + name;
       history.replaceState(null, '', '#' + language + '/' + route);
       lastGuide = route;
-      one('#language').href = '#' + choose('ru', 'en') + '/' + route;
+      alternateChapter(route);
       picker.focus({ preventScroll: true });
     };
     picker.onchange = () => jump(picker.value);

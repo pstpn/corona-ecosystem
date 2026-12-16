@@ -365,7 +365,7 @@ function renderTrace(container, type, view = 'live') {
       const hash = '#' + language + '/trace/' + type + '/' + value;
       history.replaceState(null, '', hash);
       one('#trace-mode').href = hash;
-      one('#language').href = '#' + choose('ru', 'en') + '/trace/' + type + '/' + value;
+      alternateChapter('trace/' + type + '/' + value);
       stop();
       show();
     },
@@ -584,7 +584,7 @@ function renderTrace(container, type, view = 'live') {
   }
   update();
   if (ctx.view !== 'live') {
-    one('#language').href = '#' + choose('ru', 'en') + '/trace/' + type + '/' + ctx.view;
+    alternateChapter('trace/' + type + '/' + ctx.view);
   }
   return () => clearTimeout(timer);
 }

@@ -1,8 +1,4 @@
 /* The group search and connection preview share the width of the tour. */
-#find,
-#calls {
-  scroll-margin-top: calc(0px - var(--nav));
-}
 .find {
   position: relative;
   isolation: isolate;
@@ -257,170 +253,6 @@
   text-underline-offset: 5px;
   text-decoration-color: #9fcbff;
 }
-.connections {
-  background: #090a10;
-  border-bottom: 1px solid var(--line);
-}
-.connections > .wrap {
-  min-height: max(640px, 100svh);
-  padding-block: clamp(56px, 8svh, 108px);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.connections .spread {
-  margin: 0;
-  align-items: center;
-}
-.connections .spread p {
-  color: var(--fg);
-  max-width: 510px;
-}
-.connections h2 {
-  max-width: 9em;
-  letter-spacing: -0.04em;
-}
-.connection-demo {
-  margin: clamp(32px, 5svh, 72px) 0;
-}
-#path-tabs {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 23px;
-}
-#path-tabs button {
-  position: relative;
-  font-size: 16px;
-  min-height: 44px;
-  color: var(--muted);
-}
-#path-tabs button[aria-selected='true'] {
-  color: var(--ink);
-}
-#path-tabs button::after {
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: currentColor;
-  content: '';
-  transform: scaleX(0);
-  transition: transform 0.23s var(--ease);
-}
-#path-tabs button[aria-selected='true']::after {
-  transform: scaleX(1);
-}
-.signal,
-.sunrise {
-  width: 100%;
-  display: block;
-  position: relative;
-  touch-action: pan-y;
-  -webkit-touch-callout: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: crosshair;
-}
-.signal:focus-visible,
-.sunrise:focus-visible {
-  outline-offset: -4px;
-}
-.signal {
-  position: relative;
-  margin-block: 12px;
-  height: clamp(235px, 36svh, 410px);
-  isolation: isolate;
-  contain: layout paint;
-}
-.signal canvas {
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
-.signal-node,
-.relay-node {
-  position: absolute;
-  width: clamp(61px, 6.5vw, 99px);
-  aspect-ratio: 1;
-  top: 52%;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  background: #0b0e16;
-  border: 1px solid #536684;
-  border-radius: 50%;
-  color: #a8d7ff;
-}
-.signal-node svg,
-.relay-node svg {
-  width: 42%;
-  height: 42%;
-  stroke-width: 1.7;
-}
-.signal > span {
-  transition:
-    color 280ms,
-    border-color 280ms;
-}
-.signal.holding > span {
-  color: #e5f4ff;
-  border-color: #b6d6f1;
-}
-.signal-node.left {
-  left: 1px;
-}
-.signal-node.right {
-  right: 1px;
-  border-color: #646f94;
-  color: #c0caff;
-}
-.relay-node {
-  left: 50%;
-  top: 25.5%;
-  transform: translate(-50%, -50%) scale(0.6);
-  opacity: 0;
-  color: #abf0d7;
-  border-color: #538374;
-  transition:
-    transform 0.35s var(--ease),
-    opacity 0.24s;
-}
-.relay-node span {
-  position: absolute;
-  font-size: 14px;
-  color: #bae3d8;
-  bottom: -30px;
-}
-.signal[data-route='relay'] .relay-node {
-  transform: translate(-50%, -50%) scale(1);
-  opacity: 1;
-  transition-delay: 0.11s;
-}
-#path-caption {
-  font-size: clamp(17px, 1.4vw, 20px);
-  font-weight: 430;
-  line-height: 1.48;
-  text-align: center;
-  max-width: 52ch;
-  min-height: 3em;
-  margin: 0 auto;
-  text-wrap: pretty;
-  color: #cfd3e0;
-}
-.scene-links {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 30px;
-  padding-top: clamp(16px, 3vw, 34px);
-}
-.scene-links .arrow-link {
-  font-size: 16px;
-  min-height: 44px;
-}
 #install-tabs {
   gap: clamp(15px, 2.4vw, 34px);
 }
@@ -492,9 +324,6 @@
   .find-copy p {
     max-width: 360px;
   }
-  .connections > .wrap {
-    min-height: min(100svh, 950px);
-  }
 }
 @media (max-width: 900px) {
   .finder {
@@ -511,9 +340,6 @@
   #search-label {
     padding: 0 18px;
     min-height: 66px;
-  }
-  .signal {
-    height: clamp(245px, 30vw, 340px);
   }
 }
 @media (max-width: 760px) {
@@ -566,40 +392,6 @@
   }
   #find-input {
     font-size: 17px;
-  }
-  .connections > .wrap {
-    min-height: min(100svh, 805px);
-    padding: 62px 0 48px;
-  }
-  .connection-demo {
-    margin: 25px 0 36px;
-  }
-  #path-tabs {
-    justify-content: start;
-  }
-  #path-caption {
-    font-size: 16px;
-    text-align: left;
-    min-height: 4.5em;
-  }
-  .signal {
-    height: clamp(164px, 44vw, 246px);
-    margin: 7px 0;
-  }
-  .signal-node,
-  .relay-node {
-    width: 52px;
-  }
-  .relay-node span {
-    font-size: 12px;
-    bottom: -24px;
-  }
-  .scene-links {
-    gap: 4px 18px;
-    align-items: start;
-  }
-  .scene-links .arrow-link {
-    font-size: 15px;
   }
   #instructions {
     min-height: 0;
@@ -655,16 +447,6 @@
   .finder-suggestions {
     gap: 12px;
   }
-  .signal-node,
-  .relay-node {
-    width: 42px;
-  }
-  .scene-links {
-    flex-direction: column;
-  }
-  #path-caption {
-    min-height: 6em;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .hero-head h1 span {
@@ -695,12 +477,10 @@
   .hero .button.secondary:hover svg {
     transform: translateY(3px);
   }
-  .nav > a,
   .resources > a {
     position: relative;
     width: fit-content;
   }
-  .nav > a::after,
   .resources > a::after {
     position: absolute;
     inset: auto 0 4px;
@@ -711,16 +491,289 @@
     background: currentColor;
     transition: transform 0.22s var(--ease);
   }
-  .nav > a:hover::after,
   .resources > a:hover::after {
     transform: scaleX(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .relay-node,
-  #path-tabs button::after,
   #find-results button > svg,
   #search-label {
     transition: none;
   }
+}
+
+/* Calls */
+.connections {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 0;
+  background: #08090f;
+}
+.connections > .wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: min(960px, calc(100svh - var(--header-h)));
+  padding-block: clamp(38px, 6.2svh, 90px) clamp(47px, 7svh, 90px);
+  gap: 20px;
+}
+.connections .spread {
+  margin: 0;
+  align-items: center;
+}
+.connections .spread p {
+  color: var(--fg);
+  max-width: 31ch;
+  font-size: clamp(17px, 1.43vw, 21px);
+  line-height: 1.48;
+}
+.connections .spread h2 {
+  max-width: 9em;
+  font-size: clamp(49px, 5.6vw, 82px);
+  letter-spacing: -0.04em;
+  font-weight: 510;
+}
+.connections .spread h2:lang(ru) {
+  font-size: clamp(40px, 4.35vw, 65px);
+}
+.connections .connection-demo {
+  margin: 0;
+  position: relative;
+}
+#path-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-content: center;
+  isolation: isolate;
+  width: fit-content;
+  margin-inline: auto;
+  gap: 0;
+  padding: 4px;
+  background: #181920;
+  border-radius: 25px;
+}
+#path-tabs:before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  background: var(--tint);
+  border-radius: 20px;
+  transition: transform 0.45s var(--out);
+  z-index: -1;
+}
+#path-tabs[data-route='relay']:before {
+  transform: translateX(100%);
+}
+#path-tabs button {
+  min-width: 120px;
+  padding: 0 20px;
+  min-height: 39px;
+  font-size: 15px;
+  font-weight: 520;
+  gap: 9px;
+  border-radius: 22px;
+  color: #bdbfc9;
+  transition: color 0.28s var(--out);
+}
+#path-tabs button svg {
+  width: 22px;
+  height: 18px;
+  stroke-width: 1.6;
+}
+#path-tabs button:hover {
+  color: white;
+}
+#path-tabs button[aria-selected='true'] {
+  color: #121521;
+}
+.signal,
+.sunrise {
+  width: 100%;
+  display: block;
+  position: relative;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+  contain: paint;
+}
+.signal:focus-visible,
+.sunrise:focus-visible {
+  outline-offset: -4px;
+}
+.signal,
+.sunrise,
+.field-art {
+  -webkit-tap-highlight-color: transparent;
+}
+.signal {
+  isolation: isolate;
+  contain: layout paint;
+  margin: clamp(5px, 1.2svh, 16px) auto;
+  height: clamp(258px, min(38svh, 33vw), 452px);
+}
+.signal-node.left {
+  left: 1px;
+}
+.signal-node.right {
+  right: 1px;
+}
+.signal > .signal-node,
+.signal > .relay-node {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  top: 50%;
+  --diam: clamp(58px, 6.1vw, 88px);
+  width: var(--diam);
+  background: radial-gradient(circle at 54% 46%, #212835 0%, #10141e 73%);
+  border: 0;
+  color: var(--motion-ink);
+  transition:
+    opacity 0.32s,
+    transform 0.52s var(--out),
+    color 0.25s;
+}
+.signal > .signal-node::before,
+.signal > .relay-node::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1px;
+  background: conic-gradient(from 180deg, #ffffff22, var(--motion-ink), #ffffff22 70%, #ffffff22);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+.signal > .signal-node.right::before {
+  transform: rotate(180deg);
+}
+.signal > .signal-node.right {
+  color: var(--motion-other);
+}
+.signal > .relay-node {
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%) scale(0.6);
+  opacity: 0;
+  z-index: 2;
+  color: #a0efd4;
+  --motion-ink: #a0efd4;
+  background: radial-gradient(circle, #102525, #0c131c 75%);
+}
+.signal[data-route='relay'] .relay-node {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  transition-delay: 0.11s;
+}
+.relay-node span {
+  position: absolute;
+  color: #bae3d8;
+  bottom: -24px;
+  letter-spacing: 0.045em;
+  font-size: 12px;
+  font-weight: 560;
+}
+.signal-node svg,
+.relay-node svg {
+  width: 38%;
+  height: 38%;
+  stroke-width: 1.6;
+}
+.signal.holding .signal-node {
+  transform: translateY(-50%) scale(0.94);
+  color: #fff;
+}
+#try-calls {
+  align-self: center;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 490;
+  gap: 9px;
+}
+#try-calls svg {
+  transition: transform 0.35s var(--out);
+}
+#try-calls:hover svg {
+  transform: translateX(3px);
+}
+@media (max-width: 760px) {
+  .connections > .wrap {
+    min-height: auto;
+    padding: 43px 0 49px;
+    gap: 21px;
+  }
+  .connections .spread p {
+    margin: 14px auto 0 0;
+    max-width: 37ch;
+    font-size: 17px;
+  }
+  .connections .spread h2,
+  .connections .spread h2:lang(ru) {
+    font-size: clamp(38px, 8.7vw, 54px);
+  }
+  .signal {
+    height: clamp(158px, min(38svh, 58vw), 290px);
+    margin-block: 8px;
+  }
+  .signal > .signal-node,
+  .signal > .relay-node {
+    --diam: clamp(43px, 11vw, 59px);
+  }
+  #path-tabs button {
+    min-width: 0;
+    padding: 0 15px;
+    min-height: 40px;
+    font-size: 14px;
+    gap: 7px;
+  }
+  #path-tabs button:lang(ru) {
+    padding: 0 11px;
+  }
+  #path-tabs button svg {
+    width: 18px;
+  }
+  #try-calls {
+    font-size: 15px;
+  }
+}
+@media (max-width: 385px) {
+  #path-tabs button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  #path-tabs button svg {
+    display: none;
+  }
+}
+.sunrise {
+  height: clamp(170px, 22vw, 465px);
+  margin-top: 0;
+}
+.signal canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  mask-image:
+    linear-gradient(to bottom, transparent, #000 8%, #000 92%, transparent),
+    linear-gradient(to right, transparent, #000 11%, #000 89%, transparent);
+  mask-composite: intersect;
+}
+.sunrise canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  mask-image: linear-gradient(to bottom, transparent, #000 13%);
 }

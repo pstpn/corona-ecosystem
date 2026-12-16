@@ -132,7 +132,7 @@ function headingActions(key, lang) {
       history.replaceState(null, '', link.hash);
       lastGuide = key;
       one('#guide-mode').href = link.hash;
-      one('#language').href = '#' + choose('ru', 'en') + '/' + key;
+      alternateChapter(key);
     }
     const view = one('.sequence')?.dataset.view;
     const fragment =

@@ -79,11 +79,34 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     await page.waitForTimeout(430);
     await page.mouse.up();
     assert.equal(await page.locator('dialog[open]').count(), 0);
+    const checkPointer = async (selector, state = 'action') => {
+      const control = page.locator(selector).first();
+      await control.scrollIntoViewIfNeeded();
+      const bounds = await control.boundingBox();
+      const x = Math.round(bounds.x + bounds.width * 0.32),
+        y = Math.round(bounds.y + bounds.height * 0.55);
+      await page.mouse.move(x, y);
+      const pointer = page.locator('.pearl-pointer[data-on="' + state + '"] .pointer-core');
+      await pointer.waitFor({ state: 'visible' });
+      const mark = await pointer.boundingBox();
+      assert(
+        Math.abs(mark.x + mark.width / 2 - x) < 1.5 && Math.abs(mark.y + mark.height / 2 - y) < 1.5,
+        'Cursor stability on ' + selector
+      );
+      if (state === 'action') assert.equal(await control.getAttribute('data-magnet'), 'button');
+    };
+    await checkPointer('.hero .button.secondary');
+    await button.click();
+    await page.waitForSelector('#downloads[open]');
+    await checkPointer('#binaries-linux');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#downloads[open]', { state: 'detached' });
     await page.goto(site + '#tour/en/spaces');
     await page.waitForSelector('.artwork canvas[data-lit]');
     assert((await page.locator('.artwork canvas').evaluate((el) => el.edgePeak)) <= 2);
     await page.click('#demo-chat');
     await page.fill('#line', 'hello');
+    await checkPointer('#line', 'text');
     assert.equal(await page.locator('#line').evaluate((el) => getComputedStyle(el).outlineStyle), 'none');
     await page.click('#demo-events');
     const choices = page.locator('[data-walk="0"]');
@@ -116,6 +139,10 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
       await page.mouse.up();
       await page.waitForSelector('.signal.holding', { state: 'detached' });
     }
+    await checkPointer('#topic-mobile');
+    await page.click('#topic-mobile');
+    await page.waitForSelector('#panel-mobile:not([hidden])');
+    await checkPointer('.legal a');
     await page.locator('.sunrise').focus();
     await page.locator('.sunrise').scrollIntoViewIfNeeded();
     await page.keyboard.down('Space');
@@ -129,6 +156,8 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     assert((await tick('.sunrise')) > foot);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(320);
+    await page.mouse.move(150, 205);
+    assert.equal(await page.locator('.has-pearl-pointer').count(), 0);
     const still = await tick('.sunrise');
     await page.waitForTimeout(320);
     assert.equal(await tick('.sunrise'), still);

@@ -23,7 +23,7 @@
 <link id="tab-mark" rel="icon" type="image/png" sizes="64x64" href="@TAB@">
 <link rel="apple-touch-icon" sizes="192x192" href="@TOUCH@">
 <style>@STYLE@</style>
-<noscript><style>#tour-tabs,.tour-frame,.tour-caption,#lang,.menu,.ambience,.install>div+div,.finder,.connection-demo,.find-copy p,#try-calls{display:none!important}.find .wrap,.connections>.wrap,.tour{min-height:0}.find .wrap{padding-top:40vh}.find-copy{grid-column:1/-1}.scene-links{margin-top:32px}</style></noscript>
+<noscript><style>.night[hidden]{display:block!important}#tour-tabs,.tour-frame,.tour-caption,html:not([data-edition]) #lang,.menu,.ambience,.install>div+div,.finder,.connection-demo,.find-copy p,#try-calls,.sunrise,.tour .spread p{display:none!important}.find .wrap,.connections>.wrap,.tour{min-height:0}.find .wrap{padding-top:40vh}.find-copy{grid-column:1/-1}.site-foot{padding-bottom:32px}</style></noscript>
 </head>
 <body>
 <svg class="definitions" width="0" height="0" aria-hidden="true">
@@ -50,12 +50,13 @@
     <a href="#find" data-ru="Поиск">Search</a>
     <a href="#calls" data-ru="Звонки">Calls</a>
     <a href="#host" data-ru="Установка">Install</a>
+    <a href="#faq" data-ru="Вопросы">FAQ</a>
     <a href="docs/index.html#en/start" data-doc="start"><span data-ru="Документация">Docs</span><svg aria-hidden="true"><use href="#external"/></svg></a>
   </nav>
   <div class="head-links">
-   <button id="lang" type="button" aria-label="RU · Русский"><svg aria-hidden="true"><use href="#globe"/></svg><span>RU</span></button>
+   <a id="lang" href="ru/" lang="ru" hreflang="ru" aria-label="RU · Русский"><svg aria-hidden="true"><use href="#globe"/></svg><span>RU</span></a>
    <a class="repo" href="@REPO@" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
-   <button class="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false"><svg aria-hidden="true"><use href="#more"/></svg></button>
+   <button class="menu" aria-label="Menu" aria-controls="contents" aria-haspopup="dialog" aria-expanded="false"><span data-ru="Меню">Menu</span><i></i></button>
   </div>
  </div>
 </header>
@@ -63,9 +64,9 @@
 <section class="hero hero-product" data-enter>
  <div class="wrap">
    <div class="hero-head">
-    <h1><span data-ru="Групповой чат">Group chat</span> <span data-ru="на вашем сервере.">on your server.</span></h1>
+    <h1><span data-ru="Групповой чат">Group chat</span> <span data-ru="на своём сервере.">on your server.</span></h1>
     <div class="intro">
-     <p data-ru="Переписка, файлы, встречи и звонки в одном приложении. Corona бесплатна, её код открыт.">Share files, make plans and call your group from the same chat. Free and open source.</p>
+     <p data-ru="Делитесь файлами, планируйте встречи и созванивайтесь в одном чате. Corona бесплатна, исходный код открыт.">Share files, plan events and make video calls with your group. Corona is free and open source.</p>
      <div class="actions">
       <a class="button primary" href="@REPO@/releases/latest" data-download><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать Corona">Download Corona</span><svg class="edge" aria-hidden="true"><rect rx="11" stroke="none"/><path/><path/></svg></a>
       <a class="button secondary" href="#tour"><span data-ru="Посмотреть">Take a tour</span><svg aria-hidden="true"><use href="#down"/></svg></a>
