@@ -80,13 +80,13 @@ func (g *guest) handler(addr string) http.Handler {
 			}
 			headers.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 			headers.Set("X-Content-Type-Options", "nosniff")
-			if res.StatusCode != 200 {
+			if res.StatusCode != http.StatusOK {
 				return nil
 			}
 			path := res.Request.URL.Path
 			if path == prefix+"/login" || path == prefix+"/register" || path == prefix+"/demo" {
 				var v map[string]any
-				defer res.Body.Close()
+				defer closeResource(res.Body)
 				if err := json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&v); err != nil {
 					return err
 				}
@@ -115,7 +115,7 @@ func (g *guest) handler(addr string) http.Handler {
 				headers.Set("Content-Length", strconv.Itoa(len(b)))
 			} else if path == prefix+"/me" && g.desk != nil && res.ContentLength > 0 && res.ContentLength < 256*1024 {
 				payload, e := io.ReadAll(res.Body)
-				res.Body.Close()
+				closeResource(res.Body)
 				if e != nil {
 					return e
 				}
@@ -149,13 +149,13 @@ func (g *guest) handler(addr string) http.Handler {
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(502)
+			w.WriteHeader(http.StatusBadGateway)
 			_ = send(w, obj{"error": "Cannot reach the paired server. Check Nearby and the host address."})
 		}}
 	static := website()
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != addr {
-			http.Error(w, "Invalid host.", 421)
+			http.Error(w, "Invalid host.", http.StatusMisdirectedRequest)
 			return
 		}
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -181,7 +181,7 @@ func (g *guest) handler(addr string) http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, prefix+"/") {
 			if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-				http.Error(w, "Use the Corona window.", 403)
+				http.Error(w, "Use the Corona window.", http.StatusForbidden)
 				return
 			}
 			p.ServeHTTP(w, r)
@@ -191,6 +191,7 @@ func (g *guest) handler(addr string) http.Handler {
 		static.ServeHTTP(w, r)
 	}))
 }
+
 func connectDesktop() error {
 	code, err := io.ReadAll(io.LimitReader(os.Stdin, 4097))
 	if err != nil {
@@ -212,7 +213,7 @@ func connectDesktop() error {
 	h := &http.Server{Handler: g.handler(address), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go func() { <-ctx.Done(); h.Close() }()
+	go func() { <-ctx.Done(); closeResource(h) }()
 	fmt.Printf("Corona %s at http://%s\n", version, address)
 	err = h.Serve(listener)
 	if !errors.Is(err, http.ErrServerClosed) {

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -35,12 +39,13 @@ func TestDirect(t *testing.T) {
 	api(t, h, "POST", "/spaces/2/pause", a, obj{"paused": false}, 200)
 	api(t, h, "POST", path, b, obj{"text": "Works again"}, 200)
 }
+
 func TestLocalHost(t *testing.T) {
 	s, _ := fixture(t)
 	s.loopbackOnly = true
 	h := s.routes()
 	for _, host := range []string{"localhost:7474", "127.0.0.1:7474", "[::1]:7474", "external.example"} {
-		r := httptest.NewRequest("GET", "/api/v1/status", nil)
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/status", nil)
 		r.Host = host
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, r)
@@ -51,5 +56,53 @@ func TestLocalHost(t *testing.T) {
 		if rr.Code != want {
 			t.Fatal(host, rr.Code)
 		}
+	}
+}
+
+type beforeRead struct {
+	io.Reader
+	before func()
+}
+
+func (r *beforeRead) Read(b []byte) (int, error) {
+	if r.before != nil {
+		r.before()
+		r.before = nil
+	}
+	return r.Reader.Read(b)
+}
+
+func TestPauseDuringUpload(t *testing.T) {
+	s, h := fixture(t)
+	a := setup(t, h)
+	b := addMember(t, h, a)
+	api(t, h, "POST", "/spaces/1/direct", a, obj{"user": 2}, 200)
+	payload := &beforeRead{Reader: strings.NewReader("a partial transfer"), before: func() {
+		api(t, h, "POST", "/spaces/2/pause", a, obj{"paused": true}, 200)
+	}}
+	req := httptest.NewRequest(http.MethodPost, prefix+"/spaces/2/files?name=plan.txt", payload)
+	req.Header.Set("Authorization", "Bearer "+b)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("got %d", rec.Code)
+	}
+	files, err := os.ReadDir(s.object(""))
+	if err != nil || len(files) != 0 {
+		t.Fatal("discard incomplete upload", files, err)
+	}
+	if got := api(t, h, "GET", "/spaces/2", b, nil, 200)["files"].([]any); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestTargetedUpdate(t *testing.T) {
+	s, _ := fixture(t)
+	owner, other := make(chan update, 1), make(chan update, 1)
+	s.listeners[owner] = 1
+	s.listeners[other] = 2
+	s.broadcast(update{Target: 1, Kind: "sharing-on"})
+	if len(owner) != 1 || len(other) != 0 {
+		t.Fatal("private notification queued for the wrong session")
 	}
 }

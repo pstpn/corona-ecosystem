@@ -22,9 +22,10 @@ func fixture(t *testing.T) (*server, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { close(s.shutdown); s.db.Close() })
+	t.Cleanup(func() { close(s.shutdown); closeResource(s.db) })
 	return s, s.routes()
 }
+
 func call(h http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	binary, raw := body.([]byte)
@@ -47,6 +48,7 @@ func call(h http.Handler, method, path, token string, body any) *httptest.Respon
 	h.ServeHTTP(rr, req)
 	return rr
 }
+
 func api(t *testing.T, h http.Handler, method, path, token string, body any, code int) obj {
 	t.Helper()
 	res := call(h, method, path, token, body)
@@ -59,16 +61,20 @@ func api(t *testing.T, h http.Handler, method, path, token string, body any, cod
 	}
 	return out
 }
+
 func signup(name, invite string) obj {
 	return obj{"name": name, "handle": name, "password": "temporary test phrase", "invite": invite, "space": "Friend group"}
 }
+
 func setup(t *testing.T, h http.Handler) string {
 	return api(t, h, "POST", "/register", "", signup("owner", ""), 200)["token"].(string)
 }
+
 func addMember(t *testing.T, h http.Handler, owner string) string {
 	inv := api(t, h, "POST", "/spaces/1/invites", owner, obj{}, 200)["invite"].(string)
 	return api(t, h, "POST", "/register", "", signup("visitor", inv), 200)["token"].(string)
 }
+
 func TestMembership(t *testing.T) {
 	_, h := fixture(t)
 	owner := setup(t, h)
@@ -94,6 +100,7 @@ func TestMembership(t *testing.T) {
 	api(t, h, "POST", "/login", "", signup("visitor", ""), 401)
 	api(t, h, "POST", "/login", "", obj{"handle": "VISITOR", "password": "a second test passphrase"}, 200)
 }
+
 func TestChat(t *testing.T) {
 	_, h := fixture(t)
 	owner := setup(t, h)
@@ -130,6 +137,7 @@ func TestChat(t *testing.T) {
 		t.Fatal("earlier messages")
 	}
 }
+
 func TestDriveCalendarAndArchive(t *testing.T) {
 	_, h := fixture(t)
 	owner := setup(t, h)
@@ -168,7 +176,7 @@ func TestDriveCalendarAndArchive(t *testing.T) {
 	for _, f := range z.File {
 		r, _ := f.Open()
 		b, _ := io.ReadAll(r)
-		r.Close()
+		closeResource(r)
 		if f.Name == "space.json" && (bytes.Contains(b, []byte("salt")) || bytes.Contains(b, []byte("object"))) {
 			t.Fatal("internal fields exported")
 		}
@@ -182,6 +190,7 @@ func TestDriveCalendarAndArchive(t *testing.T) {
 		t.Fatal("stale cards")
 	}
 }
+
 func TestSingleUse(t *testing.T) {
 	_, h := fixture(t)
 	owner := setup(t, h)
@@ -198,6 +207,7 @@ func TestSingleUse(t *testing.T) {
 		t.Fatal(a, b)
 	}
 }
+
 func TestRestartAndCookies(t *testing.T) {
 	dir := t.TempDir()
 	s, err := openServer(dir)
@@ -207,7 +217,7 @@ func TestRestartAndCookies(t *testing.T) {
 	s.secure = true
 	h := s.routes()
 	buf, _ := json.Marshal(signup("test", ""))
-	req := httptest.NewRequest("POST", prefix+"/register", bytes.NewReader(buf))
+	req := httptest.NewRequest(http.MethodPost, prefix+"/register", bytes.NewReader(buf))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -215,14 +225,14 @@ func TestRestartAndCookies(t *testing.T) {
 	if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || strings.Contains(w.Body.String(), "token") {
 		t.Fatal("browser session")
 	}
-	s.db.Close()
+	closeResource(s.db)
 	s, err = openServer(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.db.Close()
+	defer closeResource(s.db)
 	s.secure = true
-	rq := httptest.NewRequest("GET", prefix+"/me", nil)
+	rq := httptest.NewRequest(http.MethodGet, prefix+"/me", nil)
 	rq.AddCookie(cookies[0])
 	w = httptest.NewRecorder()
 	s.routes().ServeHTTP(w, rq)
@@ -240,6 +250,7 @@ func TestRestartAndCookies(t *testing.T) {
 		t.Fatal("expired session accepted")
 	}
 }
+
 func TestSeed(t *testing.T) {
 	s, h := fixture(t)
 	s.demo = true

@@ -24,7 +24,7 @@ func TestDesktopJoin(t *testing.T) {
 	inv := api(t, h, "POST", "/spaces/1/invites", owner, obj{}, 200)["invite"].(string)
 	s.loopbackOnly = true
 	peer := p.serve(h)
-	defer peer.Close()
+	defer closeResource(peer)
 	g, err := parseGuest(p.code + "#" + inv)
 	if err != nil {
 		t.Fatal(err)
@@ -52,13 +52,15 @@ func TestDesktopJoin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer closeResource(res.Body)
 		b, _ := io.ReadAll(res.Body)
 		if res.StatusCode != want {
 			t.Fatalf("%s %d: %s", path, res.StatusCode, b)
 		}
 		var data map[string]any
-		json.Unmarshal(b, &data)
+		if err := json.Unmarshal(b, &data); err != nil {
+			t.Fatal(err)
+		}
 		return data
 	}
 	request("GET", "/me", nil, 401)

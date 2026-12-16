@@ -19,7 +19,7 @@ func (s *server) directChat(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	var count int
 	if err = tx.QueryRow("SELECT count(*) FROM members WHERE space=? AND user IN (?,?)", c.sid, c.uid, body.User).Scan(&count); err != nil {
 		return err
@@ -53,6 +53,7 @@ func (s *server) directChat(c request) error {
 	s.broadcast(update{Kind: "space", Space: sid})
 	return send(c.w, obj{"id": sid})
 }
+
 func (s *server) pauseChat(c request) error {
 	if !c.pair {
 		return forbidden()

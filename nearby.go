@@ -11,7 +11,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	qrcode "github.com/skip2/go-qrcode"
 	"math/big"
 	"net"
 	"net/http"
@@ -19,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 // Nearby is opt-in. The browser stays on loopback. A second listener serves the
@@ -36,6 +37,7 @@ func qrImage(code string) (string, error) {
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
+
 func (s *server) pairing(c request) error {
 	code := s.nearbyCode()
 	if code == "" {
@@ -47,6 +49,7 @@ func (s *server) pairing(c request) error {
 	}
 	return send(c.w, obj{"code": code, "image": qr})
 }
+
 func serial() (*big.Int, error) { return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 124)) }
 func issuer(dir string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
 	path := filepath.Join(dir, "nearby.pem")
@@ -99,6 +102,7 @@ func issuer(dir string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
 	}
 	return ca, key, nil
 }
+
 func openNearby(dir, address string, demo bool) (*nearby, error) {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -106,7 +110,7 @@ func openNearby(dir, address string, demo bool) (*nearby, error) {
 	}
 	ip := net.ParseIP(host)
 	if ip == nil || ip.To4() == nil || (!ip.IsPrivate() && !ip.IsLoopback()) || demo && !ip.IsLoopback() {
-		return nil, errors.New("Nearby requires one specific private IPv4 address. A demo may only use loopback")
+		return nil, errors.New("choose one private IPv4 address for Nearby, or loopback for a demo")
 	}
 	ca, issuerKey, err := issuer(dir)
 	if err != nil {
@@ -133,6 +137,7 @@ func openNearby(dir, address string, demo bool) (*nearby, error) {
 	return &nearby{listener: listener, config: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		code: "corona://" + listener.Addr().String() + "/" + base64.RawURLEncoding.EncodeToString(ca.Raw)}, nil
 }
+
 func (p *nearby) serve(handler http.Handler) *http.Server {
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != p.listener.Addr().String() || !strings.HasPrefix(r.URL.Path, prefix+"/") {

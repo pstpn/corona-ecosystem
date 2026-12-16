@@ -24,17 +24,20 @@ type mediaState struct {
 	Camera bool `json:"camera"`
 	Screen bool `json:"screen"`
 }
+
 type participant struct {
 	ID   string `json:"id"`
 	User int64  `json:"user"`
 	Name string `json:"name"`
 	mediaState
 }
+
 type callSignal struct {
 	Seq  int64           `json:"seq"`
 	From string          `json:"from"`
 	Data json.RawMessage `json:"data"`
 }
+
 type phone struct {
 	participant
 	session, key, device string
@@ -42,22 +45,26 @@ type phone struct {
 	seq                  int64
 	inbox                []callSignal
 }
+
 type conversation struct {
 	id                          string
 	space, room, since, version int64
 	peers                       map[string]*phone
 	changed                     chan struct{}
 }
+
 type callDirectory struct {
 	mu    sync.Mutex
 	rooms map[int64]*conversation
 }
+
 type callInput struct {
 	Action, Peer, Device, Key, To string
 	Data                          json.RawMessage
 	After, Version                int64
 	mediaState
 }
+
 type iceOption struct {
 	URLs       []string `json:"urls"`
 	Username   string   `json:"username,omitempty"`
@@ -88,6 +95,7 @@ func readICE(raw string) ([]iceOption, error) {
 	}
 	return servers, nil
 }
+
 func (s *server) iceFor(uid int64) []iceOption {
 	list := append([]iceOption{}, s.ice...)
 	shared := os.Getenv("CORONA_TURN_SECRET")
@@ -108,11 +116,13 @@ func (s *server) iceFor(uid int64) []iceOption {
 	}
 	return list
 }
+
 func (v *conversation) notify() {
 	close(v.changed)
 	v.changed = make(chan struct{})
 	v.version++
 }
+
 func (v *conversation) roster() []participant {
 	result := make([]participant, 0, len(v.peers))
 	for _, p := range v.peers {
@@ -121,6 +131,7 @@ func (v *conversation) roster() []participant {
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
 	return result
 }
+
 func (s *server) callChange(v *conversation, uid int64) {
 	v.notify()
 	if len(v.peers) == 0 {
@@ -146,11 +157,13 @@ func (s *server) collectCalls(now time.Time, space, user int64, session string) 
 		}
 	}
 }
+
 func (s *server) dropCalls(space, user int64, session string) {
 	s.calls.mu.Lock()
 	defer s.calls.mu.Unlock()
 	s.collectCalls(time.Now(), space, user, session)
 }
+
 func (s *server) reapCalls() {
 	clock := time.NewTicker(5 * time.Second)
 	defer clock.Stop()
@@ -165,6 +178,7 @@ func (s *server) reapCalls() {
 		}
 	}
 }
+
 func (s *server) liveCalls(c request) error {
 	rooms, err := rows(s.db, `SELECT r.id,CASE WHEN d.space IS NULL THEN s.name || ' · #' || r.name ELSE 'Direct · ' || peer.name END label
  FROM rooms r JOIN spaces s ON s.id=r.space JOIN members m ON m.space=s.id
@@ -189,6 +203,7 @@ func (s *server) liveCalls(c request) error {
 	sort.Slice(results, func(i, j int) bool { return results[i]["room"].(int64) < results[j]["room"].(int64) })
 	return send(c.w, obj{"calls": results, "limit": callLimit})
 }
+
 func (s *server) call(c request) error {
 	rid := id(c.r, "room")
 	var in callInput
@@ -214,6 +229,7 @@ func (s *server) call(c request) error {
 	}
 	return send(c.w, result)
 }
+
 func (s *server) exchange(c request, rid int64, session, name string, in callInput) (obj, error) {
 	d := &s.calls
 	d.mu.Lock()
@@ -317,6 +333,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	}
 	return obj{"ok": true}, nil
 }
+
 func (s *server) joinData(v *conversation, p *phone) obj {
 	ice := s.iceFor(p.User)
 	if relay := s.activeRelay(); relay != nil {

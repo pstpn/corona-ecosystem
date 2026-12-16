@@ -40,6 +40,7 @@ func TestSearchIsolationAndFreshness(t *testing.T) {
 	api(t, h, "DELETE", "/spaces/1/members/2", a, nil, 200)
 	api(t, h, "POST", endpoint, b, obj{"query": "lakeshore"}, 403)
 }
+
 func TestSearchRelationships(t *testing.T) {
 	s, h := fixture(t)
 	defer s.searches.close()
@@ -59,12 +60,13 @@ func TestSearchRelationships(t *testing.T) {
 		t.Fatal(answer)
 	}
 }
+
 func BenchmarkSearch(b *testing.B) {
 	s, err := openServer(b.TempDir())
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer s.db.Close()
+	defer closeResource(s.db)
 	defer s.searches.close()
 	if err = s.seed(); err != nil {
 		b.Fatal(err)

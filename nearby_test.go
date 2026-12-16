@@ -14,7 +14,7 @@ func TestNearbyTrust(t *testing.T) {
 	s, h := fixture(t)
 	for _, bad := range []string{"0.0.0.0:0", "example.org:5555", "192.0.2.9:0", "192.168.9.9:0"} {
 		if p, e := openNearby(s.dir, bad, true); e == nil {
-			p.listener.Close()
+			closeResource(p.listener)
 			t.Fatal("demo must be loopback only")
 		}
 	}
@@ -23,7 +23,7 @@ func TestNearbyTrust(t *testing.T) {
 		t.Fatal(e)
 	}
 	listener := p.serve(h)
-	defer listener.Close()
+	defer closeResource(listener)
 	b, e := base64.RawURLEncoding.DecodeString(strings.Split(p.code, "/")[3])
 	if e != nil {
 		t.Fatal(e)
@@ -36,14 +36,16 @@ func TestNearbyTrust(t *testing.T) {
 	pool.AddCert(ca)
 	client := http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13}}}
 	url := "https://" + p.listener.Addr().String() + prefix + "/status"
-	r, _ := http.NewRequest("GET", url, nil)
+	r, _ := http.NewRequest(http.MethodGet, url, nil)
 	r.Header.Set("X-Corona-Client", "native")
 	res, e := client.Do(r)
 	if e != nil {
 		t.Fatal(e)
 	}
-	res.Body.Close()
-	if res.StatusCode != 200 {
+	if err := res.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK {
 		t.Fatal(res.Status)
 	}
 	if cert, _, e := issuer(s.dir); e != nil || !ca.Equal(cert) {
@@ -51,7 +53,8 @@ func TestNearbyTrust(t *testing.T) {
 	}
 	foreign := httptest.NewTLSServer(h)
 	defer foreign.Close()
-	if _, err := client.Get(foreign.URL + prefix + "/status"); err == nil {
+	if res, err := client.Get(foreign.URL + prefix + "/status"); err == nil {
+		_ = res.Body.Close()
 		t.Fatal("unrelated issuer accepted")
 	}
 }

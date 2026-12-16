@@ -7,13 +7,14 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"golang.org/x/crypto/argon2"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/argon2"
 )
 
 func secret(n int) string {
@@ -23,10 +24,12 @@ func secret(n int) string {
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
+
 func digest(raw string) []byte { hash := sha256.Sum256([]byte(raw)); return hash[:] }
 func hashPassword(raw string, salt []byte) []byte {
 	return argon2.IDKey([]byte(raw), salt, 3, 32*1024, 1, 32)
 }
+
 func valid(value string, n int) bool {
 	return strings.TrimSpace(value) != "" && utf8.RuneCountInString(value) <= n && utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 }
@@ -36,6 +39,7 @@ var handles = regexp.MustCompile("^[a-z0-9][a-z0-9._-]{2,31}$")
 func validPassword(value string) bool {
 	return utf8.RuneCountInString(value) >= 10 && len(value) <= 512 && strings.TrimSpace(value) != ""
 }
+
 func (s *server) authSlot(r *http.Request) (func(), error) {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	s.limitMu.Lock()
@@ -65,6 +69,7 @@ func (s *server) authSlot(r *http.Request) (func(), error) {
 		return nil, fail(429, "Please try again in a moment.")
 	}
 }
+
 func (s *server) cookieName() string {
 	if s.demo {
 		return "corona_demo"
@@ -74,6 +79,7 @@ func (s *server) cookieName() string {
 	}
 	return "corona_session"
 }
+
 func (s *server) token(r *http.Request) string {
 	if v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		return v
@@ -83,6 +89,7 @@ func (s *server) token(r *http.Request) string {
 	}
 	return ""
 }
+
 func (s *server) identity(r *http.Request) (int64, error) {
 	key := s.token(r)
 	if key == "" {
@@ -95,6 +102,7 @@ func (s *server) identity(r *http.Request) (int64, error) {
 	}
 	return uid, err
 }
+
 func (s *server) session(c request, uid int64) error {
 	account, err := one(s.db, "SELECT id,handle,name FROM users WHERE id=?", uid)
 	if err != nil {
@@ -115,6 +123,7 @@ func (s *server) session(c request, uid int64) error {
 	}
 	return send(c.w, result)
 }
+
 func (s *server) status(c request) error {
 	var ready bool
 	if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM users)").Scan(&ready); err != nil {
@@ -160,7 +169,7 @@ func (s *server) register(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	var ready bool
 	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM users)").Scan(&ready); err != nil {
 		return err
@@ -200,6 +209,7 @@ func (s *server) register(c request) error {
 	s.broadcast(update{Kind: "members", Space: sid})
 	return s.session(c, uid)
 }
+
 func (s *server) login(c request) error {
 	var v credentials
 	if err := read(c.w, c.r, &v); err != nil {
@@ -222,6 +232,7 @@ func (s *server) login(c request) error {
 	}
 	return s.session(c, uid)
 }
+
 func (s *server) logout(c request) error {
 	_, err := s.db.Exec("DELETE FROM sessions WHERE token=?", digest(s.token(c.r)))
 	if err != nil {
@@ -231,6 +242,7 @@ func (s *server) logout(c request) error {
 	http.SetCookie(c.w, &http.Cookie{Name: s.cookieName(), Value: "", HttpOnly: true, Secure: s.secure, Path: "/", MaxAge: -1})
 	return ok(c.w)
 }
+
 func (s *server) profile(c request) error {
 	var v struct{ Name string }
 	if err := read(c.w, c.r, &v); err != nil {
@@ -252,6 +264,7 @@ func (s *server) profile(c request) error {
 	}
 	return ok(c.w)
 }
+
 func (s *server) changePassword(c request) error {
 	var v struct{ Current, Password string }
 	if err := read(c.w, c.r, &v); err != nil {
@@ -278,7 +291,7 @@ func (s *server) changePassword(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	res, err := tx.Exec("UPDATE users SET salt=?,hash=? WHERE id=? AND hash=?", ns, nh, c.uid, hash)
 	if err != nil {
 		return err

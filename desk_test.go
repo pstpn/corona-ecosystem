@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -53,6 +54,7 @@ func TestPhysicalWiFiPreferred(t *testing.T) {
 		t.Fatal("did not prefer system Wi-Fi")
 	}
 }
+
 func TestLocalGuestAcrossRestart(t *testing.T) {
 	host, h := fixture(t)
 	owner := setup(t, h)
@@ -62,7 +64,7 @@ func TestLocalGuestAcrossRestart(t *testing.T) {
 	}
 	host.pairCode = p.code
 	peer := p.serve(h)
-	defer peer.Close()
+	defer closeResource(peer)
 	invite := api(t, h, "POST", "/spaces/1/invites", owner, obj{}, 200)
 	short := invite["mac"].(string)
 	raw := invite["invite"].(string)
@@ -88,7 +90,7 @@ func TestLocalGuestAcrossRestart(t *testing.T) {
 	bad, _ := parseGuest(short)
 	bad.pin[0] ^= 1
 	wrong, _ := parseGuest(bad.invitation(raw))
-	if err = wrong.check(); err != errTrust {
+	if err = wrong.check(); !errors.Is(err, errTrust) {
 		t.Fatal("server without the expected identity was accepted", err)
 	}
 	jar, _ := cookiejar.New(nil)
@@ -96,7 +98,7 @@ func TestLocalGuestAcrossRestart(t *testing.T) {
 	post := func(origin, path string, body obj, want int) obj {
 		t.Helper()
 		payload, _ := json.Marshal(body)
-		r, _ := http.NewRequest("POST", origin+prefix+path, bytes.NewReader(payload))
+		r, _ := http.NewRequest(http.MethodPost, origin+prefix+path, bytes.NewReader(payload))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-Corona-Local", "1")
 		r.Header.Set("Origin", origin)
@@ -104,7 +106,7 @@ func TestLocalGuestAcrossRestart(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer res.Body.Close()
+		defer closeResource(res.Body)
 		data, _ := io.ReadAll(res.Body)
 		if res.StatusCode != want {
 			t.Fatalf("%s status %d, want %d", path, res.StatusCode, want)
@@ -163,6 +165,7 @@ func TestLocalGuestAcrossRestart(t *testing.T) {
 		t.Fatal("connection not removed")
 	}
 }
+
 func TestDeskRejectsExternalRequests(t *testing.T) {
 	for _, example := range []struct {
 		host, remote, origin, site string
@@ -176,7 +179,7 @@ func TestDeskRejectsExternalRequests(t *testing.T) {
 		{"127.0.0.1:7474", "192.168.0.7:3570", "", "", true, false},
 		{"test.invalid:7474", "127.0.0.1:3570", "", "", true, false},
 	} {
-		r := httptest.NewRequest("POST", "http://"+example.host+prefix+"/local/connect", nil)
+		r := httptest.NewRequest(http.MethodPost, "http://"+example.host+prefix+"/local/connect", nil)
 		r.RemoteAddr = example.remote
 		r.Header.Set("Origin", example.origin)
 		r.Header.Set("Sec-Fetch-Site", example.site)
@@ -189,6 +192,7 @@ func TestDeskRejectsExternalRequests(t *testing.T) {
 		}
 	}
 }
+
 func TestSharingWhileRunning(t *testing.T) {
 	s, h := fixture(t)
 	owner := setup(t, h)
@@ -218,7 +222,7 @@ func TestSharingWhileRunning(t *testing.T) {
 	if s.nearbyCode() != "" || s.activeRelay() != nil {
 		t.Fatal("Wi-Fi sharing remained active")
 	}
-	req := httptest.NewRequest("GET", "http://127.0.0.1:7474"+prefix+"/spaces/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474"+prefix+"/spaces/1", nil)
 	req.Header.Set("Authorization", "Bearer "+owner)
 	browser := httptest.NewRecorder()
 	s.routes().ServeHTTP(browser, req)
@@ -249,7 +253,7 @@ func TestLocalSharingControl(t *testing.T) {
 	request := func(key, action, addr string, want int) obj {
 		t.Helper()
 		b, _ := json.Marshal(obj{"action": action, "ip": addr})
-		r := httptest.NewRequest("POST", "http://127.0.0.1:7474"+prefix+"/local/sharing", bytes.NewReader(b))
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7474"+prefix+"/local/sharing", bytes.NewReader(b))
 		r.RemoteAddr = "127.0.0.1:54321"
 		r.Header.Set("X-Corona-Local", "1")
 		r.Header.Set("Content-Type", "application/json")
@@ -331,7 +335,7 @@ func TestSameMachineNetwork(t *testing.T) {
 		}
 		_ = send(w, obj{"name": "Corona", "needsSetup": false})
 	}))
-	defer h.Close()
+	defer closeResource(h)
 	long, e := parseGuest(p.code)
 	if e != nil {
 		t.Fatal(e)

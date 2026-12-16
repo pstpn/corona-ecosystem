@@ -22,8 +22,13 @@ import (
 
 const shortPrefix = "corona://join/"
 
-var errCheckInvite = errors.New("That invite looks incomplete. Copy the full invitation again.")
-var errTrust = errors.New("This Mac’s identity changed. Ask the host for a new invite.")
+// These sentences are displayed verbatim by the native connection sheet.
+type connectionNotice string
+
+func (e connectionNotice) Error() string { return string(e) }
+
+var errCheckInvite = connectionNotice("That invite looks incomplete. Copy the full invitation again.")
+var errTrust = connectionNotice("This Mac’s identity changed. Ask the host for a new invite.")
 
 // A compact invitation carries the IPv4 address, port and SHA-256 digest of
 // the private server's public CA. Only the copy sent to the guest has a ticket.
@@ -83,10 +88,10 @@ func parseGuest(code string) (*guest, error) {
 		code = shortPrefix + code
 	}
 	if guestTicket.MatchString(code) {
-		return nil, errors.New("A code alone has no address. Ask the host to copy the invite.")
+		return nil, connectionNotice("A code alone has no address. Ask the host to copy the invite.")
 	}
 	if strings.HasPrefix(code, "http://127.") || strings.HasPrefix(code, "http://localhost") {
-		return nil, errors.New("That link opens only on the host. Ask for a Wi-Fi invite.")
+		return nil, connectionNotice("That link opens only on the host. Ask for a Wi-Fi invite.")
 	}
 	var address, ticket string
 	var pin [32]byte
@@ -167,7 +172,7 @@ func parseGuest(code string) (*guest, error) {
 
 func (g *guest) check() error {
 	client := &http.Client{Transport: g.transport, Timeout: 9 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, _ := http.NewRequest("GET", g.target.String()+prefix+"/status", nil)
+	req, _ := http.NewRequest(http.MethodGet, g.target.String()+prefix+"/status", nil)
 	req.Header.Set("X-Corona-Client", "native")
 	res, err := client.Do(req)
 	if err != nil {
@@ -176,23 +181,23 @@ func (g *guest) check() error {
 			return errTrust
 		}
 		if errors.Is(err, syscall.ECONNREFUSED) {
-			return errors.New("The host is offline. Ask them to open Corona and turn on Wi-Fi sharing.")
+			return connectionNotice("The host is offline. Ask them to open Corona and turn on Wi-Fi sharing.")
 		}
 		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
-			return errors.New("Allow Corona in System Settings → Privacy & Security → Local Network.")
+			return connectionNotice("Allow Corona in System Settings → Privacy & Security → Local Network.")
 		}
-		return errors.New("Can’t reach the host. Check the same Wi-Fi and whether your VPN allows local connections.")
+		return connectionNotice("Can’t reach the host. Check the same Wi-Fi and whether your VPN allows local connections.")
 	}
-	defer res.Body.Close()
+	defer closeResource(res.Body)
 	var status struct {
 		Name       string
 		NeedsSetup bool
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&status) != nil || status.Name != "Corona" {
-		return errors.New("Check the invitation. This address didn’t answer as Corona.")
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&status) != nil || status.Name != "Corona" {
+		return connectionNotice("Check the invitation. This address didn’t answer as Corona.")
 	}
 	if status.NeedsSetup {
-		return errors.New("Ask the host to finish creating their space.")
+		return connectionNotice("Ask the host to finish creating their space.")
 	}
 	return nil
 }

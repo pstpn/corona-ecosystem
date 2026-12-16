@@ -2,8 +2,6 @@
 package main
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"database/sql"
 	"embed"
@@ -12,7 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
+
 	"log"
 	"mime"
 	"net"
@@ -60,37 +58,47 @@ type server struct {
 	authMu       sync.Mutex
 	storageMu    sync.RWMutex
 	listenersMu  sync.Mutex
-	listeners    map[chan update]bool
+	listeners    map[chan update]int64
 	limitMu      sync.Mutex
 	attempts     map[string][]time.Time
 	hashSlots    chan struct{}
 	shutdown     chan struct{}
 }
+
 type problem struct {
 	code int
 	msg  string
 }
 
-func (p problem) Error() string          { return p.msg }
+func (p problem) Error() string { return p.msg }
+
 func fail(status int, msg string) error  { return problem{status, msg} }
 func invalid(msg string) error           { return fail(400, msg) }
 func forbidden() error                   { return fail(403, "You do not have access to this item.") }
 func missing() error                     { return fail(404, "That item no longer exists.") }
 func millis() int64                      { return time.Now().UnixMilli() }
 func id(r *http.Request, k string) int64 { v, _ := strconv.ParseInt(r.PathValue(k), 10, 64); return v }
+
 func optional(v int64) any {
 	if v == 0 {
 		return nil
 	}
 	return v
 }
+
 func send(w http.ResponseWriter, v any) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	return json.NewEncoder(w).Encode(v)
 }
+
 func ok(w http.ResponseWriter) error { return send(w, obj{"ok": true}) }
+func isJSON(h http.Header) bool {
+	typ, _, err := mime.ParseMediaType(h.Get("Content-Type"))
+	return err == nil && typ == "application/json"
+}
+
 func read(w http.ResponseWriter, r *http.Request, v any) error {
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+	if !isJSON(r.Header) {
 		return fail(415, "Use a JSON request.")
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
@@ -110,7 +118,7 @@ func rows(q reader, query string, args ...any) ([]obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer data.Close()
+	defer func() { _ = data.Close() }()
 	cols, err := data.Columns()
 	if err != nil {
 		return nil, err
@@ -125,7 +133,7 @@ func rows(q reader, query string, args ...any) ([]obj, error) {
 		if err = data.Scan(dest...); err != nil {
 			return nil, err
 		}
-		item := obj{}
+		item := make(obj, len(cols))
 		for i, k := range cols {
 			item[k] = vals[i]
 		}
@@ -133,6 +141,7 @@ func rows(q reader, query string, args ...any) ([]obj, error) {
 	}
 	return items, data.Err()
 }
+
 func one(q reader, query string, args ...any) (obj, error) {
 	data, err := rows(q, query, args...)
 	if err != nil {
@@ -143,6 +152,7 @@ func one(q reader, query string, args ...any) (obj, error) {
 	}
 	return data[0], nil
 }
+
 func insert(tx *sql.Tx, query string, args ...any) (int64, error) {
 	res, err := tx.Exec(query, args...)
 	if err != nil {
@@ -150,9 +160,11 @@ func insert(tx *sql.Tx, query string, args ...any) (int64, error) {
 	}
 	return res.LastInsertId()
 }
+
 func unique(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
+
 func openServer(dir string) (*server, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -172,10 +184,16 @@ func openServer(dir string) (*server, error) {
 	}
 	db.SetMaxOpenConns(6)
 	if _, err = db.Exec(schema); err != nil {
-		db.Close()
+		closeResource(db)
 		return nil, err
 	}
-	s := &server{db: db, dir: abs, listeners: make(map[chan update]bool), attempts: make(map[string][]time.Time), hashSlots: make(chan struct{}, 3), shutdown: make(chan struct{})}
+	s := &server{
+		db: db, dir: abs,
+		listeners: make(map[chan update]int64),
+		attempts:  make(map[string][]time.Time),
+		hashSlots: make(chan struct{}, 3),
+		shutdown:  make(chan struct{}),
+	}
 	return s, nil
 }
 
@@ -185,6 +203,7 @@ type request struct {
 	uid, sid            int64
 	owner, pair, paused bool
 }
+
 type endpoint func(request) error
 
 func (s *server) routes() http.Handler {
@@ -315,81 +334,6 @@ func (s *server) routes() http.Handler {
 	})
 }
 
-var cachedWebsite = sync.OnceValue(buildWebsite)
-
-func website() http.Handler { return cachedWebsite() }
-func buildWebsite() http.Handler {
-	root, _ := fs.Sub(bundle, "web")
-	type asset struct {
-		raw, gz  []byte
-		typ, tag string
-	}
-	content := map[string]asset{}
-	fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(root, path)
-		if err != nil {
-			return err
-		}
-		a := asset{raw: data, typ: mime.TypeByExtension(filepath.Ext(path)), tag: fmt.Sprintf(`W/"%x"`, digest(string(data))[:16])}
-		switch filepath.Ext(path) {
-		case ".js":
-			a.typ = "text/javascript; charset=utf-8"
-		case ".css":
-			a.typ = "text/css; charset=utf-8"
-		case ".woff2":
-			a.typ = "font/woff2"
-		}
-		if strings.HasSuffix(path, ".webmanifest") {
-			a.typ = "application/manifest+json"
-		}
-		if len(data) > 600 && (strings.HasPrefix(a.typ, "text/") || strings.Contains(a.typ, "svg") || strings.Contains(a.typ, "json")) {
-			var b bytes.Buffer
-			g := gzip.NewWriter(&b)
-			g.Write(data)
-			g.Close()
-			if b.Len() < len(data)*9/10 {
-				a.gz = b.Bytes()
-			}
-		}
-		content["/"+path] = a
-		return nil
-	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		switch path {
-		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/search", "/guide", "/integrations":
-			path = "/index.html"
-		}
-		a, found := content[path]
-		if !found {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Content-Type", a.typ)
-		data := a.raw
-		if a.gz != nil {
-			w.Header().Set("Vary", "Accept-Encoding")
-			if acceptsGzip(r.Header.Get("Accept-Encoding")) {
-				w.Header().Set("Content-Encoding", "gzip")
-				data = a.gz
-			}
-		}
-		w.Header().Set("ETag", a.tag)
-		for _, value := range strings.Split(r.Header.Get("If-None-Match"), ",") {
-			v := strings.TrimSpace(value)
-			if v == "*" || strings.TrimPrefix(v, "W/") == strings.TrimPrefix(a.tag, "W/") {
-				w.WriteHeader(http.StatusNotModified)
-				return
-			}
-		}
-		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-		w.Write(data)
-	})
-}
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -446,15 +390,19 @@ func main() {
 	relayOnly := flag.Bool("relay-only", false, "Use only TURN candidates in calls")
 	flag.Usage = func() {
 		out := flag.CommandLine.Output()
-		fmt.Fprintf(out, "Corona %s\n\n", version)
-		fmt.Fprintln(out, "  corona [flags]      Start the server")
-		fmt.Fprintln(out, "  corona -demo -open  Try a temporary group on this computer")
-		fmt.Fprintln(out, "  corona check [URL]  Test readiness")
-		fmt.Fprintln(out, "  corona manual       Write the offline guide to stdout")
-		fmt.Fprintln(out, "  corona openapi      Write the OpenAPI specification to stdout")
-		fmt.Fprintln(out, "  corona mcp          Run the read-only stdio connector")
-		fmt.Fprintln(out, "  corona version      Show the installed version")
-		fmt.Fprintln(out, "\nServer flags")
+
+		_, _ = fmt.Fprintf(out, `Corona %s
+
+  corona [flags]      Start the server
+  corona -demo -open  Try a temporary group on this computer
+  corona check [URL]  Test readiness
+  corona manual       Write the offline guide to stdout
+  corona openapi      Write the OpenAPI specification to stdout
+  corona mcp          Run the read-only stdio connector
+  corona version      Show the installed version
+
+Server flags
+`, version)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -487,14 +435,18 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer os.RemoveAll(temp)
+		defer func() {
+			if err := os.RemoveAll(temp); err != nil {
+				log.Printf("Remove temporary demo: %v", err)
+			}
+		}()
 		*dir = temp
 	}
 	s, err := openServer(*dir)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer s.db.Close()
+	defer closeResource(s.db)
 	defer s.searches.close()
 	s.ice, err = readICE(os.Getenv("CORONA_ICE_SERVERS"))
 	if err != nil {
@@ -519,14 +471,14 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer s.relay.service.Close()
+		defer closeResource(s.relay.service)
 	}
 	if *relayIP != "" {
 		s.relay, err = startRelay(*relayBind, *relayIP, s.demo, s.secure)
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer s.relay.service.Close()
+		defer closeResource(s.relay.service)
 	}
 	if *relayOnly {
 		available := s.relay != nil
@@ -619,9 +571,9 @@ func main() {
 		timeout, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		if wifi != nil {
-			wifi.Shutdown(timeout)
+			stopHTTP(wifi, timeout)
 		}
-		h.Shutdown(timeout)
+		stopHTTP(h, timeout)
 		close(done)
 	}()
 	if *cert != "" {

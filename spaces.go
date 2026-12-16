@@ -44,6 +44,7 @@ func (v *spaceForm) parse(c request) error {
 	}
 	return nil
 }
+
 func newSpace(tx *sql.Tx, uid int64, name, about string, color int) (int64, error) {
 	sid, err := insert(tx, "INSERT INTO spaces(owner,name,about,color,created) VALUES (?,?,?,?,?)", uid, name, about, color, millis())
 	if err != nil {
@@ -55,6 +56,7 @@ func newSpace(tx *sql.Tx, uid int64, name, about string, color int) (int64, erro
 	_, err = tx.Exec("INSERT INTO rooms(space,name,created) VALUES(?,?,?)", sid, "general", millis())
 	return sid, err
 }
+
 func (s *server) createSpace(c request) error {
 	var v spaceForm
 	if err := v.parse(c); err != nil {
@@ -64,7 +66,7 @@ func (s *server) createSpace(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	sid, err := newSpace(tx, c.uid, v.Name, v.About, v.Color)
 	if err != nil {
 		return err
@@ -75,6 +77,7 @@ func (s *server) createSpace(c request) error {
 	s.broadcast(update{Kind: "space", Space: sid})
 	return send(c.w, obj{"id": sid})
 }
+
 func (s *server) updateSpace(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -89,6 +92,7 @@ func (s *server) updateSpace(c request) error {
 	s.broadcast(update{Kind: "space", Space: c.sid})
 	return ok(c.w)
 }
+
 func (s *server) invite(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -110,6 +114,7 @@ func (s *server) invite(c request) error {
 	}
 	return send(c.w, result)
 }
+
 func (s *server) revoke(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -120,6 +125,7 @@ func (s *server) revoke(c request) error {
 	}
 	return ok(c.w)
 }
+
 func (s *server) preview(c request) error {
 	var v struct{ Invite string }
 	if err := read(c.w, c.r, &v); err != nil {
@@ -131,6 +137,7 @@ func (s *server) preview(c request) error {
 	}
 	return send(c.w, data)
 }
+
 func accept(tx *sql.Tx, uid int64, raw string) (int64, error) {
 	var sid int64
 	err := tx.QueryRow("DELETE FROM invites WHERE secret=? AND expires>? RETURNING space", digest(raw), millis()).Scan(&sid)
@@ -146,6 +153,7 @@ func accept(tx *sql.Tx, uid int64, raw string) (int64, error) {
 	}
 	return sid, err
 }
+
 func (s *server) join(c request) error {
 	var v struct{ Invite string }
 	if err := read(c.w, c.r, &v); err != nil {
@@ -155,7 +163,7 @@ func (s *server) join(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	sid, err := accept(tx, c.uid, v.Invite)
 	if err != nil {
 		return err
@@ -166,6 +174,7 @@ func (s *server) join(c request) error {
 	s.broadcast(update{Kind: "members", Space: sid})
 	return send(c.w, obj{"id": sid})
 }
+
 func (s *server) remove(c request) error {
 	if c.pair {
 		return forbidden()
@@ -178,7 +187,7 @@ func (s *server) remove(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	res, err := tx.Exec("DELETE FROM members WHERE space=? AND user=? AND user<>(SELECT owner FROM spaces WHERE id=?)", c.sid, uid, c.sid)
 	if err != nil {
 		return err
@@ -235,6 +244,7 @@ func (s *server) snapshot(c request) error {
 	}
 	return send(c.w, obj{"space": space, "members": people, "rooms": rooms, "files": files, "events": events, "responses": responses})
 }
+
 func (s *server) createRoom(c request) error {
 	if c.pair {
 		return forbidden()

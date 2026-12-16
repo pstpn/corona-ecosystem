@@ -5,8 +5,6 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"github.com/tetratelabs/wazero"
-	wasm "github.com/tetratelabs/wazero/api"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/tetratelabs/wazero"
+	wasm "github.com/tetratelabs/wazero/api"
 )
 
 //go:embed search/index.wasm
@@ -31,6 +32,7 @@ type searchPool struct {
 	building chan struct{}
 	closed   bool
 }
+
 type record struct {
 	Kind    string  `json:"kind"`
 	ID      int64   `json:"id"`
@@ -43,12 +45,14 @@ type record struct {
 	Cosine  float64 `json:"cosine"`
 	text    string
 }
+
 type searchSlot struct {
 	gate     chan struct{}
 	refs     int
 	accessed time.Time
 	item     *catalog
 }
+
 type catalog struct {
 	module   wasm.Module
 	records  []record
@@ -58,9 +62,13 @@ type catalog struct {
 }
 
 func (p *searchPool) generation(sid int64) *atomic.Uint64 {
+	if ptr, ok := p.epochs.Load(sid); ok {
+		return ptr.(*atomic.Uint64)
+	}
 	ptr, _ := p.epochs.LoadOrStore(sid, new(atomic.Uint64))
 	return ptr.(*atomic.Uint64)
 }
+
 func (p *searchPool) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -99,7 +107,7 @@ func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(
 				return nil, nil, fail(503, "Search is busy. Try again shortly.")
 			}
 			if oldest.item != nil {
-				oldest.item.module.Close(context.Background())
+				_ = oldest.item.module.Close(context.Background())
 			}
 			delete(p.spaces, victim)
 		}
@@ -128,7 +136,7 @@ func (p *searchPool) newModule(ctx context.Context) (wasm.Module, error) {
 		runtime := wazero.NewRuntimeWithConfig(context.Background(), wazero.NewRuntimeConfig().WithMemoryLimitPages(3072).WithCloseOnContextDone(true))
 		compiled, err := runtime.CompileModule(ctx, lens)
 		if err != nil {
-			runtime.Close(context.Background())
+			_ = runtime.Close(context.Background())
 			return nil, err
 		}
 		p.runtime = runtime
@@ -136,6 +144,7 @@ func (p *searchPool) newModule(ctx context.Context) (wasm.Module, error) {
 	}
 	return p.runtime.InstantiateModule(ctx, p.compiled, wazero.NewModuleConfig().WithName("").WithStartFunctions())
 }
+
 func callWasm(ctx context.Context, mod wasm.Module, method string, inputs ...uint64) (uint64, error) {
 	fn := mod.ExportedFunction(method)
 	if fn == nil {
@@ -147,6 +156,7 @@ func callWasm(ctx context.Context, mod wasm.Module, method string, inputs ...uin
 	}
 	return output[0], nil
 }
+
 func putBytes(ctx context.Context, m wasm.Module, data []byte) error {
 	ptr, err := callWasm(ctx, m, "reserve", uint64(len(data)))
 	if err != nil {
@@ -179,13 +189,14 @@ func (s *server) fileExcerpt(name, object string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer closeResource(f)
 	b, err := io.ReadAll(io.LimitReader(f, 32768))
 	if err != nil || bytes.IndexByte(b, 0) >= 0 {
 		return ""
 	}
 	return strings.ToValidUTF8(string(b), " ")
 }
+
 func flatten(text string) string { return strings.Join(strings.Fields(text), " ") }
 func excerpt(text, query string) string {
 	if utf8.RuneCountInString(text) <= 174 {
@@ -210,6 +221,7 @@ func excerpt(text, query string) string {
 	}
 	return left + string(chars[start:stop]) + right
 }
+
 func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (*catalog, error) {
 	result := &catalog{revision: revision, source: "content"}
 	var input bytes.Buffer
@@ -219,7 +231,7 @@ func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (
 	filename := filepath.Join(s.dir, "search", fmt.Sprintf("%d.txt", sid))
 	if f, err := os.Open(filename); err == nil {
 		data, err := io.ReadAll(io.LimitReader(f, 512*1024))
-		f.Close()
+		closeResource(f)
 		if err != nil {
 			return nil, err
 		}
@@ -238,7 +250,7 @@ func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (
 	if err != nil {
 		return nil, err
 	}
-	defer records.Close()
+	defer func() { _ = records.Close() }()
 	for records.Next() {
 		var rec record
 		var object string
@@ -258,18 +270,23 @@ func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (
 	if err = records.Err(); err != nil {
 		return nil, err
 	}
+	// A capped scan may stop early. Release the database connection before
+	// compiling or running the search engine.
+	if err = records.Close(); err != nil {
+		return nil, err
+	}
 	module, err := s.searches.newModule(ctx)
 	if err != nil {
 		return nil, err
 	}
 	result.module = module
 	if err = putBytes(ctx, module, input.Bytes()); err != nil {
-		module.Close(ctx)
+		_ = module.Close(ctx)
 		return nil, err
 	}
 	count, err := callWasm(ctx, module, "build", uint64(training))
 	if err != nil || int(count) != len(result.records) {
-		module.Close(ctx)
+		_ = module.Close(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -277,6 +294,7 @@ func (s *server) buildCatalog(ctx context.Context, sid int64, revision uint64) (
 	}
 	return result, nil
 }
+
 func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind, related uint64) (obj, error) {
 	p := &s.searches
 	slot, release, err := p.acquire(ctx, sid)
@@ -295,7 +313,7 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 		case p.building <- struct{}{}:
 		}
 		if item != nil {
-			item.module.Close(context.Background())
+			_ = item.module.Close(context.Background())
 			slot.item = nil
 		}
 		item, err = s.buildCatalog(ctx, sid, rev)
@@ -340,6 +358,7 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 	}
 	return obj{"results": hits, "total": matched, "documents": len(item.records), "coverage": obj{"shards": total, "probed": probes, "sets": sets, "source": item.source, "cached": hot, "limited": item.cropped}}, nil
 }
+
 func (s *server) search(c request) error {
 	var q struct {
 		Query, Kind string
@@ -371,7 +390,7 @@ func (s *server) search(c request) error {
 		return e
 	}
 	var allow int
-	if s.db.QueryRow("SELECT 1 FROM members WHERE space=? AND user=?", c.sid, c.uid).Scan(&allow) != nil {
+	if s.db.QueryRowContext(ctx, "SELECT 1 FROM members WHERE space=? AND user=?", c.sid, c.uid).Scan(&allow) != nil {
 		return forbidden()
 	}
 	result["elapsedMicros"] = time.Since(start).Microseconds()

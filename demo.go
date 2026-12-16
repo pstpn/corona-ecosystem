@@ -16,6 +16,7 @@ func (s *server) demoLogin(c request) error {
 	}
 	return s.session(c, 1)
 }
+
 func (s *server) seed() error {
 	return s.seedIn("en")
 }
@@ -32,7 +33,7 @@ func (s *server) seedIn(lang string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	for i, person := range [][2]string{{"alex", "Alex Park"}, {"mara", "Mara Chen"}, {"noah", "Noah Rivera"}, {"iris", "Iris Song"}} {
 		salt := []byte(secret(16))
 		_, err = tx.Exec("INSERT INTO users(id,handle,name,salt,hash,created) VALUES(?,?,?,?,?,?)", i+1, person[0], person[1], salt, hashPassword(secret(32), salt), millis())

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,7 +28,10 @@ func (s *server) broadcast(event update) {
 	}
 	s.listenersMu.Lock()
 	defer s.listenersMu.Unlock()
-	for ch := range s.listeners {
+	for ch, uid := range s.listeners {
+		if event.Target != 0 && event.Target != uid {
+			continue
+		}
 		select {
 		case ch <- event:
 		default:
@@ -38,23 +41,34 @@ func (s *server) broadcast(event update) {
 		}
 	}
 }
+
 func (s *server) watch(c request) error {
-	flusher, ok := c.w.(http.Flusher)
-	if !ok {
+	if _, ok := c.w.(http.Flusher); !ok {
 		return fail(500, "Streaming unavailable.")
 	}
 	ch := make(chan update, 64)
 	s.listenersMu.Lock()
-	s.listeners[ch] = true
+	s.listeners[ch] = c.uid
 	s.listenersMu.Unlock()
 	defer func() { s.listenersMu.Lock(); delete(s.listeners, ch); s.listenersMu.Unlock() }()
 	c.w.Header().Set("Content-Type", "text/event-stream")
 	c.w.Header().Set("X-Accel-Buffering", "no")
-	fmt.Fprint(c.w, "retry: 1800\ndata: {\"kind\":\"ready\"}\n\n")
-	flusher.Flush()
+	rc := http.NewResponseController(c.w)
+	write := func(message string) bool {
+		// Writers such as the local desktop bridge may not expose deadlines.
+		_ = rc.SetWriteDeadline(time.Now().Add(8 * time.Second))
+		_, err := io.WriteString(c.w, message)
+		if err != nil || rc.Flush() != nil {
+			return false
+		}
+		_ = rc.SetWriteDeadline(time.Time{})
+		return true
+	}
+	if !write("retry: 1800\ndata: {\"kind\":\"ready\"}\n\n") {
+		return nil
+	}
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
-	rc := http.NewResponseController(c.w)
 	for {
 		select {
 		case <-s.shutdown:
@@ -65,39 +79,33 @@ func (s *server) watch(c request) error {
 			if _, err := s.identity(c.r); err != nil {
 				return nil
 			}
-			rc.SetWriteDeadline(time.Now().Add(8 * time.Second))
-			if _, err := fmt.Fprint(c.w, ": alive\n\n"); err != nil {
+			if !write(": alive\n\n") {
 				return nil
 			}
-			flusher.Flush()
-			rc.SetWriteDeadline(time.Time{})
 		case event, ok := <-ch:
 			if !ok {
 				return nil
 			}
-			if event.Target != 0 && event.Target != c.uid {
-				continue
-			}
+
 			if event.Target == 0 {
 				var member int
 				if s.db.QueryRow("SELECT 1 FROM members WHERE space=? AND user=?", event.Space, c.uid).Scan(&member) != nil {
 					continue
 				}
 			}
-			b, _ := json.Marshal(event)
-			rc.SetWriteDeadline(time.Now().Add(8 * time.Second))
-			if _, err := fmt.Fprintf(c.w, "data: %s\n\n", b); err != nil {
+			b, err := json.Marshal(event)
+			if err != nil || !write("data: "+string(b)+"\n\n") {
 				return nil
 			}
-			flusher.Flush()
-			rc.SetWriteDeadline(time.Time{})
 		}
 	}
 }
+
 func belonging(q reader, sid, rid int64) error {
 	var n int
 	return q.QueryRow("SELECT 1 FROM rooms WHERE id=? AND space=?", rid, sid).Scan(&n)
 }
+
 func pickRoom(tx *sql.Tx, sid, rid int64) (int64, error) {
 	if rid > 0 {
 		return rid, belonging(tx, sid, rid)
@@ -121,6 +129,7 @@ func hydrate(list []obj) {
 		m["reactions"] = json.RawMessage(data)
 	}
 }
+
 func (s *server) history(c request) error {
 	rid := id(c.r, "room")
 	if err := belonging(s.db, c.sid, rid); err != nil {
@@ -167,6 +176,7 @@ func (s *server) history(c request) error {
 	hydrate(data)
 	return send(c.w, obj{"messages": data, "more": more})
 }
+
 func (s *server) markRead(c request) error {
 	rid := id(c.r, "room")
 	if err := belonging(s.db, c.sid, rid); err != nil {
@@ -183,6 +193,7 @@ func (s *server) markRead(c request) error {
 	}
 	return ok(c.w)
 }
+
 func (s *server) message(c request) error {
 	rid := id(c.r, "room")
 	var v struct {
@@ -200,7 +211,7 @@ func (s *server) message(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	if err := belonging(tx, c.sid, rid); err != nil {
 		return err
 	}
@@ -235,11 +246,13 @@ func (s *server) message(c request) error {
 	}
 	return send(c.w, message)
 }
+
 func (s *server) lookupMessage(c request) (int64, int64, error) {
 	var uid, rid int64
 	err := s.db.QueryRow(`SELECT m.user,m.room FROM messages m JOIN rooms r ON r.id=m.room WHERE m.id=? AND r.space=?`, id(c.r, "message"), c.sid).Scan(&uid, &rid)
 	return uid, rid, err
 }
+
 func (s *server) editMessage(c request) error {
 	uid, rid, err := s.lookupMessage(c)
 	if err != nil {
@@ -270,6 +283,7 @@ func (s *server) editMessage(c request) error {
 	s.broadcast(update{Kind: "change", Space: c.sid, Room: rid, ID: mid})
 	return ok(c.w)
 }
+
 func (s *server) deleteMessage(c request) error {
 	uid, rid, err := s.lookupMessage(c)
 	if err != nil {
@@ -285,6 +299,7 @@ func (s *server) deleteMessage(c request) error {
 	s.broadcast(update{Kind: "change", Space: c.sid, Room: rid, ID: mid})
 	return ok(c.w)
 }
+
 func (s *server) react(c request) error {
 	_, rid, err := s.lookupMessage(c)
 	if err != nil {
@@ -304,7 +319,7 @@ func (s *server) react(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	result, err := tx.Exec("DELETE FROM reactions WHERE message=? AND user=? AND emoji=?", mid, c.uid, v.Emoji)
 	if err != nil {
 		return err

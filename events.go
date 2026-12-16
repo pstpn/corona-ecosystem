@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +26,7 @@ func newEvent(tx *sql.Tx, sid, uid, rid int64, v eventForm, now int64) (int64, e
 	_, err = tx.Exec("INSERT INTO attendance(event,user,status) VALUES(?,?,'going')", eid, uid)
 	return eid, err
 }
+
 func (s *server) putEvent(c request) error {
 	var v eventForm
 	if err := read(c.w, c.r, &v); err != nil {
@@ -43,10 +45,10 @@ func (s *server) putEvent(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	eid := id(c.r, "event")
 	var rid int64
-	if c.r.Method == "POST" {
+	if c.r.Method == http.MethodPost {
 		rid, err = pickRoom(tx, c.sid, v.Room)
 		if err != nil {
 			return err
@@ -70,6 +72,7 @@ func (s *server) putEvent(c request) error {
 	s.broadcast(update{Kind: "events", Space: c.sid, Room: rid, Actor: c.uid, ID: eid})
 	return send(c.w, obj{"id": eid})
 }
+
 func (s *server) deleteEvent(c request) error {
 	eid := id(c.r, "event")
 	res, err := s.db.Exec("DELETE FROM events WHERE id=? AND space=? AND (user=? OR ?)", eid, c.sid, c.uid, c.owner)
@@ -82,6 +85,7 @@ func (s *server) deleteEvent(c request) error {
 	s.broadcast(update{Kind: "events", Space: c.sid, ID: eid})
 	return ok(c.w)
 }
+
 func (s *server) rsvp(c request) error {
 	var v struct{ Status string }
 	if err := read(c.w, c.r, &v); err != nil {
@@ -104,6 +108,7 @@ func (s *server) rsvp(c request) error {
 	s.broadcast(update{MetadataOnly: true, Kind: "events", Space: c.sid, ID: eid})
 	return ok(c.w)
 }
+
 func (s *server) calendar(c request) error {
 	query := eventList
 	args := []any{c.sid}
@@ -123,6 +128,7 @@ func (s *server) calendar(c request) error {
 	_, err = c.w.Write(ical(events, c.sid))
 	return err
 }
+
 func ical(events []obj, sid int64) []byte {
 	var out strings.Builder
 	line := func(s string) {

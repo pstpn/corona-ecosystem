@@ -19,12 +19,12 @@ func TestServerOperations(t *testing.T) {
 	s, h := fixture(t)
 	for _, p := range []string{"/readyz", "/healthz"} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
 		if w.Code != 200 || w.Body.String() != "ok\n" {
 			t.Fatal(p)
 		}
 	}
-	req := httptest.NewRequest("GET", "/base.css", nil)
+	req := httptest.NewRequest(http.MethodGet, "/base.css", nil)
 	req.Header.Set("Accept-Encoding", "gzip;q=0")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -43,13 +43,14 @@ func TestServerOperations(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
-	s.db.Close()
+	closeResource(s.db)
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if w.Code != 503 {
 		t.Fatal(w.Code)
 	}
 }
+
 func TestFeedAndConnectorIsolation(t *testing.T) {
 	s, h := fixture(t)
 	defer s.searches.close()
@@ -119,9 +120,12 @@ func TestFeedAndConnectorIsolation(t *testing.T) {
 	api(t, h, "DELETE", integrationPath+"/1", b, nil, 403)
 	api(t, h, "DELETE", integrationPath+"/1", a, nil, 200)
 	api(t, h, "GET", path, "", nil, 404)
-	s.db.Exec("UPDATE integrations SET expires=0")
+	if _, err := s.db.Exec("UPDATE integrations SET expires=0"); err != nil {
+		t.Fatal(err)
+	}
 	api(t, h, "POST", "/connector", key, obj{"name": "corona_channels"}, 401)
 }
+
 func TestSignedGitHub(t *testing.T) {
 	_, h := fixture(t)
 	a := setup(t, h)
@@ -129,7 +133,7 @@ func TestSignedGitHub(t *testing.T) {
 	hook := api(t, h, "POST", integrationPath, a, obj{"kind": "github", "label": "group/project", "room": 1}, 200)
 	deliver := func(repo, key, delivery string) int {
 		body := fmt.Sprintf(`{"repository":{"full_name":%q},"action":"opened","issue":{"title":"Discuss the trip","number":12}}`, repo)
-		req := httptest.NewRequest("POST", hook["path"].(string), strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, hook["path"].(string), strings.NewReader(body))
 		mac := hmac.New(sha256.New, []byte(key))
 		mac.Write([]byte(body))
 		req.Header.Set("X-GitHub-Delivery", delivery)

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"html"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -42,8 +41,8 @@ var chapters = []struct{ slug, file, en, ru string }{
 }
 
 type guideAsset struct {
-	data, zip   []byte
-	policy, tag string
+	staticAsset
+	policy string
 }
 
 var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
@@ -141,52 +140,38 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 		"@SPEC@", strings.ReplaceAll(spec.String(), "<", `\u003c`),
 		"@LICENSES@", html.EscapeString(licenses.String()),
 	).Replace(read("index.html")))
-	var compressed bytes.Buffer
-	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write(data); err != nil {
+	page, err := makeAsset(data, "text/html; charset=utf-8", gzip.NewWriter(nil))
+	if err != nil {
 		return nil, err
 	}
-	if err := writer.Close(); err != nil {
-		return nil, err
+	return &guideAsset{page, policy}, nil
+})
+
+var apiAsset = sync.OnceValues(func() (staticAsset, error) {
+	data, err := handbook.ReadFile("manual/openapi.json")
+	if err != nil {
+		return staticAsset{}, err
 	}
-	return &guideAsset{data, compressed.Bytes(), policy, fmt.Sprintf(`W/"%x"`, sha256.Sum256(data))}, nil
+	return makeAsset(data, "application/json; charset=utf-8", gzip.NewWriter(nil))
 })
 
 func openAPI(w http.ResponseWriter, r *http.Request) {
-	data, err := handbook.ReadFile("manual/openapi.json")
+	a, err := apiAsset()
 	if err != nil {
 		http.Error(w, "Specification unavailable", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Corona-Document", "openapi")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	_, _ = w.Write(data)
+	a.serve(w, r)
 }
 
 func guide(w http.ResponseWriter, r *http.Request) {
 	a, err := buildGuide()
 	if err != nil {
-		http.Error(w, "Guide unavailable", 500)
+		http.Error(w, "Guide unavailable", http.StatusInternalServerError)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Security-Policy", a.policy)
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Vary", "Accept-Encoding")
-	h.Set("ETag", a.tag)
-	h.Set("X-Corona-Document", "guide")
-	if r.Header.Get("If-None-Match") == a.tag {
-		w.WriteHeader(304)
-		return
-	}
-	data := a.data
-	if acceptsGzip(r.Header.Get("Accept-Encoding")) {
-		h.Set("Content-Encoding", "gzip")
-		data = a.zip
-	}
-	h.Set("Content-Length", strconv.Itoa(len(data)))
-	w.Write(data)
+	w.Header().Set("Content-Security-Policy", a.policy)
+	w.Header().Set("X-Corona-Document", "guide")
+	a.serve(w, r)
 }

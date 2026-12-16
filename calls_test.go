@@ -47,6 +47,7 @@ func TestCalls(t *testing.T) {
 		t.Fatal("disconnected device remained active")
 	}
 }
+
 func TestCallTransport(t *testing.T) {
 	t.Setenv("CORONA_TURN_SECRET", "local-test")
 	ice, e := readICE(`[{"urls":["turn:relay.example.test:3478"]}]`)

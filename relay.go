@@ -24,14 +24,17 @@ type relaySwitch struct {
 	urls    []string
 	service *turn.Server
 }
+
 type pass struct {
 	call, user, password string
 	count                int
 }
+
 type packet struct {
 	from net.UDPAddr
 	data []byte
 }
+
 type mailbox struct {
 	hub             *relaySwitch
 	grant           *pass
@@ -44,11 +47,13 @@ type mailbox struct {
 }
 
 func (m *mailbox) LocalAddr() net.Addr { return &m.addr }
+
 func (m *mailbox) readDeadline() (time.Time, chan struct{}) {
 	m.timed.Lock()
 	defer m.timed.Unlock()
 	return m.readBy, m.reset
 }
+
 func (m *mailbox) ReadFrom(b []byte) (int, net.Addr, error) {
 	for {
 		deadline, reset := m.readDeadline()
@@ -78,6 +83,7 @@ func (m *mailbox) ReadFrom(b []byte) (int, net.Addr, error) {
 		}
 	}
 }
+
 func (m *mailbox) WriteTo(b []byte, dest net.Addr) (int, error) {
 	m.timed.Lock()
 	expired := !m.writeBy.IsZero() && time.Now().After(m.writeBy)
@@ -105,6 +111,7 @@ func (m *mailbox) WriteTo(b []byte, dest net.Addr) (int, error) {
 	}
 	return len(b), nil
 }
+
 func (m *mailbox) SetReadDeadline(t time.Time) error {
 	m.timed.Lock()
 	defer m.timed.Unlock()
@@ -113,14 +120,22 @@ func (m *mailbox) SetReadDeadline(t time.Time) error {
 	m.reset = make(chan struct{})
 	return nil
 }
+
 func (m *mailbox) SetWriteDeadline(t time.Time) error {
 	m.timed.Lock()
 	defer m.timed.Unlock()
 	m.writeBy = t
 	return nil
 }
-func (m *mailbox) SetDeadline(t time.Time) error { m.SetReadDeadline(t); return m.SetWriteDeadline(t) }
-func (m *mailbox) Close() error                  { m.hub.mu.Lock(); defer m.hub.mu.Unlock(); m.release(); return nil }
+
+func (m *mailbox) SetDeadline(t time.Time) error {
+	if err := m.SetReadDeadline(t); err != nil {
+		return err
+	}
+	return m.SetWriteDeadline(t)
+}
+
+func (m *mailbox) Close() error { m.hub.mu.Lock(); defer m.hub.mu.Unlock(); m.release(); return nil }
 func (m *mailbox) release() {
 	if m.hub.ports[m.addr.Port] != m {
 		return
@@ -129,18 +144,22 @@ func (m *mailbox) release() {
 	m.grant.count--
 	close(m.done)
 }
+
 func (d *relaySwitch) Validate() error {
 	if d.address.To4() == nil {
 		return errors.New("expected an IPv4 relay address")
 	}
 	return nil
 }
+
 func (d *relaySwitch) AllocateListener(turn.AllocateListenerConfig) (net.Listener, net.Addr, error) {
 	return nil, nil, errors.New("unsupported peer transport")
 }
+
 func (d *relaySwitch) AllocateConn(turn.AllocateConnConfig) (net.Conn, error) {
 	return nil, errors.New("unsupported peer transport")
 }
+
 func (d *relaySwitch) AllocatePacketConn(cfg turn.AllocateListenerConfig) (net.PacketConn, net.Addr, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -171,6 +190,7 @@ func (d *relaySwitch) AllocatePacketConn(cfg turn.AllocateListenerConfig) (net.P
 	}
 	return nil, nil, errors.New("no available allocation")
 }
+
 func (d *relaySwitch) permit(call, peer string) iceOption {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -181,6 +201,7 @@ func (d *relaySwitch) permit(call, peer string) iceOption {
 	}
 	return iceOption{URLs: d.urls, Username: p.user, Credential: p.password}
 }
+
 func (d *relaySwitch) revoke(peer string) {
 	if d == nil {
 		return
@@ -194,6 +215,7 @@ func (d *relaySwitch) revoke(peer string) {
 		}
 	}
 }
+
 func startRelay(bind, publicIP string, demo, secure bool) (*relaySwitch, error) {
 	host, _, err := net.SplitHostPort(bind)
 	if err != nil {
@@ -218,7 +240,7 @@ func startRelay(bind, publicIP string, demo, secure bool) (*relaySwitch, error) 
 	// port number might still be occupied by an unrelated TCP connection.
 	tcp, err := net.Listen("tcp4", bind)
 	if err != nil {
-		udp.Close()
+		closeResource(udp)
 		return nil, err
 	}
 	udpEndpoint := "turn:" + net.JoinHostPort(pub.String(), strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port))
@@ -240,8 +262,8 @@ func startRelay(bind, publicIP string, demo, secure bool) (*relaySwitch, error) 
 		ListenerConfigs:   []turn.ListenerConfig{{Listener: tcp, RelayAddressGenerator: d, PermissionHandler: allow}},
 	})
 	if err != nil {
-		udp.Close()
-		tcp.Close()
+		closeResource(udp)
+		closeResource(tcp)
 		return nil, fmt.Errorf("relay start: %w", err)
 	}
 	d.service = server

@@ -28,6 +28,7 @@ func cleanFile(value string) string {
 	}, value)
 	return strings.Trim(value, " .")
 }
+
 func (s *server) object(name string) string { return filepath.Join(s.dir, "objects", name) }
 func newFile(tx *sql.Tx, sid, uid, rid int64, name, object, mime string, size, created int64) (int64, error) {
 	fid, err := insert(tx, "INSERT INTO files(space,user,name,object,mime,size,created) VALUES(?,?,?,?,?,?,?)", sid, uid, name, object, mime, size, created)
@@ -37,6 +38,7 @@ func newFile(tx *sql.Tx, sid, uid, rid int64, name, object, mime string, size, c
 	_, err = tx.Exec("INSERT INTO messages(room,user,file,created) VALUES(?,?,?,?)", rid, uid, fid, created)
 	return fid, err
 }
+
 func (s *server) upload(c request) error {
 	q := c.r.URL.Query()
 	name := cleanFile(q.Get("name"))
@@ -51,8 +53,10 @@ func (s *server) upload(c request) error {
 		return invalid("Send the file as the request body.")
 	}
 	r := http.MaxBytesReader(c.w, c.r.Body, maxUpload)
-	_ = http.NewResponseController(c.w).SetReadDeadline(time.Now().Add(10 * time.Minute))
-	defer http.NewResponseController(c.w).SetReadDeadline(time.Time{})
+	controller := http.NewResponseController(c.w)
+	if err := controller.SetReadDeadline(time.Now().Add(10 * time.Minute)); err == nil {
+		defer func() { _ = controller.SetReadDeadline(time.Time{}) }()
+	}
 	head := make([]byte, 512)
 	n, err := io.ReadFull(r, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
@@ -92,10 +96,19 @@ func (s *server) upload(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	var member int
-	if err = tx.QueryRow("SELECT 1 FROM members WHERE space=? AND user=?", c.sid, c.uid).Scan(&member); err != nil {
+	defer rollback(tx)
+	// Membership and direct-message consent can change during a long upload.
+	var paused bool
+	err = tx.QueryRow(`SELECT coalesce(d.loPaused OR d.hiPaused,0) FROM members m
+    LEFT JOIN direct d ON d.space=m.space WHERE m.space=? AND m.user=?`, c.sid, c.uid).Scan(&paused)
+	if errors.Is(err, sql.ErrNoRows) {
 		return forbidden()
+	}
+	if err != nil {
+		return err
+	}
+	if paused {
+		return fail(http.StatusConflict, "This conversation is paused.")
 	}
 	rid, err = pickRoom(tx, c.sid, rid)
 	if err != nil {
@@ -112,9 +125,11 @@ func (s *server) upload(c request) error {
 	s.broadcast(update{Kind: "files", Space: c.sid, Room: rid, Actor: c.uid, ID: fid})
 	return send(c.w, obj{"id": fid})
 }
+
 func disposition(kind, name string) string {
 	return mime.FormatMediaType(kind, map[string]string{"filename": name})
 }
+
 func (s *server) download(c request) error {
 	s.storageMu.RLock()
 	var file, name, mimeType string
@@ -129,7 +144,7 @@ func (s *server) download(c request) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer closeResource(f)
 	kind := "attachment"
 	content := "application/octet-stream"
 	if c.r.URL.Query().Get("preview") == "1" {
@@ -145,6 +160,7 @@ func (s *server) download(c request) error {
 	http.ServeContent(c.w, c.r, name, time.UnixMilli(created), f)
 	return nil
 }
+
 func (s *server) deleteFile(c request) error {
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
@@ -154,12 +170,14 @@ func (s *server) deleteFile(c request) error {
 	if err != nil {
 		return err
 	}
+	// The database row has already gone. Invalidate search even if disk cleanup fails.
+	s.broadcast(update{Kind: "files", Space: c.sid, ID: fid})
 	if err = os.Remove(s.object(object)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	s.broadcast(update{Kind: "files", Space: c.sid, ID: fid})
 	return ok(c.w)
 }
+
 func (s *server) export(c request) error {
 	if !c.owner && !c.pair {
 		return forbidden()
@@ -171,7 +189,7 @@ func (s *server) export(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	group, err := one(tx, "SELECT id,name,about,color,created,owner FROM spaces WHERE id=?", c.sid)
 	if err != nil {
 		return err
@@ -236,7 +254,7 @@ func (s *server) export(c request) error {
 			return err
 		}
 		_, err = io.Copy(entry, f)
-		f.Close()
+		closeResource(f)
 		if err != nil {
 			return err
 		}

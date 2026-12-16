@@ -16,7 +16,7 @@ func TestSearchScale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.db.Close()
+	defer closeResource(s.db)
 	defer s.searches.close()
 	if err = s.seed(); err != nil {
 		t.Fatal(err)

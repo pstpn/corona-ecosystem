@@ -29,6 +29,7 @@ func (s *server) integrations(c request) error {
 	}
 	return send(c.w, obj{"integrations": list})
 }
+
 func (s *server) newIntegration(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -82,7 +83,7 @@ func (s *server) newIntegration(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	now := time.Now()
 	if _, err = tx.Exec("DELETE FROM integrations WHERE expires<=?", now.UnixMilli()); err != nil {
 		return err
@@ -107,6 +108,7 @@ func (s *server) newIntegration(c request) error {
 	out["id"] = rid
 	return send(c.w, out)
 }
+
 func (s *server) removeIntegration(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -120,6 +122,7 @@ func (s *server) removeIntegration(c request) error {
 	}
 	return ok(c.w)
 }
+
 func (s *server) scope(kind, raw string, c *request) error {
 	if len(raw) != 43 {
 		return missing()
@@ -131,6 +134,7 @@ func (s *server) scope(kind, raw string, c *request) error {
 	}
 	return err
 }
+
 func (s *server) feed(c request) error {
 	token, found := strings.CutSuffix(c.r.PathValue("token"), ".ics")
 	if !found {
@@ -172,6 +176,7 @@ func shortLine(text string) string {
 	}
 	return string(runes)
 }
+
 func (g githubEvent) summary(kind, repo string) string {
 	base := "https://github.com/" + repo
 	switch kind {
@@ -204,9 +209,10 @@ func (g githubEvent) summary(kind, repo string) string {
 	}
 	return ""
 }
+
 func (s *server) githubHook(c request) error {
 	h := c.r.Header
-	if !strings.HasPrefix(h.Get("Content-Type"), "application/json") {
+	if !isJSON(h) {
 		return fail(415, "Use application/json.")
 	}
 	var hook, space, uid, rid int64
@@ -254,7 +260,7 @@ func (s *server) githubHook(c request) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	var enabled int
 	if err = tx.QueryRow("SELECT 1 FROM integrations WHERE id=? AND expires>?", hook, millis()).Scan(&enabled); err != nil {
 		return err

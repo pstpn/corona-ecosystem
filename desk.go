@@ -35,6 +35,7 @@ type localDesk struct {
 	relay              *relaySwitch
 	discover           func() []lanChoice
 }
+
 type recentSpace struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -42,11 +43,13 @@ type recentSpace struct {
 	Code    string `json:"code,omitempty"`
 	Salt    string `json:"salt,omitempty"`
 }
+
 type guestWindow struct {
 	service *http.Server
 	client  *guest
 	address string
 }
+
 type lanChoice struct {
 	Name     string `json:"name"`
 	IP       string `json:"ip"`
@@ -115,6 +118,7 @@ func (g *guest) associated() []byte { return []byte(g.identifier() + "." + g.lin
 func (g *guest) sealSession(value string) string {
 	return base64.RawURLEncoding.EncodeToString(g.desk.box.Seal(nil, nil, []byte(value), g.associated()))
 }
+
 func (g *guest) openSession(cookie string) string {
 	sealed, e := base64.RawURLEncoding.DecodeString(cookie)
 	if e != nil {
@@ -126,6 +130,7 @@ func (g *guest) openSession(cookie string) string {
 	}
 	return string(raw)
 }
+
 func (d *localDesk) saveLocked() {
 	if d.directory == "" {
 		return
@@ -136,6 +141,7 @@ func (d *localDesk) saveLocked() {
 		_ = os.Rename(target+".new", target)
 	}
 }
+
 func (d *localDesk) remember(g *guest, user any) {
 	info, _ := user.(map[string]any)
 	name, _ := info["name"].(string)
@@ -160,6 +166,7 @@ func (d *localDesk) remember(g *guest, user any) {
 	d.history = next
 	d.saveLocked()
 }
+
 func (d *localDesk) recents() []recentSpace {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -171,6 +178,7 @@ func (d *localDesk) recents() []recentSpace {
 	}
 	return entries
 }
+
 func (d *localDesk) lookup(id string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -181,6 +189,7 @@ func (d *localDesk) lookup(id string) string {
 	}
 	return ""
 }
+
 func (d *localDesk) forget(id string) {
 	d.mu.Lock()
 	old := d.active[id]
@@ -200,7 +209,7 @@ func (d *localDesk) forget(id string) {
 }
 
 func validLocalRequest(r *http.Request) bool {
-	if r.TLS != nil || r.Method != "POST" || r.Header.Get("X-Corona-Local") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+	if r.TLS != nil || r.Method != http.MethodPost || r.Header.Get("X-Corona-Local") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return false
 	}
 	ip, _, e := net.SplitHostPort(r.RemoteAddr)
@@ -218,15 +227,16 @@ func validLocalRequest(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	return origin == "" || origin == "http://"+r.Host
 }
+
 func (d *localDesk) guestActions(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !validLocalRequest(r) {
-		http.Error(w, "Open Corona on this computer.", 403)
+		http.Error(w, "Open Corona on this computer.", http.StatusForbidden)
 		return
 	}
 	var input struct{ Code, ID string }
 	if e := read(w, r, &input); e != nil {
-		w.WriteHeader(400)
+		w.WriteHeader(http.StatusBadRequest)
 		_ = send(w, obj{"error": "Paste a complete invitation."})
 		return
 	}
@@ -235,7 +245,7 @@ func (d *localDesk) guestActions(w http.ResponseWriter, r *http.Request) {
 		_ = send(w, obj{"recent": d.recents()})
 	case prefix + "/local/forget":
 		if d.lookup(input.ID) == "" {
-			w.WriteHeader(404)
+			w.WriteHeader(http.StatusNotFound)
 			_ = send(w, obj{"error": "That Mac is no longer saved."})
 			return
 		}
@@ -249,7 +259,7 @@ func (d *localDesk) guestActions(w http.ResponseWriter, r *http.Request) {
 		address, e := d.open(r.Context(), input.Code)
 		if e != nil {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(422)
+			w.WriteHeader(http.StatusUnprocessableEntity)
 			_ = send(w, obj{"error": e.Error()})
 			return
 		}
@@ -258,6 +268,7 @@ func (d *localDesk) guestActions(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}
 }
+
 func (d *localDesk) open(ctx context.Context, code string) (string, error) {
 	g, e := parseGuest(code)
 	if e != nil {
@@ -279,13 +290,13 @@ func (d *localDesk) open(ctx context.Context, code string) (string, error) {
 	}
 	if ctx.Err() != nil {
 		g.transport.CloseIdleConnections()
-		return "", errors.New("Connection cancelled.")
+		return "", connectionNotice("Connection cancelled.")
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		g.transport.CloseIdleConnections()
-		return "", errors.New("Open Corona again.")
+		return "", connectionNotice("Open Corona again.")
 	}
 	path := "/"
 	if ticket != "" {
@@ -302,12 +313,12 @@ func (d *localDesk) open(ctx context.Context, code string) (string, error) {
 	}
 	if len(d.active) >= 8 {
 		g.transport.CloseIdleConnections()
-		return "", errors.New("Close an old connection or restart Corona, then try again.")
+		return "", connectionNotice("Close an old connection or restart Corona, then try again.")
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		g.transport.CloseIdleConnections()
-		return "", errors.New("Could not open a local window. Try again.")
+		return "", connectionNotice("Could not open a local window. Try again.")
 	}
 	addr := listener.Addr().String()
 	g.linkSalt = secret(24)
@@ -337,7 +348,7 @@ func physical(name, preferred string, flags net.Flags, ip net.IP) (lanChoice, bo
 	if flags&net.FlagUp == 0 || flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || ip.To4() == nil || !ip.IsPrivate() {
 		return lanChoice{}, false
 	}
-	rank := 3
+	var rank int
 	label := "Ethernet"
 	switch {
 	case strings.HasPrefix(lower, "wlan"), strings.HasPrefix(lower, "wl"), strings.HasPrefix(lower, "wi-fi"), strings.HasPrefix(lower, "wifi"):
@@ -358,6 +369,7 @@ func physical(name, preferred string, flags net.Flags, ip net.IP) (lanChoice, bo
 	}
 	return lanChoice{Name: name, IP: ip.String(), Label: label, priority: rank}, true
 }
+
 func (d *localDesk) choices() []lanChoice {
 	result := []lanChoice{}
 	interfaces, _ := net.Interfaces()
@@ -376,6 +388,7 @@ func (d *localDesk) choices() []lanChoice {
 	sort.SliceStable(result, func(i, j int) bool { return result[i].priority < result[j].priority })
 	return result
 }
+
 func (s *server) nearbyCode() string {
 	if s.desk != nil {
 		s.desk.mu.Lock()
@@ -386,6 +399,7 @@ func (s *server) nearbyCode() string {
 	}
 	return s.pairCode
 }
+
 func (s *server) activeRelay() *relaySwitch {
 	if s.desk != nil {
 		s.desk.mu.Lock()
@@ -396,6 +410,7 @@ func (s *server) activeRelay() *relaySwitch {
 	}
 	return s.relay
 }
+
 func (s *server) allowSharing(ip string) error {
 	d := s.desk
 	if s.pairCode != "" {
@@ -419,7 +434,7 @@ func (s *server) allowSharing(ip string) error {
 	if !d.noRelay && s.relay == nil && len(s.ice) == 0 {
 		d.relay, err = startRelay(net.JoinHostPort(ip, "0"), ip, false, true)
 		if err != nil {
-			link.listener.Close()
+			closeResource(link.listener)
 			return fail(409, "Couldn’t start local calls. Check Wi-Fi and retry.")
 		}
 	}
@@ -427,6 +442,7 @@ func (s *server) allowSharing(ip string) error {
 	d.server = link.serve(s.routes())
 	return nil
 }
+
 func (d *localDesk) stopSharing() {
 	d.mu.Lock()
 	h, relay := d.server, d.relay
@@ -441,6 +457,7 @@ func (d *localDesk) stopSharing() {
 		_ = relay.service.Close()
 	}
 }
+
 func (d *localDesk) close() {
 	d.mu.Lock()
 	d.closed = true
@@ -453,6 +470,7 @@ func (d *localDesk) close() {
 		e.client.transport.CloseIdleConnections()
 	}
 }
+
 func (s *server) sharing(c request) error {
 	d := s.desk
 	if d == nil || !validLocalRequest(c.r) {
