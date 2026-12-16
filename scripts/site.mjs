@@ -75,9 +75,16 @@ if (publish) {
   }
   assert.equal(Object.keys(media.previews).length, 8, 'Run node scripts/previews.mjs');
 }
+// Store the large offline image only once. The gallery can reuse its source.
+const night = media.previews?.['north-light-1600'] || media.north;
+if (!publish) delete media.north;
 const tokens = {
   PRODUCT: text('site/product.html'),
   SCENES: text('site/scenes.html'),
+  NIGHT: night,
+  RESPONSIVE: publish
+    ? `sizes="100vw" srcset="${media.previews['north-light-820']} 820w, ${night} 1600w"`
+    : '',
   STYLE: [
     text('site/site.css'),
     text('web/sound.css'),

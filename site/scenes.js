@@ -7,13 +7,6 @@ function groupFinder() {
   const input = one('#find-input');
   const results = one('#find-results');
   const status = one('#find-status');
-  const night = one('.night', root);
-  if (assets.previews) {
-    night.sizes = '100vw';
-    night.srcset =
-      assets.previews['north-light-820'] + ' 820w, ' + assets.previews['north-light-1600'] + ' 1600w';
-  }
-  night.src = assets.previews?.['north-light-1600'] || assets.north;
   let modulePromise,
     compiledModule,
     lookup,
@@ -379,7 +372,15 @@ function callRoutes() {
             'The server connects the participants. Audio and video travel directly between devices.',
             'Сервер помогает установить связь. Звук и видео передаются с устройства на устройство.'
           );
-    one('#try-calls').href = '#tour/' + lang + '/calls';
+    const tryCalls = one('#try-calls');
+    tryCalls.href = '#tour/' + lang + '/calls';
+    tryCalls.onclick = (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (location.hash === tryCalls.hash) {
+        event.preventDefault();
+        routeToTour();
+      }
+    };
     if (focus) one('#call-path-' + id).focus({ preventScroll: true });
     play();
   }

@@ -1,5 +1,6 @@
 'use strict';
 
+assets.north ??= one('.night').src;
 const baseRelease = releaseURL + '/download/v@VERSION@/';
 const languages = ['en', 'ru'];
 const homeRepo = '@REPO@';
