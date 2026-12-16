@@ -55,7 +55,7 @@ node scripts/site.mjs dist/offline
 npm run site
 ```
 
-Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. The hosted build derives the GitHub Pages `CNAME` file from the canonical URL in `site/index.html`. If you publish a fork, set your own hostname first. The product tour works with local sample data. It never signs in to your server.
+Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. For a fork, set your hostname in `site/index.html` and in [Pages settings](publishing.md#domain-and-https). The product tour works with local sample data. It never signs in to your server.
 
 ## Server archives
 

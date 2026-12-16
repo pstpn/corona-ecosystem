@@ -94,15 +94,22 @@ function summarize(experiment) {
     rows,
   };
 }
-const result = {
-  video: summarize('calls-final'),
-  audio: summarize('voice-final'),
-  recovery: summarize('weak-main'),
-  search: load('search-main'),
-  fromContent: load('routing-content'),
-  fromPhrases: load('routing-queries'),
-  server: load('server-main'),
-};
+const result =
+  process.argv[3] === '--calls'
+    ? {
+        video: summarize('camera'),
+        audio: summarize('audio'),
+        recovery: summarize('recovery'),
+      }
+    : {
+        video: summarize('calls-final'),
+        audio: summarize('voice-final'),
+        recovery: summarize('weak-main'),
+        search: load('search-main'),
+        fromContent: load('routing-content'),
+        fromPhrases: load('routing-queries'),
+        server: load('server-main'),
+      };
 console.log(
   JSON.stringify(result, null, 2).replace(
     /\[\n\s+([\d.\-,\n ]+)\n\s+\]/g,

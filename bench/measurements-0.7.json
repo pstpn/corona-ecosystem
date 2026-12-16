@@ -1,0 +1,1622 @@
+{
+  "video": {
+    "browser": "160.0.8195.19",
+    "cpu": "AMD EPYC-Rome Processor",
+    "platform": "linux",
+    "samples": 3,
+    "seconds": 8,
+    "voiceOnly": false,
+    "impairment": null,
+    "trialColumns": [
+      "trial",
+      "firstMs",
+      "firstAudioMs",
+      "upAudioKbps",
+      "audioJitterMs",
+      "audioConcealPct",
+      "lossPct",
+      "totalPeerConnections",
+      "firstVideoMs",
+      "upVideoKbps",
+      "receiveFps",
+      "minReceiveFps",
+      "encodeMsPerSecond",
+      "freezes",
+      "frozenSeconds"
+    ],
+    "rows": [
+      {
+        "variant": "Before",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 287.704,
+          "firstAudioMs": 215.272,
+          "upAudioKbps": 24.59,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 287.704,
+          "upVideoKbps": 1339.706,
+          "receiveFps": 24.095,
+          "minReceiveFps": 24.095,
+          "encodeMsPerSecond": 164.946,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [258.378, 323.324],
+        "endSizes": [
+          "1280x720"
+        ],
+        "trials": [
+          [1, 323.324, 242.92, 24.533, 1, 0, 0, 2, 323.324, 1340.133, 23.974, 23.974, 158.449, 0, 0],
+          [2, 287.704, 215.272, 24.59, 1, 0, 0, 2, 287.704, 1339.706, 24.095, 24.095, 164.946, 0, 0],
+          [3, 258.378, 184.023, 24.598, 1, 0, 0, 2, 258.378, 1332.442, 24.106, 24.106, 169.246, 0, 0]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 331.95,
+          "firstAudioMs": 232.06,
+          "upAudioKbps": 25.161,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 331.95,
+          "upVideoKbps": 1331.987,
+          "receiveFps": 23.972,
+          "minReceiveFps": 23.972,
+          "encodeMsPerSecond": 160.813,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [305.131, 368.849],
+        "endSizes": [
+          "1280x720"
+        ],
+        "trials": [
+          [1, 305.131, 232.06, 25.119, 0, 0, 0, 2, 305.131, 1331.987, 23.966, 23.966, 173.391, 0, 0],
+          [2, 331.95, 252.615, 25.161, 1, 0, 0, 2, 331.95, 1329.579, 23.975, 23.975, 145.181, 0, 0],
+          [3, 368.849, 217.805, 25.181, 1, 0, 0, 2, 368.849, 1340.431, 23.972, 23.972, 160.813, 0, 0]
+        ]
+      },
+      {
+        "variant": "Saver",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 290.145,
+          "firstAudioMs": 213.091,
+          "upAudioKbps": 24.591,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 290.145,
+          "upVideoKbps": 298.038,
+          "receiveFps": 13.994,
+          "minReceiveFps": 13.994,
+          "encodeMsPerSecond": 37.609,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [288.673, 306.749],
+        "endSizes": [
+          "480x270"
+        ],
+        "trials": [
+          [1, 306.749, 232.154, 24.514, 1, 0, 0, 2, 306.749, 299.044, 13.994, 13.994, 37.609, 0, 0],
+          [2, 290.145, 213.091, 24.591, 1, 0, 0, 2, 290.145, 297.738, 14.107, 14.107, 37.711, 0, 0],
+          [3, 288.673, 142.29, 24.592, 0, 0, 0, 2, 288.673, 298.038, 13.987, 13.987, 36.468, 0, 0]
+        ]
+      },
+      {
+        "variant": "PeerJS",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 327.698,
+          "firstAudioMs": 165.921,
+          "upAudioKbps": 24.63,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 327.698,
+          "upVideoKbps": 1015.002,
+          "receiveFps": 23.98,
+          "minReceiveFps": 23.98,
+          "encodeMsPerSecond": 61.825,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [320.861, 362.915],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 362.915, 132.613, 25.064, 1, 0, 0, 2, 362.915, 1018.462, 23.98, 23.98, 61.825, 0, 0],
+          [2, 320.861, 170.746, 24.595, 0, 0, 0, 2, 320.861, 1015.002, 23.984, 23.984, 62.08, 0, 0],
+          [3, 327.698, 165.921, 24.63, 0, 0, 0, 2, 327.698, 1013.811, 23.853, 23.853, 60.32, 0, 0]
+        ]
+      },
+      {
+        "variant": "LiveKit",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 325.825,
+          "firstAudioMs": 218.575,
+          "upAudioKbps": 77.274,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 325.825,
+          "upVideoKbps": 1333.436,
+          "receiveFps": 23.983,
+          "minReceiveFps": 23.983,
+          "encodeMsPerSecond": 168.844,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [317.983, 377.388],
+        "endSizes": [
+          "1280x720"
+        ],
+        "trials": [
+          [1, 325.825, 250.711, 77.218, 1, 0, 0, 2, 325.825, 1331.114, 23.851, 23.851, 168.844, 0, 0],
+          [2, 317.983, 166.855, 77.317, 1, 0, 0, 2, 317.983, 1337.851, 23.983, 23.983, 167.912, 0, 0],
+          [3, 377.388, 218.575, 77.274, 1, 0, 0, 2, 377.388, 1333.436, 24.097, 24.097, 176.416, 0, 0]
+        ]
+      },
+      {
+        "variant": "Before",
+        "people": 4,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 340.812,
+          "firstAudioMs": 284.049,
+          "upAudioKbps": 74.733,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 12,
+          "firstVideoMs": 340.812,
+          "upVideoKbps": 1609.274,
+          "receiveFps": 17.981,
+          "minReceiveFps": 17.98,
+          "encodeMsPerSecond": 203.386,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [284.049, 345.055],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 340.812, 299.57, 74.733, 1, 0, 0, 12, 340.812, 1606.029, 17.982, 17.98, 203.386, 0, 0],
+          [2, 284.049, 284.049, 73.42, 1.333, 0, 0, 12, 284.049, 1617.484, 17.967, 17.963, 202.715, 0, 0],
+          [3, 345.055, 259.593, 74.792, 1, 0, 0, 12, 345.055, 1609.274, 17.981, 17.98, 226.787, 0, 0]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 4,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 374.232,
+          "firstAudioMs": 288.652,
+          "upAudioKbps": 74.531,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 12,
+          "firstVideoMs": 374.232,
+          "upVideoKbps": 1605.919,
+          "receiveFps": 17.97,
+          "minReceiveFps": 17.969,
+          "encodeMsPerSecond": 207.166,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [330.73, 374.903],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 330.73, 288.652, 74.531, 0.667, 0, 0, 12, 330.73, 1620.732, 18.107, 18.106, 200.402, 0, 0],
+          [2, 374.903, 287.034, 74.436, 1, 0, 0, 12, 374.903, 1605.919, 17.97, 17.969, 207.166, 0, 0],
+          [3, 374.232, 290.309, 75.213, 1, 0, 0, 12, 374.232, 1603.827, 17.97, 17.969, 224.286, 0, 0]
+        ]
+      },
+      {
+        "variant": "Saver",
+        "people": 4,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 360.826,
+          "firstAudioMs": 272.494,
+          "upAudioKbps": 74.779,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 12,
+          "firstVideoMs": 360.826,
+          "upVideoKbps": 897.149,
+          "receiveFps": 13.981,
+          "minReceiveFps": 13.98,
+          "encodeMsPerSecond": 119.235,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [355.692, 388.688],
+        "endSizes": [
+          "480x270"
+        ],
+        "trials": [
+          [1, 355.692, 272.494, 74.779, 1, 0, 0, 12, 355.692, 895.515, 13.981, 13.98, 114.472, 0, 0],
+          [2, 388.688, 211.045, 74.467, 1, 0, 0, 12, 388.688, 897.149, 13.974, 13.97, 121.417, 0, 0],
+          [3, 360.826, 320.75, 75.325, 1, 0, 0, 12, 360.826, 901.01, 13.982, 13.982, 119.235, 0, 0]
+        ]
+      },
+      {
+        "variant": "PeerJS",
+        "people": 4,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 415.235,
+          "firstAudioMs": 172.475,
+          "upAudioKbps": 74.98,
+          "audioJitterMs": 1.667,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 6,
+          "firstVideoMs": 415.235,
+          "upVideoKbps": 3034.473,
+          "receiveFps": 24.049,
+          "minReceiveFps": 23.965,
+          "encodeMsPerSecond": 203.791,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [365.949, 421.653],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 365.949, 172.475, 75.469, 1, 0, 0, 6, 365.949, 3034.473, 24.049, 23.965, 202.541, 0, 0],
+          [2, 415.235, 168.32, 74.98, 2, 0, 0, 6, 415.235, 3038.793, 23.962, 23.961, 203.791, 0, 0],
+          [3, 421.653, 272.416, 73.998, 1.667, 0, 0, 6, 421.653, 3017.46, 24.087, 24.084, 217.557, 0, 0]
+        ]
+      },
+      {
+        "variant": "LiveKit",
+        "people": 4,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 333.483,
+          "firstAudioMs": 217.925,
+          "upAudioKbps": 77.189,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 4,
+          "firstVideoMs": 333.483,
+          "upVideoKbps": 1330.103,
+          "receiveFps": 23.973,
+          "minReceiveFps": 23.971,
+          "encodeMsPerSecond": 168.408,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [303.701, 373.295],
+        "endSizes": [
+          "1280x720"
+        ],
+        "trials": [
+          [1, 303.701, 217.925, 76.755, 1, 0, 0, 4, 303.701, 1330.103, 23.973, 23.971, 168.408, 0, 0],
+          [2, 373.295, 201.622, 77.208, 1, 0, 0, 4, 373.295, 1334.316, 24.061, 23.978, 153.723, 0, 0],
+          [3, 333.483, 236.568, 77.189, 2, 0, 0, 4, 333.483, 1329.174, 23.972, 23.969, 190.877, 0, 0]
+        ]
+      },
+      {
+        "variant": "Before",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 469.824,
+          "firstAudioMs": 369.692,
+          "upAudioKbps": 124.121,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 30,
+          "firstVideoMs": 469.824,
+          "upVideoKbps": 2285.892,
+          "receiveFps": 17.96,
+          "minReceiveFps": 17.955,
+          "encodeMsPerSecond": 377.347,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [355.851, 522.265],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 469.824, 369.692, 122.956, 1, 0, 0, 30, 469.824, 2285.892, 17.954, 17.95, 377.347, 0, 0],
+          [2, 355.851, 355.851, 124.121, 1, 0, 0, 30, 355.851, 2287.545, 17.96, 17.955, 367.968, 0, 0],
+          [3, 522.265, 408.977, 125.471, 1, 0, 0, 30, 522.265, 2284.638, 17.972, 17.971, 386.67, 0, 0]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 518.911,
+          "firstAudioMs": 440.722,
+          "upAudioKbps": 124.28,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 30,
+          "firstVideoMs": 518.911,
+          "upVideoKbps": 2286.958,
+          "receiveFps": 17.959,
+          "minReceiveFps": 17.957,
+          "encodeMsPerSecond": 354.306,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [465.812, 548.368],
+        "endSizes": [
+          "640x360"
+        ],
+        "trials": [
+          [1, 518.911, 468.15, 124.791, 2, 0, 0, 30, 518.911, 2290.063, 17.959, 17.949, 427.556, 0, 0],
+          [2, 548.368, 440.722, 124.28, 1, 0, 0, 30, 548.368, 2273.251, 17.965, 17.962, 354.243, 0, 0],
+          [3, 465.812, 360.395, 123.563, 1, 0, 0, 30, 465.812, 2286.958, 17.959, 17.957, 354.306, 0, 0]
+        ]
+      },
+      {
+        "variant": "Saver",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 485.11,
+          "firstAudioMs": 425.579,
+          "upAudioKbps": 124.485,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 30,
+          "firstVideoMs": 485.11,
+          "upVideoKbps": 958.08,
+          "receiveFps": 13.97,
+          "minReceiveFps": 13.968,
+          "encodeMsPerSecond": 203.937,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [477.633, 511.76],
+        "endSizes": [
+          "480x270"
+        ],
+        "trials": [
+          [1, 485.11, 485.11, 124.485, 1.8, 0, 0, 30, 485.11, 958.08, 14.082, 14.078, 207.368, 0, 0],
+          [2, 511.76, 425.579, 124.136, 1, 0, 0, 30, 511.76, 947.639, 13.858, 13.831, 188.397, 0, 0],
+          [3, 477.633, 387.686, 125.839, 1, 0, 0, 30, 477.633, 963.723, 13.97, 13.968, 203.937, 0, 0]
+        ]
+      },
+      {
+        "variant": "PeerJS",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 484.354,
+          "firstAudioMs": 287.96,
+          "upAudioKbps": 125.314,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 10,
+          "firstVideoMs": 484.354,
+          "upVideoKbps": 7360.195,
+          "receiveFps": 23.981,
+          "minReceiveFps": 23.979,
+          "encodeMsPerSecond": 469.436,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [471.683, 517.098],
+        "endSizes": [
+          "640x360",
+          "480x270",
+          "320x180"
+        ],
+        "trials": [
+          [1, 471.683, 301.799, 123.902, 1, 0, 0, 10, 471.683, 7736.168, 23.981, 23.979, 476.155, 0, 0],
+          [2, 484.354, 220.038, 125.314, 1, 0, 0, 10, 484.354, 5056.164, 24.092, 24.088, 347.759, 0, 0],
+          [3, 517.098, 287.96, 125.823, 1, 0, 0, 10, 517.098, 7360.195, 23.975, 23.947, 469.436, 0, 0]
+        ]
+      },
+      {
+        "variant": "LiveKit",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 382.307,
+          "firstAudioMs": 215.158,
+          "upAudioKbps": 75.72,
+          "audioJitterMs": 1.4,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 6,
+          "firstVideoMs": 382.307,
+          "upVideoKbps": 1332.546,
+          "receiveFps": 23.959,
+          "minReceiveFps": 23.952,
+          "encodeMsPerSecond": 177.636,
+          "freezes": 0,
+          "frozenSeconds": 0
+        },
+        "firstRangeMs": [342.843, 382.663],
+        "endSizes": [
+          "1280x720"
+        ],
+        "trials": [
+          [1, 382.663, 243.719, 75.72, 1, 0, 0, 6, 382.663, 1332.546, 23.95, 23.946, 177.636, 0, 0],
+          [2, 342.843, 215.158, 77.511, 1.4, 0, 0, 6, 342.843, 1333.933, 23.959, 23.952, 173.778, 0, 0],
+          [3, 382.307, 213.462, 75.243, 1.6, 0, 0, 6, 382.307, 1330.427, 24.055, 23.956, 196.656, 0, 0]
+        ]
+      }
+    ]
+  },
+  "audio": {
+    "browser": "160.0.8195.19",
+    "cpu": "AMD EPYC-Rome Processor",
+    "platform": "linux",
+    "samples": 3,
+    "seconds": 8,
+    "voiceOnly": true,
+    "impairment": null,
+    "trialColumns": [
+      "trial",
+      "firstMs",
+      "firstAudioMs",
+      "upAudioKbps",
+      "audioJitterMs",
+      "audioConcealPct",
+      "lossPct",
+      "totalPeerConnections"
+    ],
+    "rows": [
+      {
+        "variant": "Before",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 174.307,
+          "firstAudioMs": 174.307,
+          "upAudioKbps": 24.607,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2
+        },
+        "firstRangeMs": [128.227, 205.061],
+        "trials": [
+          [1, 174.307, 174.307, 24.495, 0, 0, 0, 2],
+          [2, 128.227, 128.227, 24.607, 0, 0, 0, 2],
+          [3, 205.061, 205.061, 25.222, 1, 0, 0, 2]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 210.617,
+          "firstAudioMs": 210.617,
+          "upAudioKbps": 24.609,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2
+        },
+        "firstRangeMs": [132.406, 251.356],
+        "trials": [
+          [1, 132.406, 132.406, 25.134, 1, 0, 0, 2],
+          [2, 210.617, 210.617, 24.609, 0, 0, 0, 2],
+          [3, 251.356, 251.356, 24.591, 0, 0, 0, 2]
+        ]
+      },
+      {
+        "variant": "PeerJS",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 84.129,
+          "firstAudioMs": 84.129,
+          "upAudioKbps": 24.554,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2
+        },
+        "firstRangeMs": [79.726, 88.136],
+        "trials": [
+          [1, 88.136, 88.136, 24.565, 0, 0, 0, 2],
+          [2, 79.726, 79.726, 24.514, 0, 0, 0, 2],
+          [3, 84.129, 84.129, 24.554, 0, 0, 0, 2]
+        ]
+      },
+      {
+        "variant": "LiveKit",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 129.919,
+          "firstAudioMs": 129.919,
+          "upAudioKbps": 77.086,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 2
+        },
+        "firstRangeMs": [129.585, 222.637],
+        "trials": [
+          [1, 129.919, 129.919, 77.3, 0, 0, 0, 2],
+          [2, 129.585, 129.585, 77.086, 1, 0, 0, 2],
+          [3, 222.637, 222.637, 75.515, 0, 0, 0, 2]
+        ]
+      },
+      {
+        "variant": "Before",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 335.921,
+          "firstAudioMs": 335.921,
+          "upAudioKbps": 125.273,
+          "audioJitterMs": 0.8,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 30
+        },
+        "firstRangeMs": [286.115, 380.759],
+        "trials": [
+          [1, 286.115, 286.115, 123.278, 0, 0, 0, 30],
+          [2, 380.759, 380.759, 125.273, 0.8, 0, 0, 30],
+          [3, 335.921, 335.921, 125.304, 1, 0, 0, 30]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 386.351,
+          "firstAudioMs": 386.351,
+          "upAudioKbps": 124.273,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 30
+        },
+        "firstRangeMs": [383.931, 415.491],
+        "trials": [
+          [1, 386.351, 386.351, 123.36, 0, 0, 0, 30],
+          [2, 383.931, 383.931, 124.446, 1, 0, 0, 30],
+          [3, 415.491, 415.491, 124.273, 1.4, 0, 0, 30]
+        ]
+      },
+      {
+        "variant": "PeerJS",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 173.14,
+          "firstAudioMs": 173.14,
+          "upAudioKbps": 123.857,
+          "audioJitterMs": 1,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 10
+        },
+        "firstRangeMs": [170.599, 175.931],
+        "trials": [
+          [1, 170.599, 170.599, 122.572, 1, 0, 0, 10],
+          [2, 175.931, 175.931, 125.019, 1, 0.075, 0, 10],
+          [3, 173.14, 173.14, 123.857, 0.4, 0, 0, 10]
+        ]
+      },
+      {
+        "variant": "LiveKit",
+        "people": 6,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 197.76,
+          "firstAudioMs": 197.76,
+          "upAudioKbps": 75.495,
+          "audioJitterMs": 0,
+          "audioConcealPct": 0,
+          "lossPct": 0,
+          "totalPeerConnections": 6
+        },
+        "firstRangeMs": [162.748, 220.038],
+        "trials": [
+          [1, 162.748, 162.748, 75.487, 0, 0, 0, 6],
+          [2, 220.038, 220.038, 75.495, 1, 0, 0, 6],
+          [3, 197.76, 197.76, 77.321, 0, 0, 0, 6]
+        ]
+      }
+    ]
+  },
+  "recovery": {
+    "browser": "160.0.8195.19",
+    "cpu": "AMD EPYC-Rome Processor",
+    "platform": "linux",
+    "samples": 3,
+    "seconds": 48,
+    "voiceOnly": false,
+    "impairment": {
+      "begin": 4,
+      "end": 16,
+      "loss": 3,
+      "latencyMs": 80,
+      "uploadKbps": 420,
+      "queueMs": 140
+    },
+    "trialColumns": [
+      "trial",
+      "firstMs",
+      "firstAudioMs",
+      "upAudioKbps",
+      "audioJitterMs",
+      "audioConcealPct",
+      "lossPct",
+      "totalPeerConnections",
+      "firstVideoMs",
+      "upVideoKbps",
+      "receiveFps",
+      "minReceiveFps",
+      "encodeMsPerSecond",
+      "freezes",
+      "frozenSeconds"
+    ],
+    "rows": [
+      {
+        "variant": "Before",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 430.253,
+          "firstAudioMs": 283.945,
+          "upAudioKbps": 24.894,
+          "audioJitterMs": 1,
+          "audioConcealPct": 1.628,
+          "lossPct": 1.005,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 430.253,
+          "upVideoKbps": 900.702,
+          "receiveFps": 19.373,
+          "minReceiveFps": 19.373,
+          "encodeMsPerSecond": 126.566,
+          "freezes": 2,
+          "frozenSeconds": 1.754
+        },
+        "firstRangeMs": [418.354, 437.661],
+        "endSizes": [
+          "1280x720"
+        ],
+        "recovery": [
+          {
+            "trial": 1,
+            "secondsTo720": 20,
+            "packets": 1245,
+            "loss": 44,
+            "queueDrops": 84,
+            "freezes": 2,
+            "audioConcealPct": 1.544,
+            "height": [720, 720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          },
+          {
+            "trial": 2,
+            "secondsTo720": 10,
+            "packets": 1258,
+            "loss": 30,
+            "queueDrops": 98,
+            "freezes": 2,
+            "audioConcealPct": 1.628,
+            "height": [720, 720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          },
+          {
+            "trial": 3,
+            "secondsTo720": 12,
+            "packets": 1210,
+            "loss": 32,
+            "queueDrops": 90,
+            "freezes": 4,
+            "audioConcealPct": 1.704,
+            "height": [720, 720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          }
+        ],
+        "trials": [
+          [1, 437.661, 283.945, 24.804, 2, 1.544, 1.271, 2, 437.661, 707.685, 17.627, 17.627, 101.466, 2, 1.754],
+          [2, 418.354, 268.538, 24.894, 1, 1.628, 0.945, 2, 418.354, 949.498, 19.729, 19.729, 131.435, 2, 1.831],
+          [3, 430.253, 347.171, 25.008, 0, 1.704, 1.005, 2, 430.253, 900.702, 19.373, 19.373, 126.566, 4, 1.641]
+        ]
+      },
+      {
+        "variant": "Corona",
+        "people": 2,
+        "failed": 0,
+        "completed": 3,
+        "median": {
+          "firstMs": 352.64,
+          "firstAudioMs": 273.006,
+          "upAudioKbps": 24.047,
+          "audioJitterMs": 1,
+          "audioConcealPct": 1.772,
+          "lossPct": 1.109,
+          "totalPeerConnections": 2,
+          "firstVideoMs": 352.64,
+          "upVideoKbps": 783.719,
+          "receiveFps": 18.732,
+          "minReceiveFps": 18.732,
+          "encodeMsPerSecond": 105.763,
+          "freezes": 3,
+          "frozenSeconds": 2.038
+        },
+        "firstRangeMs": [326.464, 457.669],
+        "endSizes": [
+          "1280x720"
+        ],
+        "recovery": [
+          {
+            "trial": 1,
+            "secondsTo720": 18,
+            "packets": 1313,
+            "loss": 47,
+            "queueDrops": 147,
+            "freezes": 4,
+            "audioConcealPct": 2.298,
+            "height": [720, 720, 720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          },
+          {
+            "trial": 2,
+            "secondsTo720": 14,
+            "packets": 1246,
+            "loss": 30,
+            "queueDrops": 96,
+            "freezes": 3,
+            "audioConcealPct": 1.772,
+            "height": [720, 720, 720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          },
+          {
+            "trial": 3,
+            "secondsTo720": 16,
+            "packets": 1081,
+            "loss": 29,
+            "queueDrops": 71,
+            "freezes": 2,
+            "audioConcealPct": 1.43,
+            "height": [720, 720, 720, 720, 720, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 338, 338, 338, 338, 338, 338, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720, 720],
+            "capKbps": [1350, 1350, 1350, 1350, 1350, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 235, 891, 891, 891, 891, 891, 891, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350]
+          }
+        ],
+        "trials": [
+          [1, 457.669, 293.731, 24.047, 0, 2.298, 1.685, 2, 457.669, 767.851, 18.001, 18.001, 98.357, 4, 2.575],
+          [2, 352.64, 273.006, 24.035, 1, 1.772, 1.109, 2, 352.64, 849.276, 18.732, 18.732, 121.957, 3, 2.038],
+          [3, 326.464, 254.946, 25.021, 1, 1.43, 0.956, 2, 326.464, 783.719, 18.773, 18.773, 105.763, 2, 0.846]
+        ]
+      }
+    ]
+  },
+  "shares": [
+    {
+      "route": "direct",
+      "participants": 3,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 15.93,
+          "rateKbps": 300,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.95,
+          "rateKbps": 160,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 480,
+          "height": 270,
+          "fps": 15.93,
+          "rateKbps": 298,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 12.07,
+          "rateKbps": 162,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "direct",
+      "participants": 6,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "camera",
+          "width": 240,
+          "height": 135,
+          "fps": 11.99,
+          "rateKbps": 108,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 4.57,
+          "rateKbps": 36,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 240,
+          "height": 135,
+          "fps": 11.99,
+          "rateKbps": 108,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 5.56,
+          "rateKbps": 26,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "direct",
+      "participants": 3,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.95,
+          "rateKbps": 166,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 16.06,
+          "rateKbps": 285,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.94,
+          "rateKbps": 177,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 480,
+          "height": 270,
+          "fps": 16.05,
+          "rateKbps": 272,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "direct",
+      "participants": 6,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 4.58,
+          "rateKbps": 22,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 240,
+          "height": 135,
+          "fps": 11.52,
+          "rateKbps": 71,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 5.82,
+          "rateKbps": 29,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 240,
+          "height": 135,
+          "fps": 11.4,
+          "rateKbps": 69,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "direct",
+      "participants": 3,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 16.05,
+          "rateKbps": 287,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.94,
+          "rateKbps": 166,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.94,
+          "rateKbps": 154,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 16.05,
+          "rateKbps": 283,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "direct",
+      "participants": 6,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "camera",
+          "width": 240,
+          "height": 135,
+          "fps": 11.55,
+          "rateKbps": 71,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 5.22,
+          "rateKbps": 29,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 5.21,
+          "rateKbps": 25,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 320,
+          "height": 180,
+          "fps": 12.04,
+          "rateKbps": 102,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "turn-udp",
+      "participants": 3,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.98,
+          "rateKbps": 188,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 480,
+          "height": 270,
+          "fps": 15.97,
+          "rateKbps": 284,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.98,
+          "rateKbps": 168,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 15.97,
+          "rateKbps": 279,
+          "freezeMs": 0
+        }
+      ]
+    },
+    {
+      "route": "turn-tcp",
+      "participants": 3,
+      "seconds": 8,
+      "rows": [
+        {
+          "role": "camera",
+          "width": 480,
+          "height": 270,
+          "fps": 15.96,
+          "rateKbps": 268,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.97,
+          "rateKbps": 162,
+          "freezeMs": 0
+        },
+        {
+          "role": "camera",
+          "width": 640,
+          "height": 360,
+          "fps": 15.96,
+          "rateKbps": 278,
+          "freezeMs": 0
+        },
+        {
+          "role": "screen",
+          "width": 1280,
+          "height": 720,
+          "fps": 11.97,
+          "rateKbps": 197,
+          "freezeMs": 0
+        }
+      ]
+    }
+  ],
+  "navigation": {
+    "chromium": "160.0.8195.19",
+    "previous": [
+      {
+        "snapshotDelayMs": 0,
+        "switches": 40,
+        "snapshots": 40,
+        "frameP50Ms": 39.8,
+        "frameP95Ms": 72
+      },
+      {
+        "snapshotDelayMs": 90,
+        "switches": 40,
+        "snapshots": 40,
+        "frameP50Ms": 134.1,
+        "frameP95Ms": 151.3
+      }
+    ],
+    "current": [
+      {
+        "snapshotDelayMs": 0,
+        "switches": 40,
+        "snapshots": 0,
+        "frameP50Ms": 15.9,
+        "frameP95Ms": 22.3
+      },
+      {
+        "snapshotDelayMs": 90,
+        "switches": 40,
+        "snapshots": 0,
+        "frameP50Ms": 14.3,
+        "frameP95Ms": 21
+      }
+    ]
+  },
+  "boot": {
+    "tests": [
+      {
+        "cold": {
+          "n": 20,
+          "p50": 52.456,
+          "p95": 61.294,
+          "p99": 74.377,
+          "max": 74.377
+        },
+        "restart": {
+          "n": 20,
+          "p50": 37.36,
+          "p95": 61.595,
+          "p99": 65.93,
+          "max": 65.93
+        },
+        "messages": {
+          "os": "linux",
+          "arch": "x64",
+          "rounds": 1000,
+          "p50_ms": 7.57,
+          "p95_ms": 11.03,
+          "p99_ms": 13.79,
+          "max_ms": 20.69
+        },
+        "upload": {
+          "n": 30,
+          "p50": 19.58,
+          "p95": 43.226,
+          "p99": 243.343,
+          "max": 243.343
+        },
+        "download": {
+          "n": 30,
+          "p50": 5.167,
+          "p95": 9.056,
+          "p99": 11.63,
+          "max": 11.63
+        }
+      },
+      {
+        "cold": {
+          "n": 20,
+          "p50": 108.115,
+          "p95": 125.439,
+          "p99": 128.549,
+          "max": 128.549
+        },
+        "restart": {
+          "n": 20,
+          "p50": 45.256,
+          "p95": 56.287,
+          "p99": 59.069,
+          "max": 59.069
+        },
+        "messages": {
+          "os": "linux",
+          "arch": "x64",
+          "rounds": 1000,
+          "p50_ms": 7.05,
+          "p95_ms": 12.01,
+          "p99_ms": 16.36,
+          "max_ms": 25.62
+        },
+        "upload": {
+          "n": 30,
+          "p50": 15.102,
+          "p95": 19.288,
+          "p99": 19.312,
+          "max": 19.312
+        },
+        "download": {
+          "n": 30,
+          "p50": 4.861,
+          "p95": 8.355,
+          "p99": 9.211,
+          "max": 9.211
+        }
+      },
+      {
+        "cold": {
+          "n": 20,
+          "p50": 48.243,
+          "p95": 57.55,
+          "p99": 58.559,
+          "max": 58.559
+        },
+        "restart": {
+          "n": 20,
+          "p50": 36.513,
+          "p95": 42.448,
+          "p99": 43.04,
+          "max": 43.04
+        },
+        "messages": {
+          "os": "linux",
+          "arch": "x64",
+          "rounds": 1000,
+          "p50_ms": 7.63,
+          "p95_ms": 11.72,
+          "p99_ms": 14.43,
+          "max_ms": 17.66
+        },
+        "upload": {
+          "n": 30,
+          "p50": 19.47,
+          "p95": 31.039,
+          "p99": 31.041,
+          "max": 31.041
+        },
+        "download": {
+          "n": 30,
+          "p50": 6.085,
+          "p95": 11.234,
+          "p99": 11.667,
+          "max": 11.667
+        }
+      }
+    ],
+    "release": [
+      "0.7",
+      "0.6",
+      "0.7"
+    ]
+  },
+  "retrieval": {
+    "previous": {
+      "p50Ms": 0.013,
+      "p95Ms": 0.039,
+      "literal": {
+        "top1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg10": 1
+      },
+      "noisy": {
+        "top1": 0.625,
+        "recall5": 0.625,
+        "mrr10": 0.625,
+        "ndcg10": 0.625
+      },
+      "paraphrase": {
+        "top1": 0.0417,
+        "recall5": 0.1667,
+        "mrr10": 0.0958,
+        "ndcg10": 0.1224
+      },
+      "translation": {
+        "top1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg10": 0
+      }
+    },
+    "workspace": {
+      "documents": 24,
+      "queries": 96,
+      "buildMs": 10.57,
+      "literal": {
+        "p50Ms": 0.013,
+        "p95Ms": 0.039,
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 0,
+          "recall5": 0,
+          "mrr10": 0,
+          "ndcg10": 0
+        },
+        "paraphrase": {
+          "top1": 0.0417,
+          "recall5": 0.1667,
+          "mrr10": 0.0969,
+          "ndcg10": 0.1235
+        },
+        "translation": {
+          "top1": 0,
+          "recall5": 0,
+          "mrr10": 0,
+          "ndcg10": 0
+        }
+      },
+      "related": {
+        "p50Ms": 0.037,
+        "p95Ms": 0.219,
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "paraphrase": {
+          "top1": 0.0417,
+          "recall5": 0.1667,
+          "mrr10": 0.0958,
+          "ndcg10": 0.1224
+        },
+        "translation": {
+          "top1": 0,
+          "recall5": 0,
+          "mrr10": 0,
+          "ndcg10": 0
+        }
+      },
+      "supplement": {
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "paraphrase": {
+          "top1": 0.625,
+          "recall5": 0.75,
+          "mrr10": 0.6875,
+          "ndcg10": 0.7039
+        },
+        "translation": {
+          "top1": 0.75,
+          "recall5": 0.875,
+          "mrr10": 0.8056,
+          "ndcg10": 0.8234
+        }
+      },
+      "minilm": {
+        "buildMs": 155.897,
+        "bytes": 36864,
+        "p50Ms": 4.509,
+        "p95Ms": 5.975,
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 0.2917,
+          "recall5": 0.4167,
+          "mrr10": 0.3438,
+          "ndcg10": 0.3716
+        },
+        "paraphrase": {
+          "top1": 0.75,
+          "recall5": 0.9583,
+          "mrr10": 0.8458,
+          "ndcg10": 0.8833
+        },
+        "translation": {
+          "top1": 0.7917,
+          "recall5": 0.9583,
+          "mrr10": 0.8681,
+          "ndcg10": 0.8914
+        }
+      },
+      "minilmRRF": {
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "paraphrase": {
+          "top1": 0.4583,
+          "recall5": 0.8333,
+          "mrr10": 0.5986,
+          "ndcg10": 0.6749
+        },
+        "translation": {
+          "top1": 0.625,
+          "recall5": 0.9583,
+          "mrr10": 0.7583,
+          "ndcg10": 0.8088
+        }
+      },
+      "e5": {
+        "buildMs": 185.928,
+        "bytes": 36864,
+        "p50Ms": 6.95,
+        "p95Ms": 8.473,
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 0.375,
+          "recall5": 0.5,
+          "mrr10": 0.4426,
+          "ndcg10": 0.5121
+        },
+        "paraphrase": {
+          "top1": 0.75,
+          "recall5": 0.875,
+          "mrr10": 0.815,
+          "ndcg10": 0.8493
+        },
+        "translation": {
+          "top1": 0.5833,
+          "recall5": 0.875,
+          "mrr10": 0.7168,
+          "ndcg10": 0.7847
+        }
+      },
+      "e5RRF": {
+        "literal": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "noisy": {
+          "top1": 1,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg10": 1
+        },
+        "paraphrase": {
+          "top1": 0.4167,
+          "recall5": 0.7917,
+          "mrr10": 0.5608,
+          "ndcg10": 0.6369
+        },
+        "translation": {
+          "top1": 0.4583,
+          "recall5": 0.875,
+          "mrr10": 0.6418,
+          "ndcg10": 0.7284
+        }
+      }
+    },
+    "public": {
+      "documents": 5046,
+      "queries": 50,
+      "buildMs": 202.395,
+      "literal": {
+        "p50Ms": 0.167,
+        "p95Ms": 0.296,
+        "retrieval": {
+          "top1": 0.72,
+          "recall5": 0.8413,
+          "mrr10": 0.7786,
+          "ndcg10": 0.7893
+        }
+      },
+      "related": {
+        "p50Ms": 0.418,
+        "p95Ms": 0.886,
+        "retrieval": {
+          "top1": 0.7,
+          "recall5": 0.8413,
+          "mrr10": 0.7702,
+          "ndcg10": 0.7833
+        }
+      },
+      "minilm": {
+        "buildMs": 63975.009,
+        "bytes": 7750656,
+        "p50Ms": 11.762,
+        "p95Ms": 16.61,
+        "retrieval": {
+          "top1": 0.86,
+          "recall5": 0.9867,
+          "mrr10": 0.9207,
+          "ndcg10": 0.9352
+        }
+      },
+      "minilmRRF": {
+        "retrieval": {
+          "top1": 0.82,
+          "recall5": 0.9153,
+          "mrr10": 0.8898,
+          "ndcg10": 0.9043
+        }
+      },
+      "e5": {
+        "buildMs": 68821.419,
+        "bytes": 7750656,
+        "p50Ms": 12.465,
+        "p95Ms": 17.83,
+        "retrieval": {
+          "top1": 0.96,
+          "recall5": 0.9593,
+          "mrr10": 0.9725,
+          "ndcg10": 0.9654
+        }
+      },
+      "e5RRF": {
+        "retrieval": {
+          "top1": 0.84,
+          "recall5": 0.9353,
+          "mrr10": 0.8822,
+          "ndcg10": 0.8946
+        }
+      }
+    }
+  }
+}

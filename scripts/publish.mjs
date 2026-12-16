@@ -1,5 +1,5 @@
 // Maintainer commands use the signed-in GitHub CLI. A release always starts
-// as a draft. Publishing the website is a separate, fast-forward Git push.
+// as a draft. The Pages workflow publishes the site from verified main.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [operation, ...args] = process.argv.slice(2);
 const dry = args.includes('--dry-run');
+const artifact = args.includes('--artifact');
 const read = (file) => fs.readFileSync(file, 'utf8');
 const run = (bin, argv, options = {}) =>
   execFileSync(bin, argv, {
@@ -38,7 +39,9 @@ function checkSource() {
   assert.equal(git('branch', '--show-current'), 'main', 'Switch to the main branch.');
   assert.equal(git('status', '--porcelain'), '', 'Commit or set aside local edits first.');
   assert.equal(api('commits/main').sha, head, 'Local and published main must match.');
-  const runs = api('actions/workflows/checks.yml/runs?branch=main&head_sha=' + head + '&per_page=1');
+  const runs = api(
+    'actions/workflows/checks.yml/runs?branch=main&event=push&head_sha=' + head + '&per_page=1'
+  );
   assert.equal(runs.workflow_runs[0]?.conclusion, 'success', 'Wait for Checks to pass on this commit.');
 }
 
@@ -114,6 +117,10 @@ function pages() {
   const out = path.join(temp, 'pages');
   if (!dry) {
     const live = api('releases/latest');
+    if (artifact && live.tag_name !== tag) {
+      console.log('Keeping the current site until ' + tag + ' is published.');
+      return;
+    }
     assert.equal(live.tag_name, tag, 'Publish the matching release first.');
     for (const name of packages)
       assert(
@@ -123,10 +130,11 @@ function pages() {
   }
   build('go', 'build', '-trimpath', '-buildvcs=false', '-o', path.join(source, 'build/corona'), '.');
   build('node', 'scripts/site.mjs', out, '--web');
-  const host = read(path.join(out, 'CNAME')).trim();
+  const html = read(path.join(out, 'index.html'));
+  const host = new URL(html.match(/<link rel="canonical" href="([^"]+)"/)[1]).hostname;
   const names = fs.readdirSync(out, { recursive: true }).sort();
   const allow =
-    /^(?:\.nojekyll|CNAME|index\.html|favicon\.ico|openapi\.json|share\.jpg|docs\/index\.html|media\/(?:index\.wasm|[a-z0-9.-]+\.(?:jpg|png|md|webp)))$/;
+    /^(?:\.nojekyll|index\.html|favicon\.ico|openapi\.json|share\.jpg|docs\/index\.html|media\/(?:index\.wasm|[a-z0-9.-]+\.(?:jpg|png|md|webp)))$/;
   const files = [];
   for (const name of names) {
     const item = fs.lstatSync(path.join(out, name));
@@ -135,7 +143,16 @@ function pages() {
     files.push(name);
   }
   assert.equal(JSON.parse(read(path.join(out, 'openapi.json'))).info.version, version);
-  assert(read(path.join(out, 'index.html')).includes('https://' + host + '/'));
+  assert(html.includes('https://' + host + '/'));
+  for (const required of [
+    'index.html',
+    'docs/index.html',
+    'openapi.json',
+    'favicon.ico',
+    'media/index.wasm',
+    'share.jpg',
+  ])
+    assert(files.includes(required), 'Missing public file: ' + required);
   console.log(host + ' · ' + files.length + ' site files · ' + tag);
   if (dry) {
     console.log('Pages verified locally. No push.');
@@ -144,47 +161,31 @@ function pages() {
   const settings = api('pages');
   assert(settings.https_enforced, 'Enable HTTPS in Pages before deploying.');
   assert.equal(settings.cname, host, 'The canonical URL differs from the configured Pages domain.');
-  assert.equal(settings.source?.branch, 'gh-pages');
-  assert.equal(settings.source?.path, '/');
-  git('fetch', '--no-tags', 'origin', 'refs/heads/gh-pages');
-  const parent = git('rev-parse', 'FETCH_HEAD');
-  assert.equal(git('show', parent + ':CNAME'), host, 'The Pages branch has a different domain.');
-  const env = { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') };
-  const stage = (...argv) => run('git', argv, { env }).trim();
-  stage('read-tree', '--empty');
-  for (const file of files) {
-    const oid = git('hash-object', '-w', '--', path.join(out, file));
-    stage('update-index', '--add', '--cacheinfo', '100644', oid, file);
+  assert.equal(settings.build_type, 'workflow', 'Use GitHub Actions as the Pages source.');
+  if (artifact) {
+    assert(process.env.GITHUB_OUTPUT, 'Only the Pages workflow produces a deployment artifact.');
+    const dest = path.join(root, 'build/pages');
+    assert(!fs.existsSync(dest), 'The artifact directory must be empty.');
+    fs.mkdirSync(dest, { recursive: true });
+    for (const file of files) {
+      const target = path.join(dest, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(out, file), target);
+    }
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
+  } else {
+    gh('workflow', 'run', 'pages.yml', '--repo', repository, '--ref', 'main');
+    console.log('Pages requested. Follow https://github.com/' + repository + '/actions/workflows/pages.yml');
   }
-  const tree = stage('write-tree');
-  if (tree === git('rev-parse', parent + '^{tree}')) {
-    console.log('Pages is already current.');
-    return;
-  }
-  assert.equal(api('commits/main').sha, head, 'main changed during the build.');
-  const account = JSON.parse(gh('api', 'user'));
-  const email = account.id + '+' + account.login + '@users.noreply.github.com';
-  const commit = git(
-    '-c',
-    'user.name=' + account.login,
-    '-c',
-    'user.email=' + email,
-    'commit-tree',
-    tree,
-    '-p',
-    parent,
-    '-m',
-    '[*]: deploy website and guide for ' + tag
-  );
-  git('push', 'origin', commit + ':refs/heads/gh-pages');
-  console.log('Pages push complete. Verify https://' + host + '/ after the Pages build finishes.');
 }
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'corona-publish-'));
 const source = path.join(temp, 'src');
 try {
   assert(
-    ['draft', 'pages'].includes(operation) && args.every((a) => a === '--dry-run'),
+    ['draft', 'pages'].includes(operation) &&
+      args.length <= 1 &&
+      args.every((a) => a === '--dry-run' || (operation === 'pages' && a === '--artifact')),
     'Use draft or pages with optional --dry-run.'
   );
   if (!dry) checkSource();

@@ -1,8 +1,41 @@
 # Performance tests
 
-[Results](results.md) · [Counters](measurements.json) · [Guide](../docs/checks.md) · [Результаты на русском](../docs/ru/checks.md)
+[0.7 results](0.7.md) · [0.7 counters](measurements-0.7.json) · [0.5 archive](results.md) · [Guide](../docs/checks.md) · [Результаты на русском](../docs/ru/checks.md)
 
 These tests answer three questions. How quickly does a call deliver media, how much traffic does it send, and how much work does search save? All services and browser profiles are disposable. No Corona user data, microphone or camera is required.
+
+## Reproduce the 0.7 study
+
+Use the dependency and test-chart commands in **Environment** below. Use tag `v0.6.0` for the older client and download the matching portable server. Set `CORONA_BEFORE_ROOT` to that source tree, `CORONA_BEFORE` to the older binary, and `PREVIOUS_CORONA_BINARY` to the same executable for navigation.
+
+```sh
+export ROUNDS=3 SECONDS_PER_TRIAL=8
+CLIENTS=Before,Corona,Saver,PeerJS,LiveKit ROOMS=2,4,6 OUTPUT="$LAB/camera.json" node bench/calls.cjs
+CLIENTS=Before,Corona,PeerJS,LiveKit ROOMS=2,6 AUDIO_ONLY=1 OUTPUT="$LAB/audio.json" node bench/calls.cjs
+CLIENTS=Before,Corona ROOMS=2 IMPAIR=1 SECONDS_PER_TRIAL=48 OUTPUT="$LAB/recovery.json" node bench/calls.cjs
+node bench/report.cjs "$LAB" --calls
+node bench/navigation.cjs
+node bench/server.cjs
+```
+
+With the same chart, run `FULL_CALL=1 SHARE_SECONDS=8 node tests/calls.cjs` three times. For the relay runs, replace `FULL_CALL=1` with `RELAY=1`, then repeat with `TCP_ONLY=1`. Each **Presentations** record contains the counters from a receiving client. The [hosted test](../tests/hosted.cjs) uses a private HTTPS endpoint, a temporary setup file and synthetic users. Both browser tests use the root Playwright dependency.
+
+### Multilingual retrieval
+
+Use a separate directory for the data. The [study](retrieval.py) verifies the SHA-256 digest of each input and runs offline. It needs Python 3.12 with `numpy==2.2.6`, `onnxruntime==1.22.1`, `tokenizers==0.21.4` and `duckdb==1.4.4`.
+
+| Source revision | File to save | Local filename |
+| --- | --- | --- |
+| [Multilingual MiniLM](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42) | `onnx/model_quint8_avx2.onnx`, `tokenizer.json` | `minilm.onnx`, `minilm.json` |
+| [Multilingual E5 small](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3) | `onnx/model_qint8_avx512_vnni.onnx`, `tokenizer.json` | `e5.onnx`, `e5.json` |
+| [NanoQuora](https://huggingface.co/datasets/mteb/NanoQuoraRetrieval/tree/3ee153e5710da83a7f35df0cb1db4a0ad036072a) | `train-00000-of-00001.parquet` under `corpus`, `queries`, `qrels` | `corpus.parquet`, `queries.parquet`, `qrels.parquet` |
+
+```sh
+python3 bench/retrieval.py "$LAB/data"
+python3 bench/retrieval.py "$LAB/data" --wasm "$CORONA_BEFORE_ROOT/search/index.wasm"
+```
+
+The bilingual example uses 24 messages and 96 queries. The standalone model runs embed the entire corpus with mean pooling and normalized cosine similarity. E5 receives query and passage prefixes. Results include model execution and ranking time after warmup. The `supplement` rows reproduce the bounded server merge on the small fixture.
 
 ## Environment
 

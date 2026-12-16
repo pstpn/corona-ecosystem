@@ -2,17 +2,17 @@
 
 Запускайте команды из корня репозитория в ветке `main`. Нужны Git, GitHub CLI, Go 1.26 или новее и Node.js 24 LTS. Для выпуска всех версий понадобятся Mac с Xcode, `zip` и Python 3.10 или новее. Войдите в GitHub командой `gh auth login` и проверьте, что у вас есть права на запись в `origin`.
 
-## Обновить только сайт
+## Сайт и документация
 
-Отправьте изменения в `main` и дождитесь успешного завершения [проверок](https://github.com/pstpn/corona-ecosystem/actions/workflows/checks.yml). Если текущая версия Corona уже опубликована, выполните одну команду.
+Отправьте изменения в `main`. Когда пройдут [проверки](https://github.com/pstpn/corona-ecosystem/actions/workflows/checks.yml), [Pages](https://github.com/pstpn/corona-ecosystem/actions/workflows/pages.yml) соберёт сайт, справочник API и обе версии руководства из этого коммита. Если вы изменили номер версии, сайт обновится после публикации выпуска. Так все ссылки на загрузку сразу будут работать.
+
+Для повторной публикации откройте **Actions → Pages → Run workflow** и выберите `main`. Если локальная ветка совпадает с `main` на GitHub и в ней нет незаписанных изменений, можно запустить ту же задачу из терминала.
 
 ```sh
 npm run pages:deploy
 ```
 
-Скрипт соберёт сайт из последнего коммита во временной папке, сверит версию с последним выпуском и проверит домен. В ветку `gh-pages` попадут только файлы сайта. Если содержимое сайта не изменилось, нового коммита не будет.
-
-GitHub публикует сайт отдельной задачей. Дождитесь завершения **pages build and deployment** на [странице Actions](https://github.com/pstpn/corona-ecosystem/actions). Откройте [сайт](https://ecorona.space/) и проверьте номер версии рядом с кольцом.
+Дождитесь завершения шага **Deploy Pages**. Проверьте номер версии на [ecorona.space](https://ecorona.space/) и откройте [руководство](https://ecorona.space/docs/index.html#ru/start).
 
 ## Выпустить новую версию
 
@@ -24,14 +24,13 @@ GitHub публикует сайт отдельной задачей. Дожди
 npm run release:draft
 ```
 
-В черновик попадут шесть архивов с сервером, приложение для Mac, справка, описание API и файл `sha256sums.txt`. Проверьте описание и все десять файлов. Чтобы опубликовать выпуск, нажмите **Publish release** на GitHub или выполните команды ниже. Вместо `v0.6.1` укажите тег своего черновика.
+В черновик попадут шесть архивов с сервером, приложение для Mac, справка, описание API и файл `sha256sums.txt`. Проверьте описание и все десять файлов. Чтобы опубликовать выпуск, нажмите **Publish release** на GitHub или выполните команду ниже. Вместо `v0.7.0` укажите тег своего черновика.
 
 ```sh
-gh release edit v0.6.1 --draft=false --latest
-npm run pages:deploy
+gh release edit v0.7.0 --draft=false --latest
 ```
 
-Сначала опубликуйте выпуск, затем сайт. Так ссылки на загрузку сразу будут работать. О подписи приложения для Mac читайте в [инструкции по сборке](build.md#приложение-для-mac).
+О подписи приложения для Mac читайте в [инструкции по сборке](build.md#приложение-для-mac).
 
 ## Проверить сборку без публикации
 
@@ -42,8 +41,8 @@ npm run pages:deploy -- --dry-run
 npm run release:draft -- --dry-run
 ```
 
-## Зачем в ветке gh-pages нужен CNAME
+## Домен и HTTPS
 
-Записи DNS направляют запросы в GitHub. Файл `CNAME` в корне ветки `gh-pages` связывает этот сайт с доменом `ecorona.space`. При сборке адрес берётся из канонической ссылки в [site/index.html](../../site/index.html). Сертификат выпускает GitHub. Перед публикацией включите **Enforce HTTPS** в **Settings → Pages**.
+В **Settings → Pages** выберите источник **GitHub Actions**, укажите домен `ecorona.space` и включите **Enforce HTTPS**. Перед публикацией скрипт сверит домен с адресом в [site/index.html](../../site/index.html) и проверит наличие всех десяти файлов выпуска.
 
-При обновлении ветки сохраняйте `CNAME`. Для публикации напрямую через собственную задачу GitHub Actions действует другой порядок. Подробнее о [настройке домена на GitHub](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+Для публикации из ветки требовался файл `gh-pages/CNAME`. Сейчас GitHub Actions передаёт готовый сайт напрямую в Pages. Домен хранится в [настройках Pages](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).

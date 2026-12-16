@@ -2,17 +2,17 @@
 
 Use the repository root on `main`. You need Git, GitHub CLI, Go 1.26 or later and Node.js 24 LTS. The full release also needs macOS, Xcode, `zip` and Python 3.10 or later. Sign in with `gh auth login` and confirm that Git can push to `origin`.
 
-## Update just the website
+## Website and guide
 
-Commit and push the changes. Wait for [Checks](https://github.com/pstpn/corona-ecosystem/actions/workflows/checks.yml) to pass. If the current version is already public, run one command.
+Push to `main`. Once [Checks](https://github.com/pstpn/corona-ecosystem/actions/workflows/checks.yml) passes, [Pages](https://github.com/pstpn/corona-ecosystem/actions/workflows/pages.yml) builds the website, bilingual guide and API reference from that commit. If the version has changed, the site waits until its downloads are public. Publishing the release starts another build.
+
+To redeploy the same commit, choose **Actions → Pages → Run workflow → main**. From a clean checkout of the same commit, you can also run
 
 ```sh
 npm run pages:deploy
 ```
 
-The command builds the website from the committed source in an empty directory. It checks the latest release, the domain and the Pages branch. It pushes only generated files to `gh-pages`. If the output is identical, it skips the push.
-
-The Pages build runs separately. Wait for **pages build and deployment** on the [Actions page](https://github.com/pstpn/corona-ecosystem/actions), then open the [live site](https://ecorona.space/) and check the version near the ring.
+Open the **Deploy Pages** job to follow the deployment. Then check the version on [ecorona.space](https://ecorona.space/) and open the [guide](https://ecorona.space/docs/index.html#en/start).
 
 ## Release a new version
 
@@ -27,8 +27,7 @@ npm run release:draft
 The draft includes the six portable servers, the universal Mac app, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all ten files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Replace the example tag with your draft’s tag.
 
 ```sh
-gh release edit v0.6.1 --draft=false --latest
-npm run pages:deploy
+gh release edit v0.7.0 --draft=false --latest
 ```
 
 The website points to versioned downloads. Publishing the release first keeps those links valid. For the default Mac signing behavior and the Developer ID path see [Mac app](build.md#mac-app).
@@ -42,8 +41,8 @@ npm run pages:deploy -- --dry-run
 npm run release:draft -- --dry-run
 ```
 
-## Why the Pages branch contains CNAME
+## Domain and HTTPS
 
-The DNS records send requests to GitHub. The single line `ecorona.space` in `gh-pages/CNAME` associates this publication with its custom domain. The build reads the address from the canonical URL in [site/index.html](../site/index.html). GitHub provisions the certificate. Enable **Enforce HTTPS** in **Settings → Pages** before deploying.
+In **Settings → Pages**, choose **GitHub Actions** as the source, set the custom domain to `ecorona.space` and enable **Enforce HTTPS**. The build compares these settings with the canonical URL in [site/index.html](../site/index.html). It checks all ten downloads before publishing.
 
-Keep `CNAME` when replacing the contents of the branch. A direct Pages deployment from a custom Actions workflow uses a different setup. See [GitHub’s custom domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+The previous branch-based deployment used `gh-pages/CNAME`. The current workflow uploads a static artifact directly. The domain lives in [Pages settings](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).

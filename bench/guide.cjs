@@ -2,7 +2,7 @@
 const fs = require('node:fs'),
   path = require('node:path');
 const assert = require('node:assert/strict');
-const results = require('./measurements.json');
+const results = require('./measurements-0.7.json');
 const series = results.video.rows.map(({ variant, people, median, endSizes, failed, completed, trials }) => {
   assert(median, 'No completed trials');
   assert.equal(completed + failed, results.video.samples);
