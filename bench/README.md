@@ -55,6 +55,13 @@ AUDIO_ONLY=1 CLIENTS=Before,Corona,PeerJS,LiveKit ROOMS=2,6 ROUNDS=5 \
   SECONDS_PER_TRIAL=10 OUTPUT="$LAB/voice-final.json" node bench/calls.cjs
 ```
 
+Repeat the original two- and six-person Corona configurations with the departure check enabled.
+
+```sh
+CLIENTS=Corona,Saver ROOMS=2,6 ROUNDS=5 SECONDS_PER_TRIAL=10 \
+  OUTPUT="$LAB/connection-check.json" node bench/calls.cjs
+```
+
 Use `REJOIN_ROUNDS=30 node bench/rejoin.cjs` to stress room cleanup with the same six accounts. It alternates automatic mode and Data saver, waits for media at every listener, then checks the server roster after leaving.
 
 Bitrates are RTP payload bytes per second summed across the publisher’s connections. Wire overhead and LiveKit’s server egress are excluded. Frame rate is the mean of receiver frame deltas. Resolution is the final observation. Encode time sums browser encoder time per second across senders on the publishing device. It is not a CPU utilization percentage. Connection counts include both ends when both are browser clients.

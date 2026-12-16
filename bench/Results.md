@@ -34,6 +34,19 @@ A trial counts as complete when every listener receives audio and decodes video 
 
 After adding a departure check, [30 rapid joins](rejoin.cjs) delivered audio and at least two decoded frames to every receiver. This is a separate regression test with reused accounts. Its results do not replace the two incomplete trials.
 
+### Repeating the two affected room sizes
+
+We repeated the two- and six-person video cases with the same ten-second observation window. The runner waited for the leave response and checked that the server roster was empty before opening the next room. All 20 attempts delivered media. Each value below is the time to first media at all receivers in milliseconds, rounded to the nearest millisecond in run order.
+
+| People | Mode | 1 | 2 | 3 | 4 | 5 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | Corona | 265 | 259 | 325 | 324 | 255 |
+| 2 | Data saver | 260 | 261 | 262 | 259 | 255 |
+| 6 | Corona | 235 | 314 | 305 | 312 | 389 |
+| 6 | Data saver | 247 | 234 | 233 | 307 | 235 |
+
+This follow-up checks repeatability. It is separate from the 75-trial comparison and does not establish a general failure rate.
+
 ## Audio only
 
 Audio arrival means received RTP bytes. It excludes speaker output and the listener’s perception. Opus encoder and redundancy settings can differ between clients.
