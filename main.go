@@ -360,7 +360,7 @@ func buildWebsite() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch path {
-		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/guide", "/integrations":
+		case "/", "/chat", "/drive", "/events", "/calls", "/spaces", "/invite", "/wifi", "/join", "/start", "/login", "/settings", "/search", "/guide", "/integrations":
 			path = "/index.html"
 		}
 		a, found := content[path]
@@ -430,6 +430,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:7474", "HTTP listen address")
 	dir := flag.String("data", "runtime", "Persistent data folder")
 	demo := flag.Bool("demo", false, "Disposable sample group for loopback only")
+	demoLanguage := flag.String("demo-lang", "en", "Sample messages and events in demo mode (en or ru)")
 	proxy := flag.Bool("proxy", false, "Require secure cookies behind a trusted HTTPS proxy")
 	cert := flag.String("cert", "", "TLS certificate file")
 	key := flag.String("key", "", "TLS private key file")
@@ -472,6 +473,9 @@ func main() {
 		log.Fatal(err)
 	}
 	local := host == "localhost" || net.ParseIP(host).IsLoopback()
+	if *demo && *demoLanguage != "en" && *demoLanguage != "ru" {
+		log.Fatal("Choose en or ru for -demo-lang.")
+	}
 	if *demo && !local {
 		log.Fatal("Demo mode requires loopback.")
 	}
@@ -539,7 +543,7 @@ func main() {
 		s.relayOnly = true
 	}
 	if s.demo {
-		if err = s.seed(); err != nil {
+		if err = s.seedIn(*demoLanguage); err != nil {
 			log.Fatal(err)
 		}
 	}

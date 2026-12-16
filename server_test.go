@@ -259,3 +259,20 @@ func TestSeed(t *testing.T) {
 		t.Fatal(st)
 	}
 }
+
+func TestLocalizedDemo(t *testing.T) {
+	s, _ := fixture(t)
+	if err := s.seedIn("ru"); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	for _, query := range []string{
+		"SELECT count(*) FROM messages WHERE text LIKE '%хребет%'",
+		"SELECT count(*) FROM events WHERE title='Вечерняя фотопрогулка'",
+		"SELECT count(*) FROM spaces WHERE name='Afterglow' AND about LIKE '%выдержки%'",
+	} {
+		if err := s.db.QueryRow(query).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("%s: count %d (%v)", query, count, err)
+		}
+	}
+}

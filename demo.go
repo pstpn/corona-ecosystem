@@ -17,6 +17,16 @@ func (s *server) demoLogin(c request) error {
 	return s.session(c, 1)
 }
 func (s *server) seed() error {
+	return s.seedIn("en")
+}
+
+func (s *server) seedIn(lang string) error {
+	copyForGroup := func(english, russian string) string {
+		if lang == "ru" {
+			return russian
+		}
+		return english
+	}
 	now := time.Now()
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -30,7 +40,7 @@ func (s *server) seed() error {
 			return err
 		}
 	}
-	sid, err := newSpace(tx, 1, "Afterglow", "A group for late walks, long exposures and print nights.", 0)
+	sid, err := newSpace(tx, 1, "Afterglow", copyForGroup("A group for late walks, long exposures and print nights.", "Вечерние прогулки, длинные выдержки и печать фотографий."), 0)
 	if err != nil {
 		return err
 	}
@@ -44,7 +54,7 @@ func (s *server) seed() error {
 			return err
 		}
 	}
-	_, err = newSpace(tx, 1, "Weekend club", "Routes, rides and coffee stops.", 3)
+	_, err = newSpace(tx, 1, "Weekend club", copyForGroup("Routes, rides and coffee stops.", "Веломаршруты и встречи за чашкой кофе."), 3)
 	if err != nil {
 		return err
 	}
@@ -53,11 +63,11 @@ func (s *server) seed() error {
 		room, user, mins int
 		text             string
 	}{
-		{2, 4, 150, "There’s room for two more in my car. I’ll leave from the station."},
-		{3, 3, 130, "I booked the enlarger for Thursday. Bring your negatives."},
-		{1, 2, 65, "The ridge trail is clear again. Shall we try for moonrise this weekend?"},
-		{1, 3, 56, "Count me in. I still have the long lens from last time."},
-		{1, 1, 44, "Found a few frames from last month. This was just after sunset."},
+		{2, 4, 150, copyForGroup("There’s room for two more in my car. I’ll leave from the station.", "Выезжаю от вокзала. В машине есть ещё два места.")},
+		{3, 3, 130, copyForGroup("I booked the enlarger for Thursday. Bring your negatives.", "Забронировал фотоувеличитель на четверг. Захватите негативы.")},
+		{1, 2, 65, copyForGroup("The ridge trail is clear again. Shall we try for moonrise this weekend?", "Тропу на хребет снова открыли. Поснимаем восход луны на выходных?")},
+		{1, 3, 56, copyForGroup("Count me in. I still have the long lens from last time.", "Я с вами. Телеобъектив с прошлой прогулки у меня.")},
+		{1, 1, 44, copyForGroup("Found a few frames from last month. This was just after sunset.", "Нашёл пару кадров за прошлый месяц. Это сразу после заката.")},
 	} {
 		if _, err = tx.Exec("INSERT INTO messages(room,user,text,created) VALUES(?,?,?,?)", m.room, m.user, m.text, ago(m.mins)); err != nil {
 			return err
@@ -72,7 +82,11 @@ func (s *server) seed() error {
 		who, room, mins int
 	}{
 		{"North-light.jpg", 4, 2, 67}, {"Field-kit.md", 3, 2, 52}, {"Moonrise.jpg", 1, 1, 43}} {
-		data, e := samples.ReadFile("samples/" + sample.name)
+		sourceName := sample.name
+		if lang == "ru" && sourceName == "Field-kit.md" {
+			sourceName = "Field-kit.ru.md"
+		}
+		data, e := samples.ReadFile("samples/" + sourceName)
 		if e != nil {
 			if i != 1 {
 				continue
@@ -87,14 +101,14 @@ func (s *server) seed() error {
 			return err
 		}
 	}
-	if _, err = tx.Exec("INSERT INTO messages(room,user,text,created) VALUES(1,4,?,?)", "That light! Let’s meet at the north overlook before it gets dark.", ago(35)); err != nil {
+	if _, err = tx.Exec("INSERT INTO messages(room,user,text,created) VALUES(1,4,?,?)", copyForGroup("That light! Let’s meet at the north overlook before it gets dark.", "Какой свет! Давайте встретимся на северной смотровой до темноты."), ago(35)); err != nil {
 		return err
 	}
 	next := func(d int) int64 {
 		date := now.AddDate(0, 0, d)
 		return time.Date(date.Year(), date.Month(), date.Day(), 18, 30, 0, 0, date.Location()).UnixMilli()
 	}
-	v := eventForm{Title: "Moonrise walk", Location: "North overlook", Details: "Meet by the trail sign. Bring a tripod and a warm layer. The field kit is in Drive.", Start: next(2), End: next(2) + 7200000}
+	v := eventForm{Title: copyForGroup("Moonrise walk", "Вечерняя фотопрогулка"), Location: copyForGroup("North overlook", "Северная смотровая"), Details: copyForGroup("Meet by the trail sign. Bring a tripod and a warm layer. The field kit is in Drive.", "Встречаемся у начала тропы. Возьмите штатив и тёплую куртку. Полный список вещей есть на диске."), Start: next(2), End: next(2) + 7200000}
 	eid, err := newEvent(tx, sid, 2, 1, v, ago(28))
 	if err != nil {
 		return err
@@ -102,7 +116,7 @@ func (s *server) seed() error {
 	if _, err = tx.Exec("INSERT INTO attendance(event,user,status) VALUES(?,3,'going'),(?,4,'going')", eid, eid); err != nil {
 		return err
 	}
-	v = eventForm{Title: "Print night", Location: "Studio 04", Details: "Bring two prints to trade.", Start: next(7), End: next(7) + 5400000}
+	v = eventForm{Title: copyForGroup("Print night", "Печать фотографий"), Location: copyForGroup("Studio 04", "Студия 04"), Details: copyForGroup("Bring two prints to trade.", "Принесите две фотографии на обмен."), Start: next(7), End: next(7) + 5400000}
 	if _, err = newEvent(tx, sid, 3, 3, v, ago(26)); err != nil {
 		return err
 	}
