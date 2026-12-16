@@ -1,0 +1,151 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, search and generated files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bench/package-lock.json
+      - name: Install checked tools
+        run: |
+          bash scripts/ci-tools.sh
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install ruff==0.17.7
+          echo "$RUNNER_TEMP/lint/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup override set 1.89.0
+      - name: Check committed history
+        run: gitleaks git --redact=100 --no-banner .
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/lint.sh
+      - name: Check embedded assets
+        run: |
+          node scripts/room.mjs --check
+          node scripts/api.mjs --check
+          node bench/guide.cjs --check
+          bash scripts/index.sh
+          git diff --exit-code --stat search/index.wasm
+      - name: Verify the ranking and routing fixtures
+        run: |
+          npm ci --prefix bench --ignore-scripts
+          python3 bench/evaluate.py bench/example.jsonl --train 2 --test 2
+          python3 bench/search.py bench/example.jsonl --train 2 --test 2 --rounds 1
+
+  server:
+    name: Go, browsers and calls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
+      - name: Build the previous version for an upgrade test
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          git archive v0.5.0 | tar -xf - -C "$RUNNER_TEMP/previous"
+          cd "$RUNNER_TEMP/previous"
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-previous" .
+      - name: Check server, API, upgrades, offline guide and media
+        env:
+          RACE: '1'
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-previous
+        run: bash scripts/check.sh --browsers
+      - name: Build the public site
+        run: npm run site
+
+  packages:
+    name: Archives and Docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CORONA_DOMAIN: chat.example.org
+      CORONA_PORT: '17474'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - name: Build and verify six server archives
+        run: |
+          bash scripts/servers.sh dist
+          python3 scripts/packages.py dist
+      - name: Run a private container and check HTTP readiness
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.origin.yaml up --build --wait --wait-timeout 120 -d
+          curl -fsS "http://127.0.0.1:$CORONA_PORT/readyz"
+          curl -fsS "http://127.0.0.1:$CORONA_PORT/docs" | cmp dist/corona-guide.html -
+      - if: always()
+        run: docker compose -f compose.origin.yaml down
+
+  apple:
+    name: macOS and iOS
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - run: xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac
+      - run: bash scripts/mac-app.sh dist
+      - name: Build the simulator client without signing
+        run: |
+          xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+  android:
+    name: Android lint and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./gradlew --no-daemon :app:lintDebug :app:assembleDebug
+        working-directory: android
