@@ -221,7 +221,6 @@ function renderScreen() {
   const panel = $('#panel');
   if (!panel) return;
   const prev = $('.orbit', panel);
-  const oldMotion = $('.motion', panel);
   if (!S.space) {
     panel.innerHTML = noSpace();
     return;
@@ -236,7 +235,6 @@ function renderScreen() {
   if (S.app === 'spaces') {
     if (prev && orbit) {
       $('.orbit', panel).replaceWith(prev);
-      $('.motion', panel).replaceWith(oldMotion);
     } else mountRing({ scale: 0.65, fps: 24 });
   }
   if (S.app === 'calls') {
@@ -271,6 +269,7 @@ function moveSelection(previous) {
 }
 async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   const seq = ++turn;
+  disconnectSound();
   waveMotion?.stop();
   ++historyTurn;
   closeModal();
@@ -352,9 +351,16 @@ async function enter() {
   await loadIdentity();
   saved.set('browser-account', String(S.user.id));
   await go(target?.app || 'spaces', target?.sid || 0, target?.rid || 0, true, target?.detail);
+  if (target?.panel === 'settings') settings();
+  if (target?.panel === 'search' && S.space) openLens();
   if (S.afterLoginConnect) {
     S.afterLoginConnect = false;
-    if (isOwner()) await connectionsPanel();
+    if (!isOwner() || S.space?.peer) {
+      const managed = S.spaces.find((s) => !s.peer && s.owner === S.user.id);
+      if (managed) await go('spaces', managed.id, 0, true);
+    }
+    if (isOwner() && !S.space?.peer) await connectionsPanel();
+    else notify(tr('Only a group owner can manage integrations.'));
   }
   if (S.afterLoginInvite) {
     S.afterLoginInvite = false;
@@ -420,10 +426,24 @@ async function route() {
     guide();
     return;
   }
+  if (app === 'settings' || app === 'search') {
+    const view = S.user ? saved.get('last-app:' + S.user.id, 'spaces') : 'spaces';
+    if (S.user) {
+      await go(view, sid, rid, true);
+      if (app === 'settings') settings();
+      else if (S.space) openLens();
+      return;
+    }
+    S.target = { app: view, sid, rid, panel: app };
+  }
   if (app === 'integrations') {
     if (S.user) {
-      await go('spaces', sid, rid, true);
-      if (isOwner()) await connectionsPanel();
+      const owned = S.spaces.filter((sp) => !sp.peer && sp.owner === S.user.id);
+      const preferred = sid || Number(saved.get('current:' + S.user.id));
+      const selected = owned.find((sp) => sp.id === preferred) || owned[0];
+      await go('spaces', selected?.id || sid, rid, true);
+      if (selected) await connectionsPanel();
+      else notify(tr('Only a group owner can manage integrations.'));
       return;
     }
     S.afterLoginConnect = true;
@@ -469,6 +489,16 @@ async function start() {
       tr('Check your server connection. Your account lives on that server.'),
       button('retry', tr('Try again'), 'arrow')
     );
+    try {
+      const cached = await window.caches?.match('/docs');
+      if (cached?.headers.get('X-Corona-Document') === 'guide' && !S.info.version) {
+        const open = document.createElement('a');
+        open.href = '/docs#' + lang + '/start';
+        open.className = 'offline-manual';
+        open.textContent = lang === 'ru' ? 'Открыть справку без интернета' : 'Open offline guide';
+        root.append(open);
+      }
+    } catch {}
   }
 }
 const actions = {
@@ -495,12 +525,6 @@ const actions = {
   ...libraryActions,
   close: closeModal,
   retry: () => location.reload(),
-  motion: () => {
-    if (!orbit) return;
-    orbit.pause(!orbit.paused);
-    saved.set('pause', orbit.paused ? '1' : null);
-    updatePause();
-  },
   guide,
   setup: () => account('setup'),
   login: () => account('login'),
@@ -789,6 +813,20 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || liveWindow?.open) return;
+  if (
+    e.key === '?' &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !e.target.closest('input,textarea,select,[contenteditable]')
+  ) {
+    const link = modal.open ? $('.topic-link', modal) : $('.rail-help');
+    if (link) {
+      e.preventDefault();
+      link.click();
+    }
+    return;
+  }
   if (
     e.key === 'Escape' &&
     !modal.open &&

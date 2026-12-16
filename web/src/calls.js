@@ -1,4 +1,5 @@
 'use strict';
+let pendingLeave;
 let liveRoom = null,
   liveWindow = null,
   openChannel = 0,
@@ -188,13 +189,45 @@ function openCall(id, mode) {
     if (liveRoom.active) minimize();
     else liveRoom.leave();
   };
+  const polling = new AbortController();
+  const request = async (body) => {
+    if (body.action === 'poll') return api(path, 'POST', body, { signal: polling.signal });
+    if (body.action === 'leave') {
+      const sent = api(path, 'POST', body, { keepalive: true });
+      pendingLeave = sent;
+      try {
+        return await sent;
+      } finally {
+        if (pendingLeave === sent) pendingLeave = null;
+      }
+    }
+    // A fast switch between rooms must not overtake the previous hangup.
+    if (body.action === 'join' && pendingLeave) {
+      let timer;
+      try {
+        await Promise.race([
+          pendingLeave.catch(() => {}),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, 2200);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (polling.signal.aborted) throw new DOMException('Call closed', 'AbortError');
+    }
+    return post(path, body);
+  };
   liveRoom = coronaRoom($('.rtc', liveWindow), {
     name: roomName(r),
-    request: (body) => post(path, body),
+    request,
     minimize,
-    onLeave: (body) =>
-      navigator.sendBeacon?.(path, new Blob([JSON.stringify(body)], { type: 'application/json' })),
+    onLeave: (body) => {
+      const payload = new Blob([JSON.stringify(body)], { type: 'application/json' });
+      if (!navigator.sendBeacon?.(path, payload)) request(body).catch(() => {});
+    },
     onClose: (reason) => {
+      polling.abort();
       $('#return-call')?.remove();
       liveWindow?.close();
       liveWindow?.remove();

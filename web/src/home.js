@@ -1,21 +1,14 @@
 'use strict';
 let orbit;
+let disconnectSound = () => {};
 function mountRing(options = {}) {
   orbit?.destroy();
   orbit = null;
   const host = $('.orbit');
   if (!host) return;
   orbit = sculpture(host, options);
-  if (saved.get('pause') === '1') orbit.pause(true);
-  updatePause();
-}
-function updatePause() {
-  const el = $('[data-action="motion"]');
-  if (el && orbit) {
-    el.title = orbit.paused ? tr('Play animation') : tr('Pause animation');
-    el.setAttribute('aria-label', el.title);
-    el.innerHTML = icon(orbit.paused ? 'play' : 'pause', 18);
-  }
+  disconnectSound();
+  disconnectSound = ringSound($('.ambience', root), host, (en, ru) => (lang === 'ru' ? ru : en));
 }
 function mainCTA() {
   if (S.user) return button('open', tr('Open my spaces'), 'arrow', 'primary');
@@ -41,7 +34,7 @@ function landing() {
           `<button data-action="open-product" data-id="${k}"><span class="app-glyph">${icon(k, 30)}</span><span><b>${v}</b></span>${icon('external', 16)}</button>`
       )
       .join('')}</div>
-    ${tool('motion', tr('Pause animation'), 'pause', '', 'motion')}
+    <button class="ambience" type="button" aria-pressed="false"></button>
   </main>`;
   mountRing({ scale: 0.72 });
   const hues = { spaces: 0, chat: -65, drive: -115, events: 77, calls: -21 };
@@ -98,6 +91,7 @@ function shell() {
         ${sp ? `<button class="lens-button" aria-keyshortcuts="Control+k Meta+k" aria-label="${tr('Search')} ${shortcut} · ${tr('Search this space')}" title="${tr('Search this space')}" data-action="lens">${icon('search', 18)}<span class="rail-text">${tr('Search')}</span><kbd>${shortcut}</kbd></button>` : ''}
         ${S.info.demo ? `<span class="demo-label">${tr('Demo')}</span>` : ''}
         ${sp ? `<button class="switch" data-action="switch">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span>${icon('down', 15)}</button>` : button('switch', tr('Spaces'), 'spaces', 'bare')}
+        ${helpLink(S.app, 'rail')}
         <button data-action="settings" class="user" title="${tr('Account settings')}">${avatar(S.user, 34)} <span class="rail-text trim">${esc(S.user.name)}</span><span class="account-purpose"> ${tr('Account settings')}</span>${icon('dots', 18)}</button>
       </div>
     </header>
@@ -122,7 +116,7 @@ function switcher() {
 }
 function groupForm(edit = false) {
   const current = edit ? S.space : { color: S.spaces.length % 6 };
-  const swatches = [tr('Apricot'), tr('Jade'), tr('Sky'), tr('Lilac'), tr('Rose'), tr('Sand')];
+  const swatches = [tr('Violet'), tr('Jade'), tr('Sky'), tr('Lilac'), tr('Rose'), tr('Sand')];
   show(
     edit ? tr('Space settings') : tr('Create a space'),
     form(
@@ -146,10 +140,12 @@ function settings() {
       ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', tr('Local network'), 'wifi', 'bare') : ''}
       ${canAlert() ? button('alerts', alertOn() ? tr('Turn off alerts') : tr('Turn on browser alerts'), 'bell', 'bare') : ''}
       ${S.nearby ? button('show-pair', tr('Connect another device'), 'globe', 'bare') : ''}
-      ${button('guide', tr('Help'), 'info', 'bare')}
+      <a class="current-help" href="/docs#${lang}/${S.app}" target="_blank" rel="noopener noreferrer">${icon('help', 18)} ${tr('Help')} · ${products[S.app]}</a>
       ${button('logout', tr('Sign out'), 'logout', 'bare')}
     </div>
-    <p class="muted">Corona ${esc(S.info.version)}${S.info.demo ? ' ' + tr('· Your demo data resets on server restart.') : ''}</p>`
+    <p class="muted">Corona ${esc(S.info.version)}${S.info.demo ? ' ' + tr('· Your demo data resets on server restart.') : ''}</p>`,
+    'settings-dialog',
+    'account'
   );
 }
 function manage() {
@@ -191,7 +187,6 @@ function spaceScreen() {
         </div>
         <div class="roster"><button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>${isOwner() ? tool('integrations', tr('Integrations'), 'connect') : ''}</div>
       </div>
-      ${tool('motion', tr('Pause animation'), 'pause', '', 'motion')}
     </section>
     <div class="space-grid">
       <section>${rowTitle(sp.peer ? tr('Direct conversation') : tr('Channels'), sp.peer ? '' : tool('new-room', tr('Create channel'), 'plus'))}

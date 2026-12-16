@@ -815,7 +815,6 @@ textarea {
   }
 }
 
-/* The phone masthead leaves a separate touch target for pausing the ring. */
 @media (max-width: 780px) {
   .landing.welcome .motion {
     right: calc(var(--front) + 99px);
@@ -1295,4 +1294,112 @@ button[data-waiting]:is(.primary, .danger, .send-btn)[aria-busy='true']::after {
   #reply-bar:not(:empty) {
     animation: open-modal 0.13s ease-out;
   }
+}
+
+.landing .sound-dock {
+  position: absolute;
+  z-index: 2;
+  right: var(--front, 4.5vw);
+  bottom: calc(10vh + 77px);
+  padding-inline: 6px;
+  min-width: 88px;
+}
+.landing.auth-page .sound-dock {
+  bottom: var(--front, 4.5vw);
+}
+@media (max-width: 780px) {
+  .landing.welcome .sound-dock {
+    position: absolute;
+    top: 17px;
+    right: calc(var(--front, 18px) + 99px);
+    bottom: auto;
+    min-width: 40px;
+    padding-inline: 5px;
+  }
+  .landing.welcome .ambience > span:last-child {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+}
+@media (max-height: 500px) {
+  .landing.welcome .sound-dock {
+    top: 8px;
+    bottom: auto;
+    right: calc(var(--front, 16px) + 100px);
+  }
+}
+
+@media (max-width: 780px) {
+  .landing.welcome .ring-volume {
+    position: absolute;
+    inset: calc(100% + 1px) auto auto 50%;
+    transform: translateX(-50%);
+    width: 80px;
+  }
+  .landing.welcome .sound-dock .ambience {
+    min-width: 40px;
+  }
+}
+
+.orbit canvas {
+  transition: filter 0.38s ease-out;
+  pointer-events: none;
+}
+.orbit.holding canvas {
+  filter: hue-rotate(-67deg);
+  transition-duration: 0.13s;
+}
+
+.rail-help {
+  display: none;
+}
+dialog > header .topic-link {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--sub);
+  text-decoration: none;
+}
+dialog > header .topic-link:hover {
+  color: var(--paper);
+}
+@media (min-width: 1000px) {
+  .workspace .top .rail-help {
+    order: 6;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 44px;
+    margin-top: auto;
+    padding: 0 14px;
+    border-radius: 11px;
+    color: var(--sub);
+    text-decoration: none;
+  }
+  .workspace .top .rail-help kbd {
+    margin-left: auto;
+    color: inherit;
+  }
+  .workspace .top .rail-help:hover {
+    color: var(--paper);
+    background: var(--light);
+  }
+  .workspace .top .user {
+    margin-top: 0;
+  }
+  .settings-dialog .picker .current-help {
+    display: none;
+  }
+}
+
+.offline-manual {
+  display: block;
+  margin: 8px auto;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  padding: 12px;
+  color: var(--violet);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

@@ -460,7 +460,8 @@ async function invite() {
   show(
     tr('Invite to') + ' ' + S.space.name,
     `<div class="delivery"><div class="invite-state" role="status">${tr('Preparing invitation…')}</div></div>`,
-    'entry-dialog delivery-dialog'
+    'entry-dialog delivery-dialog',
+    'data/invite'
   );
   const view = $('.delivery', modal);
   const alive = () => view.isConnected && S.sid === sid;

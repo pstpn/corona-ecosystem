@@ -335,6 +335,26 @@ async function waitForMedia(page, count, video) {
         )
       );
     assert.deepEqual((await (await a.request.get(api + '/spaces/1/calls')).json()).calls, []);
+    if (!process.env.RELAY) {
+      let delayed = false;
+      await b.route('**/rooms/*/call', async (route) => {
+        if (!delayed && route.request().postDataJSON().action === 'leave') {
+          delayed = true;
+          await new Promise((resolve) => setTimeout(resolve, 750));
+        }
+        await route.continue();
+      });
+      for (let i = 0; i < 2; i++) {
+        await b.click('[data-action=audio]');
+        await b.waitForSelector('.rtc-stage[data-total="1"]');
+        await click(b, 'leave');
+      }
+      assert(delayed, 'the first hangup should be delayed');
+      await b.waitForFunction(
+        async () => !(await (await fetch('/api/v1/spaces/1/calls')).json()).calls.length
+      );
+      console.log('Rapid rejoin while the previous hangup was in flight passed');
+    }
     assert.deepEqual(errors, []);
     console.log(
       'Three participants, camera changes, mic, synthetic screen share, minimize, leave and track cleanup passed'

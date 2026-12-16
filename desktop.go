@@ -161,6 +161,16 @@ func (g *guest) handler(addr string) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			switch r.URL.Path {
+			case "/docs", "/docs/":
+				guide(w, r)
+				return
+			case "/openapi.json":
+				openAPI(w, r)
+				return
+			}
+		}
 		if strings.HasPrefix(r.URL.Path, prefix+"/local/") {
 			if g.local == nil {
 				http.NotFound(w, r)

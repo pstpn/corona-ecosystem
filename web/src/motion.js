@@ -58,6 +58,7 @@ function sculpture(host, options = {}) {
   on(document, 'corona-resume', kick);
   const mark = (v) => {
     held = v;
+    host.classList.toggle('holding', v);
     if (!v) {
       flash = power;
       ax = ay = 0;
@@ -88,21 +89,19 @@ function sculpture(host, options = {}) {
     host.setPointerCapture(e.pointerId);
     mark(true);
   });
-  on(host, 'lostpointercapture', () => {
-    mark(false);
+  on(host, 'pointerup', () => {
+    if (held) mark(false);
+  });
+  on(host, 'pointercancel', () => mark(false));
+  on(window, 'blur', () => mark(false));
+  on(host, 'lostpointercapture', (e) => {
+    if (held && e.target === host) mark(false);
   });
   on(host, 'pointerleave', () => {
     ax = ay = 0;
   });
   kick();
   return {
-    pause(value) {
-      still = value;
-      kick();
-    },
-    get paused() {
-      return still;
-    },
     destroy() {
       cancelAnimationFrame(frame);
       scope.abort();

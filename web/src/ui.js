@@ -7,6 +7,7 @@ const esc = (value) =>
     (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
   );
 const paths = {
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.5.7c0 2-2.8 2.2-2.8 4.1M12 17v.2"/>',
   connect: '<path d="M7 3v5m5-5v5M5 8h9v2a4.5 4.5 0 0 1-9 0zm4.5 6.5V17a4 4 0 0 0 8 0v-3m-2-2h4v2h-4z"/>',
   spaces:
     '<ellipse cx="9.5" cy="12" rx="6.8" ry="9" transform="rotate(32 9.5 12)"/><ellipse cx="14.5" cy="12" rx="6.8" ry="9" transform="rotate(32 14.5 12)"/>',
@@ -159,11 +160,16 @@ function clearPlacement() {
   modal.style.removeProperty('--action-y');
   popoverOwner = null;
 }
-function show(title, html, style = '') {
+function helpLink(chapter, position = 'modal') {
+  const title = tr('Help') + (Object.hasOwn(products, chapter) ? ' · ' + products[chapter] : '');
+  const rail = position === 'rail';
+  return `<a class="${rail ? 'rail-help' : 'tool topic-link'}" href="/docs#${lang}/${chapter}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title)}" title="${esc(title)}">${icon('help', 19)}${rail ? '<span class="rail-text">' + tr('Help') + '</span><kbd>?</kbd>' : ''}</a>`;
+}
+function show(title, html, style = '', chapter = '') {
   clearPlacement();
   modal.className = style;
   if ($('#toast', modal)) document.body.append($('#toast', modal));
-  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${tool('close', tr('Close'), 'close')}</header><div class="modal-body">${html}</div>`;
+  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${chapter ? helpLink(chapter) : ''}${tool('close', tr('Close'), 'close')}</header><div class="modal-body">${html}</div>`;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
   if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
@@ -274,9 +280,11 @@ function copyMemberLink(path, source) {
   return copy(origin + path, source);
 }
 const base = () => apiRoot + '/spaces/' + S.sid;
-async function api(path, method = 'GET', body) {
+async function api(path, method = 'GET', body, { signal, keepalive = false } = {}) {
   const init = {
     method,
+    signal,
+    keepalive,
     credentials: 'same-origin',
     cache: 'no-store',
     headers: { Accept: 'application/json' },

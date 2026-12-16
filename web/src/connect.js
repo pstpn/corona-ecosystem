@@ -22,7 +22,12 @@ const services = {
 async function connectionsPanel() {
   if (!isOwner() || S.space?.peer) return;
   const sid = S.sid;
-  show(tr('Integrations'), `<div id="grant-list" role="status">${tr('Loading…')}</div>`, 'connections');
+  show(
+    tr('Integrations'),
+    `<div id="grant-list" role="status">${tr('Loading…')}</div>`,
+    'connections',
+    'connect'
+  );
   const view = $('#grant-list', modal);
   try {
     const { integrations } = await api(base() + '/integrations');

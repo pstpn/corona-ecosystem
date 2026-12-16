@@ -20,7 +20,8 @@ function openLens() {
  <div class="lens-info"><label><input type="checkbox" checked id="use-related">${tr('Related matches')}</label><span aria-live="polite"></span></div>
  <div class="lens-results"></div>
  <details class="lens-meta"><summary>${tr('How search works')}</summary><p>${tr('Search stays in this space. Related matches use similar spellings and words that occur together. Turn them off to search for direct terms only. Text files include up to 32 KiB of content.')}</p><output></output></details>`,
-    'lens'
+    'lens',
+    'search'
   );
   const input = $('.lens-query input', modal),
     list = $('.lens-results', modal),
@@ -102,8 +103,9 @@ function openLens() {
         if (!current() || turn !== seq) return;
         hits = data.results;
         notice.textContent =
-          (data.total > hits.length ? tr('First') + ' ' + hits.length + ' of ' : '') +
-          number(data.total, 'match', 'matches');
+          (data.total > hits.length
+            ? tr('First') + ' ' + hits.length + (lang === 'ru' ? ' из ' : ' of ')
+            : '') + number(data.total, 'match', 'matches');
         const c = data.coverage;
         output.textContent = `${data.documents} ${lang === 'ru' ? 'записей' : 'items'} · ${c.probed} ${lang === 'ru' ? 'из' : 'of'} ${c.shards} ${lang === 'ru' ? 'шардов' : 'shards'} · ${(data.elapsedMicros / 1000).toFixed(1)} ${tr('ms on the server.')} ${c.source === 'phrases' ? tr('The host provided a phrase set.') : tr('Term groups come from the content of this space.')}${c.limited ? ' ' + tr('Index capacity reached. Older items may be missing.') : ''}`;
         if (c.limited) notice.textContent += lang === 'ru' ? ' · часть индекса' : ' · partial index';
