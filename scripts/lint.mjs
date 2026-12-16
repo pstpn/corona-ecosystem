@@ -25,7 +25,9 @@ const entries = {
     'site/cursor.js',
     'site/controls.js',
   ],
-  manual: [...read('manual.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(([, file]) => 'manual/' + file),
+  manual: [...read('internal/guide/render.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(
+    ([, file]) => 'manual/' + file
+  ),
 };
 const used = new Set(Object.values(entries).flat());
 for (const folder of ['web/src', 'site', 'manual', 'mobile']) {
@@ -52,7 +54,7 @@ for (const [name, files] of Object.entries(entries)) {
   if (name === 'site')
     sources.splice(3, 0, { file: 'scripts/site.mjs', source: 'const assets = {}, drawings = {};' });
   if (name === 'manual')
-    sources.push({ file: 'manual.go', source: 'window.onhashchange=display;display();' });
+    sources.push({ file: 'internal/guide/render.go', source: 'window.onhashchange=display;display();' });
   const code = sources.map(({ source }) => source).join('\n');
   const [result] = await lint.lintText(code, { filePath: 'entry/' + name + '.js' });
   for (const msg of result.messages) {

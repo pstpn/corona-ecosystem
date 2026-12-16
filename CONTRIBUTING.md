@@ -20,7 +20,9 @@ npm test
 
 Run `npm run format` to format the JavaScript, CSS and configuration files. For browser tests, install the Playwright engines as described in [Build Corona](docs/build.md#tests).
 
-The [checks workflow](.github/workflows/checks.yml) runs on pushes to main and on pull requests. It has read access to repository contents and needs no deployment or signing secrets.
+The [checks workflow](.github/workflows/checks.yml) runs on pushes to main and on pull requests. It reads repository contents and the history of completed checks. It needs no deployment or signing secrets.
+
+For [documentation and website changes](docs/publishing.md#website-and-guide), run `bash scripts/check-pages.sh docs` or `bash scripts/check-pages.sh site` after installing the browser engines. The docs check uses Chromium. The site check also uses Firefox and WebKit. CI restores Go, npm and Gradle dependencies and verifies the SHA-256 digest of cached tool archives before use.
 
 | Area | Local check |
 | --- | --- |

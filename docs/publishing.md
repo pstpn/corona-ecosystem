@@ -6,13 +6,23 @@ Use the repository root on `main`. You need Git, GitHub CLI, Go 1.26 or later an
 
 Push to `main`. Once [Checks](https://github.com/pstpn/corona-ecosystem/actions/workflows/checks.yml) passes, [Pages](https://github.com/pstpn/corona-ecosystem/actions/workflows/pages.yml) builds the website, bilingual guide and API reference from that commit. If the version has changed, the site waits until its downloads are public. Publishing the release starts another build.
 
+Checks compares the push with the last successful run on `main`. A pull request uses its base commit. The **Select checks** job shows which checks will run.
+
+| Changes | What runs |
+| --- | --- |
+| Documentation | Secret scan, lint, links, both guides, search, diagrams, API and a Pages dry run |
+| Public site, with or without docs | The same checks plus the tour, gestures, motion and sound in the browser |
+| App, shared code, CI or an unknown base | The full suite, including native apps and server packages |
+
+The two shorter paths build the guide directly from source. Pages still verifies the published downloads and rebuilds the public files for the checked commit. Run **Checks** manually for a full build.
+
 To redeploy the same commit, choose **Actions → Pages → Run workflow → main**. From a clean checkout of the same commit, you can also run
 
 ```sh
 npm run pages:deploy
 ```
 
-Open the **Deploy Pages** job to follow the deployment. Then check the version on [ecorona.space](https://ecorona.space/) and open the [guide](https://ecorona.space/docs/index.html#en/start).
+Open the **Deploy Pages** job to follow the deployment. Then check the version on [ecorona.space](https://ecorona.space/) and open the [guide](https://ecorona.space/docs/#en/start).
 
 ## Release a new version
 

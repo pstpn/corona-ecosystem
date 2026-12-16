@@ -47,7 +47,7 @@ Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixt
 
 ## Website and offline guide
 
-Build the server first. Both versions use the same guide as `/docs` on the server.
+Go and Node.js are enough to build the website. The [guide renderer](../internal/guide/render.go) reads the current chapters and assets directly. The server uses the same renderer for `/docs`.
 
 ```sh
 node scripts/kit.mjs dist
@@ -55,7 +55,7 @@ node scripts/site.mjs dist/offline
 npm run site
 ```
 
-Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. For a fork, set your hostname in `site/index.html` and in [Pages settings](publishing.md#domain-and-https). The product tour works with local sample data. It never signs in to your server.
+The first command exports `dist/corona-guide.html` and `dist/openapi.json`. Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. For a fork, set your hostname in `site/index.html` and in [Pages settings](publishing.md#domain-and-https). The product tour works with local sample data. It never signs in to your server.
 
 ## Server archives
 

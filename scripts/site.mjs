@@ -1,20 +1,17 @@
-// Build the standalone product site with the guide from the matching executable.
+// Build the standalone product site and current guide from one checkout.
 import fs from 'node:fs';
 import { webPages } from './search-pages.mjs';
 import { pearl } from './mark.mjs';
-import { execFileSync } from 'node:child_process';
+import { renderGuide } from './guide.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const folder = path.resolve(process.argv[2] || 'dist/site');
 const publish = process.argv.includes('--web');
-const binary = path.resolve(process.env.CORONA_BINARY || 'build/corona');
 const text = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 const b64 = (name) => fs.readFileSync(path.join(root, name)).toString('base64');
-const run = (arg) => execFileSync(binary, [arg], { maxBuffer: 4 << 20 });
-const version = text('main.go').match(/const version = "([0-9.]+)"/)[1];
-assert(run('version').toString().includes(version), 'Build the matching server version first.');
+const { version, guide, api } = renderGuide();
 const symbol = text('web/assets/mark.svg')
   .replace(/<svg[^>]*>|<\/svg>/g, '')
   .trim()
@@ -127,8 +124,6 @@ const tokens = {
 let html = text('site/index.html');
 for (const [key, value] of Object.entries(tokens)) html = html.split('@' + key + '@').join(value);
 assert(!/@[A-Z]+@/.test(html), 'Unresolved site token');
-const guide = run('manual'),
-  api = run('openapi');
 const pages = publish
   ? webPages(html, guide.toString(), version, tokens.REPO)
   : { 'index.html': html, 'docs/index.html': guide };

@@ -23,6 +23,8 @@ fi
 if [[ "${1:-}" = "--browsers" ]]; then
   go test -c -o build/fixture .
   node scripts/site.mjs build/site
+  "$CORONA_BINARY" manual | cmp build/site/docs/index.html -
+  "$CORONA_BINARY" openapi | cmp build/site/openapi.json -
   export SITE="$PWD/build/site"
   export CORONA_FIXTURE="$PWD/build/fixture"
   for engine in chromium webkit firefox; do

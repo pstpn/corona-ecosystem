@@ -8,6 +8,7 @@ COPY *.go schema.sql ./
 COPY samples/ ./samples/
 COPY web/ ./web/
 COPY manual/ ./manual/
+COPY internal/guide/ ./internal/guide/
 COPY docs/ ./docs/
 COPY search/index.wasm ./search/index.wasm
 RUN --mount=type=cache,target=/root/.cache/go-build \

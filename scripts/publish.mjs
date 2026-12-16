@@ -49,7 +49,7 @@ function build(command, ...args) {
   run(command, args, {
     cwd: source,
     stdio: 'inherit',
-    env: { ...process.env, CORONA_BINARY: path.join(source, 'build/corona'), COPYFILE_DISABLE: '1' },
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
   });
 }
 
@@ -128,7 +128,6 @@ function pages() {
         'Missing published asset: ' + name
       );
   }
-  build('go', 'build', '-trimpath', '-buildvcs=false', '-o', path.join(source, 'build/corona'), '.');
   build('node', 'scripts/site.mjs', out, '--web');
   const html = read(path.join(out, 'index.html'));
   const host = new URL(html.match(/<link rel="canonical" href="([^"]+)"/)[1]).hostname;
@@ -197,7 +196,6 @@ try {
   fs.mkdirSync(source);
   const archive = run('git', ['archive', '--format=tar', head], { encoding: 'buffer' });
   run('tar', ['-xf', '-', '-C', source], { input: archive });
-  fs.mkdirSync(path.join(source, 'build'), { recursive: true });
   if (operation === 'draft') draft();
   else pages();
 } finally {

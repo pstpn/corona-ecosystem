@@ -14,8 +14,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      kind: ${{ steps.plan.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: node tests/check-scope.cjs
+      - name: Compare with the last passing push or pull request base
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          kind=$(node scripts/check-scope.mjs)
+          case "$kind" in
+            docs|site|full) ;;
+            *) echo "Unexpected check selection" >&2; exit 1 ;;
+          esac
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "Selected checks: $kind" >> "$GITHUB_STEP_SUMMARY"
+
   quality:
+    needs: scope
     name: Lint, search and generated files
+    env:
+      KIND: ${{ needs.scope.outputs.kind }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -26,6 +61,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            ${{ env.KIND == 'full' && 'scripts/lint.sh' || 'internal/guide/*.go' }}
+            ${{ env.KIND == 'full' && '.golangci.yml' || 'cmd/guide/*.go' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -33,9 +74,15 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             bench/package-lock.json
-      - name: Install checked tools
+      - name: Cache pinned tool downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/corona-downloads
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.KIND == 'full' && 'all' || 'scan' }}-${{ hashFiles('scripts/ci-tools.sh') }}
+      - run: bash scripts/ci-tools.sh "$KIND"
+      - name: Install app linters
+        if: env.KIND == 'full'
         run: |
-          bash scripts/ci-tools.sh
           python3 -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install ruff==0.17.7
           echo "$RUNNER_TEMP/lint/bin" >> "$GITHUB_PATH"
@@ -44,8 +91,26 @@ jobs:
       - name: Check committed history
         run: gitleaks git --redact=100 --no-banner .
       - run: npm ci --ignore-scripts
+      - name: Use Chrome for documentation checks
+        if: env.KIND == 'docs'
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+          fi
+      - name: Install browsers for website changes
+        if: env.KIND == 'site'
+        run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
+      - name: Check documentation and public pages
+        if: env.KIND != 'full'
+        run: |
+          bash scripts/check-pages.sh "$KIND"
+          npm run pages:deploy -- --dry-run
       - run: bash scripts/lint.sh
+        if: env.KIND == 'full'
       - name: Check embedded assets
+        if: env.KIND == 'full'
         run: |
           node scripts/room.mjs --check
           node scripts/api.mjs --check
@@ -53,12 +118,15 @@ jobs:
           bash scripts/index.sh
           git diff --exit-code --stat search/index.wasm
       - name: Verify the ranking and routing fixtures
+        if: env.KIND == 'full'
         run: |
           npm ci --prefix bench --ignore-scripts
           python3 bench/evaluate.py bench/example.jsonl --train 2 --test 2
           python3 bench/search.py bench/example.jsonl --train 2 --test 2 --rounds 1
 
   server:
+    needs: scope
+    if: needs.scope.outputs.kind == 'full'
     name: Go, browsers and calls
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -70,6 +138,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            scripts/check.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -91,6 +164,8 @@ jobs:
         run: npm run pages:deploy -- --dry-run
 
   packages:
+    needs: scope
+    if: needs.scope.outputs.kind == 'full'
     name: Archives and Docker
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -104,6 +179,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            scripts/servers.sh
       - name: Build and verify six server archives
         run: |
           bash scripts/servers.sh dist
@@ -118,6 +198,8 @@ jobs:
         run: docker compose -f compose.origin.yaml down
 
   apple:
+    needs: scope
+    if: needs.scope.outputs.kind == 'full'
     name: macOS and iOS
     runs-on: macos-26
     timeout-minutes: 20
@@ -128,6 +210,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            scripts/mac-app.sh
       - run: xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac
       - run: bash scripts/mac-app.sh dist
       - name: Build the simulator client without signing
@@ -136,6 +223,8 @@ jobs:
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
   android:
+    needs: scope
+    if: needs.scope.outputs.kind == 'full'
     name: Android lint and build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -147,5 +236,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: ./gradlew --no-daemon :app:lintDebug :app:assembleDebug
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
+      - run: ./gradlew --no-daemon --build-cache :app:lintDebug :app:assembleDebug
         working-directory: android

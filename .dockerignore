@@ -16,6 +16,9 @@
 
 !manual
 !manual/**
+!internal
+!internal/guide
+!internal/guide/*.go
 !docs/*.md
 !docs/ru
 !docs/ru/*.md

@@ -15,9 +15,9 @@ const docs = inventory.filter((file) => file.endsWith('.md'));
 const rootDocs = ['README.md', 'README.ru.md', 'PRODUCT.md', 'CONTRIBUTING.md', 'SECURITY.md'];
 for (const name of rootDocs) assert(files.has(name), 'Missing root document ' + name);
 const problems = [];
-const guide = read('manual.go');
+const guide = read('internal/guide/render.go');
 const chapters = [...guide.matchAll(/\{"([a-z]+)", "([a-z]+)", "[^"]+", "[^"]+"\}/g)];
-assert(chapters.length > 10, 'Missing chapter list in manual.go');
+assert(chapters.length > 10, 'Missing chapter list in internal/guide/render.go');
 const ids = read('manual/tools.js').match(/const sectionIds = \{([\s\S]*?)\n\};/)[1];
 const routes = new Map();
 for (const [, slug, name] of chapters) {
