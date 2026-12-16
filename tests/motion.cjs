@@ -1,0 +1,125 @@
+// Check the animation beyond its old stopping point, then verify that a
+// hidden illustration is idle. No audio devices or external traffic.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index.html')).href;
+(async () => {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || undefined,
+    args: ['--enable-unsafe-swiftshader', '--mute-audio'],
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1250, height: 875 },
+      locale: 'en',
+      reducedMotion: 'no-preference',
+    });
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.addInitScript(() => {
+      const draw = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+        this.canvas.ticks = (this.canvas.ticks || 0) + 1;
+        return draw.apply(this, args);
+      };
+      const target = WebGL2RenderingContext.prototype;
+      const render = target.drawArrays;
+      target.drawArrays = function (...args) {
+        const result = render.apply(this, args);
+        if (args[0] === this.TRIANGLES && !this.canvas.sampled) {
+          const w = this.drawingBufferWidth,
+            h = this.drawingBufferHeight;
+          const data = new Uint8Array(4 * Math.max(w, h));
+          let peak = 0;
+          for (const [x, y, a, b] of [
+            [0, 0, w, 1],
+            [0, h - 1, w, 1],
+            [0, 0, 1, h],
+            [w - 1, 0, 1, h],
+          ]) {
+            this.readPixels(x, y, a, b, this.RGBA, this.UNSIGNED_BYTE, data);
+            for (let i = 0; i < 4 * a * b; i++) if (i % 4 !== 3) peak = Math.max(peak, data[i]);
+          }
+          this.canvas.sampled = true;
+          this.canvas.edgePeak = peak;
+        }
+        return result;
+      };
+    });
+    await page.context().setOffline(true);
+    await page.goto(site);
+    await page.waitForSelector('.field-art.ready');
+    assert((await page.locator('.field-art canvas').evaluate((el) => el.edgePeak)) <= 2);
+    const button = page.locator('.hero [data-download]');
+    await button.hover({ position: { x: 12, y: 14 } });
+    await page.waitForSelector('[data-magnet=button]');
+    await page.mouse.down();
+    await page.waitForSelector('html[data-holding]');
+    await page.waitForTimeout(430);
+    await page.mouse.up();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    await page.goto(site + '#tour/en/spaces');
+    await page.waitForSelector('.artwork canvas[data-lit]');
+    assert((await page.locator('.artwork canvas').evaluate((el) => el.edgePeak)) <= 2);
+    await page.click('#demo-chat');
+    await page.fill('#line', 'hello');
+    assert.equal(await page.locator('#line').evaluate((el) => getComputedStyle(el).outlineStyle), 'none');
+    await page.click('#demo-events');
+    const choices = page.locator('[data-walk="0"]');
+    const colors = [];
+    for (const choice of await choices.all()) {
+      await choice.click();
+      await page.waitForTimeout(220);
+      colors.push(await choice.evaluate((el) => getComputedStyle(el).backgroundColor));
+    }
+    assert.equal(new Set(colors).size, 3);
+    await page.fill('#find-input', 'studio');
+    assert.equal(
+      await page.locator('#find-input').evaluate((el) => getComputedStyle(el).outlineStyle),
+      'none'
+    );
+    const tick = (sel) => page.locator(sel + ' canvas').evaluate((node) => node.ticks);
+    for (const mode of ['direct', 'relay']) {
+      await page.click('#call-path-' + mode);
+      await page.locator('.signal').evaluate((n) => n.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(2440);
+      const n = await tick('.signal');
+      const line = page.locator('.signal canvas');
+      const start = await line.evaluate((c) => c.toDataURL());
+      await page.waitForTimeout(300);
+      assert((await tick('.signal')) > n);
+      assert(await line.evaluate((c, previous) => c.toDataURL() !== previous, start));
+      await page.locator('.signal').hover();
+      await page.mouse.down();
+      await page.waitForSelector('.signal.holding');
+      await page.mouse.up();
+      await page.waitForSelector('.signal.holding', { state: 'detached' });
+    }
+    await page.locator('.sunrise').focus();
+    await page.locator('.sunrise').scrollIntoViewIfNeeded();
+    await page.keyboard.down('Space');
+    await page.waitForSelector('.sunrise.holding');
+    await page.waitForTimeout(250);
+    const line = await tick('.signal'),
+      foot = await tick('.sunrise');
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(320);
+    assert.equal(await tick('.signal'), line);
+    assert((await tick('.sunrise')) > foot);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForTimeout(320);
+    const still = await tick('.sunrise');
+    await page.waitForTimeout(320);
+    assert.equal(await tick('.sunrise'), still);
+    assert.deepEqual(errors, []);
+    console.log('Ring edges, motion, feedback, call routes, off-screen idle and reduced motion passed');
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

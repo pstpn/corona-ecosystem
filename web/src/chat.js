@@ -148,6 +148,31 @@ function resizeComposer() {
   text.style.height = 'auto';
   text.style.height = Math.min(text.scrollHeight, 140) + 'px';
 }
+// A POST acknowledgement and its watch event often arrive together.
+// Share one catch-up read, then drain any later notifications in order.
+let incoming;
+async function receiveMessages(id) {
+  const view = turn;
+  if (S.messages.at(-1)?.id >= id) return;
+  if (incoming?.view === view) {
+    incoming.until = Math.max(incoming.until, id);
+    return incoming.done;
+  }
+  const batch = { view, until: id };
+  incoming = batch;
+  batch.done = (async () => {
+    for (;;) {
+      const until = batch.until;
+      await loadMessages('new');
+      if (view !== turn || S.query || batch.until === until || S.messages.at(-1)?.id >= batch.until) return;
+    }
+  })();
+  try {
+    await batch.done;
+  } finally {
+    if (incoming === batch) incoming = null;
+  }
+}
 let historyTurn = 0;
 async function loadMessages(mode = 'latest') {
   const path = chatPath();
@@ -319,7 +344,9 @@ async function sendMessage(form) {
     S.query = '';
     $('#searchbar').hidden = true;
     await loadMessages();
-  } else if (!S.messages.some((item) => item.id === m.id)) await loadMessages('new');
+  } else if (S.messages.at(-1)?.id + 1 === m.id) {
+    appendMessages([m]);
+  } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
   if (path === chatPath() && $('#log')) {
     const log = $('#log');
     log.scrollTop = log.scrollHeight;

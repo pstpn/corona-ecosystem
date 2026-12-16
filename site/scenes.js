@@ -249,13 +249,14 @@ function callRoutes() {
   let kind = 'direct',
     amount = 0,
     startValue = 0,
-    began = 0,
-    frame = 0,
-    last = 0,
-    visible = false;
+    began = 0;
   const width = () => node.clientWidth;
-  function plot(t) {
+  function plot({ time, pressure, x, echo }, now) {
     if (!ctx) return;
+    const elapsed = reduce.matches ? 2200 : Math.max(0, now - began);
+    const target = Number(kind === 'relay');
+    amount = target + (startValue - target) * Math.pow(1 - Math.min(1, elapsed / 620), 3);
+    const t = Math.min(1, elapsed / 2200);
     const w = width(),
       h = node.clientHeight;
     if (!w || !h) return;
@@ -272,7 +273,7 @@ function callRoutes() {
     const span = w - margin * 2;
     const steps = Math.max(120, Math.ceil(span / 4.5));
     const tau = Math.PI * 2;
-    const amp = Math.min(h * 0.355, span * 0.206);
+    const amp = Math.min(h * 0.327, span * 0.206);
     const base = h * 0.52;
     const pulse = t > 0 && t < 1 ? Math.sin(t * Math.PI) : 0;
     ctx.globalCompositeOperation = 'lighter';
@@ -280,33 +281,46 @@ function callRoutes() {
     color.addColorStop(0, '#83cfff');
     color.addColorStop(0.24, '#92b9ef');
     color.addColorStop(0.5, kind === 'direct' ? '#dce4f9' : '#90e3c9');
+    if (pressure > 0)
+      color.addColorStop(0.06 + x * 0.88, 'rgba(255,255,255,' + (0.72 + 0.28 * pressure) + ')');
     color.addColorStop(0.78, '#9bafff');
     color.addColorStop(1, '#c7caff');
     ctx.strokeStyle = color;
     ctx.lineWidth = w < 520 ? 0.72 : 0.89;
-    const count = w < 520 ? 58 : 93;
+    const count = w < 520 ? 54 : 86;
     const field = Array.from({ length: steps + 1 }, (_, j) => {
       const u = j / steps,
         m = Math.sin(u * Math.PI);
       const envelope = m ** 0.68;
       const route = -h * 0.265 * amount * m ** 3;
       const throat = 1 - amount * Math.exp(-600 * (u - 0.5) ** 2);
-      const raw = amp * envelope * throat;
-      const twist = tau * (u * 1.35 + 0.24 * Math.sin(tau * u * 1.84) + pulse * 0.1 * Math.cos(tau * u));
-      const extra = 0.68 + 0.24 * Math.cos(tau * u * 2.7 + 0.3);
+      const pinch = pressure * Math.exp(-68 * (u - x) ** 2);
+      const release = echo * Math.exp(-240 * (Math.abs(u - x) - (1 - echo) * 0.82) ** 2);
+      const raw = Math.min(
+        amp * envelope * throat * (1 - 0.82 * pinch + 0.18 * release),
+        (base + route - 4) * 0.68
+      );
+      const twist =
+        tau *
+        (u * 1.35 +
+          0.24 * Math.sin(tau * u * 1.84 + 0.51 * Math.sin(time * 0.52)) +
+          pulse * 0.1 * Math.cos(tau * u) +
+          0.044 * Math.sin(19 * u - time * 0.81) +
+          0.12 * pinch);
+      const extra = 0.66 + 0.24 * Math.cos(tau * u * 2.7 + 0.3 + 0.59 * Math.sin(time * 0.89));
       return {
         x: margin + u * span,
         y: base + route,
         main: raw * extra,
         twist,
-        shoulder: raw * 0.18 * Math.cos(13 * u + 0.5),
+        shoulder: raw * 0.18 * Math.cos(13 * u + 0.5 + time * 0.48),
         pulse: Math.exp(-200 * (u - t) ** 2) * pulse,
       };
     });
     for (let i = 0; i < count; i++) {
       const n = i / (count - 1),
         k = 2 * n - 1;
-      const phase = tau * (n + 0.095 * Math.cos(9 * n)) + pulse * 0.62;
+      const phase = tau * (n + 0.095 * Math.cos(9 * n)) + pulse * 0.62 + time * 0.56;
       ctx.beginPath();
       for (const point of field) {
         const { x, main, twist, shoulder } = point;
@@ -318,36 +332,17 @@ function callRoutes() {
           shoulder * Math.sin(phase * 3.1);
         ctx.lineTo(x, y);
       }
-      ctx.globalAlpha = 0.12 + 0.2 * (0.5 + 0.5 * Math.sin(6 * n + 1));
+      ctx.globalAlpha =
+        0.12 + 0.2 * (0.5 + 0.5 * Math.sin(6 * n + 1 + time * 0.4)) + pressure * 0.065 + echo * 0.08;
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
-  function tick(now) {
-    frame = 0;
-    if (!visible || document.hidden) return;
-    const elapsed = now - began;
-    if (elapsed < 2200 && now - last < 31) {
-      frame = requestAnimationFrame(tick);
-      return;
-    }
-    last = now;
-    const target = Number(kind === 'relay');
-    amount = target + (startValue - target) * Math.pow(1 - Math.min(1, elapsed / 620), 3);
-    plot(Math.min(1, elapsed / 2200));
-    if (elapsed < 2200) frame = requestAnimationFrame(tick);
-  }
-  function play() {
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
-    began = performance.now();
-    startValue = amount;
-    if (reduce.matches || !visible || document.hidden) {
-      amount = Number(kind === 'relay');
-      if (visible) plot(1);
-    } else frame = requestAnimationFrame(tick);
-  }
+  const refresh = kineticSurface(node, plot, [
+    'Hold to send a pulse',
+    'Удерживайте, чтобы отправить импульс',
+  ]);
   function show(id, focus = false) {
     kind = id;
     node.dataset.route = id;
@@ -382,22 +377,11 @@ function callRoutes() {
       }
     };
     if (focus) one('#call-path-' + id).focus({ preventScroll: true });
-    play();
+    began = performance.now();
+    startValue = amount;
+    refresh();
   }
-  const visibleState = new IntersectionObserver(
-    ([entry]) => {
-      visible = entry.isIntersecting;
-      play();
-    },
-    { threshold: 0.12 }
-  );
-  visibleState.observe(node);
-  new ResizeObserver(() => {
-    if (visible) plot(1);
-  }).observe(node);
-  document.addEventListener('visibilitychange', play);
   document.addEventListener('site-language', () => show(kind));
-  reduce.addEventListener('change', play);
   show(kind);
 }
 groupFinder();

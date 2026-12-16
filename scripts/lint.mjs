@@ -13,13 +13,14 @@ const entries = {
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
     ([, file]) => 'web/' + file
   ),
-  mobile: ['web/src/locale.js', 'web/src/rtc.js', 'mobile/entry.js'],
+  mobile: ['web/src/locale.js', 'web/src/light.js', 'web/src/motion.js', 'web/src/rtc.js', 'mobile/entry.js'],
   site: [
     'web/src/sound.js',
-    'site/field.js',
+    'web/src/light.js',
     'site/site.js',
     'site/product.js',
     'manual/indexer.js',
+    'site/motion.js',
     'site/scenes.js',
   ],
   manual: [...read('manual.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(([, file]) => 'manual/' + file),

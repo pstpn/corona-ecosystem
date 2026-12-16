@@ -189,19 +189,31 @@ body {
   color: var(--jade);
 }
 .view-button[aria-pressed='true'],
-.event-filter .btn[aria-pressed='true'],
-.votes button[aria-pressed='true'] {
+.event-filter .btn[aria-pressed='true'] {
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 10%, transparent);
   border-color: color-mix(in srgb, var(--tone) 17%, transparent);
 }
 .votes button {
+  --reply: #85e7c2;
   min-height: 44px;
+  color: var(--reply);
+  background: #ffffff08;
+  border: 0;
+  transition: background 160ms ease;
+}
+.votes [data-vote='maybe'] {
+  --reply: #ffd18b;
+}
+.votes [data-vote='declined'] {
+  --reply: #ffadbd;
+}
+.votes button:hover {
+  background: color-mix(in srgb, var(--reply) 11%, transparent);
 }
 .votes button[aria-pressed='true'] {
-  color: var(--rose);
-  background: #fb76981a;
-  border-color: #ff93b94a;
+  color: #101117;
+  background: var(--reply);
 }
 .month-grid button[aria-pressed='true'] {
   color: #150811;

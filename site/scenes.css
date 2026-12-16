@@ -88,7 +88,8 @@
   transition: border-color 0.18s;
 }
 #search-label:focus-within {
-  border-color: #b4d7ff;
+  border-color: #b4d7ff99;
+  color: #b4d7ff;
 }
 #search-label svg {
   width: 24px;
@@ -109,9 +110,12 @@
   caret-color: #cfe4fd;
 }
 #find-input:focus-visible {
-  outline: 2px solid #90c6ff;
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline: none;
+}
+@media (forced-colors: active) {
+  #search-label:focus-within {
+    outline: 2px solid Highlight;
+  }
 }
 #find-input::placeholder {
   color: #c1cada;
@@ -306,6 +310,21 @@
 #path-tabs button[aria-selected='true']::after {
   transform: scaleX(1);
 }
+.signal,
+.sunrise {
+  width: 100%;
+  display: block;
+  position: relative;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+.signal:focus-visible,
+.sunrise:focus-visible {
+  outline-offset: -4px;
+}
 .signal {
   position: relative;
   margin-block: 12px;
@@ -339,6 +358,15 @@
   width: 42%;
   height: 42%;
   stroke-width: 1.7;
+}
+.signal > span {
+  transition:
+    color 280ms,
+    border-color 280ms;
+}
+.signal.holding > span {
+  color: #e5f4ff;
+  border-color: #b6d6f1;
 }
 .signal-node.left {
   left: 1px;

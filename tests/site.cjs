@@ -199,7 +199,12 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await page.click('[data-preview-call]');
         await page.click('#speak');
         await page.click('#broadcast');
-        await visible('.speaker img');
+        await visible('.speaker[data-file="north"] img');
+        assert.equal(await page.locator('.speaker img').count(), 2);
+        assert.equal(await page.locator('.sample-faces .avatar').count(), 2);
+        await page.locator('.speaker').last().click();
+        await visible('#preview[open]');
+        await page.keyboard.press('Escape');
         await fit('calls');
         await shot('call-' + l);
         assert.equal(await page.evaluate(() => window.touchedDevices), 0);
@@ -235,7 +240,7 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         for (const mode of ['local', 'compose', 'service']) {
           await page.click('#instructions-' + mode);
           const command = await page.textContent('#command');
-          if (mode === 'service') assert.match(command, /sudo \.\/deploy\/install\.sh/);
+          if (mode === 'service') assert.equal(command, './corona -listen 127.0.0.1:7474 -data ./data');
           if (mode === 'compose') assert(command.includes('docker compose up -d --build --wait'));
           if (mode === 'local') assert.equal(command, '.\\start.bat');
           await page.click('#copy-command');

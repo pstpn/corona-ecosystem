@@ -28,6 +28,10 @@
   outline: 2px solid #e0dbff;
   outline-offset: -3px;
 }
+.tour .tour-frame #demo:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
 .spread,
 .install,
 .source-row {
@@ -321,7 +325,7 @@ h2:lang(ru) {
   background: #1a191e;
 }
 #sample-form:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 56%, transparent);
 }
 #sample-form button {
   width: 42px;
@@ -349,8 +353,13 @@ h2:lang(ru) {
   font-size: 16px;
 }
 #line:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  caret-color: var(--accent);
+}
+@media (forced-colors: active) {
+  #sample-form:focus-within {
+    outline: 2px solid Highlight;
+  }
 }
 #line::placeholder {
   color: #aeabb5;
@@ -424,8 +433,18 @@ h2:lang(ru) {
 .faces .avatar + .avatar {
   margin-left: -7px;
 }
+.artwork canvas {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+.artwork canvas[data-lit] {
+  opacity: 1;
+}
 .artwork {
   display: block;
+  touch-action: pan-y;
   max-width: 295px;
   width: 40%;
   height: 164px;
@@ -629,15 +648,31 @@ h2:lang(ru) {
   margin-top: 17px;
 }
 .rsvps button {
+  --reply: #85e7c2;
+  min-height: 44px;
   padding: 9px 16px;
-  background: #ffffff0b;
-  border: 1px solid var(--edge);
+  color: var(--reply);
+  background: #ffffff08;
   font-size: 14px;
+  transition: background 160ms ease;
 }
-.rsvps button[aria-pressed='true'] {
-  color: #ffbfd1;
-  background: #462437;
-  border-color: #a96378;
+.rsvps [data-response='2'] {
+  --reply: #ffd18b;
+}
+.rsvps [data-response='3'] {
+  --reply: #ffadbd;
+}
+.tour-frame .rsvps button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--reply) 11%, transparent);
+}
+.tour-frame .rsvps button[aria-pressed='true'] {
+  color: #101117;
+  background: var(--reply);
+}
+@media (forced-colors: active) {
+  .rsvps button[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
 }
 .meeting-links {
   gap: 18px;
@@ -696,9 +731,34 @@ h2:lang(ru) {
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin: 6px 0 19px;
+  margin: 6px 0 12px;
 }
-.speaker {
+.speakers[data-count='1'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.sample-faces {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 16px;
+  color: var(--fg);
+  font-size: 14px;
+}
+.sample-faces > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sample-faces svg {
+  width: 15px;
+}
+.sample-faces .avatar {
+  width: 29px;
+  height: 29px;
+  font-size: 12px;
+}
+.tour-frame .speakers button.speaker {
   position: relative;
   display: grid;
   place-items: center;
@@ -706,10 +766,7 @@ h2:lang(ru) {
   isolation: isolate;
   border-radius: 15px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 38% 25%, #412942, #241c2f 80%);
-}
-.speaker + .speaker {
-  background: radial-gradient(ellipse at 75% 30%, #3b3d58, #1a2131 90%);
+  background: #07070b;
 }
 .speaker img {
   position: absolute;
@@ -717,19 +774,6 @@ h2:lang(ru) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.speaker .avatar {
-  width: 86px;
-  height: 86px;
-  color: #23171f;
-  background: #eabdcf;
-  font-size: 22px;
-  border: 4px solid #fff3;
-  background-clip: padding-box;
-}
-.speaker .person1 {
-  color: #121127;
-  background: #cbd2ff;
 }
 .speaker > span:last-child {
   display: inline-flex;
@@ -933,8 +977,17 @@ h2:lang(ru) {
 }
 .site-foot {
   border-top: 1px solid var(--line);
-  padding: 67px 0 28px;
-  background: #101016;
+  padding: 67px 0 0;
+  background: #09090e;
+}
+.sunrise {
+  margin-top: clamp(5px, 1.8vw, 36px);
+  height: clamp(166px, 22.5vw, 460px);
+  contain: paint;
+}
+.sunrise canvas {
+  width: 100%;
+  height: 100%;
 }
 .site-foot .wrap {
   display: grid;
@@ -1458,10 +1511,18 @@ dialog::backdrop {
     grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .speaker .avatar {
-    width: 62px;
-    height: 62px;
-    font-size: 17px;
+  .sample-faces {
+    gap: 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .sample-faces > div {
+    gap: 4px;
+  }
+  .sample-faces .avatar {
+    width: 23px;
+    height: 23px;
+    font-size: 10px;
   }
   .speaker > span:last-child {
     font-size: 13px;
@@ -1509,7 +1570,7 @@ dialog::backdrop {
     font-size: 18px;
   }
   .site-foot {
-    padding: 42px 0 20px;
+    padding: 42px 0 0;
   }
   .resources a {
     font-size: 14px;

@@ -36,7 +36,7 @@ function landing() {
       .join('')}</div>
     <button class="ambience" type="button" aria-pressed="false"></button>
   </main>`;
-  mountRing({ scale: 0.72 });
+  mountRing({ scale: 0.68 });
   const hues = { spaces: 0, chat: -26, drive: -67, events: 128, calls: 16 };
   const hostColor = (angle) => {
     const ring = $('.orbit');

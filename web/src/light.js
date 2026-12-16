@@ -1,8 +1,41 @@
+const flame = [3.5, 4.2, 5.55, 1.2, 0.9, 0.4];
+function ringPalette() {
+  let down = false;
+  const spectrum = [
+    [0.4, 3.8, 8, 2.4, 0.15, 0],
+    [0.23, 6, 3.95, 1.9, 0.12, 0.9],
+    [3.1, 1.05, 7.85, 1.1, 0.98, 0],
+    [7.2, 1.05, 3.55, 0.14, 1.58, 1.28],
+  ];
+  const shade = [...flame];
+  let blendColor = 0;
+  return (now, started, dt, held, paused) => {
+    if (held) {
+      const u = paused ? 0 : Math.max(0, now - started) / 2350;
+      const i = Math.floor(u) % spectrum.length,
+        frac = u - Math.floor(u);
+      const v = frac * frac * (3 - 2 * frac);
+      if (!down) blendColor = 0.46;
+      blendColor = paused ? 1 : 1 - (1 - blendColor) * Math.exp(-dt * 12);
+      for (let k = 0; k < 6; k++)
+        shade[k] = spectrum[i][k] * (1 - v) + spectrum[(i + 1) % spectrum.length][k] * v;
+    } else blendColor = paused ? 0 : blendColor * Math.exp(-dt * 4.2);
+    down = held;
+    if (blendColor < 0.001) return flame;
+    return flame.map((c, k) => c + (shade[k] - c) * blendColor);
+  };
+}
+
 // A closed family of twisted filaments. One draw call traces the filaments,
 // another distributes bright, drifting embers around their paths.
 function makeLight(canvas, target = canvas, options = {}) {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
-  if (!gl) return drawFallback(canvas, target);
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    powerPreference: 'low-power',
+  });
+  if (!gl) return options.poster ? null : drawFallback(canvas, target);
   const program = (vertex, fragment) => {
     const p = gl.createProgram();
     for (const [kind, src] of [
@@ -52,10 +85,11 @@ function makeLight(canvas, target = canvas, options = {}) {
    }
    r*=1.-.17*force+.17*pulse*(ember?1.+drift:1.);
    vec3 p=vec3(r*cos(a),r*sin(a),z);
-   float angle=.6+.1*sin(t*.4)+tilt.y*.28;
+   float angle=.70+.085*sin(t*.4)+tilt.y*.16;
    p.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.yz;
    p.x+=tilt.x*.45*p.z;
-   p.xy=mat2(.899,.438,-.438,.899)*p.xy;
+   float spin=.165+.075*cos(.23*t)+tilt.x*.06;
+   p.xy=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*p.xy;
    p.xy*=scale/(1.-.21*p.z);
    gl_Position=vec4(center+p.xy*vec2(1./ratio,1.),0.,1.);
    power=(.023+.019*sin(2.*v+3.*a-t)+.014*pow(g,8.))*(.75+.51*p.z);
@@ -84,6 +118,7 @@ function makeLight(canvas, target = canvas, options = {}) {
  }`,
     `
  uniform sampler2D ink;
+ uniform vec3 primary, secondary;
  uniform float force,pulse;
  in vec2 uv;
  out vec4 color;
@@ -93,11 +128,12 @@ function makeLight(canvas, target = canvas, options = {}) {
    float glow=level(2.2)*.49+level(4.1)*.52+level(5.8)*.57+level(7.7)*.55;
    float x=fine*1.14+glow*.52;
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
-   vec3 pearl=vec3(3.5,4.2,5.55);
-   vec3 c=1.-exp(-x*pearl-x*x*vec3(1.2,.9,.4));
-   c+=glow*pearl*.055;
+   vec3 c=1.-exp(-x*primary-x*x*secondary);
+   c+=glow*primary*.055;
    c+=grain*(.018+.063*min(glow,1.));
-   color=vec4(c,1.);
+   // Fade the last samples at every edge, including the mipmapped glow.
+   vec2 rim=smoothstep(vec2(0.),vec2(.085,.12),min(uv,1.-uv));
+   color=vec4(c*(rim.x*rim.y),1.);
  }`
   );
   const texture = gl.createTexture(),
@@ -108,17 +144,22 @@ function makeLight(canvas, target = canvas, options = {}) {
     gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  const primary = gl.getUniformLocation(tone, 'primary'),
+    secondary = gl.getUniformLocation(tone, 'secondary');
   const locations = {};
   for (const key of ['lines', 't', 'force', 'pulse', 'tilt', 'center', 'scale', 'ratio', 'sparks'])
     locations[key] = gl.getUniformLocation(filaments, key);
-  return (time, x, y, f, p) => {
+  return (time, x, y, f, p, palette = flame) => {
     const width = target.clientWidth,
-      height = target.clientHeight;
-    if (!width || !height) return;
+      height = canvas.clientHeight;
+    // The hero has extra canvas above and below its hit area. Keep the
+    // projection in the original coordinates when the viewport changes.
+    const viewHeight = target.clientHeight;
+    if (!width || !height || !viewHeight) return;
     const d = Math.min(
       devicePixelRatio || 1,
-      options.pixelRatio || 1.5,
-      Math.sqrt(2050000 / (width * height))
+      options.pixelRatio || 1.25,
+      Math.sqrt(1150000 / (width * height))
     );
     const W = Math.round(width * d),
       H = Math.round(height * d),
@@ -137,11 +178,14 @@ function makeLight(canvas, target = canvas, options = {}) {
     gl.uniform1f(locations.t, time);
     gl.uniform1f(locations.force, f);
     gl.uniform1f(locations.pulse, p);
-    gl.uniform2f(locations.center, options.x ?? 0, options.y ?? 0);
+    gl.uniform2f(locations.center, 0, 0.0);
     gl.uniform2f(locations.tilt, x, y);
     gl.uniform1f(locations.ratio, ratio);
-    gl.uniform1f(locations.scale, Math.min(1, ratio) * (options.scale || 0.8));
-    const lines = Math.max(210, Math.min(960, Math.round(Math.min(W, H) * 1.12)));
+    const scale = options.scale
+      ? options.scale * Math.min(viewHeight, width)
+      : Math.min(viewHeight * 0.992, width * 0.84);
+    gl.uniform1f(locations.scale, scale / height);
+    const lines = Math.max(210, Math.min(665, Math.round(Math.min(width, viewHeight) * d * 1.01)));
     gl.uniform1f(locations.lines, lines);
     gl.uniform1i(locations.sparks, 0);
     gl.drawArraysInstanced(gl.LINE_STRIP, 0, 481, lines);
@@ -151,9 +195,12 @@ function makeLight(canvas, target = canvas, options = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.useProgram(tone);
+    gl.uniform3fv(primary, palette.slice(0, 3));
+    gl.uniform3fv(secondary, palette.slice(3));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
+
 // CPU path for systems without WebGL. Cache the harmonics of the circle
 // once, then rotate the three waves per strand instead of per sample.
 function drawFallback(canvas, target = canvas) {
@@ -174,7 +221,7 @@ function drawFallback(canvas, target = canvas) {
       c7: Math.cos(7 * a),
     };
   });
-  return (t, x, y, f, p) => {
+  return (t, x, y, f, p, palette = flame) => {
     const width = target.clientWidth,
       height = target.clientHeight;
     if (!width || !height || !ctx) return;
@@ -188,12 +235,13 @@ function drawFallback(canvas, target = canvas) {
     ctx.clearRect(0, 0, w, h);
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
-    ctx.rotate(-0.43 + x * 0.2);
+    ctx.rotate(-0.165 - 0.075 * Math.cos(0.23 * t) - x * 0.06);
     ctx.scale(1, 0.8 + y * 0.1);
     ctx.globalCompositeOperation = 'lighter';
     const radius = Math.min(w, h) * (1 - f * 0.22 + p * 0.17);
     ctx.lineWidth = Math.max(0.68, density);
-    ctx.strokeStyle = 'rgba(166,192,244,' + (0.139 + f * 0.095) + ')';
+    const rgb = palette.slice(0, 3).map((v) => Math.round(Math.min(255, 44 + 36 * v)));
+    ctx.strokeStyle = 'rgba(' + rgb.join(',') + ',' + (0.139 + f * 0.095) + ')';
     for (let i = 0; i < count; i++) {
       const v = (i * tau) / count;
       const a = v + t * 0.3,

@@ -28,17 +28,17 @@
  <div class="wrap">
   <div class="spread">
    <h2 id="calls-title" data-ru="Групповые звонки.">Group calls.</h2>
-   <p data-ru="В звонке могут участвовать до шести человек. Включите камеру, говорите или просто слушайте.">Up to six people can join a call. Share your screen, turn on video or just listen.</p>
+   <p data-ru="В звонке могут участвовать до шести человек. Показывайте свои экраны одновременно и продолжайте видеть друг друга.">Call with up to six people. Share screens side by side and keep everyone’s camera in view.</p>
   </div>
   <div class="connection-demo">
    <div id="path-tabs" role="tablist"></div>
    <div id="call-path" role="tabpanel">
-    <div class="signal" aria-hidden="true">
+    <button class="signal" type="button" aria-label="Hold to send a pulse">
      <canvas></canvas>
-     <div class="signal-node left"><svg viewBox="0 0 32 32"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M14 26h4"/></svg></div>
-     <div class="signal-node right"><svg viewBox="0 0 32 32"><path d="M4 23V7h24v16M1 24h30"/></svg></div>
-     <div class="relay-node"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="10" rx="3"/><rect x="4" y="18" width="24" height="10" rx="3"/><path d="M9 9h1M9 23h1"/></svg><span>TURN</span></div>
-    </div>
+     <span class="signal-node left"><svg viewBox="0 0 32 32"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M14 26h4"/></svg></span>
+     <span class="signal-node right"><svg viewBox="0 0 32 32"><path d="M4 23V7h24v16M1 24h30"/></svg></span>
+     <span class="relay-node"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="10" rx="3"/><rect x="4" y="18" width="24" height="10" rx="3"/><path d="M9 9h1M9 23h1"/></svg><span>TURN</span></span>
+    </button>
     <p id="path-caption" aria-live="polite"></p>
    </div>
   </div>

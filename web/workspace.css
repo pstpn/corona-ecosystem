@@ -195,11 +195,13 @@ textarea {
 }
 .space-page .space-cover {
   padding: 32px 0 24px;
+  background: var(--black);
 }
 .space-page .space-cover .orbit {
   width: min(50%, 535px);
-  height: min(45vh, 380px);
-  left: 77%;
+  height: min(100%, 380px);
+  left: 75%;
+  top: 50%;
 }
 .space-grid .channel {
   padding-inline: 10px;
@@ -301,6 +303,17 @@ textarea {
 }
 .composer .send-btn {
   border-radius: 13px;
+}
+.composer textarea:focus,
+.lens-query input:focus,
+.find input:focus {
+  outline: none;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  :is(.composer, .lens-query, .find):focus-within {
+    outline: 2px solid Highlight;
+  }
 }
 .composer textarea {
   caret-color: var(--tone);
@@ -681,12 +694,11 @@ textarea {
     padding-block: 20px;
   }
   .space-page .space-cover .orbit {
-    width: 56vw;
-    height: 52vw;
-    max-height: 232px;
-    left: 79%;
-    top: 24%;
-    opacity: 0.59;
+    width: 48%;
+    height: 100%;
+    max-height: 264px;
+    left: 76%;
+    top: 50%;
   }
   .space-page .space-info p {
     max-width: 35ch;
@@ -790,6 +802,15 @@ textarea {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  :where(.btn, .tool, .send-btn, .votes button, .front-apps button, .tabs a):not(:disabled) {
+    transition-property: background-color, color, border-color, scale;
+    transition-duration: 160ms, 160ms, 160ms, 170ms;
+    transition-timing-function: var(--ease);
+  }
+  :is(.btn, .tool, .send-btn, .votes button, .front-apps button, .tabs a):not(:disabled):active {
+    scale: 0.972;
+    transition-duration: 70ms;
+  }
   .message.arrived .body {
     animation: arrive 0.16s ease-out;
   }
@@ -811,6 +832,12 @@ textarea {
 }
 
 @media (max-width: 780px) {
+  @media (orientation: portrait) {
+    .landing.welcome:not(.auth-page) .orbit {
+      max-width: 100vw;
+      left: 50%;
+    }
+  }
   .landing.welcome .motion {
     right: calc(var(--front) + 99px);
   }
@@ -824,13 +851,12 @@ textarea {
   }
   .space-page .space-cover .orbit {
     position: absolute;
-    left: 79%;
-    top: 40%;
+    left: 75%;
+    top: 50%;
     translate: -50% -50%;
     width: 52%;
     height: 100%;
     margin: 0;
-    pointer-events: none;
     z-index: -1;
   }
 }
@@ -1339,12 +1365,7 @@ button[data-waiting]:is(.primary, .danger, .send-btn)[aria-busy='true']::after {
 }
 
 .orbit canvas {
-  transition: filter 0.38s ease-out;
   pointer-events: none;
-}
-.orbit.holding canvas {
-  filter: hue-rotate(-26deg) saturate(2.8);
-  transition-duration: 0.13s;
 }
 
 .rail-help {

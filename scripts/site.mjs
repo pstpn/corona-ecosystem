@@ -87,17 +87,23 @@ const tokens = {
     : '',
   STYLE: [
     text('site/site.css'),
+    publish
+      ? '@media (max-width:640px) { .fallback { background-image:url(' +
+        mediaFile('site/pearl-small.webp', 'image/webp') +
+        ') } }'
+      : '',
     text('web/sound.css'),
     text('site/product.css'),
     text('site/scenes.css'),
   ].join('\n'),
   JS: [
     text('web/src/sound.js'),
-    text('site/field.js'),
+    text('web/src/light.js'),
     text('site/site.js'),
     'const assets=@MEDIA@,drawings=@ICONS@;',
     text('site/product.js'),
     text('manual/indexer.js'),
+    text('site/motion.js'),
     text('site/scenes.js'),
   ].join('\n'),
   SYMBOL: symbol,
@@ -121,9 +127,6 @@ const guide = run('manual'),
 fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
 for (const [file, body] of Object.entries({
   '.nojekyll': '',
-  ...(publish
-    ? { CNAME: new URL(html.match(/<link rel="canonical" href="([^"]+)"/)[1]).hostname + '\n' }
-    : {}),
   'index.html': html,
   'docs/index.html': guide,
   'openapi.json': api,

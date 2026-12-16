@@ -458,7 +458,8 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 const zoom = one('.zoom', large);
-const preview = one('img', zoom);
+const preview = new Image();
+preview.draggable = false;
 const zoomLevels = [1, 1.5, 2, 3, 4, 5];
 let zoomLevel = 0;
 function scaleDiagram(index, point) {
@@ -485,6 +486,7 @@ function scaleDiagram(index, point) {
 function showDiagram(img) {
   preview.alt = img.alt;
   preview.src = img.src;
+  if (!preview.isConnected) zoom.append(preview);
   one('#diagram-title').textContent = choose('System architecture', 'Архитектура');
   const saveButton = one('#save-diagram');
   saveButton.href = img.src;

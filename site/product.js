@@ -181,18 +181,18 @@ function install(id, focus = false) {
     },
     service: {
       name: 'Linux',
-      shell: 'systemd',
+      shell: 'Linux',
       intro: say(
-        'On a new Linux host with systemd, open the extracted Linux server folder.',
-        'Для первой установки на Linux с systemd распакуйте архив с сервером и откройте эту папку в терминале.'
+        'Extract the Linux archive. Open a terminal in the folder that contains the corona executable.',
+        'Распакуйте архив для Linux. Откройте в терминале папку, где лежит файл corona.'
       ),
-      command: 'sudo ./deploy/install.sh\ncorona check\nsudo journalctl -u corona -n 20',
+      command: './corona -listen 127.0.0.1:7474 -data ./data',
       steps: say(
-        'The service starts at boot. Put an HTTPS proxy in front of it and keep the setup code private.',
-        'Служба запустится вместе с системой. Настройте HTTPS на обратном прокси. Никому не передавайте код из журнала.'
+        'Open http://127.0.0.1:7474 on this computer. For a remote server, follow the SSH or HTTPS instructions.',
+        'Откройте http://127.0.0.1:7474 на этом компьютере. Для подключения к удалённому серверу используйте SSH или HTTPS.'
       ),
-      route: 'host/systemd',
-      link: say('Configure the proxy', 'Настройка прокси'),
+      route: 'host/private',
+      link: say('Connect over SSH or HTTPS', 'Подключение по SSH или HTTPS'),
     },
     compose: {
       name: 'Docker',
@@ -204,10 +204,10 @@ function install(id, focus = false) {
       command:
         'git clone --branch v@VERSION@ --depth 1 ' +
         homeRepo +
-        ".git\ncd corona-ecosystem\nprintf '%s\\n' 'CORONA_DOMAIN=chat.example.org' > .env\ndocker compose up -d --build --wait\ndocker compose logs --tail=20 corona",
+        ".git\ncd corona-ecosystem\nprintf '%s\\n' 'CORONA_DOMAIN=chat.example.org' > .env\ndocker compose up -d --build --wait\ndocker compose exec -T corona /corona check\ndocker compose logs --tail=20 corona",
       steps: say(
-        'Docker builds Corona from source. Caddy sets up HTTPS. Keep the setup code from the log private.',
-        'Docker соберёт Corona из исходного кода, а Caddy настроит HTTPS. Сохраните код из журнала для первого входа.'
+        'Open the HTTPS link printed next to Connect. Use the private setup code from the log to create the first account.',
+        'Откройте ссылку из строки Connect. Чтобы создать первый аккаунт, введите код из журнала. Не отправляйте его другим людям.'
       ),
       route: 'host/compose',
       link: say('Deployment guide', 'Инструкция для Docker'),
@@ -533,13 +533,16 @@ function callsView() {
     screenBar(svg('hash') + 'general') +
     `<div class="sample-call">
   <p>${explain}</p>
-  <div class="speakers">
-   ${[0, 1]
-     .map(
-       (n) => `<div class="speaker">${share && !n ? thumb('north') : face(n)}
-     <span>${!n && !mic ? micGlyph(true) : ''}${people[n]}</span></div>`
-     )
-     .join('')}
+  <div class="speakers" data-count="${share ? 2 : 1}">
+    ${(share ? [1, 0] : [1])
+      .map(
+        (n) => `<button type="button" class="speaker" data-file="${n ? 'moon' : 'north'}">
+      ${thumb(n ? 'moon' : 'north')}<span>${people[n]}</span></button>`
+      )
+      .join('')}
+  </div>
+  <div class="sample-faces">
+    ${[0, 1].map((n) => `<div>${face(n)} <span>${people[n]}</span>${!n && !mic ? micGlyph(true) : ''}</div>`).join('')}
   </div>
   <div class="call-options">
    <button id="speak" aria-pressed="${mic}">${micGlyph(!mic)}${mic ? say('Mute', 'Выключить') : say('Unmute', 'Включить')}</button>

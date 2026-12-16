@@ -58,7 +58,6 @@ document.addEventListener('keydown', (e) => {
     one('.menu').focus();
   }
 });
-const flame = [3.5, 4.2, 5.55, 1.2, 0.9, 0.4];
 // Sample the rounded perimeter once, then displace its normal at the contact point.
 // The two waves travel in opposite directions and die away on release.
 function edgeMotion(button) {
@@ -199,14 +198,10 @@ function lightMotion() {
     held = false,
     pulse = 0,
     started = 0;
-  const spectrum = [
-    [0.4, 3.8, 8, 2.4, 0.15, 0],
-    [0.23, 6, 3.95, 1.9, 0.12, 0.9],
-    [3.1, 1.05, 7.85, 1.1, 0.98, 0],
-    [7.2, 1.05, 3.55, 0.14, 1.58, 1.28],
-  ];
-  const shade = [...flame];
-  let blendColor = 0;
+  const lightColor = ringPalette();
+  const miniature = document.createElement('canvas');
+  let tourDraw,
+    inTour = false;
   const inks = [
     [128, 205, 255, 52, 142, 255],
     [118, 228, 190, 37, 189, 151],
@@ -233,27 +228,14 @@ function lightMotion() {
     }
     paintTab(ink, edge);
   }
-  function lightColor(now, dt) {
-    const u = paused ? 0 : Math.max(0, now - started) / 2350;
-    const i = Math.floor(u) % spectrum.length,
-      frac = u - Math.floor(u);
-    const v = frac * frac * (3 - 2 * frac);
-    if (held) {
-      holdColors(u);
-      blendColor = paused ? 1 : 1 - (1 - blendColor) * Math.exp(-dt * 12);
-      for (let k = 0; k < 6; k++)
-        shade[k] = spectrum[i][k] * (1 - v) + spectrum[(i + 1) % spectrum.length][k] * v;
-    } else blendColor = paused ? 0 : blendColor * Math.exp(-dt * 4.2);
-    if (blendColor < 0.001) return flame;
-    return flame.map((c, k) => c + (shade[k] - c) * blendColor);
-  }
   function kick() {
-    if (!frame && ((draw && onscreen) || held) && !document.hidden) frame = requestAnimationFrame(tick);
+    if (!frame && ((draw && onscreen) || (tourDraw && inTour) || held) && !document.hidden)
+      frame = requestAnimationFrame(tick);
   }
   function tick(now) {
     frame = 0;
     if (document.hidden) return;
-    if (!draw || !onscreen) {
+    if (!(draw && onscreen) && !(tourDraw && inTour)) {
       if (held && !paused) {
         if (now - prev > 1000 / 26) {
           holdColors(Math.max(0, now - started) / 2350);
@@ -277,13 +259,18 @@ function lightMotion() {
       charge += ((held ? 1 : 0) - charge) * blend;
       pulse *= Math.exp(-dt * 3.05);
     }
-    draw(elapsed, x, y, charge, pulse, lightColor(now, dt));
-    host.classList.add('ready');
+    if (held) holdColors(paused ? 0 : (now - started) / 2350);
+    const palette = lightColor(now, started, dt, held, paused);
+    if (onscreen && draw) {
+      draw(elapsed, x, y, charge, pulse, palette);
+      host.classList.add('ready');
+    }
+    if (inTour && tourDraw) tourDraw(elapsed, x, y, charge, pulse, palette);
     if (!paused) kick();
   }
   function attach() {
     try {
-      draw = makeField(canvas, host);
+      draw = makeLight(canvas, host, { poster: true });
     } catch {
       draw = null;
     }
@@ -329,7 +316,6 @@ function lightMotion() {
     html.setAttribute('data-holding', '');
     if (keyboard) host.dispatchEvent(new CustomEvent('ring-key', { detail: 'down' }));
     else el.setPointerCapture(e.pointerId);
-    blendColor = 0.46;
     kick();
   }
   document.addEventListener('selectstart', (e) => {
@@ -376,9 +362,38 @@ function lightMotion() {
   }
   for (const el of [host, one('.site-head .brand'), one('.hero [data-download]'), one('.demo-group')])
     bindRing(el);
+  const tourView = new IntersectionObserver(([entry]) => {
+    if (entry.target !== miniature) return;
+    inTour = entry.isIntersecting;
+    if (inTour && !tourDraw && !paused) {
+      try {
+        tourDraw = makeLight(miniature, miniature, { scale: 0.87, poster: true });
+      } catch {
+        tourDraw = null;
+      }
+    }
+    miniature.hidden = false;
+    miniature.toggleAttribute('data-lit', !!tourDraw);
+    kick();
+  });
+  miniature.onwebglcontextlost = (event) => {
+    event.preventDefault();
+    tourDraw = null;
+    miniature.removeAttribute('data-lit');
+  };
+  miniature.onwebglcontextrestored = () => {
+    tourView.disconnect();
+    if (miniature.isConnected) tourView.observe(miniature);
+  };
   document.addEventListener('tour-ring', (e) => {
     if (owner && !owner.isConnected) end();
+    tourView.disconnect();
+    inTour = false;
+    miniature.remove();
+    if (!e.detail) return;
     bindRing(e.detail);
+    e.detail.append(miniature);
+    tourView.observe(miniature);
   });
   window.addEventListener('blur', end);
   window.addEventListener('pagehide', end);
@@ -403,6 +418,10 @@ function lightMotion() {
   document.addEventListener('site-color', kick);
   reduce.onchange = () => {
     paused = reduce.matches;
+    if (miniature.isConnected && !paused && !tourDraw) {
+      tourView.disconnect();
+      tourView.observe(miniature);
+    }
     kick();
   };
   attach();

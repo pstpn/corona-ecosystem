@@ -28,8 +28,16 @@ S.month.setDate(1);
 let stream,
   refreshTimer,
   turn = 0,
-  snapshotTurn = 0;
+  snapshotTurn = 0,
+  freshUntil = 0;
+const spaceFields = ['space', 'members', 'events', 'rooms', 'files', 'responses'];
+function adoptSpace(data) {
+  for (const k of spaceFields) S[k] = data[k];
+  S.spaces = S.spaces.map((sp) => (sp.id === S.sid ? S.space : sp));
+  freshUntil = performance.now() + 30000;
+}
 function disconnect() {
+  freshUntil = 0;
   liveRoom?.leave();
   clearTimeout(refreshTimer);
   stream?.close();
@@ -94,7 +102,10 @@ function listen() {
   if (stream || !S.user) return;
   let connected = false;
   stream = new EventSource(apiRoot + '/watch');
-  stream.onerror = () => network(false);
+  stream.onerror = () => {
+    freshUntil = 0;
+    network(false);
+  };
   stream.onmessage = (event) => {
     const update = JSON.parse(event.data);
     network(true);
@@ -128,6 +139,7 @@ function listen() {
       refreshCalls().catch(report);
       return;
     }
+    if (update.space === S.sid && !['message', 'change'].includes(update.kind)) freshUntil = 0;
     if (update.kind === 'removed' && update.space === liveSpace) liveRoom?.leave(tr('You left the space.'));
     if (update.kind === 'removed' || update.kind === 'space' || update.kind === 'members') {
       refreshCalls().catch(report);
@@ -140,13 +152,14 @@ function listen() {
       return;
     }
     if (update.kind === 'message' && S.app === 'chat' && update.room === S.rid && !S.query) {
-      loadMessages('new').catch(report);
+      receiveMessages(update.id).catch(report);
       return;
     }
     if (update.kind === 'change' && S.app === 'chat' && update.room === S.rid) {
       loadMessages('refresh').catch(report);
       return;
     }
+    freshUntil = 0;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => refreshSpace().catch(report), 85);
   };
@@ -184,8 +197,7 @@ async function snapshot() {
   if (!space) return;
   const data = await api(base());
   if (space !== S.sid || key !== snapshotTurn) return;
-  for (const k of ['space', 'members', 'events', 'rooms', 'files', 'responses']) S[k] = data[k];
-  S.spaces = S.spaces.map((sp) => (sp.id === space ? S.space : sp));
+  adoptSpace(data);
   if (!S.rooms.some((r) => r.id === S.rid)) S.rid = S.rooms[0]?.id || 0;
 }
 async function refreshSpace() {
@@ -292,16 +304,32 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
     S.spaces.find((g) => g.id === Number(saved.get('current:' + S.user.id)))?.id ||
     S.spaces[0]?.id ||
     0;
-  const data = target
-    ? await api('/spaces/' + target)
-    : { space: null, members: [], rooms: [], events: [], responses: [], files: [] };
+  // Use only the active, watched space. Deep links, account changes,
+  // stale data and reconnects always recheck access with the server.
+  const reuse =
+    target &&
+    target === S.sid &&
+    S.space?.id === target &&
+    !replace &&
+    !detail &&
+    (!rid || S.rooms.some((r) => r.id === rid)) &&
+    stream?.readyState === EventSource.OPEN &&
+    performance.now() < freshUntil &&
+    S.app !== 'home' &&
+    $('#panel') !== null;
+  const data = reuse
+    ? S
+    : target
+      ? await api('/spaces/' + target)
+      : { space: null, members: [], rooms: [], events: [], responses: [], files: [] };
   if (seq !== turn) return;
   ++snapshotTurn;
   orbit?.destroy();
   orbit = null;
+  const from = S.app;
   S.sid = target;
   S.app = app;
-  activeCalls = [];
+  if (!reuse) activeCalls = [];
   document.documentElement.dataset.app = app;
   const lastRoom = Number(saved.get('room:' + S.user.id + ':' + target));
   S.rid = data.rooms.find((r) => r.id === (rid || lastRoom))?.id || data.rooms[0]?.id || 0;
@@ -314,11 +342,8 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   S.filter = '';
   S.selectedDate = 0;
   S.past = false;
-  for (const k of ['space', 'members', 'events', 'rooms', 'files', 'responses']) S[k] = data[k];
-  if (S.sid) {
-    saved.set('current:' + S.user.id, String(S.sid));
-    S.spaces = S.spaces.map((sp) => (sp.id === S.sid ? S.space : sp));
-  }
+  if (!reuse) adoptSpace(data);
+  if (S.sid) saved.set('current:' + S.user.id, String(S.sid));
   const url = new URL('/' + app, location.origin);
   if (S.sid) url.searchParams.set('space', S.sid);
   if (app === 'chat' && S.rid) url.searchParams.set('room', S.rid);
@@ -328,14 +353,36 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   $('link[rel=manifest]').href = '/' + app + '.webmanifest';
   const previous = $('.tabs a[aria-current]')?.getBoundingClientRect();
   const keyboardNav = document.activeElement?.matches('.tabs a:focus-visible');
-  root.innerHTML = shell();
+  if (reuse) {
+    const current = $('.tabs a[aria-current]');
+    const next = $('[data-nav="' + app + '"]');
+    current.removeAttribute('aria-current');
+    next.setAttribute('aria-current', 'page');
+    next.prepend($('.selection-cue', current));
+    $('.rail-help').outerHTML = helpLink(app, 'rail');
+    $('#panel').scrollTop = 0;
+  } else root.innerHTML = shell();
   renderScreen();
   moveSelection(previous);
+  if (reuse && app !== from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const keys = Object.keys(products);
+    const offset = Math.sign(keys.indexOf(app) - keys.indexOf(from)) * 9;
+    const axis = matchMedia('(min-width:1000px)').matches ? 'Y' : 'X';
+    $('#panel').firstElementChild?.animate?.(
+      [
+        { transform: 'translate' + axis + '(' + offset + 'px)', opacity: 0.72 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 165, easing: 'cubic-bezier(.16,.76,.35,1)' }
+    );
+  }
   if (keyboardNav) $('.tabs a[aria-current]')?.focus({ preventScroll: true });
   updateOtherSpaces();
   listen();
-  refreshCalls().catch(report);
+  if (reuse) displayCalls();
+  if (!reuse || app === 'calls') refreshCalls().catch(report);
   if (app === 'chat' && S.space) await loadMessages();
+  if (seq !== turn) return;
   if (detail?.type === 'file') fileDetail(detail.id);
   else if (detail?.type === 'event') eventDetail(detail.id);
 }

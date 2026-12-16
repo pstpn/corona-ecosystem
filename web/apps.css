@@ -354,8 +354,7 @@
   font-weight: 610;
   padding: 0 15px;
 }
-.event-filter .btn[aria-pressed='true'],
-.votes button[aria-pressed='true'] {
+.event-filter .btn[aria-pressed='true'] {
   background: #bdcbea17;
   color: var(--accent);
   border-color: #bdcbea24;
@@ -418,9 +417,6 @@
   font-size: 0.85rem;
   font-weight: 630;
   white-space: nowrap;
-}
-.votes button:hover {
-  border-color: var(--accent);
 }
 .event-bottom {
   gap: 10px;

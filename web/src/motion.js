@@ -1,13 +1,15 @@
 // Use a single render loop per visible sculpture. A 2D renderer handles browsers without WebGL.
 function sculpture(host, options = {}) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const lightColor = ringPalette();
+  let started = 0;
   let surface = document.createElement('canvas');
   surface.setAttribute('aria-hidden', 'true');
   host.prepend(surface);
   let draw,
     frame = 0,
     last = 0,
-    elapsed = 0,
+    elapsed = 0.48,
     active = true;
   let still = reduced.matches,
     held = false,
@@ -28,18 +30,19 @@ function sculpture(host, options = {}) {
   function paint(now) {
     frame = 0;
     if (!active || document.hidden || !host.isConnected) return;
-    if (document.querySelector('#rtc-window[open]')) return;
-    if (!still && now - last < 1000 / (options.fps || 30) - 1) return kick();
+    if (!options.lobby && document.querySelector('#rtc-window[open]')) return;
+    if (!still && now - last < 1000 / (options.fps || 26) - 1) return kick();
     const dt = Math.min(0.067, Math.max((now - last) / 1000, 0));
     last = now;
     if (!still) {
-      power += ((held ? 1 : 0) - power) * (1 - Math.exp(-dt * 3));
-      elapsed += dt * (0.42 + power);
-      flash *= Math.exp(-dt * 3);
-      x += (ax - x) * dt * 3;
-      y += (ay - y) * dt * 3;
+      const blend = 1 - Math.exp(-dt * 3.2);
+      power += ((held ? 1 : 0) - power) * blend;
+      elapsed += dt * (0.27 + power * 0.46);
+      flash *= Math.exp(-dt * 3.05);
+      x += (ax - x) * blend;
+      y += (ay - y) * blend;
     }
-    draw(elapsed, x, y, power, flash);
+    draw(elapsed, x, y, power, flash, lightColor(now, started, dt, held, still));
     if (!still) kick();
   }
   function kick() {
@@ -54,9 +57,14 @@ function sculpture(host, options = {}) {
   resize.observe(host);
   const scope = new AbortController();
   const on = (el, key, fn) => el.addEventListener(key, fn, { signal: scope.signal });
-  on(document, 'visibilitychange', kick);
+  on(document, 'visibilitychange', () => {
+    if (document.hidden && held) mark(false);
+    else kick();
+  });
   on(document, 'corona-resume', kick);
   const mark = (v) => {
+    if (held === v) return;
+    if (v) started = performance.now();
     held = v;
     host.classList.toggle('holding', v);
     if (!v) {
@@ -70,6 +78,11 @@ function sculpture(host, options = {}) {
       flash = 0.8;
       kick();
     }
+  });
+  on(surface, 'webglcontextlost', (e) => {
+    e.preventDefault();
+    cancelAnimationFrame(frame);
+    frame = 0;
   });
   on(surface, 'webglcontextrestored', () => {
     draw = makeLight(surface, host, options);
@@ -91,7 +104,6 @@ function sculpture(host, options = {}) {
   on(host, 'pointerdown', (e) => {
     if (e.button !== 0 || !e.isPrimary) return;
     if (e.cancelable) e.preventDefault();
-    if (still) return;
     host.setPointerCapture(e.pointerId);
     mark(true);
   });
