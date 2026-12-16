@@ -1,6 +1,6 @@
 # Corona 0.5 measurements
 
-[How to reproduce](readme.md) · [Trial data](measurements.json) · [Interactive results](https://pstpn.github.io/corona-ecosystem/#en/checks/video) · [На русском](https://pstpn.github.io/corona-ecosystem/#ru/checks/video)
+[How to reproduce](readme.md) · [Trial data](measurements.json) · [Interactive results](https://ecorona.space/#en/checks/video) · [На русском](https://ecorona.space/#ru/checks/video)
 
 Chrome clients shared a single Apple M3 Pro. A synthetic publisher sent a camera chart and microphone to receiving clients. We tested the shipped call logic, the [earlier 0.5 build](https://github.com/pstpn/corona-ecosystem/commit/d0ebd103636563492a6bb2cee1a7cdad225bf027), PeerJS and LiveKit. The network was local. These figures do not predict performance on a specific carrier, computer or phone.
 

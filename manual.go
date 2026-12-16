@@ -108,7 +108,7 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 		return base64.StdEncoding.EncodeToString(webFile("assets/" + name))
 	}
 	script := strings.Join([]string{
-		read("tools.js"), read("examples.js"), read("trace.js"), read("explorer.js"),
+		read("indexer.js"), read("tools.js"), read("examples.js"), read("trace.js"), read("explorer.js"),
 		read("performance.js"), read("reader.js"), read("maps.js"), "window.onhashchange=display;\ndisplay();",
 	}, "\n")
 	sum := sha256.Sum256([]byte(script))

@@ -28,7 +28,7 @@ The default [Mac app](install.md), [Compose and systemd](server.md) installation
 
 ## Database schema
 
-The [interactive table reference](https://pstpn.github.io/corona-ecosystem/#en/structure/database/messages) comes from [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Start with `messages`. A message belongs to a room and can refer to an uploaded file, an event or another message. The `members` table determines who can read the space.
+The [interactive table reference](https://ecorona.space/#en/structure/database/messages) comes from [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Start with `messages`. A message belongs to a room and can refer to an uploaded file, an event or another message. The `members` table determines who can read the space.
 
 ## Search and temporary state
 

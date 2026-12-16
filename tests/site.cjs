@@ -33,6 +33,14 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
       page.setDefaultTimeout(5800);
       await page.addInitScript(() => {
         window.touchedDevices = 0;
+        window.compiledSearch = false;
+        const Original = WebAssembly.Instance;
+        WebAssembly.Instance = class extends Original {
+          constructor(...args) {
+            super(...args);
+            window.compiledSearch ||= !!this.exports.find;
+          }
+        };
         if (navigator.mediaDevices)
           navigator.mediaDevices.getUserMedia = async () => {
             window.touchedDevices++;
@@ -73,6 +81,11 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
             '.source-row',
             '.legal',
             '#install-tabs',
+            '.finder',
+            '#find-results',
+            '#calls',
+            '.signal',
+            '#path-tabs',
           ];
           return keys
             .flatMap((k) => Array.from(document.querySelectorAll(k)))
@@ -130,11 +143,33 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await shot('chat-' + l);
         await page.click('.reaction');
         assert.equal(await page.locator('.reaction').first().getAttribute('aria-pressed'), 'true');
-        const sample = 'Meet at 8? <b>Тест</b>';
+        const sample = 'Meet at Silverpine? <b>Тест</b>';
         await page.fill('#line', sample);
         await page.press('#line', 'Enter');
         assert.equal(await page.textContent('.post:last-child p'), sample);
         assert.equal(await page.locator('.post:last-child p b').count(), 0);
+        await page.fill('#find-input', 'silverpine');
+        await page.waitForFunction(() => window.compiledSearch);
+        await visible('[data-hit="post-3"]');
+        assert.equal(await page.textContent('[data-hit="post-3"] strong'), sample);
+        assert.equal(await page.locator('[data-hit="post-3"] strong b').count(), 0);
+        await page.press('#find-input', 'Enter');
+        await page.waitForFunction(() => document.activeElement?.classList.contains('post'));
+        await page.fill('#find-input', 'zzzzzzzzzzzzzzzz');
+        await visible('#find-results .no-hits');
+        await page.click('[data-word=tripod]');
+        await visible('[data-hit="file-list"]');
+        await page.click('[data-hit="file-list"]');
+        await visible('#preview[open]');
+        await page.keyboard.press('Escape');
+        await page.click('[data-word=studio]');
+        await page.click('[data-hit="event-1"]');
+        await visible('#demo-events[aria-selected=true]');
+        await page.fill('#find-input', '');
+        await page.click('[data-hit="file-north"]');
+        await visible('#preview[open]');
+        await page.keyboard.press('Escape');
+        await fit('group search');
         await tab('spaces');
         await fit('spaces');
         await shot('spaces-' + l);
@@ -178,8 +213,31 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await page.keyboard.press('ArrowRight');
         assert.equal(await page.evaluate(() => document.activeElement.id), 'demo-drive');
         assert((await page.getAttribute('#tour-doc', 'href')).endsWith('#' + l + '/drive'));
+        assert.equal(await page.inputValue('#find-input'), '');
+        await page.fill('#find-input', 'silverpine');
+        await visible('#find-results .no-hits');
+        await page.fill('#find-input', '');
+        await page.click('#call-path-relay');
+        await visible('.signal[data-route=relay]');
+        assert.match(await page.textContent('#path-caption'), /TURN/);
+        await page.keyboard.press('ArrowLeft');
+        await visible('.signal[data-route=direct]');
+        assert.equal(await page.locator('#try-calls').getAttribute('href'), '#tour/' + l + '/calls');
+        assert.equal(
+          await page.locator('.scene-links [data-doc]').getAttribute('href'),
+          'docs/index.html#' + l + '/structure/full'
+        );
+        await fit('call routes');
+        assert.equal(await page.evaluate(() => window.touchedDevices), 0);
+        await page.click('#instructions-mac');
+        assert((await page.getAttribute('#method a', 'href')).endsWith('/corona-mac.zip'));
+        assert.equal(await page.locator('#instructions .terminal').isVisible(), false);
         for (const mode of ['local', 'compose', 'service']) {
           await page.click('#instructions-' + mode);
+          const command = await page.textContent('#command');
+          if (mode === 'service') assert.match(command, /sudo \.\/deploy\/install\.sh/);
+          if (mode === 'compose') assert(command.includes('docker compose up -d --build --wait'));
+          if (mode === 'local') assert.equal(command, '.\\start.bat');
           await page.click('#copy-command');
           assert.equal(await page.evaluate(() => window.lastCopy), await page.textContent('#command'));
           await fit('install ' + mode);

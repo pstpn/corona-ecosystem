@@ -1,8 +1,8 @@
 <section class="tour" id="tour" aria-labelledby="tour-title">
  <div class="wrap">
   <div class="spread">
-   <h2 id="tour-title" data-ru="Загляните в группу">Try Corona</h2>
-   <p data-ru="Фотоклуб Afterglow планирует выезд. Напишите в чат или выберите снимок. Изменения останутся в этой вкладке.">Afterglow is planning a photo walk. Send a message or share a shot. Your changes stay in this tab.</p>
+   <h2 id="tour-title" data-ru="Попробуйте Corona">Try Corona</h2>
+   <p data-ru="Напишите в чат фотоклуба Afterglow или отправьте снимок. Это демо, ваши изменения видны только в этой вкладке.">Join the Afterglow photo club for a demo. Send a message or share a shot. Your changes stay in this tab.</p>
   </div>
   <noscript><p>Enable JavaScript to try the interactive tour. You can also <a href="@REPO@/releases/latest">download Corona</a> and run the local demo.</p></noscript>
   <div class="tour-frame" data-view="chat">
@@ -20,17 +20,20 @@
   <div id="tour-status" role="status" class="sr"></div>
  </div>
 </section>
+@SCENES@
 <section class="host" id="host" aria-labelledby="host-title">
  <div class="wrap">
   <div class="install">
    <div>
-    <h2 id="host-title"><span data-ru="Установка Corona">Host Corona</span></h2>
-    <p data-ru="Сервер, веб-приложение и документация собраны в одном файле. Для доступа через интернет понадобится домен с HTTPS.">One executable contains the server, web app and guide. To connect across networks, use a domain with HTTPS.</p>
-    <a class="arrow-link" data-doc="host" href="docs/index.html#en/host"><span data-ru="Как установить">Deployment guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <h2 id="host-title" data-ru="Как начать">Get started.</h2>
+    <p data-ru="Если вас пригласили в группу, откройте ссылку в браузере. Чтобы создать свою группу, установите приложение для Mac или запустите сервер.">Have an invitation? Open the link in your browser. To host a group, install the Mac app or run the server.</p>
+    <a class="arrow-link" data-doc="install" href="docs/index.html#en/install"><span data-ru="Выбрать версию">Choose a download</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a class="arrow-link" data-doc="host" href="docs/index.html#en/host"><span data-ru="Настроить сервер с HTTPS">Set up HTTPS</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
    </div>
    <div>
     <div id="install-tabs" role="tablist"></div>
     <div class="install-body" id="instructions" role="tabpanel">
+      <p class="method" id="method"></p>
       <div class="terminal">
        <div><span id="shell-name"></span><button type="button" id="copy-command"><svg aria-hidden="true"><use href="#copy"/></svg><span data-ru="Скопировать">Copy</span></button></div>
        <pre tabindex="0"><code id="command"></code></pre>
@@ -44,7 +47,7 @@
 <section class="questions" aria-labelledby="questions-title">
  <div class="wrap">
   <div class="source-row">
-   <div><h2 id="questions-title" data-ru="Вопросы о Corona">Corona FAQ</h2>
+   <div><h2 id="questions-title" data-ru="О проекте">About Corona</h2>
    <a class="button secondary" href="@REPO@/releases/latest" id="get-corona" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать Corona">Download Corona</span></a></div>
    <div>
     <details>
@@ -64,7 +67,7 @@
     </details>
     <details>
       <summary data-ru="Как открыть Corona на телефоне?">How do I use it on my phone?</summary>
-      <p data-ru="Откройте адрес вашего сервера в браузере телефона. Проекты для iOS и Android доступны на GitHub. Для установки приложения нужна подписанная сборка.">Open your server in a mobile browser. The iOS and Android projects are on GitHub if you want to build and sign the native apps.</p>
+      <p data-ru="Откройте приглашение в Safari или Chrome. Через меню браузера можно добавить Corona на главный экран. Исходный код приложений для iOS и Android доступен на GitHub.">Open your server in a mobile browser. The iOS and Android projects are on GitHub if you want to build and sign the native apps.</p>
       <a href="@REPO@/tree/main/ios">iOS</a><a href="@REPO@/tree/main/android">Android</a>
     </details>
     <details>
@@ -82,15 +85,16 @@
   <a class="wordmark" href="#top" aria-label="Corona"><svg aria-hidden="true"><use href="#sun"/></svg>Corona</a>
   <div class="resources">
    <a data-doc="start" href="docs/index.html#en/start" data-ru="Документация">Documentation</a>
-   <a data-doc="trace/message" href="docs/index.html#en/trace/message" data-ru="Схемы">Diagrams</a>
+   <a data-doc="structure/full" href="docs/index.html#en/structure/full" data-ru="Архитектура">Architecture</a>
+   <a data-doc="trace/message" href="docs/index.html#en/trace/message" data-ru="Как это работает">Diagrams</a>
    <a data-doc="api/sendMessage" href="docs/index.html#en/api/sendMessage" data-ru="Справочник API">API reference</a>
-   <a data-doc="checks" href="docs/index.html#en/checks" data-ru="Тесты и замеры">Measurements</a>
+   <a data-doc="checks" href="docs/index.html#en/checks" data-ru="Производительность">Benchmarks</a>
   </div>
   <div class="resources">
    <a href="@REPO@">GitHub</a>
    <a href="@REPO@/releases" data-ru="Версии">Releases</a>
-   <a href="@REPO@/blob/main/contributing.md" data-ru="Участие в проекте">Contributing</a>
-   <a href="@REPO@/blob/main/security.md" data-ru="Безопасность">Security</a>
+   <a href="@REPO@/blob/main/CONTRIBUTING.md" data-ru="Участие в проекте">Contributing</a>
+   <a href="@REPO@/blob/main/SECURITY.md" data-ru="Безопасность">Security</a>
   </div>
   <div class="legal"><a href="@REPO@/blob/main/LICENSE">Apache-2.0</a><a class="arrow-link" href="#top"><span data-ru="Наверх">Back to top</span><svg aria-hidden="true"><use href="#down"/></svg></a></div>
  </div>

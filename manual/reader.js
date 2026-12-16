@@ -154,7 +154,10 @@ for (const a of all('article')) {
     specLink.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(one('#spec').textContent);
     specLink.download = 'corona-openapi.json';
   }
-  const server = /^https?:$/.test(location.protocol) && /^\/docs\/?$/.test(location.pathname);
+  const server =
+    /^https?:$/.test(location.protocol) &&
+    !['ecorona.space', 'www.ecorona.space'].includes(location.hostname) &&
+    /^\/docs\/?$/.test(location.pathname);
   const screens = {
     spaces: 'spaces',
     chat: 'chat',
@@ -168,7 +171,7 @@ for (const a of all('article')) {
   const route = screens[slug];
   if (route && (server || ['spaces', 'chat', 'drive', 'events', 'calls'].includes(slug))) {
     const lang = a.lang;
-    const url = server ? '/' + route : 'https://pstpn.github.io/corona-ecosystem/#tour/' + lang + '/' + route;
+    const url = server ? '/' + route : 'https://ecorona.space/#tour/' + lang + '/' + route;
     const title = server
       ? lang === 'ru'
         ? 'Открыть в Corona'
@@ -473,7 +476,9 @@ function scaleDiagram(index, point) {
   zoom.scrollLeft = zoomLevel ? zoom.scrollLeft + (after.left + relativeX * after.width - x) : 0;
   zoom.scrollTop = zoomLevel ? zoom.scrollTop + (after.top + relativeY * after.height - y) : 0;
   preview.classList.toggle('enlarged', zoomLevel > 0);
-  one('#zoom-fit').textContent = factor * 100 + '%';
+  const counter = one('#zoom-fit');
+  counter.textContent = factor * 100 + '%';
+  counter.setAttribute('aria-label', counter.textContent + ' · ' + counter.title);
   one('#zoom-out').disabled = !zoomLevel;
   one('#zoom-in').disabled = zoomLevel === zoomLevels.length - 1;
 }

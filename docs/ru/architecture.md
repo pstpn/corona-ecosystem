@@ -28,7 +28,7 @@
 
 ## Схема базы данных
 
-[Справочник таблиц](https://pstpn.github.io/corona-ecosystem/#ru/structure/database/messages) строится по файлу [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Начните с таблицы `messages`. В каждой записи указан канал. Там же могут быть ссылки на файл, событие или предыдущее сообщение. Доступ участников к группе определяется по таблице `members`.
+[Справочник таблиц](https://ecorona.space/#ru/structure/database/messages) строится по файлу [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Начните с таблицы `messages`. В каждой записи указан канал. Там же могут быть ссылки на файл, событие или предыдущее сообщение. Доступ участников к группе определяется по таблице `members`.
 
 ## Поиск и данные в памяти
 

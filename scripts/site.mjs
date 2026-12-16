@@ -59,20 +59,39 @@ const mediaFile = (name, mime) => {
   return relative;
 };
 const media = {
+  index: mediaFile('search/index.wasm', 'application/wasm'),
   north: mediaFile('samples/north-light.jpg', 'image/jpeg'),
   moon: mediaFile('samples/moonrise.jpg', 'image/jpeg'),
   list: mediaFile('samples/field-kit.md', 'text/markdown'),
   russianList: mediaFile('samples/field-kit.ru.md', 'text/markdown'),
 };
+// Offline files already contain the originals. The hosted tour fetches
+// compact previews until the visitor chooses to open or save a photo.
+if (publish) {
+  media.previews = {};
+  for (const name of fs.readdirSync(path.join(root, 'site/previews')).sort()) {
+    if (!/^(?:north-light|moonrise)-(?:88|550|720|820|1600)\.webp$/.test(name)) continue;
+    media.previews[name.slice(0, -5)] = mediaFile('site/previews/' + name, 'image/webp');
+  }
+  assert.equal(Object.keys(media.previews).length, 8, 'Run node scripts/previews.mjs');
+}
 const tokens = {
   PRODUCT: text('site/product.html'),
-  STYLE: [text('site/site.css'), text('web/sound.css'), text('site/product.css')].join('\n'),
+  SCENES: text('site/scenes.html'),
+  STYLE: [
+    text('site/site.css'),
+    text('web/sound.css'),
+    text('site/product.css'),
+    text('site/scenes.css'),
+  ].join('\n'),
   JS: [
     text('web/src/sound.js'),
     text('site/field.js'),
     text('site/site.js'),
     'const assets=@MEDIA@,drawings=@ICONS@;',
     text('site/product.js'),
+    text('manual/indexer.js'),
+    text('site/scenes.js'),
   ].join('\n'),
   SYMBOL: symbol,
   MARK: b64('web/assets/mark.svg'),
@@ -94,6 +113,9 @@ const guide = run('manual'),
 fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
 for (const [file, body] of Object.entries({
   '.nojekyll': '',
+  ...(publish
+    ? { CNAME: new URL(html.match(/<link rel="canonical" href="([^"]+)"/)[1]).hostname + '\n' }
+    : {}),
   'index.html': html,
   'docs/index.html': guide,
   'openapi.json': api,

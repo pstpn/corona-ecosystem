@@ -60,7 +60,9 @@ function checkLocalExamples() {
     performance,
     engine: new WebAssembly.Module(data),
   });
-  const helpers = fs.readFileSync('manual/tools.js', 'utf8');
+  const helpers = ['manual/indexer.js', 'manual/tools.js']
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
   const examples = fs.readFileSync('manual/examples.js', 'utf8');
   const create = vm.runInContext(helpers + '\n' + examples + '\nsampleSpace', context);
   let count = 0;
@@ -69,7 +71,7 @@ function checkLocalExamples() {
     if (input) check(input, op.requestBody.content['application/json'].schema, op.operationId + ' body');
     if (!op['x-interactive']) continue;
     const result = create().run(op, paramsFor(op), input);
-    assert.equal(result.status, 200, op.operationId);
+    assert.equal(result.status, 200, 'Offline example ' + op.operationId);
     check(result.body, op.responses['200'].content['application/json'].schema, op.operationId);
     count++;
   }

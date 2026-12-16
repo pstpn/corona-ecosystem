@@ -14,7 +14,14 @@ const entries = {
     ([, file]) => 'web/' + file
   ),
   mobile: ['web/src/locale.js', 'web/src/rtc.js', 'mobile/entry.js'],
-  site: ['web/src/sound.js', 'site/field.js', 'site/site.js', 'site/product.js'],
+  site: [
+    'web/src/sound.js',
+    'site/field.js',
+    'site/site.js',
+    'site/product.js',
+    'manual/indexer.js',
+    'site/scenes.js',
+  ],
   manual: [...read('manual.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(([, file]) => 'manual/' + file),
 };
 const used = new Set(Object.values(entries).flat());

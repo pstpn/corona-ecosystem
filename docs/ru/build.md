@@ -14,10 +14,12 @@ go build -trimpath -o build/corona .
 
 | Что изменилось | Что выполнить до сборки |
 | --- | --- |
+| Перевод в `locales/ru.json` | `node scripts/locales.mjs`, затем `node scripts/room.mjs` |
 | Схема SQLite | `python3 scripts/schema.py` |
 | Маршруты или описание API | `node scripts/api.mjs` |
 | Экран звонка или общий перевод | `node scripts/room.mjs` |
 | Схема архитектуры | `node scripts/architecture.mjs` |
+| Фото для демонстрации | `node scripts/previews.mjs` с установленным `cwebp` |
 | Значки | `node scripts/identity.mjs` с установленным `rsvg-convert` |
 | Отрисовка кольца | `node scripts/guide-art.cjs` и `node scripts/artwork.cjs` с установленным Chromium |
 | Поисковый модуль | `bash scripts/index.sh` с Rust 1.89.0 и целевой платформой `wasm32-unknown-unknown` |
@@ -41,7 +43,7 @@ npx playwright install chromium firefox webkit
 RACE=1 npm run test:browsers
 ```
 
-Чтобы [проверить обновление](../../tests/upgrade.cjs), укажите в `PREVIOUS_CORONA_BINARY` путь к программе предыдущей версии. Остальные проверки описаны в [правилах работы с кодом](../../contributing.md).
+Чтобы [проверить обновление](../../tests/upgrade.cjs), укажите в `PREVIOUS_CORONA_BINARY` путь к программе предыдущей версии. Остальные проверки описаны в [правилах работы с кодом](../../CONTRIBUTING.md).
 
 ## Сайт и автономная справка
 
@@ -53,7 +55,7 @@ node scripts/site.mjs dist/offline
 npm run site
 ```
 
-Файл `dist/offline/index.html` можно открыть с диска. Для публикации используйте только содержимое `dist/site/`. Демогруппа работает в браузере без подключения к вашему серверу.
+Файл `dist/offline/index.html` можно открыть с диска. Для публикации используйте только содержимое `dist/site/`. Скрипт записывает домен из канонического адреса в `site/index.html` в файл `CNAME` для GitHub Pages. Перед публикацией своей копии проекта укажите собственный домен. Демогруппа работает в браузере без подключения к вашему серверу.
 
 ## Архивы с сервером
 

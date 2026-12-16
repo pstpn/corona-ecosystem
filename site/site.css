@@ -132,7 +132,7 @@ svg {
 .skip-link {
   position: fixed;
   top: -150%;
-  left: 10px;
+  left: var(--inset);
   background: var(--tint);
   color: var(--buttonInk);
   padding: 10px 24px;
@@ -424,6 +424,8 @@ h1:lang(ru) {
   .intro {
     margin-top: 22px;
     max-width: 590px;
+    margin-inline: 0;
+    justify-self: start;
   }
   .hero .wrap {
     grid-template-rows: auto minmax(335px, 1fr);
@@ -456,7 +458,7 @@ h1:lang(ru) {
   }
   .head-links .menu {
     display: flex;
-    min-width: 38px;
+    min-width: 44px;
     justify-content: end;
   }
   .head-links {
@@ -495,7 +497,7 @@ h1:lang(ru) {
   }
   .hero .wrap {
     padding-top: calc(var(--nav) + 22px);
-    padding-bottom: 17px;
+    padding-bottom: 24px;
     grid-template-rows: auto minmax(290px, 1fr);
   }
   h1 {

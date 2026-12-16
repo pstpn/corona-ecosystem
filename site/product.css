@@ -849,7 +849,7 @@ h2:lang(ru) {
   padding-top: clamp(23px, 3vw, 48px);
 }
 .source-row h2 {
-  font-size: clamp(33px, 3.8vw, 52px);
+  font-size: clamp(36px, 4.5vw, 66px);
   letter-spacing: -0.043em;
 }
 .source-row details {
@@ -1031,7 +1031,7 @@ dialog::backdrop {
 .package strong {
   font-weight: 545;
 }
-.server-download h3 {
+#packages h3 {
   font-size: 18px;
   letter-spacing: -0.018em;
   line-height: 1.45;
@@ -1162,12 +1162,6 @@ dialog::backdrop {
   .install p {
     margin: 16px 0 0;
   }
-  .install h2 br {
-    display: none;
-  }
-  .install h2 span + br + span:before {
-    content: ' ';
-  }
   .install .arrow-link {
     margin: 12px 0 24px;
   }
@@ -1182,7 +1176,7 @@ dialog::backdrop {
     flex-direction: column-reverse;
     border-radius: 16px;
     --pad: 19px;
-    height: clamp(530px, 80svh, 643px);
+    height: clamp(468px, 64svh, 640px);
   }
   .tour-rail {
     order: 0;
@@ -1223,7 +1217,7 @@ dialog::backdrop {
     font-size: 19px;
   }
   #thread {
-    padding: 18px var(--pad) 8px;
+    padding: 14px var(--pad) 8px;
   }
   .message-copy strong {
     font-size: 14px;
@@ -1235,7 +1229,7 @@ dialog::backdrop {
     gap: 10px;
   }
   .post + .post {
-    margin-top: 16px;
+    margin-top: 12px;
   }
   .post .avatar {
     width: 32px;
@@ -1305,7 +1299,7 @@ dialog::backdrop {
     font-size: 36px;
   }
   .tour {
-    padding: 54px 0 35px;
+    padding: 36px 0 20px;
   }
   .tour-frame {
     margin-inline: 0;
@@ -1350,7 +1344,7 @@ dialog::backdrop {
   .in-chat .note-cover {
     height: auto;
     min-height: 105px;
-    max-height: 140px;
+    max-height: clamp(108px, 13svh, 135px);
   }
   .tour-frame .in-chat {
     width: 100%;

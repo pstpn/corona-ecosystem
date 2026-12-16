@@ -14,10 +14,12 @@ Go reads the files listed by `//go:embed` at compile time. [main.go](../main.go)
 
 | After changing | Run before building |
 | --- | --- |
+| Russian labels in `locales/ru.json` | `node scripts/locales.mjs` followed by `node scripts/room.mjs` |
 | SQLite schema | `python3 scripts/schema.py` |
 | Routes or API descriptions | `node scripts/api.mjs` |
 | Call screen or shared translations | `node scripts/room.mjs` |
 | Architecture diagram | `node scripts/architecture.mjs` |
+| Sample photos | `node scripts/previews.mjs` with `cwebp` |
 | Icons | `node scripts/identity.mjs` with `rsvg-convert` |
 | Ring rendering | `node scripts/guide-art.cjs` and `node scripts/artwork.cjs` with Chromium |
 | Search engine | `bash scripts/index.sh` with Rust 1.89.0 and target `wasm32-unknown-unknown` |
@@ -41,7 +43,7 @@ npx playwright install chromium firefox webkit
 RACE=1 npm run test:browsers
 ```
 
-Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../contributing.md) for the other linters.
+Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../CONTRIBUTING.md) for the other linters.
 
 ## Website and offline guide
 
@@ -53,7 +55,7 @@ node scripts/site.mjs dist/offline
 npm run site
 ```
 
-Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. The product tour works with local sample data. It never signs in to your server.
+Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. The hosted build derives the GitHub Pages `CNAME` file from the canonical URL in `site/index.html`. If you publish a fork, set your own hostname first. The product tour works with local sample data. It never signs in to your server.
 
 ## Server archives
 

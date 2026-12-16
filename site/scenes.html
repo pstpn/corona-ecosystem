@@ -1,0 +1,50 @@
+<section class="find" id="find" aria-labelledby="find-title">
+ <img class="night" width="1672" height="941" loading="lazy" decoding="async" alt="">
+ <div class="wrap">
+  <div class="find-copy">
+   <h2 id="find-title" data-ru="Где тот снимок?">Where’s that photo?</h2>
+   <p data-ru="Найдите фотографию, встречу или своё сообщение в чате фотоклуба.">Search the demo group for a file, an event or even a message you just sent.</p>
+   <a class="arrow-link" href="docs/index.html#en/index" data-doc="index"><span data-ru="Как работает поиск">How search works</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </div>
+  <div class="finder" role="search" aria-labelledby="search-label">
+   <label id="search-label" for="find-input">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <span class="sr" data-ru="Поиск в группе Afterglow">Search Afterglow</span>
+    <input id="find-input" type="search" maxlength="160" autocomplete="off" spellcheck="false" placeholder="Search Afterglow" enterkeyhint="search">
+    <kbd aria-hidden="true">/</kbd>
+   </label>
+   <div class="finder-suggestions">
+    <span data-ru="Попробуйте">Try</span>
+    <button type="button" data-word="moon" data-ru="луна">moon</button>
+    <button type="button" data-word="tripod" data-ru="штатив">tripod</button>
+    <button type="button" data-word="studio" data-ru="студия">studio</button>
+   </div>
+   <div id="find-results"></div>
+   <div class="sr" id="find-status" role="status"></div>
+  </div>
+ </div>
+</section>
+<section class="connections" id="calls" aria-labelledby="calls-title">
+ <div class="wrap">
+  <div class="spread">
+   <h2 id="calls-title" data-ru="Групповые звонки.">Group calls.</h2>
+   <p data-ru="В звонке могут участвовать до шести человек. Включите камеру, говорите или просто слушайте.">Up to six people can join a call. Share your screen, turn on video or just listen.</p>
+  </div>
+  <div class="connection-demo">
+   <div id="path-tabs" role="tablist"></div>
+   <div id="call-path" role="tabpanel">
+    <div class="signal" aria-hidden="true">
+     <canvas></canvas>
+     <div class="signal-node left"><svg viewBox="0 0 32 32"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M14 26h4"/></svg></div>
+     <div class="signal-node right"><svg viewBox="0 0 32 32"><path d="M4 23V7h24v16M1 24h30"/></svg></div>
+     <div class="relay-node"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="10" rx="3"/><rect x="4" y="18" width="24" height="10" rx="3"/><path d="M9 9h1M9 23h1"/></svg><span>TURN</span></div>
+    </div>
+    <p id="path-caption" aria-live="polite"></p>
+   </div>
+  </div>
+  <div class="scene-links">
+   <a class="arrow-link" href="#tour/en/calls" id="try-calls"><span data-ru="Открыть демозвонок">Try the call controls</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <a class="arrow-link" data-doc="structure/full" href="docs/index.html#en/structure/full"><span data-ru="Вся архитектура">Full architecture</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+  </div>
+ </div>
+</section>

@@ -110,9 +110,7 @@ const play = require('playwright');
       await page.waitForURL(/#en\/start\/demo$/);
       assert.equal(
         await page.evaluate(() => window.copied),
-        url.startsWith('file')
-          ? 'https://pstpn.github.io/corona-ecosystem/#en/start/demo'
-          : url + '#en/start/demo'
+        url.startsWith('file') ? 'https://ecorona.space/#en/start/demo' : url + '#en/start/demo'
       );
       await page.reload();
       await demo.locator('a[href="#en/start/demo"]').waitFor();
@@ -177,6 +175,7 @@ const play = require('playwright');
       await shot('system');
       await page.click('#zoom-in');
       assert.equal(await page.textContent('#zoom-fit'), '150%');
+      assert.match(await page.getAttribute('#zoom-fit', 'aria-label'), /^150%/);
       await page.keyboard.press('0');
       assert.equal(await page.textContent('#zoom-fit'), '100%');
       await page.keyboard.press('Escape');
@@ -204,7 +203,12 @@ const play = require('playwright');
       await chart.locator('button[value="6"]').click();
       assert.equal(await chart.locator('button[value="6"]').getAttribute('aria-pressed'), 'true');
       assert.notEqual(await chart.locator('.study-rate').first().textContent(), baseline);
-      assert.equal(await chart.locator('.study-row').count(), 4);
+      assert.deepEqual(await chart.locator('.study-row b').allTextContents(), [
+        'Corona',
+        'Экономия трафика',
+        'PeerJS',
+        'LiveKit',
+      ]);
       assert(await chart.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
       await shot('video');
       await chart.locator('button[value="4"]').click();
@@ -232,7 +236,7 @@ const play = require('playwright');
               const slug = a.dataset.slug;
               const expected =
                 location.protocol === 'file:'
-                  ? 'https://pstpn.github.io/corona-ecosystem/#tour/' + a.lang + '/' + slug
+                  ? 'https://ecorona.space/#tour/' + a.lang + '/' + slug
                   : '/' + routes[slug];
               if (h !== expected) issues.push('Screen ' + h);
               continue;

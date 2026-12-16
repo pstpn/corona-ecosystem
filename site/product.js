@@ -73,23 +73,30 @@ function tabs(node, options, selected, panelId, activate) {
   }
   one('#' + panelId).setAttribute('aria-labelledby', panelId + '-' + selected);
 }
-function choosePackage() {
-  const system = osName();
+function choosePackage(system = osName()) {
   const d = one('#downloads'),
     list = one('#packages');
   const row = (asset, name, desc) =>
     `<a href="${baseRelease + asset}" class="package"><span><strong>${name}</strong><small>${desc}</small></span>${svg('download')}</a>`;
   const desktop =
     row('corona-mac.zip', say('Mac app', 'Приложение для Mac'), 'macOS 14+ · Apple silicon + Intel') +
-    `<p>${say('macOS may block this download because it can’t verify the developer. Open your group’s link in a browser or ', 'macOS может заблокировать запуск, если не удастся проверить разработчика. Откройте ссылку на группу в браузере или ')}<a href="${homeRepo}/blob/main/docs/build.md">${say('build from source', 'соберите приложение из исходного кода')}</a>.</p>`;
-  const phone = `<p>${say('On a phone, open your group’s server in a browser. Native builds require signing.', 'На телефоне откройте адрес сервера группы в браузере. Для установки приложения нужна подписанная сборка.')}</p>
- <div class="sources"><a href="${homeRepo}/tree/main/ios">iOS ${svg('external')}</a><a href="${homeRepo}/tree/main/android">Android ${svg('external')}</a></div>`;
+    `<p>${say('Move Corona to Applications. macOS may warn that it can’t verify the developer.', 'Перенесите Corona в папку «Программы». macOS может предупредить, что не удалось проверить разработчика.')} <a href="docs/index.html#${lang}/install/mac">${say('Installation help', 'Как установить')}</a></p>`;
+  const phone = `<h3>${say('iPhone, iPad and Android', 'iPhone, iPad и Android')}</h3>
+  <p>${say('Open your invitation in Safari or Chrome. You can add Corona to your Home Screen from the browser menu.', 'Откройте приглашение в Safari или Chrome. Через меню браузера можно добавить Corona на главный экран.')}</p>
+  <div class="sources"><a href="docs/index.html#${lang}/install/mobile">${say('Phone setup', 'Как войти с телефона')} ${svg('right')}</a></div>`;
   let os = ['darwin', 'windows', 'linux'].includes(system) ? system : 'linux';
-  list.innerHTML = `<div>${system === 'mobile' ? phone : desktop}</div>
- <div class="server-download"><h3>${say('Server and web app', 'Сервер и веб-приложение')}</h3>
- <div id="os-options" role="tablist" aria-label="${say('Operating system', 'Операционная система')}"></div><div role="tabpanel" id="binaries"></div></div>
- <div>${system === 'mobile' ? desktop : phone}</div>
- <p class="verify">v@VERSION@ · <a href="${baseRelease}sha256sums.txt">SHA-256</a> · <a href="${releaseURL}/tag/v@VERSION@">${say('All downloads', 'Все файлы')}</a></p>`;
+  const server = `<h3>${say('Portable server', 'Сервер из архива')}</h3>
+ <div id="os-options" role="tablist" aria-label="${say('Operating system', 'Операционная система')}"></div><div role="tabpanel" id="binaries"></div>
+ <p><a href="docs/index.html#${lang}/install/portable">${say('Which archive do I need?', 'Какой архив выбрать?')}</a></p>`;
+  const sections =
+    system === 'mobile'
+      ? [phone, desktop, server]
+      : system === 'darwin'
+        ? [desktop, server, phone]
+        : [server, desktop, phone];
+  list.innerHTML =
+    sections.map((content) => `<div>${content}</div>`).join('') +
+    `<p class="verify">v@VERSION@ · <a href="${baseRelease}sha256sums.txt">SHA-256</a> · <a href="${releaseURL}/tag/v@VERSION@">${say('All downloads', 'Все файлы')}</a></p>`;
   const select = (id) => {
     os = id;
     const systems = { darwin: 'macOS', windows: 'Windows', linux: 'Linux' };
@@ -114,6 +121,7 @@ function choosePackage() {
   };
   select(os);
   d.showModal();
+  d.scrollTop = 0;
 }
 const download = one('.hero [data-download]');
 download.setAttribute('aria-haspopup', 'dialog');
@@ -137,77 +145,119 @@ for (const d of all('dialog')) {
       d.close();
   };
 }
-let profile = 'local',
-  copyTimer;
+let profile = { windows: 'local', linux: 'service', darwin: 'mac', mobile: 'mac' }[osName()];
+let copyTimer;
 function install(id, focus = false) {
   profile = id;
-  const win = osName() === 'windows';
-  const commands = {
-    local: [
-      say('Local demo', 'Демо'),
-      win ? 'PowerShell' : 'Terminal',
-      (win ? '.\\corona.exe' : './corona') + say(' -demo -open', ' -demo -demo-lang ru -open'),
-      say(
-        'Run from the extracted server folder. The sample group disappears when you stop the server.',
-        'Запустите из папки с распакованным сервером. При остановке сервера демогруппа исчезнет.'
+  const methods = {
+    mac: {
+      name: 'Mac',
+      intro: say(
+        'Download the Mac app for Apple silicon or Intel. It requires macOS 14 or later.',
+        'Скачайте приложение для Mac с чипом Apple или Intel. Понадобится macOS 14 или новее.'
       ),
-    ],
-    compose: [
-      'Docker',
-      'Compose + Caddy',
-      'git clone ' +
+      steps: say(
+        'Unzip the archive and drag Corona to Applications. Open the app and choose Join or sign in, or start a group on this Mac.',
+        'Распакуйте архив и перетащите Corona в папку «Программы». Откройте приложение и нажмите «Войти» или создайте группу на этом Mac.'
+      ),
+      route: 'install/mac',
+      link: say('Mac instructions', 'Инструкция для Mac'),
+    },
+    local: {
+      name: 'Windows',
+      shell: 'PowerShell',
+      intro: say(
+        'Extract the Windows server archive. Double-click start.bat or run this command in the extracted folder.',
+        'Распакуйте архив для Windows. Дважды щёлкните по файлу start.bat или выполните команду в этой папке.'
+      ),
+      command: '.\\start.bat',
+      steps: say(
+        'Your browser opens the local app. The runtime folder holds your messages and files.',
+        'Откроется веб-приложение на этом компьютере. Переписка и файлы сохранятся в папке runtime.'
+      ),
+      route: 'install/portable',
+      link: say('Portable server guide', 'Как запустить сервер'),
+    },
+    service: {
+      name: 'Linux',
+      shell: 'systemd',
+      intro: say(
+        'On a new Linux host with systemd, open the extracted Linux server folder.',
+        'Для первой установки на Linux с systemd распакуйте архив с сервером и откройте эту папку в терминале.'
+      ),
+      command: 'sudo ./deploy/install.sh\ncorona check\nsudo journalctl -u corona -n 20',
+      steps: say(
+        'The service starts at boot. Put an HTTPS proxy in front of it and keep the setup code private.',
+        'Служба запустится вместе с системой. Настройте HTTPS на обратном прокси. Никому не передавайте код из журнала.'
+      ),
+      route: 'host/systemd',
+      link: say('Configure the proxy', 'Настройка прокси'),
+    },
+    compose: {
+      name: 'Docker',
+      shell: 'Compose + Caddy',
+      intro: say(
+        'Point a domain at your server. Open TCP ports 80 and 443 and replace the example hostname.',
+        'Направьте домен на сервер, откройте TCP-порты 80 и 443 и замените адрес из примера своим.'
+      ),
+      command:
+        'git clone --branch v@VERSION@ --depth 1 ' +
         homeRepo +
-        '.git\ncd corona-ecosystem\nexport CORONA_DOMAIN=chat.example.org\ndocker compose up -d --build --wait\ndocker compose logs corona',
-      say(
-        'Point a domain at this host and replace the example address. Open ports 80 and 443. Keep the setup code in the log private.',
-        'Направьте домен на сервер и замените адрес в примере. Откройте порты 80 и 443. Не публикуйте код из журнала запуска.'
+        ".git\ncd corona-ecosystem\nprintf '%s\\n' 'CORONA_DOMAIN=chat.example.org' > .env\ndocker compose up -d --build --wait\ndocker compose logs --tail=20 corona",
+      steps: say(
+        'Docker builds Corona from source. Caddy sets up HTTPS. Keep the setup code from the log private.',
+        'Docker соберёт Corona из исходного кода, а Caddy настроит HTTPS. Сохраните код из журнала для первого входа.'
       ),
-    ],
-    service: [
-      'systemd',
-      'Linux',
-      'sudo install -m 0755 corona /usr/local/bin/corona\nsudo install -m 0644 deploy/corona.service /etc/systemd/system/\nsudo systemctl daemon-reload\nsudo systemctl enable --now corona\nsudo journalctl -u corona -n 20\ncorona check',
-      say(
-        'Run from the Linux archive directory with a reverse proxy on the same host.',
-        'Выполните из распакованного архива для Linux. На этом же сервере нужен обратный прокси.'
-      ),
-    ],
+      route: 'host/compose',
+      link: say('Deployment guide', 'Инструкция для Docker'),
+    },
   };
-  const [, shell, command, note] = commands[id];
+  const method = methods[id];
   const bar = one('#install-tabs');
   tabs(
     bar,
-    Object.keys(commands).map((k) => [k, commands[k][0]]),
+    Object.entries(methods).map(([k, v]) => [k, v.name]),
     id,
     'instructions',
     (v) => install(v, true)
   );
-  bar.setAttribute('aria-label', say('Deployment method', 'Способ установки'));
+  bar.setAttribute('aria-label', say('Installation method', 'Способ установки'));
   if (focus) one('#instructions-' + id).focus({ preventScroll: true });
-  one('#command').textContent = command;
-  one('#shell-name').textContent = shell;
-  one('#install-note').textContent = note + ' ';
-  const link = el(
-    'a',
-    {
-      href:
-        'docs/index.html#' +
-        lang +
-        '/host/' +
-        { local: 'binary', compose: 'compose', service: 'systemd' }[id],
-    },
-    say('Instructions', 'Подробнее')
-  );
-  if (id === 'local') {
-    link.textContent = say('Download the server', 'Скачать сервер');
-    link.href = releaseURL + '/latest';
-    link.onclick = (e) => {
-      e.preventDefault();
-      choosePackage();
-    };
+  const heading = one('#method');
+  heading.textContent = method.intro;
+  if (id !== 'compose') {
+    const source = el(
+      'a',
+      {
+        href: id === 'mac' ? baseRelease + 'corona-mac.zip' : releaseURL + '/latest',
+        class: 'setup-download',
+      },
+      id === 'mac' ? 'corona-mac.zip' : say('Download for ', 'Скачать для ') + method.name
+    );
+    source.insertAdjacentHTML('beforeend', svg('download'));
+    if (id !== 'mac')
+      source.onclick = (e) => {
+        e.preventDefault();
+        choosePackage(id === 'local' ? 'windows' : 'linux');
+      };
+    heading.append(source);
   }
-  one('#install-note').append(link);
+  one('#instructions .terminal').hidden = !method.command;
+  const code = one('#command');
+  code.replaceChildren();
+  for (const [index, line] of (method.command || '').split('\n').entries()) {
+    if (index) code.append('\n');
+    const [cmd, ...args] = line.split(' ');
+    code.append(el('span', {}, cmd));
+    if (args.length) code.append(' ' + args.join(' '));
+  }
+  one('#shell-name').textContent = method.shell || '';
+  const note = one('#install-note');
+  note.textContent = method.steps + ' ';
+  note.append(el('a', { href: 'docs/index.html#' + lang + '/' + method.route }, method.link));
   resetCopy();
+  if (focus && !reduce.matches)
+    one('#instructions').animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 165 });
 }
 function resetCopy() {
   clearTimeout(copyTimer);
@@ -266,25 +316,19 @@ const walks = [
 const originalPosts = () => [
   {
     author: 1,
-    text: [
-      'The north trail is open. Who’s coming on the moonrise walk?',
-      'Северная тропа открыта. Кто идёт снимать луну?',
-    ],
+    text: ['Who’s in for the moonrise walk?', 'Кто идёт снимать луну?'],
     time: '17:06',
   },
   {
     author: 0,
-    text: ['Count me in. Here’s the view from last time.', 'Я с вами. Вот такой был вид в прошлый раз.'],
+    text: ['I’m in! Here’s my last shot.', 'Я иду! Вот мой прошлый кадр.'],
     time: '17:08',
     file: 'moon',
     likes: 2,
   },
   {
     author: 3,
-    text: [
-      'Meet at the trail sign? I’ll bring an extra tripod.',
-      'Встречаемся у начала тропы? Я возьму запасной штатив.',
-    ],
+    text: ['I’ll bring the tripod.', 'Я возьму штатив.'],
     time: '17:12',
   },
 ];
@@ -304,10 +348,18 @@ const face = (n) =>
     .map((s) => s[0])
     .join('')}</span>`;
 const faces = () => `<div class="faces">${people.map((p, n) => face(n)).join('')}</div>`;
-const thumb = (id) =>
-  id === 'list'
-    ? `<span class="note-cover">${svg('file')} MD</span>`
-    : `<img loading="lazy" decoding="async" width="1672" height="941" src="${assets[id]}" alt="${describe(id)}">`;
+function thumb(id, variant = 'tile') {
+  if (id === 'list') return `<span class="note-cover">${svg('file')} MD</span>`;
+  const key = photos[id].name.slice(0, -4);
+  const versions = assets.previews;
+  const compact = variant === 'icon';
+  const src = !versions || variant === 'original' ? assets[id] : versions[key + (compact ? '-88' : '-720')];
+  const sizes =
+    versions && variant === 'tile'
+      ? ` srcset="${versions[key + '-550']} 550w, ${src} 720w" sizes="(max-width:560px) 272px,365px"`
+      : '';
+  return `<img loading="lazy" decoding="async" width="1672" height="941" src="${src}"${sizes} alt="${describe(id)}">`;
+}
 const stamp = (event) =>
   `<time datetime="${event.start.toISOString()}"><span>${event.start.toLocaleDateString(lang, { month: 'short' }).replace(/\.$/, '')}</span>${event.start.getDate()}</time>`;
 const entries = () =>
@@ -367,7 +419,7 @@ function driveView() {
     `<div class="file-room"><div class="recents">${fileTiles()}</div><p>${say('Open a file to download it or share it in the group chat.', 'Откройте файл, чтобы скачать его или отправить в чат группы.')}</p></div>`
   );
 }
-function filePreview(id) {
+function filePreview(id, source) {
   selectedFile = id;
   const item = photos[id];
   one('#file-title').textContent = item.name;
@@ -375,17 +427,45 @@ function filePreview(id) {
     'Camera and spare battery\nTelephoto and wide lenses\nTripod and release cable\nWarm layer and headlamp',
     'Камера и запасная батарея\nТелеобъектив и широкоугольный объектив\nШтатив и спусковой тросик\nТёплая одежда и налобный фонарь'
   );
-  one('#file-body').innerHTML = `${id === 'list' ? '<p class="packing">' + list + '</p>' : thumb(id)}
+  one('#file-body').innerHTML =
+    `${id === 'list' ? '<p class="packing">' + list + '</p>' : thumb(id, 'original')}
  <div class="file-actions"><a class="button secondary" href="${id === 'list' && lang === 'ru' ? assets.russianList : assets[id]}" download="${item.name}">${svg('download')}${say('Download', 'Скачать')}</a>
  <button class="button primary" id="share-photo">${svg('send')}${say('Share in chat', 'В чат')}</button></div>`;
   one('#share-photo').onclick = () => {
     one('#preview').close();
     posts.push({ file: selectedFile, author: 0, likes: 1, time: clockText() });
     selectView('chat');
+    document.dispatchEvent(new Event('tour-content'));
+    if (source?.closest('#find'))
+      tour.scrollIntoView({ block: 'center', behavior: reduce.matches ? 'instant' : 'smooth' });
     markChanged(say('Shared in #general', 'Отправлено в #general'));
     one('#line').focus({ preventScroll: true });
   };
   one('#preview').showModal();
+  const detail = one('#file-body img');
+  if (detail && source && !reduce.matches) {
+    const from = source.querySelector('img')?.getBoundingClientRect();
+    const to = detail.getBoundingClientRect();
+    if (from && to.width) {
+      detail.animate(
+        [
+          {
+            transform:
+              'translate(' +
+              (from.x - to.x) +
+              'px,' +
+              (from.y - to.y) +
+              'px) scale(' +
+              from.width / to.width +
+              ')',
+            transformOrigin: '0 0',
+          },
+          { transform: 'none', transformOrigin: '0 0' },
+        ],
+        { duration: 340, easing: 'cubic-bezier(.16,.76,.25,1)' }
+      );
+    }
+  }
 }
 function calendar(event) {
   const format = (d) => d.toISOString().replaceAll(/[-:]/g, '').slice(0, 15) + 'Z';
@@ -493,6 +573,8 @@ function renderView() {
 }
 function selectView(id, focus = false, route = true) {
   if (!products.includes(id)) id = 'chat';
+  const previous = products.indexOf(view);
+  const marker = one('[aria-selected=true]', menuTabs)?.getBoundingClientRect();
   view = id;
   one('.tour-frame').dataset.view = id;
   menuTabs.setAttribute('aria-label', say('Product tour', 'Обзор Corona'));
@@ -508,7 +590,23 @@ function selectView(id, focus = false, route = true) {
     (name) => selectView(name, true)
   );
   renderView();
-  if (focus) one('#demo-' + id).focus({ preventScroll: true });
+  const currentTab = one('#demo-' + id);
+  if (focus) currentTab.focus({ preventScroll: true });
+  if (marker && !reduce.matches && previous !== products.indexOf(id)) {
+    const after = currentTab.getBoundingClientRect();
+    const delta = matchMedia('(max-width:760px)').matches ? after.x - marker.x : after.y - marker.y;
+    currentTab.animate([{ color: 'var(--paper)' }, { color: 'var(--accent)' }], { duration: 210 });
+    const indicator = el('i', { 'aria-hidden': 'true', class: 'tour-slide' });
+    currentTab.append(indicator);
+    const axis = matchMedia('(max-width:760px)').matches ? 'X' : 'Y';
+    const effect = indicator.animate(
+      [{ transform: 'translate' + axis + '(' + -delta + 'px)' }, { transform: 'none' }],
+      { duration: 285, easing: 'cubic-bezier(.22,.79,.22,1)' }
+    );
+    effect.onfinish = () => indicator.remove();
+    panel.getAnimations().forEach((a) => a.cancel());
+    panel.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 180 });
+  }
   if (route) history.replaceState(null, '', '#tour/' + lang + '/' + id);
 }
 function markChanged(status) {
@@ -535,6 +633,7 @@ panel.onsubmit = (e) => {
   one('#line').value = '';
   one('#sample-form [type=submit]').disabled = true;
   one('#line').focus({ preventScroll: true });
+  document.dispatchEvent(new Event('tour-content'));
   markChanged(say('Sent in demo', 'Сообщение отправлено в демо'));
 };
 panel.onchange = (e) => {
@@ -554,7 +653,7 @@ panel.onclick = (e) => {
     return;
   }
   if (d.file) {
-    filePreview(d.file);
+    filePreview(d.file, b);
     return;
   }
   if (d.like != null) {
@@ -589,6 +688,7 @@ panel.onclick = (e) => {
 };
 one('#restart').onclick = () => {
   posts = originalPosts();
+  document.dispatchEvent(new CustomEvent('tour-content', { detail: 'reset' }));
   draft = '';
   rsvp = [0, 0];
   calling = mic = share = false;

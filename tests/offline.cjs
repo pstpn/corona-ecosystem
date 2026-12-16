@@ -70,7 +70,15 @@ const { once } = require('node:events');
     await visit.goto(origin + '/docs/#ru/checks/video');
     await visit.waitForSelector('article[lang=ru] .video-study:visible');
     await visit.click('.video-study:visible button[value="6"]');
-    assert.equal(await visit.locator('.video-study:visible .study-row').count(), 5);
+    assert.deepEqual(await visit.locator('.video-study:visible .study-row b').allTextContents(), [
+      'Corona',
+      'Экономия трафика',
+      'PeerJS',
+      'LiveKit',
+    ]);
+    await visit.goto(origin + '/docs/#ru/structure/database');
+    await visit.waitForSelector('article:visible .schema select');
+    assert.equal(await visit.locator('article:visible .schema option').count(), 16);
     // The guide itself has a no-network CSP and reads its specification inline.
     assert.equal(
       await visit.evaluate(() => JSON.parse(document.getElementById('spec').textContent).openapi),

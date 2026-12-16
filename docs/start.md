@@ -1,6 +1,6 @@
 # Get started
 
-If someone invited you, open their link in a browser. To see how Corona works before joining a group, [try the tour](https://pstpn.github.io/corona-ecosystem/#tour/en/chat). The tour uses a fictional photo club called Afterglow.
+If someone invited you, open their link in a browser. To see how Corona works before joining a group, [try the tour](https://ecorona.space/#tour/en/chat). The tour uses a fictional photo club called Afterglow.
 
 ## Join a group
 

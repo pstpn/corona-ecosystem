@@ -13,6 +13,7 @@ android/app/src/main/assets/call.html
 manual/index.html
 site/index.html
 site/product.html
+site/scenes.html
 # Wrap prose by paragraph. Keep code examples as readers type them.
 *.md
 **/*.md
