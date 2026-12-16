@@ -1,0 +1,221 @@
+// Check the fully offline product tour and both language routes.
+const { chromium, webkit, firefox } = require('playwright');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const engine = { chromium, webkit, firefox }[process.env.BROWSER || 'chromium'];
+const url = pathToFileURL(path.resolve(process.env.SITE || 'dist/site', 'index.html')).href;
+const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [1400, 920, 768, 390, 320];
+(async () => {
+  const browser = await engine.launch(
+    engine === chromium
+      ? { channel: process.env.CHROME_CHANNEL || undefined, args: ['--disable-webgl', '--mute-audio'] }
+      : undefined
+  );
+  try {
+    for (const w of sizes) {
+      const page = await browser.newPage({
+        viewport: { width: w, height: w < 600 ? 844 : 936 },
+        locale: 'en-US',
+        reducedMotion: 'reduce',
+        hasTouch: w < 600,
+      });
+      const errors = [],
+        traffic = [];
+      page.on('pageerror', (e) => {
+        errors.push(e.message);
+        console.error(e.message.slice(0, 160));
+      });
+      page.on('request', (req) => {
+        if (/^https?:/.test(req.url())) traffic.push(new URL(req.url()).host);
+      });
+      await page.context().setOffline(true);
+      page.setDefaultTimeout(5800);
+      await page.addInitScript(() => {
+        window.touchedDevices = 0;
+        if (navigator.mediaDevices)
+          navigator.mediaDevices.getUserMedia = async () => {
+            touchedDevices++;
+            throw Error('Media access');
+          };
+        try {
+          Object.defineProperty(navigator, 'clipboard', {
+            value: {
+              writeText: async (t) => {
+                window.lastCopy = t;
+              },
+            },
+          });
+        } catch {}
+      });
+      const shot = async (label) => {
+        if (process.env.QA)
+          await page.screenshot({ path: path.join(process.env.QA, 'site-' + w + '-' + label + '.png') });
+      };
+      const visible = (selector) => page.locator(selector).waitFor({ state: 'visible' });
+      const fit = async (where) => {
+        const overflow = await page.evaluate(() => {
+          const keys = [
+            'html',
+            '.hero-head',
+            '.tour-frame',
+            '#demo',
+            '#thread',
+            '.rsvps',
+            '#line',
+            '#tour-tabs',
+            '.terminal',
+            '.walk',
+            '.file-actions',
+            '.sheet-head',
+            'dialog[open]',
+            '.speakers',
+            '.source-row',
+            '.legal',
+            '#install-tabs',
+          ];
+          return keys
+            .flatMap((k) => Array.from(document.querySelectorAll(k)))
+            .filter((n) => n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 3)
+            .map((n) => [n.id || n.className || n.tagName, n.scrollWidth, n.clientWidth]);
+        });
+        assert.deepEqual(overflow, [], where + ' (' + w + ') ' + JSON.stringify(overflow));
+      };
+      const tab = async (id) => {
+        await page.click('#demo-' + id);
+        await visible('#demo-' + id + '[aria-selected=true]');
+      };
+      await page.goto(url);
+      await page.evaluate(() => document.fonts.ready);
+      await visible('#line');
+      assert.equal(await page.locator('.ambience').getAttribute('aria-pressed'), 'false');
+      const cta = page.locator('.hero [data-download]');
+      await cta.focus();
+      await page.keyboard.down('Space');
+      await page.waitForSelector('html[data-holding]');
+      await page.keyboard.up('Space');
+      await page.waitForSelector('html[data-holding]', { state: 'detached' });
+      assert.equal(await page.locator('#downloads[open]').count(), 0);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#downloads[open]');
+      await page.keyboard.press('Escape');
+      await fit('first paint');
+      await shot('start');
+      for (const l of ['en', 'ru']) {
+        if (l === 'ru') await page.click('#lang');
+        assert.equal(await page.getAttribute('html', 'lang'), l);
+        await page.click('.hero [data-download]');
+        await visible('#downloads[open]');
+        await fit('downloads');
+        const links = new Set();
+        for (const id of ['darwin', 'linux', 'windows']) {
+          await page.click('#binaries-' + id);
+          for (const path of await page
+            .locator('.package')
+            .evaluateAll((nodes) => nodes.map((a) => a.href))) {
+            assert.match(
+              path,
+              /^https:\/\/github\.com\/pstpn\/corona-ecosystem\/releases\/download\/v\d+\.\d+\.\d+\/[^/]+\.zip$/
+            );
+            links.add(path);
+          }
+        }
+        assert.equal(links.size, 7);
+        await shot('download-' + l);
+        await page.keyboard.press('Escape');
+        await page.click('.hero a[href="#tour"]');
+        await page.waitForURL(/#tour$/);
+        await tab('chat');
+        await fit('chat');
+        await shot('chat-' + l);
+        await page.click('.reaction');
+        assert.equal(await page.locator('.reaction').first().getAttribute('aria-pressed'), 'true');
+        const sample = 'Meet at 8? <b>Тест</b>';
+        await page.fill('#line', sample);
+        await page.press('#line', 'Enter');
+        assert.equal(await page.textContent('.post:last-child p'), sample);
+        assert.equal(await page.locator('.post:last-child p b').count(), 0);
+        await tab('spaces');
+        await fit('spaces');
+        await shot('spaces-' + l);
+        await page.click('[data-go="drive"]');
+        await visible('#sort');
+        await page.selectOption('#sort', 'name');
+        await fit('drive');
+        await shot('drive-' + l);
+        await page.click('[data-file="north"]');
+        await visible('#preview[open]');
+        await fit('file');
+        assert.equal(await page.getAttribute('#file-body [download]', 'download'), 'North-light.jpg');
+        await page.click('#share-photo');
+        await visible('.post:last-child [data-file="north"]');
+        await tab('events');
+        await fit('events');
+        await shot('events-' + l);
+        const response = '[data-walk="0"][data-response="1"]';
+        await page.click(response);
+        assert.equal(await page.getAttribute(response, 'aria-pressed'), 'true');
+        const ics = decodeURIComponent(await page.locator('.walk [download]').first().getAttribute('href'));
+        assert(
+          ics.includes('BEGIN:VCALENDAR') && ics.includes('BEGIN:VEVENT') && ics.includes('END:VCALENDAR')
+        );
+        await page.locator('[data-go="calls"]').first().click();
+        await visible('[data-preview-call]');
+        await page.click('[data-preview-call]');
+        await page.click('#speak');
+        await page.click('#broadcast');
+        await visible('.speaker img');
+        await fit('calls');
+        await shot('call-' + l);
+        assert.equal(await page.evaluate(() => touchedDevices), 0);
+        await page.click('#hangup');
+        await visible('[data-preview-call]');
+        await tab('events');
+        assert.equal(await page.getAttribute(response, 'aria-pressed'), 'true');
+        await page.click('#restart');
+        assert.equal(await page.locator('#thread article').count(), 3);
+        await page.focus('#demo-chat');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'demo-drive');
+        assert((await page.getAttribute('#tour-doc', 'href')).endsWith('#' + l + '/drive'));
+        for (const mode of ['local', 'compose', 'service']) {
+          await page.click('#instructions-' + mode);
+          await page.click('#copy-command');
+          assert.equal(await page.evaluate(() => window.lastCopy), await page.textContent('#command'));
+          await fit('install ' + mode);
+        }
+        await page.locator('#host').scrollIntoViewIfNeeded();
+        await shot('install-' + l);
+        for (const summary of await page.locator('summary').all()) {
+          await summary.click();
+          await fit('faq');
+          await summary.click();
+        }
+        await page.click('#get-corona');
+        await page.waitForSelector('#downloads[open]');
+        await page.keyboard.press('Escape');
+        await page.click('.legal [href="#top"]');
+        await page.waitForURL(/#top$/);
+      }
+      await page.goto(url + '#tour/ru/calls');
+      await visible('[data-preview-call]');
+      assert.equal(await page.getAttribute('html', 'lang'), 'ru');
+      await page.goto(url + '#en/trace/call');
+      await page.waitForURL(/docs\/index.html#en\/trace\/call$/);
+      await visible('#interactive');
+      assert.deepEqual(errors, []);
+      assert.deepEqual(traffic, []);
+      console.log(
+        engine.name(),
+        w,
+        'English and Russian · offline tour, files, calendar, call controls, seven packages, commands, docs'
+      );
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err.message.slice(0, 900));
+  process.exitCode = 1;
+});

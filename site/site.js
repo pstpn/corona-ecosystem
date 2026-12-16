@@ -1,0 +1,361 @@
+'use strict';
+const one = (selector, root = document) => root.querySelector(selector);
+const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+const html = document.documentElement;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+let lang = 'en';
+function say(en, ru) {
+  return lang === 'ru' ? ru : en;
+}
+function remember(key, value) {
+  try {
+    localStorage.setItem('corona-site:' + key, value);
+  } catch {}
+}
+function preference(key, otherwise) {
+  try {
+    return localStorage.getItem('corona-site:' + key) || otherwise;
+  } catch {
+    return otherwise;
+  }
+}
+const releaseURL = 'https://github.com/pstpn/corona-ecosystem/releases';
+function switchLanguage(choice) {
+  lang = choice === 'ru' ? 'ru' : 'en';
+  html.lang = lang;
+  for (const n of all('[data-ru]')) {
+    n.dataset.en ??= n.textContent;
+    n.textContent = say(n.dataset.en, n.dataset.ru);
+  }
+  for (const n of all('[data-doc]')) n.href = 'docs/index.html#' + lang + '/' + n.dataset.doc;
+  one('#lang span').textContent = say('RU', 'EN');
+  one('#lang').setAttribute('aria-label', say('RU · Русский', 'EN · English'));
+  one('.menu').setAttribute('aria-label', say('Menu', 'Меню'));
+  one('#nav').setAttribute('aria-label', say('Navigation', 'Навигация'));
+  document.title = say(
+    'Corona · Self-hosted chat for small groups',
+    'Corona · Чат для группы на вашем сервере'
+  );
+  document.dispatchEvent(new Event('site-language'));
+}
+one('#lang').onclick = () => {
+  switchLanguage(say('ru', 'en'));
+  remember('lang', lang);
+};
+function menu(open) {
+  one('#nav').classList.toggle('open', open);
+  one('.menu').setAttribute('aria-expanded', String(open));
+  one('.menu use').setAttribute('href', open ? '#close' : '#more');
+}
+one('.menu').onclick = () => menu(!one('#nav').classList.contains('open'));
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('.site-head')) menu(false);
+});
+one('#nav').addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && one('#nav').classList.contains('open')) {
+    menu(false);
+    one('.menu').focus();
+  }
+});
+const flame = [3.5, 4.2, 5.55, 1.2, 0.9, 0.4];
+// Sample the rounded perimeter once, then displace its normal at the contact point.
+// The two waves travel in opposite directions and die away on release.
+function edgeMotion(button) {
+  const edge = one('.edge', button),
+    guide = one('rect', edge),
+    strands = all('path', edge);
+  let points = [],
+    origin = 0,
+    frame = 0,
+    start = 0,
+    last = 0,
+    pressed = false,
+    strength = 0;
+  function shape() {
+    const w = button.offsetWidth,
+      h = button.offsetHeight;
+    edge.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    guide.setAttribute('width', w);
+    guide.setAttribute('height', h);
+    const length = guide.getTotalLength(),
+      n = Math.ceil(length / 2.5);
+    points = Array.from({ length: n }, (_, i) => {
+      const p = guide.getPointAtLength((length * i) / n);
+      const a = guide.getPointAtLength((length * ((i + n - 1) % n)) / n);
+      const b = guide.getPointAtLength((length * ((i + 1) % n)) / n);
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return [p.x, p.y, (b.y - a.y) / d, (a.x - b.x) / d, i / n];
+    });
+  }
+  function paint(now) {
+    frame = 0;
+    const t = Math.max(0, now - start) / 1000,
+      dt = Math.min(0.07, (now - last) / 1000);
+    last = now;
+    strength += ((pressed ? 1 : 0) - strength) * (1 - Math.exp(-dt * (pressed ? 11 : 8)));
+    if (!pressed && strength < 0.01) {
+      strength = 0;
+      button.removeAttribute('data-ripple');
+      return;
+    }
+    if (reduce.matches) strength = 0;
+    for (let j = 0; j < 2; j++) {
+      const side = j ? 1 : -1;
+      const path =
+        points
+          .map(([x, y, nx, ny, a], i) => {
+            const s = (a - origin) * Math.PI * 2;
+            const leading = Math.pow((1 + Math.cos(s - side * t * 2.7)) * 0.5, 4);
+            const trailing = Math.pow((1 + Math.cos(s + side * t * 2.15 + 0.62)) * 0.5, 3);
+            const wave =
+              (2.65 * leading + 0.98 * trailing + 0.28) * Math.sin(7 * s - side * t * 8.6 + j * 1.6) +
+              0.52 * Math.sin(4 * s + side * t * 4.4);
+            const r = strength * (0.65 + wave);
+            return (i ? 'L' : 'M') + (x + nx * r).toFixed(2) + ' ' + (y + ny * r).toFixed(2);
+          })
+          .join('') + 'Z';
+      strands[j].setAttribute('d', path);
+    }
+    if (!reduce.matches) frame = requestAnimationFrame(paint);
+  }
+  function kick() {
+    if (frame) return;
+    last = performance.now();
+    frame = requestAnimationFrame(paint);
+  }
+  new ResizeObserver(() => {
+    if (pressed) shape();
+  }).observe(button);
+  return (down, event) => {
+    pressed = down;
+    if (down) {
+      shape();
+      const bounds = button.getBoundingClientRect();
+      const direct = button.contains(event.target);
+      const x = direct ? event.clientX - bounds.left : bounds.width * 0.15;
+      const y = direct ? event.clientY - bounds.top : bounds.height;
+      let distance = Infinity;
+      for (const [px, py, , , u] of points) {
+        const d = (px - x) ** 2 + (py - y) ** 2;
+        if (d < distance) {
+          distance = d;
+          origin = u;
+        }
+      }
+      start = performance.now();
+      button.setAttribute('data-ripple', '');
+    }
+    kick();
+  };
+}
+function lightMotion() {
+  const contour = edgeMotion(one('.hero [data-download]'));
+  const host = one('.field-art'),
+    canvas = one('canvas', host);
+  let draw,
+    elapsed = 0.48,
+    prev = 0,
+    frame = 0,
+    onscreen = true;
+  let paused = reduce.matches;
+  let x = 0,
+    y = 0,
+    px = 0,
+    py = 0,
+    charge = 0,
+    held = false,
+    pulse = 0,
+    started = 0;
+  const spectrum = [
+    [0.4, 3.8, 8, 2.4, 0.15, 0],
+    [0.23, 6, 3.95, 1.9, 0.12, 0.9],
+    [3.1, 1.05, 7.85, 1.1, 0.98, 0],
+    [7.2, 1.05, 3.55, 0.14, 1.58, 1.28],
+  ];
+  const shade = [...flame];
+  let blendColor = 0;
+  const inks = [
+    [128, 205, 255, 52, 142, 255],
+    [118, 228, 190, 37, 189, 151],
+    [191, 158, 255, 141, 82, 255],
+    [255, 159, 191, 240, 87, 155],
+  ];
+  const colorTargets = [one('.site-head .brand svg'), one('.hero [data-download]')];
+  const stillImage = one('.fallback', host);
+  function holdColors(u) {
+    const i = Math.floor(u) % inks.length,
+      q = u - Math.floor(u),
+      p = q * q * (3 - 2 * q);
+    const v = inks[i].map((n, k) => Math.round(n + (inks[(i + 1) % inks.length][k] - n) * p));
+    const ink = 'rgb(' + v.slice(0, 3).join(' ') + ')',
+      edge = 'rgb(' + v.slice(3).join(' ') + ')';
+    for (const node of colorTargets) {
+      node.style.setProperty('--held-ink', ink);
+      node.style.setProperty('--held-edge', edge);
+    }
+    if (!draw) stillImage.style.setProperty('--held-ink', ink);
+  }
+  function lightColor(now, dt) {
+    const u = paused ? 0 : Math.max(0, now - started) / 2350;
+    const i = Math.floor(u) % spectrum.length,
+      frac = u - Math.floor(u);
+    const v = frac * frac * (3 - 2 * frac);
+    if (held) {
+      holdColors(u);
+      blendColor = paused ? 1 : 1 - (1 - blendColor) * Math.exp(-dt * 12);
+      for (let k = 0; k < 6; k++)
+        shade[k] = spectrum[i][k] * (1 - v) + spectrum[(i + 1) % spectrum.length][k] * v;
+    } else blendColor = paused ? 0 : blendColor * Math.exp(-dt * 4.2);
+    if (blendColor < 0.001) return flame;
+    return flame.map((c, k) => c + (shade[k] - c) * blendColor);
+  }
+  function kick() {
+    if (!frame && (draw || held) && onscreen && !document.hidden) frame = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    frame = 0;
+    if (document.hidden || !onscreen) return;
+    if (!draw) {
+      if (held && !paused) {
+        if (now - prev > 1000 / 26) {
+          holdColors(Math.max(0, now - started) / 2350);
+          prev = now;
+        }
+        kick();
+      }
+      return;
+    }
+    if (!paused && now - prev < 1000 / 26 - 1) {
+      kick();
+      return;
+    }
+    const dt = Math.min(0.06, Math.max(0, (now - prev) / 1000));
+    prev = now;
+    if (!paused) {
+      elapsed += dt * (0.27 + charge * 0.46);
+      const blend = 1 - Math.exp(-dt * 3.2);
+      x += (px - x) * blend;
+      y += (py - y) * blend;
+      charge += ((held ? 1 : 0) - charge) * blend;
+      pulse *= Math.exp(-dt * 3.05);
+    }
+    draw(elapsed, x, y, charge, pulse, lightColor(now, dt));
+    host.classList.add('ready');
+    if (!paused) kick();
+  }
+  function attach() {
+    try {
+      draw = makeField(canvas, host);
+    } catch {
+      draw = null;
+    }
+    kick();
+  }
+  host.onpointermove = (e) => {
+    const box = host.getBoundingClientRect();
+    px = ((e.clientX - box.left) / box.width) * 2 - 1;
+    py = ((e.clientY - box.top) / box.height) * 2 - 1;
+  };
+  let owner = null,
+    pointer = null;
+  function end(e) {
+    if (!held || (e?.pointerId !== undefined && pointer !== e.pointerId)) return;
+    if (e?.type === 'lostpointercapture' && e.target !== owner) return;
+    if (pointer === null)
+      host.dispatchEvent(new CustomEvent('ring-key', { detail: e?.type === 'keyup' ? 'up' : 'cancel' }));
+    if (pointer !== null && owner !== host && performance.now() - started > 360)
+      owner.suppressClickUntil = performance.now() + 800;
+    pulse = charge;
+    contour(false);
+    held = false;
+    host.classList.remove('holding');
+    html.removeAttribute('data-holding');
+    owner = null;
+    pointer = null;
+    px = py = 0;
+    kick();
+  }
+  function begin(el, e) {
+    const keyboard = e.type === 'keydown';
+    if (held || (!keyboard && (e.button !== 0 || !e.isPrimary))) return;
+    el.suppressClickUntil = 0;
+    started = performance.now();
+    held = true;
+    owner = el;
+    pointer = keyboard ? null : e.pointerId;
+    contour(true, keyboard ? { target: host } : e);
+    host.classList.add('holding');
+    holdColors(0);
+    html.setAttribute('data-holding', '');
+    if (keyboard) host.dispatchEvent(new CustomEvent('ring-key', { detail: 'down' }));
+    else el.setPointerCapture(e.pointerId);
+    blendColor = 0.46;
+    kick();
+  }
+  for (const el of [host, one('.site-head .brand'), one('.hero [data-download]')]) {
+    if (!el) continue;
+    el.addEventListener('pointerdown', (e) => begin(el, e));
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('dragstart', (e) => e.preventDefault());
+    el.addEventListener('contextmenu', (e) => {
+      if (held && owner === el) e.preventDefault();
+    });
+    if (el !== host) {
+      el.setAttribute('aria-keyshortcuts', 'Space');
+      el.addEventListener('keydown', (e) => {
+        if (e.key === ' ' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (!e.repeat) begin(el, e);
+        }
+      });
+      const finish = (e) => {
+        if (owner === el && pointer === null) end(e);
+      };
+      el.addEventListener('keyup', (e) => {
+        if (e.key === ' ') finish(e);
+      });
+      el.addEventListener('blur', finish);
+    }
+    if (el !== host)
+      el.addEventListener(
+        'click',
+        (e) => {
+          if (e.detail && el.suppressClickUntil > performance.now()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            el.suppressClickUntil = 0;
+          }
+        },
+        true
+      );
+  }
+  window.addEventListener('blur', end);
+  window.addEventListener('pagehide', end);
+  host.onpointerleave = () => {
+    px = py = 0;
+  };
+  canvas.onwebglcontextlost = (e) => {
+    e.preventDefault();
+    draw = null;
+    host.classList.remove('ready');
+  };
+  canvas.onwebglcontextrestored = attach;
+  new IntersectionObserver(([entry]) => {
+    onscreen = entry.isIntersecting;
+    kick();
+  }).observe(host);
+  new ResizeObserver(kick).observe(host);
+  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('site-color', kick);
+  reduce.onchange = () => {
+    paused = reduce.matches;
+    kick();
+  };
+  attach();
+}
+all('.site-head .brand svg path').forEach((path, index) => path.style.setProperty('--n', index));
+lightMotion();
+ringSound(one('.ambience'), one('.field-art'), say);

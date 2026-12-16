@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#09080e">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://pstpn.github.io/corona-ecosystem/">
+<meta name="page-type" content="software">
+<title>Corona · Self-hosted chat for small groups</title>
+<meta name="description" content="Run a free, open-source group chat server with shared files, events and calls. Tour Corona in your browser or download the server.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Corona · Self-hosted group chat">
+<meta property="og:description" content="Talk, share files, plan events and call your group from a server you control.">
+<meta property="og:url" content="https://pstpn.github.io/corona-ecosystem/">
+<meta property="og:image" content="https://pstpn.github.io/corona-ecosystem/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pearl ring and Corona’s open-source group chat">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml;base64,@MARK@">
+<style>@STYLE@</style>
+<noscript><style>#tour-tabs,.tour-frame,#restart,#lang,.menu,.ambience,.install>div+div{display:none!important}</style></noscript>
+</head>
+<body>
+<svg class="definitions" width="0" height="0" aria-hidden="true">
+ <defs>
+   <symbol id="sun" viewBox="0 0 100 100">@SYMBOL@</symbol>
+   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+   <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+   <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m7-7-7 7-7-7"/></symbol>
+   <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m5-5-5 5-5-5M4 15v5h16v-5"/></symbol>
+   <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></symbol>
+   <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5V3H4v12h1"/></symbol>
+   <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+   <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+   <symbol id="more" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+   <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+ </defs>
+</svg>
+<header class="site-head" id="site-head">
+ <div class="wrap">
+  <a class="skip-link" href="#top" data-ru="К содержанию">Skip to content</a>
+  <a class="brand" href="#top" aria-label="Corona"><svg aria-hidden="true" viewBox="0 0 100 100">@SYMBOL@</svg>Corona</a>
+  <nav class="nav" id="nav" aria-label="Navigation">
+    <a href="#tour" data-ru="Обзор">Tour</a>
+    <a href="#host" data-ru="Установка">Self-host</a>
+    <a href="docs/index.html#en/start" data-doc="start"><span data-ru="Документация">Docs</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+  </nav>
+  <div class="head-links">
+   <button id="lang" type="button" aria-label="RU · Русский"><svg aria-hidden="true"><use href="#globe"/></svg><span>RU</span></button>
+   <a class="repo" href="@REPO@" rel="noreferrer">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+   <button class="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false"><svg aria-hidden="true"><use href="#more"/></svg></button>
+  </div>
+ </div>
+</header>
+<main id="top" tabindex="-1">
+<section class="hero hero-product">
+ <div class="wrap">
+   <div class="hero-head">
+    <h1><span data-ru="Чат для группы">Group chat</span> <span data-ru="на вашем сервере.">on your server.</span></h1>
+    <div class="intro">
+     <p data-ru="Переписывайтесь, делитесь файлами, планируйте встречи и звоните из одного приложения. Corona бесплатна, исходный код открыт.">Send messages, share files, plan events and call your group in one app. Corona is free and open source.</p>
+     <div class="actions">
+      <a class="button primary" href="@REPO@/releases/latest" data-download><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать Corona">Download Corona</span><svg class="edge" aria-hidden="true"><rect rx="11" stroke="none"/><path/><path/></svg></a>
+      <a class="button secondary" href="#tour"><span data-ru="Посмотреть">Take a tour</span><svg aria-hidden="true"><use href="#down"/></svg></a>
+     </div>
+    </div>
+   </div>
+   <div class="field" data-visual>
+    <div class="field-art" aria-hidden="true"><div class="fallback"></div><canvas></canvas></div>
+    <button class="ambience" type="button" aria-pressed="false"></button>
+    <a class="release" href="@REPO@/releases/tag/v@VERSION@"><span>v@VERSION@</span><span data-ru="Что нового">Release notes</span><svg aria-hidden="true"><use href="#external"/></svg></a>
+   </div>
+ </div>
+</section>
+@PRODUCT@
+<script>@JS@</script>
+<template>@FONTS@</template>
+</body>
+</html>

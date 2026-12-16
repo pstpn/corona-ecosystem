@@ -1,0 +1,99 @@
+// Build the standalone product site with the guide from the matching executable.
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const folder = path.resolve(process.argv[2] || 'dist/site');
+const publish = process.argv.includes('--web');
+const binary = path.resolve(process.env.CORONA_BINARY || 'build/corona');
+const text = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const b64 = (name) => fs.readFileSync(path.join(root, name)).toString('base64');
+const run = (arg) => execFileSync(binary, [arg], { maxBuffer: 4 << 20 });
+const version = text('main.go').match(/const version = "([0-9.]+)"/)[1];
+assert(run('version').toString().includes(version), 'Build the matching server version first.');
+const symbol = text('web/assets/mark.svg')
+  .replace(/<svg[^>]*>|<\/svg>/g, '')
+  .trim()
+  .replaceAll('#bc99ff', 'var(--tint)')
+  .replaceAll('#9056ff', 'var(--beam)');
+const icons = {};
+for (const [, key, value] of text('web/src/ui.js').matchAll(/(?:^  |^paths\.)(\w+)(?::| =)\s*'(<[^']+)'/gm)) {
+  if (
+    [
+      'chat',
+      'spaces',
+      'drive',
+      'events',
+      'calls',
+      'file',
+      'clock',
+      'user',
+      'send',
+      'video',
+      'people',
+      'search',
+      'right',
+      'left',
+      'attach',
+      'hash',
+      'plus',
+      'lock',
+      'check',
+    ].includes(key)
+  )
+    icons[key] = value;
+}
+for (const key of ['chat', 'spaces', 'drive', 'events', 'calls']) assert(icons[key], key);
+const mediaFile = (name, mime) => {
+  if (!publish) return 'data:' + mime + ';base64,' + b64(name);
+  const relative = 'media/' + path.basename(name);
+  fs.mkdirSync(path.join(folder, 'media'), { recursive: true });
+  fs.copyFileSync(path.join(root, name), path.join(folder, relative));
+  return relative;
+};
+const media = {
+  north: mediaFile('samples/North-light.jpg', 'image/jpeg'),
+  moon: mediaFile('samples/Moonrise.jpg', 'image/jpeg'),
+  list: mediaFile('samples/Field-kit.md', 'text/markdown'),
+  russianList: mediaFile('samples/Field-kit.ru.md', 'text/markdown'),
+};
+const tokens = {
+  PRODUCT: text('site/product.html'),
+  STYLE: [text('site/site.css'), text('web/sound.css'), text('site/product.css')].join('\n'),
+  JS: [
+    text('web/src/sound.js'),
+    text('site/field.js'),
+    text('site/site.js'),
+    'const assets=@MEDIA@,drawings=@ICONS@;',
+    text('site/product.js'),
+  ].join('\n'),
+  SYMBOL: symbol,
+  MARK: b64('web/assets/mark.svg'),
+  LATIN: b64('manual/fonts/onest-latin.woff2'),
+  CYR: b64('manual/fonts/onest-cyrillic.woff2'),
+  HALO: mediaFile('manual/corona.webp', 'image/webp'),
+  FIELD: mediaFile('site/pearl.webp', 'image/webp'),
+  FONTS: text('manual/fonts/onest.txt'),
+  ICONS: JSON.stringify(icons),
+  MEDIA: JSON.stringify(media),
+  VERSION: version,
+  REPO: 'https://github.com/pstpn/corona-ecosystem',
+};
+let html = text('site/index.html');
+for (const [key, value] of Object.entries(tokens)) html = html.split('@' + key + '@').join(value);
+assert(!/@[A-Z]+@/.test(html), 'Unresolved site token');
+const guide = run('manual'),
+  api = run('openapi');
+fs.mkdirSync(path.join(folder, 'docs'), { recursive: true });
+for (const [file, body] of Object.entries({
+  '.nojekyll': '',
+  'index.html': html,
+  'docs/index.html': guide,
+  'openapi.json': api,
+})) {
+  fs.writeFileSync(path.join(folder, file), body);
+}
+fs.copyFileSync(path.join(root, 'site/share.jpg'), path.join(folder, 'share.jpg'));
+console.log('Corona', version, '· site', Buffer.byteLength(html), 'bytes · guide', guide.length, 'bytes');

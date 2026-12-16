@@ -1,0 +1,105 @@
+<section class="tour" id="tour" aria-labelledby="tour-title">
+ <div class="wrap">
+  <div class="spread">
+   <h2 id="tour-title" data-ru="Загляните в группу">Try Corona</h2>
+   <p data-ru="Фотоклуб Afterglow планирует выезд. Напишите в чат или выберите снимок. Изменения останутся в этой вкладке.">Afterglow is planning a photo walk. Send a message or share a shot. Your changes stay in this tab.</p>
+  </div>
+  <noscript><p>Enable JavaScript to try the interactive tour. You can also <a href="@REPO@/releases/latest">download Corona</a> and run the local demo.</p></noscript>
+  <div class="tour-frame" data-view="chat">
+   <div class="tour-rail">
+    <div class="demo-group"><svg aria-hidden="true"><use href="#sun"/></svg>Afterglow</div>
+    <div id="tour-tabs" role="tablist"></div>
+    <div class="tour-profile"><span class="avatar person0">AP</span><span>Alex Park<small data-ru="Ваш профиль в демо">Your demo profile</small></span></div>
+   </div>
+   <section role="tabpanel" tabindex="0" id="demo"></section>
+  </div>
+  <div class="tour-caption">
+   <a class="arrow-link" id="tour-doc" href="docs/index.html#en/chat"><span>Read the Chat guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   <button id="restart" type="button" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span data-ru="Сбросить демо">Reset demo</span></button>
+  </div>
+  <div id="tour-status" role="status" class="sr"></div>
+ </div>
+</section>
+<section class="host" id="host" aria-labelledby="host-title">
+ <div class="wrap">
+  <div class="install">
+   <div>
+    <h2 id="host-title"><span data-ru="Установка Corona">Host Corona</span></h2>
+    <p data-ru="Сервер, веб-приложение и документация собраны в одном файле. Для доступа через интернет понадобится домен с HTTPS.">One executable contains the server, web app and guide. To connect across networks, use a domain with HTTPS.</p>
+    <a class="arrow-link" data-doc="host" href="docs/index.html#en/host"><span data-ru="Как установить">Deployment guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+   </div>
+   <div>
+    <div id="install-tabs" role="tablist"></div>
+    <div class="install-body" id="instructions" role="tabpanel">
+      <div class="terminal">
+       <div><span id="shell-name"></span><button type="button" id="copy-command"><svg aria-hidden="true"><use href="#copy"/></svg><span data-ru="Скопировать">Copy</span></button></div>
+       <pre tabindex="0"><code id="command"></code></pre>
+      </div>
+      <p class="note" id="install-note"></p>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="questions" aria-labelledby="questions-title">
+ <div class="wrap">
+  <div class="source-row">
+   <div><h2 id="questions-title" data-ru="Вопросы о Corona">Corona FAQ</h2>
+   <a class="button secondary" href="@REPO@/releases/latest" id="get-corona" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#download"/></svg><span data-ru="Скачать Corona">Download Corona</span></a></div>
+   <div>
+    <details>
+      <summary data-ru="Сколько стоит Corona?">What does Corona cost?</summary>
+      <p data-ru="Corona бесплатна. Код доступен по лицензии Apache 2.0. Если вы арендуете сервер или покупаете домен, эти расходы остаются за вами.">Corona is free to use and modify under Apache 2.0. You cover any costs for a domain and hosting.</p>
+      <a href="@REPO@/blob/main/LICENSE" data-ru="Условия лицензии">Read the license</a>
+    </details>
+    <details>
+      <summary data-ru="Что видит администратор?">Who can read my messages?</summary>
+      <p data-ru="Администратор сервера может читать сохранённые сообщения и открывать файлы. Участники группы видят историю переписки. Выбирайте сервер, которому доверяете.">The server operator can read stored messages and files. New members can see their group’s shared history. Choose a host you trust.</p>
+      <a data-doc="structure" href="docs/index.html#en/structure" data-ru="Архитектура и хранение данных">Architecture and storage</a>
+    </details>
+    <details>
+      <summary data-ru="Можно подключиться из другой сети?">Can I join from another network?</summary>
+      <p data-ru="Да. Откройте приглашение с адресом HTTPS. Если сеть блокирует прямые звонки, владелец сервера может настроить TURN.">Yes. Open an invitation with a reachable HTTPS address. If your network blocks direct calls, the server operator can enable a TURN relay.</p>
+      <a data-doc="relay" href="docs/index.html#en/relay" data-ru="Как настроить звонки">Set up calls</a>
+    </details>
+    <details>
+      <summary data-ru="Как открыть Corona на телефоне?">How do I use it on my phone?</summary>
+      <p data-ru="Откройте адрес вашего сервера в браузере телефона. Проекты для iOS и Android доступны на GitHub. Для установки приложения нужна подписанная сборка.">Open your server in a mobile browser. The iOS and Android projects are on GitHub if you want to build and sign the native apps.</p>
+      <a href="@REPO@/tree/main/ios">iOS</a><a href="@REPO@/tree/main/android">Android</a>
+    </details>
+    <details>
+      <summary data-ru="Какие сервисы можно подключить?">Which services can I connect?</summary>
+      <p data-ru="Подпишитесь на календарь группы, получайте уведомления GitHub в канале или подключите клиент MCP с доступом на чтение. Владелец группы может отозвать доступ.">Subscribe to your group calendar, route GitHub updates to a channel or use the read-only MCP connector. Group owners can revoke each connection.</p>
+      <a data-doc="connect" href="docs/index.html#en/connect" data-ru="Настроить интеграции">Set up integrations</a>
+    </details>
+   </div>
+  </div>
+ </div>
+</section>
+</main>
+<footer class="site-foot">
+ <div class="wrap">
+  <a class="wordmark" href="#top" aria-label="Corona"><svg aria-hidden="true"><use href="#sun"/></svg>Corona</a>
+  <div class="resources">
+   <a data-doc="start" href="docs/index.html#en/start" data-ru="Документация">Documentation</a>
+   <a data-doc="trace/message" href="docs/index.html#en/trace/message" data-ru="Схемы">Diagrams</a>
+   <a data-doc="api/sendMessage" href="docs/index.html#en/api/sendMessage" data-ru="Справочник API">API reference</a>
+   <a data-doc="checks" href="docs/index.html#en/checks" data-ru="Тесты и замеры">Measurements</a>
+  </div>
+  <div class="resources">
+   <a href="@REPO@">GitHub</a>
+   <a href="@REPO@/releases" data-ru="Версии">Releases</a>
+   <a href="@REPO@/blob/main/CONTRIBUTING.md" data-ru="Участие в проекте">Contributing</a>
+   <a href="@REPO@/blob/main/SECURITY.md" data-ru="Безопасность">Security</a>
+  </div>
+  <div class="legal"><a href="@REPO@/blob/main/LICENSE">Apache-2.0</a><a class="arrow-link" href="#top"><span data-ru="Наверх">Back to top</span><svg aria-hidden="true"><use href="#down"/></svg></a></div>
+ </div>
+</footer>
+<dialog id="downloads" aria-labelledby="download-title">
+ <div class="sheet-head"><h2 id="download-title" data-ru="Скачать Corona">Download Corona</h2><button class="dismiss" type="button" data-dismiss><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+ <div id="packages"></div>
+</dialog>
+<dialog id="preview" aria-labelledby="file-title">
+ <div class="sheet-head"><h2 id="file-title"></h2><button class="dismiss" type="button" data-dismiss><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+ <div id="file-body"></div>
+</dialog>
