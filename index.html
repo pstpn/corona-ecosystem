@@ -610,10 +610,21 @@ h1:lang(ru) {
   }
 }
 
+/* WebKit can select the nearest link when a long press starts on a canvas.
+   Keep the surrounding controls out of the selection during the gesture. */
 .field-art,
-.field-art canvas {
+.field-art *,
+.hero .actions,
+.hero .actions *,
+.site-head .brand,
+.site-head .brand *,
+:root[data-holding] .hero,
+:root[data-holding] .hero * {
+  -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-drag: none;
 }
 .field-art canvas,
 .field-art .fallback {
@@ -631,11 +642,6 @@ h1:lang(ru) {
   }
 }
 
-.brand,
-.hero [data-download] {
-  user-select: none;
-  -webkit-touch-callout: none;
-}
 .hero [data-download] {
   position: relative;
   isolation: isolate;
@@ -3408,6 +3414,7 @@ function lightMotion() {
   function begin(el, e) {
     const keyboard = e.type === 'keydown';
     if (held || (!keyboard && (e.button !== 0 || !e.isPrimary))) return;
+    if (el === host && e.cancelable) e.preventDefault();
     el.suppressClickUntil = 0;
     started = performance.now();
     held = true;
@@ -3422,6 +3429,9 @@ function lightMotion() {
     blendColor = 0.46;
     kick();
   }
+  document.addEventListener('selectstart', (e) => {
+    if (held && pointer !== null) e.preventDefault();
+  });
   for (const el of [host, one('.site-head .brand'), one('.hero [data-download]')]) {
     if (!el) continue;
     el.addEventListener('pointerdown', (e) => begin(el, e));
@@ -3430,7 +3440,7 @@ function lightMotion() {
     el.addEventListener('lostpointercapture', end);
     el.addEventListener('dragstart', (e) => e.preventDefault());
     el.addEventListener('contextmenu', (e) => {
-      if (held && owner === el) e.preventDefault();
+      if (el === host || (held && owner === el) || e.pointerType === 'touch') e.preventDefault();
     });
     if (el !== host) {
       el.setAttribute('aria-keyshortcuts', 'Space');
@@ -3477,7 +3487,10 @@ function lightMotion() {
     kick();
   }).observe(host);
   new ResizeObserver(kick).observe(host);
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) end();
+    else kick();
+  });
   document.addEventListener('site-color', kick);
   reduce.onchange = () => {
     paused = reduce.matches;
