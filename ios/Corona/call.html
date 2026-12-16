@@ -284,13 +284,23 @@
   margin: 17px auto 30px;
 }
 .rtc-orb {
-  width: clamp(78px, 17vh, 164px);
-  aspect-ratio: 1;
+  width: min(96%, 46vh, 360px);
+  height: clamp(124px, 26vh, 240px);
   flex-shrink: 0;
-  margin: 6px 0 42px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#b7c8ff 0deg 2deg, transparent 2.8deg 6deg);
-  mask-image: radial-gradient(closest-side, transparent 50%, black 51%);
+  margin: 0 auto 18px;
+  mix-blend-mode: screen;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: crosshair;
+}
+.rtc-orb canvas {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse closest-side, #000 65%, transparent);
 }
 .rtc-start {
   justify-content: center;
@@ -679,6 +689,110 @@
   width: 100%;
   margin-top: 12px;
 }
+
+/* Screens and cameras have independent lifetimes. Enlarge still covers
+   the whole stage, so neither of these grids creates a containing block. */
+.rtc-stage .rtc-faces,
+.rtc-stage .rtc-screens {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: inherit;
+}
+.rtc-stage[data-shares='0'] .rtc-screens {
+  display: none;
+}
+.rtc .rtc-stage[data-shares]:not([data-shares='0']) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) clamp(86px, 23%, 190px);
+}
+.rtc-stage .rtc-screens {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces {
+  grid-template-columns: repeat(var(--people, 1), minmax(0, 1fr));
+  justify-self: center;
+  width: 100%;
+  max-width: calc(var(--people, 1) * 295px);
+}
+.rtc-stage:is([data-shares='5'], [data-shares='6']):not(.rtc-stack) .rtc-screens {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage[data-shares='1'] .rtc-screens,
+.rtc-stage.rtc-stack[data-shares='2'] .rtc-screens {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage.rtc-stack:is([data-total='4'], [data-total='5'], [data-total='6']):not([data-shares='0']) {
+  grid-template-rows: minmax(0, 1fr) 32%;
+}
+.rtc-stage.rtc-stack:is([data-total='4'], [data-total='5'], [data-total='6']):not([data-shares='0'])
+  .rtc-faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage.rtc-stack[data-total='4']:not([data-shares='0']) .rtc-faces {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-screens .rtc-tile {
+  background: #07070b;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
+  font-size: clamp(13px, 2.2vh, 23px);
+  outline: none;
+  width: 2.4em;
+  height: 2.4em;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+  left: 6px;
+  bottom: 5px;
+  max-width: calc(100% - 12px);
+  border-radius: 6px;
+  padding: 2px 6px;
+  gap: 4px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label b {
+  font-size: 12px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: none;
+  border: none;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 8px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+  background: #0c0e18a6;
+  padding: 3px;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc-visible video {
+    transition: opacity 150ms ease-out;
+  }
+  .rtc .rtc-button {
+    transition:
+      scale 145ms ease-out,
+      background-color 140ms;
+  }
+  .rtc .rtc-button:active {
+    scale: 0.94;
+  }
+}
+
+.rtc-screens .rtc-tile .rtc-portrait {
+  background: #07070b;
+}
+.rtc-screens .rtc-visible .rtc-portrait {
+  display: none;
+}
 </style></head><body><div class="rtc"></div><script>'use strict';
 const lang = (() => {
   try {
@@ -690,6 +804,7 @@ const lang = (() => {
 document.documentElement.lang = lang;
 // Generated from locales/ru.json by scripts/locales.mjs.
 const translations = {
+  Related: 'Похожее',
   'A code alone has no address. Ask the host to copy the invite.':
     'В коде нет адреса сервера. Попросите владельца прислать приглашение целиком.',
   'A connection failed. Check whether the host has a TURN relay.':
@@ -1012,6 +1127,8 @@ const translations = {
     'Для возвращения понадобится новое приглашение. Сообщения и файлы останутся здесь.',
   'ms on the server.': 'мс на сервере.',
   '· Your demo data resets on server restart.': '· Данные демо сбрасываются при перезапуске.',
+  'Open this link through the same SSH tunnel. The new member can read group history.':
+    'Ссылка работает через тот же SSH-туннель. Новый участник увидит историю группы.',
   'Account settings': 'Настройки аккаунта',
   'Add to calendar (.ics)': 'В календарь (.ics)',
   'Address or meeting link': 'Адрес или ссылка на встречу',
@@ -1164,7 +1281,6 @@ const translations = {
   Products: 'Разделы',
   'Ready to join': 'Можно подключиться',
   Reconnect: 'Подключиться снова',
-  Related: 'По смыслу',
   'Remove member': 'Удалить участника',
   'Replying to': 'Ответ',
   Repository: 'Репозиторий',
@@ -1186,6 +1302,10 @@ const translations = {
   'Save invite file': 'Сохранить приглашение',
   'Scan in Corona': 'Сканируйте в Corona',
   'Scan in the Corona app': 'Сканируйте в приложении Corona',
+  Screen: 'Экран',
+  'Indexing related results…': 'Ищем похожие материалы…',
+  'Multilingual search is available on this server.': 'На сервере включён поиск по смыслу на разных языках.',
+  'Only word matches are available right now.': 'Сейчас работает только поиск по словам.',
   'Search messages': 'Поиск сообщений',
   'Search messages, files, people and events': 'Сообщения, файлы, люди и события',
   'Search this channel': 'Поиск в канале',
@@ -1245,6 +1365,409 @@ const translations = {
   '· You': '· Вы',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);
+
+const flame = [3.5, 4.2, 5.55, 1.2, 0.9, 0.4];
+function ringPalette() {
+  let down = false;
+  const spectrum = [
+    [0.4, 3.8, 8, 2.4, 0.15, 0],
+    [0.23, 6, 3.95, 1.9, 0.12, 0.9],
+    [3.1, 1.05, 7.85, 1.1, 0.98, 0],
+    [7.2, 1.05, 3.55, 0.14, 1.58, 1.28],
+  ];
+  const shade = [...flame];
+  let blendColor = 0;
+  return (now, started, dt, held, paused) => {
+    if (held) {
+      const u = paused ? 0 : Math.max(0, now - started) / 2350;
+      const i = Math.floor(u) % spectrum.length,
+        frac = u - Math.floor(u);
+      const v = frac * frac * (3 - 2 * frac);
+      if (!down) blendColor = 0.46;
+      blendColor = paused ? 1 : 1 - (1 - blendColor) * Math.exp(-dt * 12);
+      for (let k = 0; k < 6; k++)
+        shade[k] = spectrum[i][k] * (1 - v) + spectrum[(i + 1) % spectrum.length][k] * v;
+    } else blendColor = paused ? 0 : blendColor * Math.exp(-dt * 4.2);
+    down = held;
+    if (blendColor < 0.001) return flame;
+    return flame.map((c, k) => c + (shade[k] - c) * blendColor);
+  };
+}
+
+// A closed family of twisted filaments. One draw call traces the filaments,
+// another distributes bright, drifting embers around their paths.
+function makeLight(canvas, target = canvas, options = {}) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    powerPreference: 'low-power',
+  });
+  if (!gl) return options.poster ? null : drawFallback(canvas, target);
+  const program = (vertex, fragment) => {
+    const p = gl.createProgram();
+    for (const [kind, src] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ]) {
+      const s = gl.createShader(kind);
+      gl.shaderSource(s, '#version 300 es\nprecision highp float; precision highp int;\n' + src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    return p;
+  };
+  const filaments = program(
+    `
+ uniform float t,force,pulse,scale,ratio,lines;
+ uniform int sparks;
+ uniform vec2 center,tilt;
+ out float power;
+ float hash(float n){return fract(sin(mod(n,6523.0)*17.817)*17352.12);}
+ void main(){
+   bool ember=sparks==1;
+   float id=float(gl_InstanceID);
+   float n=float(gl_VertexID);
+   float seed=ember?mod(n,3201.)+floor(n/3201.)*39.12:id;
+   float s=ember?hash(seed+27.1):id/lines;
+   float a=6.2831853*(ember?hash(seed+11.)+t*(.018+.016*s):n/480.);
+   float g=hash(seed+19.);
+   float fuzz=hash(seed+3.)-.5;
+   float v=6.2831853*s+t*.42+.13*fuzz;
+   float b=a-.24*t;
+   float phase=v+2.*a+.65*sin(3.*b+v*.0)+.7*cos(b+.9*t);
+   float swell=.77+.28*sin(3.*a-.61*t+1.)+.19*sin(5.*a+.45*t)+.06*sin(9.*a-t);
+   float w=(.28-.13*force)*swell;
+   float r=.81+.055*sin(3.*b+.5)+.047*cos(2.*a+t*.4)+.036*sin(5.*a+t*.5);
+   r+=w*(.8*cos(phase)+.23*sin(phase*3.+4.*a+t)+.17*sin(phase*5.-3.*a-t));
+   r+=.025*sin(9.*a+v*6.+t)+.018*cos(13.*a+v*9.-t);
+   r+=fuzz*(.022+.14*pow(g,4.))+.012*sin(22.*a+v*10.+2.*t)*g;
+   float z=w*sin(phase)+.18*cos(2.*a-.5*t)+.06*sin(5.*a+v*4.+t);
+   float drift=fract(hash(seed+77.)+t*.078);
+   if(ember){
+    r+=pow(drift,3.)*(g-.28)*1.45+.06*fuzz;
+    z+=.58*fuzz*drift;
+   }
+   r*=1.-.17*force+.17*pulse*(ember?1.+drift:1.);
+   vec3 p=vec3(r*cos(a),r*sin(a),z);
+   float angle=.70+.085*sin(t*.4)+tilt.y*.16;
+   p.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p.yz;
+   p.x+=tilt.x*.45*p.z;
+   float spin=.165+.075*cos(.23*t)+tilt.x*.06;
+   p.xy=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*p.xy;
+   p.xy*=scale/(1.-.21*p.z);
+   gl_Position=vec4(center+p.xy*vec2(1./ratio,1.),0.,1.);
+   power=(.023+.019*sin(2.*v+3.*a-t)+.014*pow(g,8.))*(.75+.51*p.z);
+   if(ember){
+    power=(.04+.76*pow(hash(seed+2.),5.))*(1.-drift*.85);
+    gl_PointSize=1.+2.6*pow(hash(seed+1.),10.);
+   }
+   power*=1.+force*.9+pulse*.7;
+ }`,
+    `
+ in float power;
+ uniform int sparks;
+ out vec4 light;
+ void main(){
+   float a=power;
+   if(sparks==1)a*=1.-smoothstep(.15,.55,length(gl_PointCoord-.5));
+   light=vec4(a,0.,0.,1.);
+ }`
+  );
+  const tone = program(
+    `
+ out vec2 uv;
+ void main(){
+   uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+   gl_Position=vec4(uv*2.-1.,0.,1.);
+ }`,
+    `
+ uniform sampler2D ink;
+ uniform vec3 primary, secondary;
+ uniform float force,pulse;
+ in vec2 uv;
+ out vec4 color;
+ float level(float lod){return textureLod(ink,uv,lod).r;}
+ void main(){
+   float fine=level(0.);
+   float glow=level(2.2)*.49+level(4.1)*.52+level(5.8)*.57+level(7.7)*.55;
+   float x=fine*1.14+glow*.52;
+   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
+   vec3 c=1.-exp(-x*primary-x*x*secondary);
+   c+=glow*primary*.055;
+   c+=grain*(.018+.063*min(glow,1.));
+   // Fade the last samples at every edge, including the mipmapped glow.
+   vec2 rim=smoothstep(vec2(0.),vec2(.085,.12),min(uv,1.-uv));
+   color=vec4(c*(rim.x*rim.y),1.);
+ }`
+  );
+  const texture = gl.createTexture(),
+    buffer = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  const primary = gl.getUniformLocation(tone, 'primary'),
+    secondary = gl.getUniformLocation(tone, 'secondary');
+  const locations = {};
+  for (const key of ['lines', 't', 'force', 'pulse', 'tilt', 'center', 'scale', 'ratio', 'sparks'])
+    locations[key] = gl.getUniformLocation(filaments, key);
+  return (time, x, y, f, p, palette = flame) => {
+    const width = target.clientWidth,
+      height = canvas.clientHeight;
+    // The hero has extra canvas above and below its hit area. Keep the
+    // projection in the original coordinates when the viewport changes.
+    const viewHeight = target.clientHeight;
+    if (!width || !height || !viewHeight) return;
+    const d = Math.min(
+      devicePixelRatio || 1,
+      options.pixelRatio || 1.25,
+      Math.sqrt(1150000 / (width * height))
+    );
+    const W = Math.round(width * d),
+      H = Math.round(height * d),
+      ratio = W / H;
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+      gl.viewport(0, 0, W, H);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, W, H, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.useProgram(filaments);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(locations.t, time);
+    gl.uniform1f(locations.force, f);
+    gl.uniform1f(locations.pulse, p);
+    gl.uniform2f(locations.center, 0, 0.0);
+    gl.uniform2f(locations.tilt, x, y);
+    gl.uniform1f(locations.ratio, ratio);
+    const scale = options.scale
+      ? options.scale * Math.min(viewHeight, width)
+      : Math.min(viewHeight * 0.992, width * 0.84);
+    gl.uniform1f(locations.scale, scale / height);
+    const lines = Math.max(210, Math.min(665, Math.round(Math.min(width, viewHeight) * d * 1.01)));
+    gl.uniform1f(locations.lines, lines);
+    gl.uniform1i(locations.sparks, 0);
+    gl.drawArraysInstanced(gl.LINE_STRIP, 0, 481, lines);
+    gl.uniform1i(locations.sparks, 1);
+    gl.drawArrays(gl.POINTS, 0, Math.floor(lines * 44));
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.useProgram(tone);
+    gl.uniform3fv(primary, palette.slice(0, 3));
+    gl.uniform3fv(secondary, palette.slice(3));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+}
+
+// CPU path for systems without WebGL. Cache the harmonics of the circle
+// once, then rotate the three waves per strand instead of per sample.
+function drawFallback(canvas, target = canvas) {
+  const ctx = canvas.getContext('2d', { alpha: true });
+  const tau = Math.PI * 2;
+  const count = 140,
+    steps = 152;
+  const basis = Array.from({ length: steps }, (_, j) => {
+    const a = (tau * j) / steps;
+    return {
+      x: Math.cos(a),
+      y: Math.sin(a),
+      s2: Math.sin(2 * a),
+      c2: Math.cos(2 * a),
+      c3: Math.cos(3 * a),
+      s3: Math.sin(3 * a),
+      s7: Math.sin(7 * a),
+      c7: Math.cos(7 * a),
+    };
+  });
+  return (t, x, y, f, p, palette = flame) => {
+    const width = target.clientWidth,
+      height = target.clientHeight;
+    if (!width || !height || !ctx) return;
+    const density = Math.min(1, 640 / Math.max(width, height));
+    const w = Math.round(width * density),
+      h = Math.round(height * density);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(-0.165 - 0.075 * Math.cos(0.23 * t) - x * 0.06);
+    ctx.scale(1, 0.8 + y * 0.1);
+    ctx.globalCompositeOperation = 'lighter';
+    const radius = Math.min(w, h) * (1 - f * 0.22 + p * 0.17);
+    ctx.lineWidth = Math.max(0.68, density);
+    const rgb = palette.slice(0, 3).map((v) => Math.round(Math.min(255, 44 + 36 * v)));
+    ctx.strokeStyle = 'rgba(' + rgb.join(',') + ',' + (0.139 + f * 0.095) + ')';
+    for (let i = 0; i < count; i++) {
+      const v = (i * tau) / count;
+      const a = v + t * 0.3,
+        b = 4 * v - t * 0.6,
+        c = 8 * v + t;
+      const ca = 0.088 * Math.cos(a),
+        sa = 0.088 * Math.sin(a);
+      const cb = 0.055 * Math.cos(b),
+        sb = 0.055 * Math.sin(b);
+      const cc = 0.02 * Math.cos(c),
+        sc = 0.02 * Math.sin(c);
+      ctx.beginPath();
+      for (const q of basis) {
+        const r = radius * (0.347 + q.s2 * ca + q.c2 * sa + q.c3 * cb - q.s3 * sb + q.s7 * cc + q.c7 * sc);
+        ctx.lineTo(q.x * r, q.y * r);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+}
+
+// Use a single render loop per visible sculpture. A 2D renderer handles browsers without WebGL.
+function sculpture(host, options = {}) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const lightColor = ringPalette();
+  let started = 0;
+  let surface = document.createElement('canvas');
+  surface.setAttribute('aria-hidden', 'true');
+  host.prepend(surface);
+  let draw,
+    frame = 0,
+    last = 0,
+    elapsed = 0.48,
+    active = true;
+  let still = reduced.matches,
+    held = false,
+    power = 0,
+    flash = 0;
+  let ax = 0,
+    ay = 0,
+    x = 0,
+    y = 0;
+  try {
+    draw = makeLight(surface, host, options);
+  } catch {
+    const replacement = surface.cloneNode();
+    surface.replaceWith(replacement);
+    surface = replacement;
+    draw = drawFallback(surface, host);
+  }
+  function paint(now) {
+    frame = 0;
+    if (!active || document.hidden || !host.isConnected) return;
+    if (!options.lobby && document.querySelector('#rtc-window[open]')) return;
+    if (!still && now - last < 1000 / (options.fps || 26) - 1) return kick();
+    const dt = Math.min(0.067, Math.max((now - last) / 1000, 0));
+    last = now;
+    if (!still) {
+      const blend = 1 - Math.exp(-dt * 3.2);
+      power += ((held ? 1 : 0) - power) * blend;
+      elapsed += dt * (0.27 + power * 0.46);
+      flash *= Math.exp(-dt * 3.05);
+      x += (ax - x) * blend;
+      y += (ay - y) * blend;
+    }
+    draw(elapsed, x, y, power, flash, lightColor(now, started, dt, held, still));
+    if (!still) kick();
+  }
+  function kick() {
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+  const visible = new IntersectionObserver(([entry]) => {
+    active = entry.isIntersecting;
+    if (active) kick();
+  });
+  const resize = new ResizeObserver(kick);
+  visible.observe(host);
+  resize.observe(host);
+  const scope = new AbortController();
+  const on = (el, key, fn) => el.addEventListener(key, fn, { signal: scope.signal });
+  on(document, 'visibilitychange', () => {
+    if (document.hidden && held) mark(false);
+    else kick();
+  });
+  on(document, 'corona-resume', kick);
+  const mark = (v) => {
+    if (held === v) return;
+    if (v) started = performance.now();
+    held = v;
+    host.classList.toggle('holding', v);
+    if (!v) {
+      flash = power;
+      ax = ay = 0;
+    }
+    kick();
+  };
+  on(document, 'corona-pulse', () => {
+    if (!still) {
+      flash = 0.8;
+      kick();
+    }
+  });
+  on(surface, 'webglcontextlost', (e) => {
+    e.preventDefault();
+    cancelAnimationFrame(frame);
+    frame = 0;
+  });
+  on(surface, 'webglcontextrestored', () => {
+    draw = makeLight(surface, host, options);
+    kick();
+  });
+  on(reduced, 'change', () => {
+    still = reduced.matches;
+    kick();
+  });
+  on(host, 'pointermove', (e) => {
+    const r = host.getBoundingClientRect();
+    ax = (2 * (e.clientX - r.left)) / r.width - 1;
+    ay = (2 * (e.clientY - r.top)) / r.height - 1;
+  });
+  on(host, 'contextmenu', (e) => e.preventDefault());
+  on(document, 'selectstart', (e) => {
+    if (held) e.preventDefault();
+  });
+  on(host, 'pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (e.cancelable) e.preventDefault();
+    host.setPointerCapture(e.pointerId);
+    mark(true);
+  });
+  on(host, 'pointerup', (e) => {
+    if (!e.isPrimary) return;
+    if (held) mark(false);
+  });
+  on(host, 'pointercancel', (e) => {
+    if (e.isPrimary) mark(false);
+  });
+  on(window, 'blur', () => mark(false));
+  on(host, 'lostpointercapture', (e) => {
+    if (held && e.target === host) mark(false);
+  });
+  on(host, 'pointerleave', () => {
+    ax = ay = 0;
+  });
+  kick();
+  return {
+    destroy() {
+      cancelAnimationFrame(frame);
+      scope.abort();
+      resize.disconnect();
+      visible.disconnect();
+      surface.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      surface.remove();
+    },
+  };
+}
 
 // Shared by the browser and the two native call views. No media starts on page load.
 'use strict';
@@ -1306,10 +1829,53 @@ function coronaMetrics(report) {
       if (r.qualityLimitationReason === 'bandwidth') stats.limited = true;
       if (r.qualityLimitationReason === 'cpu') stats.cpu = true;
       stats.frames += r.framesEncoded || 0;
-      if (r.frameHeight) stats.height = r.frameHeight;
+      if (r.frameHeight) stats.height = Math.max(stats.height || 0, r.frameHeight);
     }
   }
   return stats;
+}
+
+// Keep the total outbound video budget bounded as participants join.
+// A text-heavy display keeps its resolution while the camera becomes a thumbnail.
+function coronaVideoPlan(links, tier, sharing, dual, saver) {
+  const saving = tier === 2;
+  const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
+  const cap = sharing
+    ? saving
+      ? 530000
+      : 1500000
+    : saving
+      ? saver
+        ? 300000
+        : 235000
+      : links > 2
+        ? 540000
+        : links === 2
+          ? 900000
+          : 1350000;
+  const total = Math.floor(
+    Math.min((saving ? 950000 : 2300000) / Math.max(1, links), cap) * (tier === 1 ? 0.66 : 1)
+  );
+  const camera = {
+    height: [standard, Math.min(standard, 450), 270][tier],
+    fps: [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier],
+    bitrate: total,
+    preference: tier > 0 ? 'maintain-framerate' : 'maintain-resolution',
+  };
+  if (!sharing) return { total, video: camera };
+  const display = {
+    height: [1080, 900, 720][tier],
+    fps: [14, 10, 6][tier],
+    bitrate: total,
+    preference: 'maintain-resolution',
+  };
+  if (!dual) return { total, video: display, display };
+  camera.bitrate = Math.floor(total * 0.25);
+  camera.height = camera.bitrate >= 260000 ? 360 : camera.bitrate >= 140000 ? 270 : 180;
+  camera.fps = saving ? 10 : links > 2 ? 12 : 16;
+  camera.preference = 'maintain-framerate';
+  display.bitrate -= camera.bitrate;
+  return { total, video: camera, display };
 }
 
 function coronaRoom(host, options) {
@@ -1341,7 +1907,7 @@ function coronaRoom(host, options) {
       <ul class="rtc-links"></ul>
       <button type="button" data-rtc="retry" hidden>${tr('Reconnect')}</button>
     </aside>
-    <div class="rtc-stage" data-total="0"></div>
+    <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
     <div class="rtc-lobby"><div class="rtc-orb" aria-hidden="true"></div>
       <h2>${tr('Join the conversation')}</h2><p></p><div class="rtc-start">
       <button data-rtc="audio">${glyph('mic')} ${tr('Audio only')}</button>
@@ -1374,6 +1940,17 @@ function coronaRoom(host, options) {
   const connections = new Map(),
     tiles = new Map(),
     hidden = new AbortController();
+  // Skip the illustration entirely when joining directly with a chosen mode.
+  // Stop drawing before requesting capture or creating any peer connections.
+  let lobby;
+  function showRing() {
+    if (typeof sculpture !== 'function') return;
+    requestAnimationFrame(() => {
+      if (!joining && !active && !destroyed && !lobby)
+        lobby = sculpture($('.rtc-orb'), { scale: 0.84, fps: 20, lobby: true });
+    });
+  }
+  showRing();
   const panel = $('.rtc-details'),
     trigger = button('details');
   let detailTimer,
@@ -1424,7 +2001,8 @@ function coronaRoom(host, options) {
             fields.push(
               tr('Loss') + ' ' + (loss * 100).toLocaleString(lang, { maximumFractionDigits: 1 }) + '%'
             );
-          if (stats.height && peer.sources.video?.track) fields.push('↑ ' + stats.height + 'p');
+          if (stats.height && (peer.sources.video?.track || peer.sources.display?.track))
+            fields.push('↑ ' + stats.height + 'p');
           metrics.textContent = fields.join(' · ');
           row.append(name, route);
           if (fields.length) row.append(metrics);
@@ -1475,7 +2053,7 @@ function coronaRoom(host, options) {
         try {
           const next = await capture(kind, select.value);
           if (!next) return;
-          if (!active || track !== (kind === 'audio' ? audio : camera) || (kind === 'video' && screen)) {
+          if (!active || track !== (kind === 'audio' ? audio : camera)) {
             next.stop();
             return;
           }
@@ -1531,7 +2109,9 @@ function coronaRoom(host, options) {
     updateState();
     refreshStats();
   };
-  const stage = $('.rtc-stage');
+  const stage = $('.rtc-stage'),
+    screens = $('.rtc-screens'),
+    faces = $('.rtc-faces');
   // Embedded browser windows can report a different aspect ratio from the
   // actual video area, especially after rotation or a permission dialog.
   const adjustGrid = () => {
@@ -1597,8 +2177,7 @@ function coronaRoom(host, options) {
     toggle('mic', m.mic ? tr('Mute microphone') : tr('Turn on microphone'), m.mic);
     toggle('camera', m.camera ? tr('Turn off camera') : tr('Turn on camera'), m.camera);
     toggle('display', m.screen ? tr('Stop sharing') : tr('Share screen'), m.screen, false);
-    button('camera').disabled = m.screen;
-    button('flip').hidden = !m.camera || m.screen || (!native && !matchMedia('(pointer:coarse)').matches);
+    button('flip').hidden = !m.camera || (!native && !matchMedia('(pointer:coarse)').matches);
   }
   function updateState() {
     if (!session || destroyed) return;
@@ -1666,56 +2245,92 @@ function coronaRoom(host, options) {
       view.classList.toggle('rtc-speaking', volume > 0.13);
     }
   }
+  function updateLayout() {
+    stage.dataset.shares = screens.childElementCount;
+    faces.style.setProperty('--people', String(Math.max(1, faces.childElementCount)));
+  }
+  function removeTile(key) {
+    const view = tiles.get(key);
+    if (!view) return;
+    const restore = featured === view;
+    const hadFocus = view.contains(document.activeElement);
+    view.querySelector('video').srcObject = null;
+    view.remove();
+    tiles.delete(key);
+    if (restore) showTile(null);
+    if (hadFocus) button('mic').focus({ preventScroll: true });
+    updateLayout();
+  }
   function tile(info) {
-    let view = tiles.get(info.id);
     const local = info.id === session.peer;
-    if (!view) {
-      view = document.createElement('section');
-      view.className = 'rtc-tile';
-      view.dataset.peer = info.id;
-      view.innerHTML =
-        '<div class="rtc-portrait"><span></span></div><video autoplay playsinline></video><div class="rtc-label"><b></b><span></span></div><button type="button" class="rtc-focus"></button>';
-      view.querySelector('video').muted = local;
-      const letters = info.name
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((p) => Array.from(p)[0])
-        .join('')
-        .toUpperCase();
-      view.querySelector('.rtc-portrait span').textContent = letters;
-      view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
-      view.querySelector('.rtc-label b').textContent = local ? info.name + ' ' + tr('· You') : info.name;
-      view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
-      tiles.set(info.id, view);
-      stage.append(view);
-      showTile(featured);
-    }
     const status = local ? media() : info;
-    view.querySelector('.rtc-label span').innerHTML = status.mic ? '' : glyph('mic', true);
-    view.classList.toggle('rtc-muted', !status.mic);
-    view.classList.toggle('rtc-casting', status.screen);
-    view.classList.toggle('rtc-mirror', local && facing === 'user' && !status.screen);
-    const video = view.querySelector('video');
+    const peer = connections.get(info.id);
+    // Older clients send the screen in the camera slot. Modern links
+    // have a second, silent stream with its own lifetime and focus button.
+    const separate = local || peer?.split;
+    const presented = separate && status.screen;
+    const cameraView = streamTile(info, local, false);
+    const legacy = !separate && status.screen;
+    const muted = !status.mic;
+    const label = cameraView.querySelector('.rtc-label span');
+    if (cameraView.classList.contains('rtc-muted') !== muted) {
+      label.innerHTML = muted ? glyph('mic', true) : '';
+      cameraView.classList.toggle('rtc-muted', muted);
+    }
+    cameraView.classList.toggle('rtc-casting', !!legacy);
+    cameraView.classList.toggle('rtc-mirror', local && facing === 'user');
     if (local) {
       if (audio) meter(info.id, audio);
       else {
         dropMeter(info.id);
-        view.style.setProperty('--level', 0);
-        view.classList.remove('rtc-speaking');
+        cameraView.style.setProperty('--level', 0);
+        cameraView.classList.remove('rtc-speaking');
       }
-      const track = live(screen) ? screen : camera;
-      if (track && video.srcObject?.getVideoTracks()[0] !== track) {
-        video.srcObject = new MediaStream([track]);
-        play(video);
-      }
-      if (!track) video.srcObject = null;
     }
-    const track = video.srcObject?.getVideoTracks()[0];
-    const visible = (status.camera || status.screen) && track?.readyState === 'live' && !track.muted;
-    view.classList.toggle('rtc-visible', !!visible);
-    if (featured === view && !status.camera && !status.screen) showTile(null);
+    connectTile(cameraView, local, local ? camera : peer?.remote, status.camera || legacy);
+    if (presented) {
+      const shared = streamTile(info, local, true);
+      connectTile(shared, local, local ? screen : peer?.display, true);
+    } else removeTile('screen:' + info.id);
+  }
+  function streamTile(info, local, display) {
+    const key = (display ? 'screen:' : '') + info.id;
+    if (tiles.has(key)) return tiles.get(key);
+    const view = document.createElement('section');
+    view.className = 'rtc-tile' + (display ? ' rtc-casting' : '');
+    view.dataset.peer = info.id;
+    view.innerHTML =
+      '<div class="rtc-portrait"><span></span></div><video autoplay playsinline></video><div class="rtc-label"><b></b><span></span></div><button type="button" class="rtc-focus"></button>';
+    view.querySelector('video').muted = local || display;
+    const letters = info.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => Array.from(p)[0])
+      .join('')
+      .toUpperCase();
+    view.querySelector('.rtc-portrait span').textContent = letters;
+    view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
+    const who = local ? info.name + ' ' + tr('· You') : info.name;
+    view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
+    view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
+    tiles.set(key, view);
+    (display ? screens : faces).append(view);
+    updateLayout();
+    showTile(featured);
     return view;
+  }
+  function connectTile(view, local, input, enabled) {
+    const video = view.querySelector('video');
+    const source = local ? video.srcObject?.getVideoTracks()[0] : video.srcObject;
+    if (input !== source) {
+      video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
+      if (input) play(video);
+    } else if (input && video.paused && (enabled || !video.muted)) play(video);
+    const track = video.srcObject?.getVideoTracks()[0];
+    const visible = enabled && track?.readyState === 'live' && !track.muted;
+    view.classList.toggle('rtc-visible', !!visible);
+    if (featured === view && !enabled) showTile(null);
   }
   function release(peer) {
     peer.closed = true;
@@ -1728,13 +2343,15 @@ function coronaRoom(host, options) {
         null;
     peer.pc.close();
     connections.delete(peer.id);
-    const view = tiles.get(peer.id);
-    if (view) {
-      view.querySelector('video').srcObject = null;
-      view.remove();
-      tiles.delete(peer.id);
-      if (featured === view) showTile(null);
-    }
+    removeTile('screen:' + peer.id);
+    removeTile(peer.id);
+  }
+  function slot(peer, transceiver) {
+    const kind = transceiver.receiver.track.kind;
+    if (kind !== 'video') return kind;
+    const video = peer.pc.getTransceivers().filter((t) => t.receiver.track.kind === 'video');
+    if (transceiver === video[0]) return 'video';
+    return peer.split && transceiver === video[1] ? 'display' : null;
   }
   // The participant with the smaller random ID is the sole offerer. Both
   // directions reserve audio and video before the first answer, avoiding
@@ -1750,7 +2367,10 @@ function coronaRoom(host, options) {
       pc,
       id: other.id,
       remote,
+      display: new MediaStream(),
+      split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
       sources: {},
+      profiles: {},
       ice: [],
       leader: session.peer < other.id,
       closed: false,
@@ -1759,18 +2379,18 @@ function coronaRoom(host, options) {
       nextTry: 0,
     };
     connections.set(other.id, peer);
-    const view = tile(other),
-      video = view.querySelector('video');
-    video.srcObject = remote;
-    pc.ontrack = ({ track }) => {
-      if (!remote.getTracks().includes(track)) remote.addTrack(track);
-      if (track.kind === 'audio') meter(other.id, track);
+    tile(other);
+    pc.ontrack = ({ track, transceiver }) => {
+      const role = slot(peer, transceiver);
+      if (!role || peer.closed) return;
+      const stream = role === 'display' ? peer.display : peer.remote;
+      for (const old of stream.getTracks())
+        if (old.kind === track.kind && old !== track) stream.removeTrack(old);
+      if (!stream.getTracks().includes(track)) stream.addTrack(track);
+      if (role === 'audio') meter(other.id, track);
       const sync = () => {
         const info = peers.find((x) => x.id === peer.id);
-        if (info && !destroyed && !peer.closed) {
-          tile(info);
-          play(video);
-        }
+        if (info && !destroyed && !peer.closed) tile(info);
       };
       track.onunmute = track.onmute = track.onended = sync;
       sync();
@@ -1848,6 +2468,7 @@ function coronaRoom(host, options) {
     if (peer.leader) {
       for (const kind of ['audio', 'video'])
         peer.sources[kind] = pc.addTransceiver(kind, { direction: 'sendrecv' }).sender;
+      if (peer.split) peer.sources.display = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
       queue(peer, () => offer(peer, false));
     }
     return peer;
@@ -1868,37 +2489,8 @@ function coronaRoom(host, options) {
     capturePreset = '';
   button('saver').setAttribute('aria-pressed', String(saver));
   function limits(peer, baseline = false) {
-    const links = Math.max(1, connections.size);
     const tier = baseline ? 0 : saver ? 2 : peer.tier || 0;
-    const saving = tier === 2;
-    const sharing = !!screen;
-    const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
-    const height = sharing ? [1080, 900, 720][tier] : [standard, Math.min(standard, 450), 270][tier];
-    const fps = sharing ? [14, 10, 6][tier] : [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier];
-    const bitrate = Math.floor(
-      Math.min(
-        (saving ? 950000 : 2300000) / links,
-        sharing
-          ? saving
-            ? 530000
-            : 1500000
-          : saving
-            ? saver
-              ? 300000
-              : 235000
-            : links > 2
-              ? 540000
-              : links === 2
-                ? 900000
-                : 1350000
-      )
-    );
-    return {
-      height,
-      fps,
-      bitrate: tier === 1 ? Math.floor(bitrate * 0.66) : bitrate,
-      preference: !sharing && tier > 0 ? 'maintain-framerate' : 'maintain-resolution',
-    };
+    return coronaVideoPlan(connections.size, tier, !!screen, peer.split && !!camera, saver);
   }
   async function tune(peer) {
     if (!active || peer.closed || peer.pc.signalingState !== 'stable') return;
@@ -1914,14 +2506,20 @@ function coronaRoom(host, options) {
         }
       } catch {}
     }
-    const sender = peer.sources.video;
-    const track = sender?.track;
-    if (!track || !sender.setParameters || !sender.getParameters) return;
-    const { height, fps, bitrate, preference } = limits(peer);
+    const plan = limits(peer);
+    for (const role of ['video', 'display']) {
+      const sender = peer.sources[role];
+      if (!sender?.track || !plan[role]) continue;
+      await tuneSender(peer, role, sender, plan[role]);
+    }
+  }
+  async function tuneSender(peer, role, sender, { height, fps, bitrate, preference }) {
+    const track = sender.track;
+    if (!sender.setParameters || !sender.getParameters) return;
     const input = track.getSettings?.() || {};
     const scale = Math.max(1, Math.min(input.height || height, input.width || height) / height);
     const signature = [track.id, bitrate, fps, scale, preference].join('/');
-    if (peer.profile === signature) return;
+    if (peer.profiles[role] === signature) return;
     try {
       const current = sender.getParameters();
       if (!current.encodings?.length) return;
@@ -1932,7 +2530,7 @@ function coronaRoom(host, options) {
       }
       current.degradationPreference = preference;
       await sender.setParameters(current);
-      peer.profile = signature;
+      peer.profiles[role] = signature;
     } catch {
       // Some WebViews expose the encodings but reject scaling or frame-rate changes.
       try {
@@ -1940,14 +2538,14 @@ function coronaRoom(host, options) {
         if (params.encodings?.length) {
           for (const row of params.encodings) row.maxBitrate = bitrate;
           await sender.setParameters(params);
-          peer.profile = signature;
+          peer.profiles[role] = signature;
         }
       } catch {}
     }
   }
   function rebalance() {
     if (!active) return;
-    const profile = [saver, Math.min(3, connections.size), camera?.id].join('/');
+    const profile = [saver, !!screen, Math.min(3, connections.size), camera?.id].join('/');
     if (camera && capturePreset !== profile) {
       capturePreset = profile;
       const constraints = videoConstraints();
@@ -1963,14 +2561,24 @@ function coronaRoom(host, options) {
     for (const peer of connections.values()) queue(peer, () => tune(peer));
   }
   async function sample(peer) {
-    if (peer.sampling || peer.closed || !active || !peer.sources.video?.track || saver) return;
-    const track = peer.sources.video.track;
+    if (peer.sampling || peer.closed || !active || saver) return;
+    const track = peer.sources.video?.track,
+      display = peer.sources.display?.track;
+    if (!track && !display) return;
     peer.sampling = true;
     try {
       const stats = coronaMetrics(await peer.pc.getStats());
-      if (!active || saver || peer.closed || peer.sources.video?.track !== track || !stats.frames) return;
-      if (coronaQualityStep(peer, stats, limits(peer, true).bitrate, limits(peer).bitrate)) {
-        peer.profile = '';
+      if (
+        !active ||
+        saver ||
+        peer.closed ||
+        peer.sources.video?.track !== track ||
+        peer.sources.display?.track !== display ||
+        !stats.frames
+      )
+        return;
+      if (coronaQualityStep(peer, stats, limits(peer, true).total, limits(peer).total)) {
+        peer.profiles = {};
         queue(peer, () => tune(peer));
       }
     } catch {
@@ -1980,11 +2588,19 @@ function coronaRoom(host, options) {
   }
   async function bind(peer) {
     for (const transceiver of peer.pc.getTransceivers()) {
-      const kind = transceiver.receiver.track.kind;
-      transceiver.direction = 'sendrecv';
+      const kind = slot(peer, transceiver);
+      if (!kind) {
+        transceiver.direction = 'inactive';
+        continue;
+      }
+      if (transceiver.direction !== 'sendrecv') transceiver.direction = 'sendrecv';
       peer.sources[kind] = transceiver.sender;
-      const source = kind === 'audio' ? audio : screen || camera;
-      if (transceiver.sender.track !== source) await transceiver.sender.replaceTrack(source);
+      const source =
+        kind === 'audio' ? audio : kind === 'display' ? screen : peer.split ? camera : screen || camera;
+      if (transceiver.sender.track !== source) {
+        await transceiver.sender.replaceTrack(source);
+        delete peer.profiles[kind];
+      }
     }
   }
   async function offer(peer, restart) {
@@ -2098,9 +2714,16 @@ function coronaRoom(host, options) {
     channelCount: { ideal: 1 },
   };
   const videoConstraints = () => ({
-    width: { ideal: saver ? 480 : connections.size > 2 ? 640 : connections.size === 2 ? 960 : 1280 },
-    height: { ideal: saver ? 270 : connections.size > 2 ? 360 : connections.size === 2 ? 540 : 720 },
-    frameRate: { ideal: saver ? 14 : connections.size > 2 ? 18 : 24, max: saver ? 16 : 30 },
+    width: {
+      ideal: saver ? 480 : screen || connections.size > 2 ? 640 : connections.size === 2 ? 960 : 1280,
+    },
+    height: {
+      ideal: saver ? 270 : screen || connections.size > 2 ? 360 : connections.size === 2 ? 540 : 720,
+    },
+    frameRate: {
+      ideal: saver ? 14 : screen ? 16 : connections.size > 2 ? 18 : 24,
+      max: saver ? 16 : screen ? 18 : 30,
+    },
     facingMode: { ideal: facing },
   });
   async function capture(kind, deviceId) {
@@ -2127,6 +2750,8 @@ function coronaRoom(host, options) {
   async function join(mode) {
     if (active || joining || destroyed) return;
     joining = true;
+    lobby?.destroy();
+    lobby = null;
     $('.rtc-state').textContent = tr('Connecting…');
     try {
       if (!analyzerContext)
@@ -2157,7 +2782,7 @@ function coronaRoom(host, options) {
         } catch {}
       } else if (mode === 'audio') audio = await capture('audio');
       if (destroyed) return;
-      session = await send('join', { device, ...media() });
+      session = await send('join', { device, splitVideo: true, ...media() });
       if (destroyed) {
         send('leave').catch(() => {});
         return;
@@ -2194,31 +2819,28 @@ function coronaRoom(host, options) {
       if (active) leave(tr('Call ended.'));
     } finally {
       joining = false;
+      if (!destroyed && !active) showRing();
     }
   }
+  let lastMedia = Promise.resolve();
   async function publish() {
     if (!active) return;
-    const tasks = [];
-    for (const peer of connections.values())
-      tasks.push(
-        queue(peer, async () => {
-          if (peer.sources.audio && peer.sources.audio.track !== audio)
-            await peer.sources.audio.replaceTrack(audio);
-          if (peer.sources.video && peer.sources.video.track !== (screen || camera))
-            await peer.sources.video.replaceTrack(screen || camera);
-        })
-      );
+    const tasks = [...connections.values()].map((peer) => queue(peer, () => bind(peer)));
     setButtons();
     if (!panel.hidden) refreshDevices();
     const me = peers.find((info) => info.id === session.peer);
     if (me) tile(me);
     await Promise.all(tasks);
     rebalance();
-    await send('media', media());
+    // Serialize roster writes so a slow picker or an ended event cannot
+    // restore an older screen flag after the user has stopped presenting.
+    lastMedia = lastMedia.catch(() => {}).then(() => (active ? send('media', media()) : undefined));
+    await lastMedia;
   }
   function leave(reason = '', beacon = false) {
     if (destroyed) return;
     destroyed = true;
+    lobby?.destroy();
     active = false;
     layout?.disconnect();
     hidden.abort();
@@ -2248,7 +2870,7 @@ function coronaRoom(host, options) {
       saver = !saver;
       for (const peer of connections.values()) {
         peer.bad = peer.good = peer.tier = 0;
-        peer.profile = '';
+        peer.profiles = {};
       }
       button('saver').setAttribute('aria-pressed', String(saver));
       tell(saver ? tr('Data saver on') : tr('Automatic video quality'));
@@ -2308,11 +2930,6 @@ function coronaRoom(host, options) {
           try {
             screen.contentHint = 'detail';
           } catch {}
-        if (camera) {
-          camera.onended = null;
-          camera.stop();
-          camera = null;
-        }
       }
     }
     await publish();

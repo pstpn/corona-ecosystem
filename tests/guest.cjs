@@ -128,6 +128,23 @@ const post = async (p, url, data = {}) => {
     await b.fill('[name=name]', 'Other Space');
     await b.click('.submit');
     await b.getByRole('heading', { name: 'Other Space' }).waitFor();
+    await a.addInitScript(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const card = document.createElement('canvas');
+        card.width = 800;
+        card.height = 450;
+        const ctx = card.getContext('2d');
+        const stream = card.captureStream(10);
+        const timer = setInterval(() => {
+          if (!stream.active) return clearInterval(timer);
+          ctx.fillStyle = '#2950bd';
+          ctx.fillRect(0, 0, 800, 450);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect((Date.now() / 8) % 760, 210, 40, 30);
+        }, 100);
+        return stream;
+      };
+    });
     await a.goto(host + '/chat?space=1&room=1');
     await a.click('[data-action=video]');
     await b.waitForSelector('#callbar:not([hidden])');
@@ -158,6 +175,22 @@ const post = async (p, url, data = {}) => {
     console.log(engine, 'received', JSON.stringify(inbound));
     assert(inbound.some((v) => v[0] === 'video' && v[2] > 0));
     assert(inbound.some((v) => v[0] === 'audio' && v[1] > 0));
+    await a.click('[data-rtc=display]');
+    await b.waitForFunction(
+      async () => {
+        const pc = window.sessions.find((link) => link.connectionState === 'connected');
+        if (!pc) return false;
+        const decoded = [...(await pc.getStats()).values()].filter(
+          (v) => v.type === 'inbound-rtp' && (v.kind || v.mediaType) === 'video' && v.framesDecoded > 1
+        );
+        return decoded.length === 2 && document.querySelectorAll('.rtc-visible').length === 2;
+      },
+      null,
+      { timeout: 20000 }
+    );
+    await a.click('[data-rtc=display]');
+    await b.waitForSelector('.rtc-stage[data-shares="0"] .rtc-faces .rtc-visible');
+    console.log(engine, 'decoded separate camera and screen tracks.');
     await b.click('[data-rtc=leave]');
     await a.click('[data-rtc=leave]');
     await b.click('[data-nav=chat]');

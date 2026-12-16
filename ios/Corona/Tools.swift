@@ -6,7 +6,8 @@ struct Spaces: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
         if let g = h.group {
-          Glow().frame(height: 172).accessibilityHidden(true)
+          Glow(active: h.tab == 0 && h.call == nil && h.sheet == nil && !h.find).frame(height: 172).accessibilityHidden(
+            true)
           VStack(alignment: .leading, spacing: 10) {
             Text(g.space.name).font(.largeTitle.weight(.medium)).tracking(-1.1)
             if !g.space.about.isEmpty { Text(g.space.about).foregroundStyle(Color.quiet) }
@@ -269,6 +270,7 @@ struct Votes: View {
   }
   var choices: some View {
     ForEach(["going", "maybe", "declined"], id: \.self) { value in
+      let tint = value == "going" ? Color.fern : value == "maybe" ? Color(red: 1, green: 0.82, blue: 0.55) : Color.bloom
       Button {
         h.run {
           try await h.api.send(h.base + "/events/\(item.id)/rsvp", ["status": value])
@@ -277,8 +279,8 @@ struct Votes: View {
       } label: {
         Text(value == "going" ? localCopy("Going") : value == "maybe" ? localCopy("Maybe") : localCopy("Can’t go"))
           .font(.subheadline.bold()).fixedSize().padding(.horizontal, 15).frame(minHeight: 44)
-          .foregroundStyle(answer == value ? Color.coal : Color.white)
-          .background(answer == value ? Color.bloom : Color.raised, in: Capsule())
+          .foregroundStyle(answer == value ? Color.coal : tint)
+          .background(answer == value ? tint : Color.raised, in: Capsule())
       }.buttonStyle(.plain).accessibilityAddTraits(answer == value ? .isSelected : [])
     }
   }

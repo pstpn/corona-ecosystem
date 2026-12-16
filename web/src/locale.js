@@ -9,6 +9,7 @@ const lang = (() => {
 document.documentElement.lang = lang;
 // Generated from locales/ru.json by scripts/locales.mjs.
 const translations = {
+  Related: 'Похожее',
   'A code alone has no address. Ask the host to copy the invite.':
     'В коде нет адреса сервера. Попросите владельца прислать приглашение целиком.',
   'A connection failed. Check whether the host has a TURN relay.':
@@ -331,6 +332,8 @@ const translations = {
     'Для возвращения понадобится новое приглашение. Сообщения и файлы останутся здесь.',
   'ms on the server.': 'мс на сервере.',
   '· Your demo data resets on server restart.': '· Данные демо сбрасываются при перезапуске.',
+  'Open this link through the same SSH tunnel. The new member can read group history.':
+    'Ссылка работает через тот же SSH-туннель. Новый участник увидит историю группы.',
   'Account settings': 'Настройки аккаунта',
   'Add to calendar (.ics)': 'В календарь (.ics)',
   'Address or meeting link': 'Адрес или ссылка на встречу',
@@ -483,7 +486,6 @@ const translations = {
   Products: 'Разделы',
   'Ready to join': 'Можно подключиться',
   Reconnect: 'Подключиться снова',
-  Related: 'По смыслу',
   'Remove member': 'Удалить участника',
   'Replying to': 'Ответ',
   Repository: 'Репозиторий',
@@ -505,6 +507,10 @@ const translations = {
   'Save invite file': 'Сохранить приглашение',
   'Scan in Corona': 'Сканируйте в Corona',
   'Scan in the Corona app': 'Сканируйте в приложении Corona',
+  Screen: 'Экран',
+  'Indexing related results…': 'Ищем похожие материалы…',
+  'Multilingual search is available on this server.': 'На сервере включён поиск по смыслу на разных языках.',
+  'Only word matches are available right now.': 'Сейчас работает только поиск по словам.',
   'Search messages': 'Поиск сообщений',
   'Search messages, files, people and events': 'Сообщения, файлы, люди и события',
   'Search this channel': 'Поиск в канале',

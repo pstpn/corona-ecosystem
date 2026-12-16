@@ -1,15 +1,14 @@
 package org.pstpn.corona
 
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +37,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.math.*
-import kotlinx.coroutines.delay
 
 val Coal = Color(0xFF09090E)
 val Pearl = Color(0xFFE5E9F4)
@@ -159,98 +157,6 @@ fun Brand() {
 }
 
 @Composable
-fun Glow(height: Int = 218, ink: Color = Pearl) {
-    val ctx = LocalContext.current
-    val reduced = remember {
-        Settings.Global.getFloat(
-            ctx.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
-    val time = remember { mutableDoubleStateOf(.1) }
-    val path = remember { Path() }
-    val paint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
-        }
-    }
-    LaunchedEffect(reduced) {
-        if (!reduced) {
-            val start = withFrameNanos { it }
-            while (true) {
-                withFrameNanos { time.doubleValue = (it - start) * .00000000042 }
-                delay(28)
-            }
-        }
-    }
-    Canvas(Modifier.fillMaxWidth().height(height.dp).clipToBounds()) {
-        val t = time.doubleValue
-        val scale = min(size.width * .39, size.height * .47)
-        val tilt = .6 + .1 * sin(t * .4)
-        val canvas = drawContext.canvas.nativeCanvas
-        drawCircle(
-            brush =
-                Brush.radialGradient(
-                    listOf(Color.Transparent, ink.copy(alpha = .135f), Color.Transparent),
-                    center,
-                    scale.toFloat() * 1.14f,
-                ),
-            radius = scale.toFloat() * 1.14f,
-        )
-        repeat(177) { i ->
-            path.rewind()
-            val v = i * 2 * PI / 177 + t * .42
-            val fuzz = sin(i * 239.03)
-            for (j in 0..155) {
-                val a = j * 2 * PI / 155
-                val b = a - .24 * t
-                val wave = v + 2 * a + .65 * sin(3 * b) + .7 * cos(b + .9 * t)
-                val w = .28 * (.77 + .28 * sin(3 * a - .61 * t + 1) + .19 * sin(5 * a + .45 * t))
-                var r =
-                    .81 +
-                        .055 * sin(3 * b + .5) +
-                        .047 * cos(2 * a + t * .4) +
-                        .036 * sin(5 * a + t * .5)
-                r +=
-                    w *
-                        (.8 * cos(wave) +
-                            .23 * sin(3 * wave + 4 * a + t) +
-                            .17 * sin(5 * wave - 3 * a - t))
-                r += .025 * sin(9 * a + 6 * v + t) + .018 * cos(13 * a + 9 * v - t) + .014 * fuzz
-                val z = w * sin(wave) + .18 * cos(2 * a - .5 * t) + .06 * sin(5 * a + v * 4 + t)
-                val xx = r * cos(a)
-                val yy = r * sin(a) * cos(tilt) - z * sin(tilt)
-                val k = scale / (1 - .21 * (r * sin(a) * sin(tilt) + z * cos(tilt)))
-                val x = (center.x + (.899 * xx - .438 * yy) * k).toFloat()
-                val y = (center.y - (.438 * xx + .899 * yy) * k).toFloat()
-                if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                if (j % 17 == 0 && i % 4 == 0)
-                    drawCircle(
-                        ink.copy(alpha = .68f),
-                        .49.dp.toPx(),
-                        Offset(
-                            x + fuzz.toFloat() * 22.dp.toPx(),
-                            y + sin(v + 14 * a + t).toFloat() * 21.dp.toPx(),
-                        ),
-                    )
-            }
-            paint.strokeWidth = .65.dp.toPx()
-            if (ink == Pearl)
-                paint.setARGB((37 + 13 * fuzz).toInt(), (169 + 18 * sin(4 * v)).toInt(), 193, 244)
-            else paint.setARGB((48 + 14 * fuzz).toInt(), 91, (115 + 23 * sin(4 * v)).toInt(), 255)
-            canvas.drawPath(path, paint)
-            if (i % 3 == 0) {
-                paint.strokeWidth = 4.dp.toPx()
-                if (ink == Pearl) paint.setARGB(6, 124, 152, 206) else paint.setARGB(9, 47, 70, 224)
-                canvas.drawPath(path, paint)
-            }
-        }
-    }
-}
-
-@Composable
 fun Face(value: String, id: Long, size: Int = 36) {
     val tint = tones[(id % 6).toInt()]
     Box(
@@ -295,11 +201,22 @@ fun Field(
 
 @Composable
 fun Primary(label: String, ready: Boolean = true, tap: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (pressed) .976f else 1f,
+        spring(dampingRatio = .84f, stiffness = 710f),
+        label = "Press",
+    )
     Button(
+        interactionSource = interaction,
         onClick = tap,
         enabled = ready,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        },
     ) {
         Text(label, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))
@@ -675,14 +592,24 @@ fun Workspace(h: Hub) {
                     ) {
                         Box(Modifier.widthIn(max = 780.dp).fillMaxSize()) {
                             if (h.space.id == 0L) Empty(h)
-                            else
-                                when (h.tab) {
+                            else AnimatedContent(
+                                targetState = h.tab,
+                                transitionSpec = {
+                                    val sign = if (targetState > initialState) 1 else -1
+                                    (fadeIn(tween(130)) + slideInHorizontally(tween(165)) {
+                                        sign * it / 40
+                                    }) togetherWith fadeOut(tween(85))
+                                },
+                                label = "Product",
+                            ) { selected ->
+                                when (selected) {
                                     0 -> Spaces(h)
                                     1 -> Chat(h)
                                     2 -> Drive(h)
                                     3 -> Events(h)
                                     else -> Calls(h)
                                 }
+                            }
                         }
                     }
                     if (!wide && !keyboard)

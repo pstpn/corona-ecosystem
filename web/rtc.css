@@ -284,13 +284,23 @@
   margin: 17px auto 30px;
 }
 .rtc-orb {
-  width: clamp(78px, 17vh, 164px);
-  aspect-ratio: 1;
+  width: min(96%, 46vh, 360px);
+  height: clamp(124px, 26vh, 240px);
   flex-shrink: 0;
-  margin: 6px 0 42px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#b7c8ff 0deg 2deg, transparent 2.8deg 6deg);
-  mask-image: radial-gradient(closest-side, transparent 50%, black 51%);
+  margin: 0 auto 18px;
+  mix-blend-mode: screen;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: crosshair;
+}
+.rtc-orb canvas {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse closest-side, #000 65%, transparent);
 }
 .rtc-start {
   justify-content: center;
@@ -678,4 +688,108 @@
   border-radius: 11px;
   width: 100%;
   margin-top: 12px;
+}
+
+/* Screens and cameras have independent lifetimes. Enlarge still covers
+   the whole stage, so neither of these grids creates a containing block. */
+.rtc-stage .rtc-faces,
+.rtc-stage .rtc-screens {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: inherit;
+}
+.rtc-stage[data-shares='0'] .rtc-screens {
+  display: none;
+}
+.rtc .rtc-stage[data-shares]:not([data-shares='0']) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) clamp(86px, 23%, 190px);
+}
+.rtc-stage .rtc-screens {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces {
+  grid-template-columns: repeat(var(--people, 1), minmax(0, 1fr));
+  justify-self: center;
+  width: 100%;
+  max-width: calc(var(--people, 1) * 295px);
+}
+.rtc-stage:is([data-shares='5'], [data-shares='6']):not(.rtc-stack) .rtc-screens {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage[data-shares='1'] .rtc-screens,
+.rtc-stage.rtc-stack[data-shares='2'] .rtc-screens {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage.rtc-stack:is([data-total='4'], [data-total='5'], [data-total='6']):not([data-shares='0']) {
+  grid-template-rows: minmax(0, 1fr) 32%;
+}
+.rtc-stage.rtc-stack:is([data-total='4'], [data-total='5'], [data-total='6']):not([data-shares='0'])
+  .rtc-faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage.rtc-stack[data-total='4']:not([data-shares='0']) .rtc-faces {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-screens .rtc-tile {
+  background: #07070b;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
+  font-size: clamp(13px, 2.2vh, 23px);
+  outline: none;
+  width: 2.4em;
+  height: 2.4em;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+  left: 6px;
+  bottom: 5px;
+  max-width: calc(100% - 12px);
+  border-radius: 6px;
+  padding: 2px 6px;
+  gap: 4px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label b {
+  font-size: 12px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: none;
+  border: none;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 8px;
+}
+.rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+  background: #0c0e18a6;
+  padding: 3px;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc-visible video {
+    transition: opacity 150ms ease-out;
+  }
+  .rtc .rtc-button {
+    transition:
+      scale 145ms ease-out,
+      background-color 140ms;
+  }
+  .rtc .rtc-button:active {
+    scale: 0.94;
+  }
+}
+
+.rtc-screens .rtc-tile .rtc-portrait {
+  background: #07070b;
+}
+.rtc-screens .rtc-visible .rtc-portrait {
+  display: none;
 }

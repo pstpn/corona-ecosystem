@@ -275,6 +275,8 @@ struct Service {
   @Published var busy = false
   var revision = 0
   var chatRevision = 0
+  private var lastGroupSync = Date.distantPast
+  var needsGroupSync: Bool { !online || group == nil || Date().timeIntervalSince(lastGroupSync) > 30 }
   var api: Service { Service(origin: session?.origin ?? "", token: session?.token ?? "") }
   var base: String { "/spaces/\(group?.space.id ?? 0)" }
   var channel: String { "\(base)/rooms/\(room)" }
@@ -355,11 +357,13 @@ struct Service {
       sheet = nil
     }
     group = snapshot
+    lastGroupSync = Date()
     if paused { call = nil }
-    await getCalls()
+    async let callsUpdated: Void = getCalls()
     UserDefaults.standard.set(target.id, forKey: key)
     if !snapshot.rooms.contains(where: { $0.id == room }) { room = snapshot.rooms.first?.id ?? 0 }
     if tab == 1 { try await refreshChat() }
+    await callsUpdated
   }
   func openDirect(_ uid: Int) async throws {
     let target: NewID = try await api.fetch(base + "/direct", "POST", ["user": uid])
@@ -374,8 +378,11 @@ struct Service {
       reply = nil
     }
     room = id
-    tab = 1
-    run { try await self.refreshChat() }
+    if tab == 1 {
+      run { try await self.refreshChat() }
+    } else {
+      tab = 1
+    }
   }
   func refreshChat(older: Bool = false, incremental: Bool = false) async throws {
     if room == 0 { return }

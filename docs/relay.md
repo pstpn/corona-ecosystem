@@ -39,7 +39,7 @@ Each sender has a separate connection to every other participant. Six people cre
 | Four to six | 360p at 18 fps | Up to 540 kbit/s |
 | Data saver | 270p at 14 fps | Up to 300 kbit/s |
 
-The total camera budget per sender is at most 2.3 Mbit/s in automatic mode or 950 kbit/s in Data saver. Audio and transport overhead are extra. Screen sharing favors detail over frame rate.
+Corona requests a combined video limit of 2.3 Mbit/s per sender in automatic mode or 950 kbit/s in Data saver. On a connection carrying both tracks, the screen gets 75% of the video budget and the camera gets 25%. Audio and transport overhead are extra. Browsers can apply their own encoder limits.
 
 ## Check quality changes
 

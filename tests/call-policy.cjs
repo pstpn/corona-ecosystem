@@ -69,3 +69,14 @@ assert.equal(stats.audioLoss, 0.004);
 assert.equal(stats.loss, undefined);
 assert(stats.limited);
 console.log('Call policy, quality recovery and route counters passed.');
+
+for (let links = 1; links <= 5; links++) {
+  for (const tier of [0, 1, 2]) {
+    const plan = scope.coronaVideoPlan(links, tier, true, true, false);
+    assert.equal(plan.video.bitrate + plan.display.bitrate, plan.total);
+    assert(plan.total * links <= (tier === 2 ? 950000 : 2300000));
+    assert(plan.display.bitrate > plan.video.bitrate);
+    assert(plan.display.height >= 720 && plan.video.height <= 360);
+    assert.equal(scope.coronaVideoPlan(links, tier, true, false, false).total, plan.total);
+  }
+}

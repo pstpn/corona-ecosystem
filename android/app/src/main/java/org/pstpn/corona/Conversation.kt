@@ -46,7 +46,7 @@ fun Calls(h: Hub) {
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         item {
-            Glow(146, Iris)
+            Glow(146, active = h.tab == 4 && h.screen.isEmpty() && !h.searching && h.callTarget == null)
             Box {
                 TextButton(onClick = { menu = true }) {
                     Text(if (h.direct) h.space.name else "# " + (current?.name ?: localCopy("Channel")))
@@ -132,16 +132,21 @@ fun SearchSpace(h: Hub) {
             return@LaunchedEffect
         }
         status = localCopy("Searching…")
-        delay(180)
+        delay(110)
         try {
-            val response =
+            for (attempt in 0..5) {
+                val response =
                 h.client.api(
                     h.path + "/search",
                     "POST",
                     json("query" to query, "related" to related),
                 )
-            ensureActive()
-            hits = response.list("results")
+                ensureActive()
+                hits = response.list("results")
+                if (response.optJSONObject("coverage")?.text("vectors") != "indexing" || attempt == 5) break
+                if (hits.isNotEmpty()) status = ""
+                delay(400L * (attempt + 1))
+            }
             status = if (hits.isEmpty()) localCopy("No matches") else ""
         } catch (e: Exception) {
             if (e !is CancellationException) status = e.message ?: localCopy("Search unavailable")
@@ -213,8 +218,13 @@ fun SearchSpace(h: Hub) {
                         if (item.text("detail").isNotEmpty())
                             Text(item.text("detail"), maxLines = 3, color = Quiet)
                         Text(
-                            type.replaceFirstChar { it.uppercase() } +
-                                (if (item.optBoolean("related")) " · Related" else ""),
+                            when (type) {
+                                "file" -> localCopy("File")
+                                "message" -> localCopy("Message")
+                                "person" -> localCopy("Member")
+                                "event" -> localCopy("Event")
+                                else -> localCopy("Channel")
+                            } + (if (item.optBoolean("related")) " · " + localCopy("Related") else ""),
                             style = MaterialTheme.typography.labelMedium,
                             color = color,
                         )

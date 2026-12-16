@@ -80,7 +80,7 @@ fun Spaces(h: Hub) {
     val space = h.space
     LazyColumn(contentPadding = outer, modifier = Modifier.fillMaxSize()) {
         item {
-            Glow(170)
+            Glow(170, active = h.tab == 0 && h.screen.isEmpty() && !h.searching && h.callTarget == null)
             Text(
                 space.name,
                 fontSize = 37.sp,
@@ -287,8 +287,20 @@ fun Vote(h: Hub, event: Obj) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         listOf("going" to localCopy("Going"), "maybe" to localCopy("Maybe"), "declined" to localCopy("Can’t go")).forEach {
             (status, title) ->
+            val tint = when (status) {
+                "going" -> Jade
+                "maybe" -> Color(0xFFFFD18B)
+                else -> Rose
+            }
             FilterChip(
                 selected = own == status,
+                border = null,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Panel,
+                    labelColor = tint,
+                    selectedContainerColor = tint,
+                    selectedLabelColor = Coal,
+                ),
                 onClick = {
                     h.run {
                         h.client.api(

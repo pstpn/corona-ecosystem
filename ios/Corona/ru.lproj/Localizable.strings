@@ -152,6 +152,7 @@
 "Export calendar" = "Скачать календарь";
 "Export conversation" = "Скачать переписку";
 "Export space" = "Скачать группу";
+"File" = "Файл";
 "Find a file" = "Найти файл";
 "Finish the call to change language." = "Завершите звонок, чтобы сменить язык.";
 "Forget" = "Забыть";
@@ -213,6 +214,7 @@
 "Local test server" = "Тестовый сервер";
 "Location" = "Место";
 "Maybe" = "Возможно";
+"Member" = "Участник";
 "Members" = "Участники";
 "Members and settings" = "Участники и настройки";
 "Message" = "Сообщение";
@@ -289,6 +291,7 @@
 "Reconnecting to your server…" = "Восстанавливаем соединение…";
 "Reconnecting…" = "Восстанавливаем соединение…";
 "Reconnecting…  Sign out" = "Подключение…  Выйти";
+"Related" = "Похожее";
 "Related matches" = "Похожие результаты";
 "Remove" = "Удалить";
 "Remove access" = "Закрыть доступ";

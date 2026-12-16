@@ -254,6 +254,19 @@ struct SignIn: View {
     }
   }
 }
+private struct PearlPress: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) var reduced
+  @Environment(\.isEnabled) var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .padding(.horizontal, 16).frame(minHeight: 52)
+      .background(Color.coronaPearl, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .foregroundStyle(Color.coal)
+      .opacity(enabled ? 1 : 0.46)
+      .scaleEffect(configuration.isPressed && !reduced ? 0.976 : 1)
+      .animation(reduced ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
+  }
+}
 struct Primary: View {
   let text: String
   let system: String
@@ -269,8 +282,7 @@ struct Primary: View {
         Text(text)
         Image(systemName: system)
       }.font(.headline).frame(maxWidth: .infinity, minHeight: 40)
-    }.buttonStyle(.borderedProminent).tint(.coronaPearl).foregroundStyle(Color.coal).buttonBorderShape(
-      .roundedRectangle(radius: 14))
+    }.buttonStyle(PearlPress())
   }
 }
 struct Products: View {
@@ -291,7 +303,7 @@ struct Products: View {
     }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
       if v == 1 {
         h.run { try await h.refreshChat() }
-      } else if v == 0 {
+      } else if v == 0 && h.needsGroupSync {
         h.run { try await h.reload() }
       }
     }

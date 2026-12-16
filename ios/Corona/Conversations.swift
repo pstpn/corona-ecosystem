@@ -50,7 +50,8 @@ struct PhoneCalls: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        Glow().hueRotation(.degrees(-21)).frame(height: 146).accessibilityHidden(true)
+        Glow(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(height: 146).accessibilityHidden(
+          true)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
           Menu {
@@ -242,6 +243,15 @@ struct SearchAnswer: Decodable {
     let room: Int
     let related: Bool
     var unique: String { kind + String(id) }
+    var label: String {
+      switch kind {
+      case "file": return localCopy("File")
+      case "message": return localCopy("Message")
+      case "person": return localCopy("Member")
+      case "channel": return localCopy("Channel")
+      default: return localCopy("Event")
+      }
+    }
     var mark: String {
       [
         "file": "doc", "message": "bubble.left", "person": "person", "channel": "number",
@@ -253,6 +263,8 @@ struct SearchAnswer: Decodable {
         kind] ?? Color.coronaPearl
     }
   }
+  struct Coverage: Decodable { let vectors: String? }
+  let coverage: Coverage?
   let results: [Match]
 }
 struct FindInSpace: View {
@@ -294,7 +306,7 @@ struct FindInSpace: View {
                 if !item.detail.isEmpty {
                   Text(item.detail).foregroundStyle(Color.quiet).font(.subheadline).lineLimit(3)
                 }
-                Text(item.kind.capitalized + (item.related ? " · Related" : "")).font(.caption)
+                Text(item.label + (item.related ? " · " + localCopy("Related") : "")).font(.caption)
                   .foregroundStyle(item.tone)
               }
             }.padding(.vertical, 4)
@@ -304,7 +316,7 @@ struct FindInSpace: View {
         Button(localCopy("Done")) { dismiss() }
       }
       .scrollDismissesKeyboard(.interactively)
-      .task(id: text + (related ? "1" : "0")) {
+      .task(id: h.base + ":" + text + (related ? "1" : "0")) {
         let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
         hits = []
         issue = ""
@@ -314,11 +326,17 @@ struct FindInSpace: View {
         }
         loading = true
         do {
-          try await Task.sleep(for: .milliseconds(190))
-          let value: SearchAnswer = try await h.api.fetch(
-            h.base + "/search", "POST", ["query": needle, "related": related])
-          guard !Task.isCancelled else { return }
-          hits = value.results
+          let endpoint = h.base + "/search"
+          try await Task.sleep(for: .milliseconds(110))
+          for attempt in 0...5 {
+            let value: SearchAnswer = try await h.api.fetch(
+              endpoint, "POST", ["query": needle, "related": related])
+            guard !Task.isCancelled, h.base + "/search" == endpoint else { return }
+            hits = value.results
+            if value.coverage?.vectors != "indexing" || attempt == 5 { break }
+            if !hits.isEmpty { loading = false }
+            try await Task.sleep(for: .milliseconds((attempt + 1) * 400))
+          }
         } catch { if !Task.isCancelled { issue = error.localizedDescription } }
         if !Task.isCancelled { loading = false }
       }

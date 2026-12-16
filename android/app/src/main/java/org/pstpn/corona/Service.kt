@@ -251,6 +251,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     var online by mutableStateOf(true)
     var older by mutableStateOf(false)
     private var revision = 0
+    private var lastGroupSync = 0L
     private var conversation = 0
     private var watch: Job? = null
     private var live: Call? = null
@@ -466,11 +467,14 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             older = false
         }
         snapshot = update
+        lastGroupSync = android.os.SystemClock.elapsedRealtime()
         if (paused) callTarget = null
-        getCalls()
         local.edit { putLong(key, new.id) }
         if (rooms.none { it.id == rid }) rid = rooms.firstOrNull()?.id ?: 0
-        if (tab == 1) refresh()
+        coroutineScope {
+            launch { getCalls() }
+            if (tab == 1) refresh()
+        }
     }
 
     suspend fun refresh(before: Boolean = false, incremental: Boolean = false) {
@@ -504,7 +508,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     fun openTab(next: Int) {
         tab = next
-        if (next == 1) run { refresh() } else if (next == 0) run { reload() }
+        if (next == 1) run { refresh() }
+        val stale = android.os.SystemClock.elapsedRealtime() - lastGroupSync > 30000L
+        if (next == 0 && (!online || stale || space.id == 0L)) run { reload() }
     }
 
     fun openRoom(id: Long) {

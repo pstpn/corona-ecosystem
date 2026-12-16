@@ -29,6 +29,56 @@ const audioStats = async (page) =>
       }
     return items;
   });
+async function measureShares(viewer, participants) {
+  if (!process.env.SHARE_SECONDS) return;
+  const seconds = Number(process.env.SHARE_SECONDS);
+  assert(seconds >= 3 && seconds <= 60);
+  const counters = () =>
+    viewer.evaluate(async () => {
+      const streams = [];
+      const video = new Map(
+        [...document.querySelectorAll('.rtc-visible video')].map((el) => [
+          el.srcObject.getVideoTracks()[0].id,
+          el.closest('.rtc-screens') ? 'screen' : 'camera',
+        ])
+      );
+      for (const pc of window.rtcPeers) {
+        for (const row of (await pc.getStats()).values()) {
+          if (row.type !== 'inbound-rtp' || row.kind !== 'video' || !video.has(row.trackIdentifier)) continue;
+          streams.push({
+            id: row.trackIdentifier,
+            role: video.get(row.trackIdentifier),
+            frames: row.framesDecoded,
+            bytes: row.bytesReceived,
+            t: row.timestamp,
+            frozen: row.totalFreezesDuration || 0,
+            width: row.frameWidth,
+            height: row.frameHeight,
+          });
+        }
+      }
+      return streams;
+    });
+  await viewer.waitForTimeout(1400);
+  const start = await counters();
+  await viewer.waitForTimeout(seconds * 1000);
+  const end = await counters();
+  assert.equal(end.length, 4);
+  const rows = end.map((to) => {
+    const from = start.find((ref) => ref.id === to.id);
+    assert(from && to.frames > from.frames, 'every presentation and camera must keep decoding');
+    const duration = (to.t - from.t) / 1000;
+    return {
+      role: to.role,
+      width: to.width,
+      height: to.height,
+      fps: Number(((to.frames - from.frames) / duration).toFixed(2)),
+      rateKbps: Math.round(((to.bytes - from.bytes) * 0.008) / duration),
+      freezeMs: Math.round((to.frozen - from.frozen) * 1000),
+    };
+  });
+  console.log('Presentations', JSON.stringify({ participants, seconds, rows }));
+}
 async function waitForMedia(page, count, video) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -65,6 +115,12 @@ async function waitForMedia(page, count, video) {
         '--use-fake-device-for-media-stream',
         '--use-fake-ui-for-media-stream',
         '--mute-audio',
+        ...(process.env.CAMERA_CHART
+          ? ['--use-file-for-fake-video-capture=' + path.resolve(process.env.CAMERA_CHART)]
+          : []),
+        ...(process.env.SHARE_SECONDS
+          ? ['--disable-background-timer-throttling', '--disable-renderer-backgrounding']
+          : []),
       ],
     });
     const errors = [];
@@ -108,20 +164,27 @@ async function waitForMedia(page, count, video) {
         // A test card stands in for a desktop. It is the only shareable stream here.
         navigator.mediaDevices.getDisplayMedia = async () => {
           const c = document.createElement('canvas');
-          c.width = 640;
-          c.height = 320;
+          c.width = 1280;
+          c.height = 720;
           const ctx = c.getContext('2d');
           const timer = setInterval(() => {
             if (!stream.active) {
               clearInterval(timer);
               return;
             }
-            ctx.fillStyle = '#153040';
-            ctx.fillRect(0, 0, 640, 320);
-            ctx.font = '36px sans-serif';
+            ctx.fillStyle = innerWidth > 1100 ? '#194742' : '#593152';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.font = '54px sans-serif';
             ctx.fillStyle = '#fff';
-            ctx.fillText('Shared canvas', 42, 145);
-            ctx.fillRect((Date.now() / 9) % 615, 199, 22, 22);
+            ctx.fillText(innerWidth > 1100 ? 'Meeting notes' : 'Photo walk', 72, 131);
+            ctx.font = '25px sans-serif';
+            for (let n = 0; n < 11; n++)
+              ctx.fillText(
+                'Section ' + (n + 1) + '    Plan the evening walk and pack the camera kit.',
+                74,
+                208 + 36 * n
+              );
+            ctx.fillRect((Date.now() / 7) % 1220, 636, 60, 8);
           }, 80);
           const stream = c.captureStream(12);
           window.testCapture = stream;
@@ -283,7 +346,85 @@ async function waitForMedia(page, count, video) {
     await waitForMedia(c, 2, false);
     await a.waitForSelector('.rtc-stage[data-total="3"]');
     await shot(a, 'call-grid');
+    // Keep two independent camera senders live, even when both owners
+    // present. The third participant must decode all four video tracks.
+    await Promise.all([a, b].map((p) => click(p, 'display')));
+    for (const p of [a, b, c]) {
+      await p.waitForSelector('.rtc-stage[data-shares="2"]');
+      await p.waitForFunction(
+        () =>
+          document.querySelectorAll('.rtc-screens .rtc-visible').length === 2 &&
+          document.querySelectorAll('.rtc-faces .rtc-visible').length === 2 &&
+          [...document.querySelectorAll('.rtc-visible video')].every((v) => v.videoWidth && !v.paused)
+      );
+      assert.equal(
+        await p.locator('.rtc-screens video').evaluateAll((nodes) => nodes.every((v) => v.muted)),
+        true
+      );
+      assert.equal(await p.locator('.rtc-faces .rtc-tile').count(), 3);
+      assert(
+        await p.locator('.rtc-faces .rtc-tile').evaluateAll((nodes) =>
+          nodes.every((node) => {
+            const r = node.getBoundingClientRect();
+            return r.width >= 48 && r.height >= 48 && r.bottom <= innerHeight + 1;
+          })
+        ),
+        'Camera strip has visible dimensions'
+      );
+    }
+    await c.waitForFunction(
+      async () => {
+        const decoded = await Promise.all(
+          window.rtcPeers.map(
+            async (pc) =>
+              [...(await pc.getStats()).values()].filter(
+                (r) => r.type === 'inbound-rtp' && r.kind === 'video' && r.framesDecoded > 2
+              ).length
+          )
+        );
+        return decoded.filter((n) => n === 2).length === 2;
+      },
+      null,
+      { timeout: 20000 }
+    );
+    for (const p of [a, b]) {
+      await p.waitForFunction(() =>
+        window.rtcPeers
+          .filter((pc) => pc.connectionState === 'connected')
+          .every((pc) => {
+            const tracks = pc.getSenders().filter((s) => s.track?.kind === 'video');
+            const budget = tracks.map((s) => s.getParameters().encodings?.[0]?.maxBitrate);
+            return tracks.length === 2 && budget.every((b) => b > 0) && budget[0] + budget[1] <= 1150000;
+          })
+      );
+      assert(await p.isEnabled('[data-rtc=camera]'));
+    }
+    await measureShares(c, 3);
+    await shot(a, 'presenters');
+    await shot(b, 'presenters-phone');
+    await shot(c, 'presenters-viewer');
+    await click(a, 'camera');
+    await c.waitForFunction(
+      () =>
+        document.querySelectorAll('.rtc-faces .rtc-visible').length === 1 &&
+        document.querySelectorAll('.rtc-screens .rtc-visible').length === 2
+    );
+    await click(a, 'camera');
+    await c.waitForFunction(() => document.querySelectorAll('.rtc-faces .rtc-visible').length === 2);
+    await a.evaluate(() => {
+      const track = window.testCapture.getVideoTracks()[0];
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+    await c.waitForSelector('.rtc-stage[data-shares="1"]');
+    assert.equal(await c.locator('.rtc-faces .rtc-visible').count(), 2);
+    await click(b, 'display');
+    await c.waitForSelector('.rtc-stage[data-shares="0"]');
+    console.log(
+      'Two simultaneous screen shares, two cameras, four decoded videos and independent stop passed'
+    );
     if (process.env.FULL_CALL) {
+      await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) {
         await p.click('.live-row');
         await click(p, 'audio');
@@ -306,8 +447,19 @@ async function waitForMedia(page, count, video) {
           return received >= 4;
         });
       }
+      for (const p of pages) {
+        await p.waitForFunction(
+          () =>
+            document.querySelectorAll('.rtc-visible video').length === 4 &&
+            [...document.querySelectorAll('.rtc-visible video')].every((video) => video.videoWidth > 0),
+          null,
+          { timeout: 20000 }
+        );
+      }
+      await measureShares(c, 6);
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
+      await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) await click(p, 'leave');
       await a.waitForSelector('.rtc-stage[data-total="3"]');
       console.log(
@@ -316,7 +468,7 @@ async function waitForMedia(page, count, video) {
     }
     await click(c, 'leave');
     await a.waitForSelector('.rtc-stage[data-total="2"]');
-    await click(b, 'camera');
+    await Promise.all([a, b].map((p) => click(p, 'camera')));
     await a.waitForFunction(() => [...document.querySelectorAll('.rtc-visible')].length === 0);
     await shot(a, 'voice-grid');
     await shot(b, 'voice-grid-phone');

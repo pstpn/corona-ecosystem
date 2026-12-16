@@ -13,6 +13,10 @@ const html =
   '<body><div class="rtc"></div><script>' +
   read('web/src/locale.js') +
   '\n' +
+  read('web/src/light.js') +
+  '\n' +
+  read('web/src/motion.js') +
+  '\n' +
   read('web/src/rtc.js') +
   '\n' +
   read('mobile/entry.js') +

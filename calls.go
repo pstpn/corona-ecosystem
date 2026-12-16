@@ -26,9 +26,10 @@ type mediaState struct {
 }
 
 type participant struct {
-	ID   string `json:"id"`
-	User int64  `json:"user"`
-	Name string `json:"name"`
+	ID         string `json:"id"`
+	User       int64  `json:"user"`
+	Name       string `json:"name"`
+	SplitVideo bool   `json:"splitVideo"`
 	mediaState
 }
 
@@ -62,6 +63,7 @@ type callInput struct {
 	Action, Peer, Device, Key, To string
 	Data                          json.RawMessage
 	After, Version                int64
+	SplitVideo                    bool `json:"splitVideo"`
 	mediaState
 }
 
@@ -262,7 +264,10 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		if len(v.peers) >= callLimit {
 			return nil, fail(409, "This call has six people already.")
 		}
-		p := &phone{participant: participant{ID: secret(12), User: c.uid, Name: name, mediaState: in.mediaState}, key: secret(24), device: in.Device, session: session, last: now}
+		p := &phone{
+			participant: participant{ID: secret(12), User: c.uid, Name: name, SplitVideo: in.SplitVideo, mediaState: in.mediaState},
+			key:         secret(24), device: in.Device, session: session, last: now,
+		}
 		v.peers[p.ID] = p
 		s.callChange(v, c.uid)
 		return s.joinData(v, p), nil
@@ -281,8 +286,10 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		delete(v.peers, p.ID)
 		s.callChange(v, p.User)
 	case "media":
-		p.mediaState = in.mediaState
-		s.callChange(v, p.User)
+		if p.mediaState != in.mediaState {
+			p.mediaState = in.mediaState
+			s.callChange(v, p.User)
+		}
 	case "signal":
 		target := v.peers[in.To]
 		if target == nil || target == p {

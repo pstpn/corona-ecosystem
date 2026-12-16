@@ -18,9 +18,11 @@ In a browser, **Minimize call** lets you use [Chat](chat.md) or [Drive](drive.md
 
 ## Share your screen
 
-In a desktop browser, select **Share screen** and pick one window or a display. The screen replaces your camera.
+Choose **Share screen** in a desktop browser and select a window, tab or display. Several people can present at once. Your camera stays on until you turn it off.
 
-Select **Stop sharing** when you finish. Turn the camera on again if you want to be seen.
+Screens appear above the camera strip. Expand any screen for a closer look. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
+
+Phones can watch shared screens. Participants using an older client see the screen in place of the presenter’s camera.
 
 ## Change a device
 
@@ -30,6 +32,6 @@ On a phone, use **Switch camera** to change between front and rear cameras.
 
 ## If video breaks up
 
-Choose the signal bars to enable **Data saver**. It reduces video to a target of 270p at 14 frames per second. Turn it off to restore automatic quality. For an unstable connection, turn off video and continue by voice.
+Choose the signal bars to enable **Data saver**. For a camera alone, it targets 270p at 14 frames per second. During a presentation, it reduces camera detail first to keep shared text legible. Turn it off to restore automatic quality. For an unstable connection, turn off video and continue by voice.
 
 **Call details** shows each connection and the available delay, packet loss and outgoing resolution measurements. If **Reconnect** appears, choose it to retry the affected link. If this happens on different networks, ask the operator to [check TURN](relay.md).

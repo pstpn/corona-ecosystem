@@ -112,3 +112,25 @@ func TestPrivateCallRosterAndPause(t *testing.T) {
 	api(t, h, "POST", "/spaces/2/pause", visitor, obj{"paused": false}, 200)
 	api(t, h, "POST", path, owner, join, 200)
 }
+
+func TestSeparateScreens(t *testing.T) {
+	_, h := fixture(t)
+	owner := setup(t, h)
+	guest := addMember(t, h, owner)
+	const path = "/spaces/1/rooms/1/call"
+	for i, token := range []string{owner, guest} {
+		a := api(t, h, "POST", path, token, obj{"action": "join", "device": "web", "camera": true, "splitVideo": true}, 200)
+		api(t, h, "POST", path, token, obj{"action": "media", "peer": a["peer"], "key": a["key"], "screen": true, "camera": true, "splitVideo": false}, 200)
+		result := api(t, h, "POST", path, token, obj{"action": "poll", "peer": a["peer"], "key": a["key"]}, 200)
+		list := result["peers"].([]any)
+		if len(list) != i+1 {
+			t.Fatal("missing participant")
+		}
+		for _, raw := range list {
+			p := raw.(obj)
+			if p["splitVideo"] != true || p["camera"] != true || p["screen"] != true {
+				t.Fatal("camera and screen must coexist, with capabilities fixed at join")
+			}
+		}
+	}
+}
