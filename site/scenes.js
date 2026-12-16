@@ -249,15 +249,27 @@ function callRoutes() {
     began = 0,
     startValue = 0;
   function plot(ctx, view, now, frozen) {
-    const t = frozen ? 1 : waveClamp((now - began) / 480);
+    const t = frozen ? 1 : waveClamp((now - began) / 300);
     amount = waveMix(startValue, Number(kind === 'relay'), t * t * (3 - 2 * t));
     draw ??= ribbon();
     draw(ctx, view, amount);
   }
-  const refresh = kineticSurface(node, plot, [
-    'Hold to send a pulse through the call',
-    'Удерживайте, чтобы отправить импульс',
-  ]);
+  const refresh = kineticSurface(
+    node,
+    plot,
+    ['Hold to send a pulse through the call', 'Удерживайте, чтобы отправить импульс'],
+    {
+      follow: 21,
+      attack: 16,
+      release: 9,
+      pixelLimit: 1160000,
+      advance(view, dt, pulse) {
+        view.time += dt * 1.95 * (1 + 0.4 * view.pressure + 0.14 * view.approach);
+        view.trail = Math.min(1, view.trail + dt * 1.4);
+        view.echo = pulse * (1 - view.trail) ** 2;
+      },
+    }
+  );
   function show(id, focus = false) {
     kind = id;
     node.dataset.route = id;

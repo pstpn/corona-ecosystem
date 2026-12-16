@@ -562,7 +562,7 @@
   width: calc(50% - 4px);
   background: var(--tint);
   border-radius: 20px;
-  transition: transform 0.45s var(--out);
+  transition: transform 0.3s var(--out);
   z-index: -1;
 }
 #path-tabs[data-route='relay']:before {
@@ -638,9 +638,9 @@
   border: 0;
   color: var(--motion-ink);
   transition:
-    opacity 0.32s,
-    transform 0.52s var(--out),
-    color 0.25s;
+    opacity 0.2s,
+    transform 0.31s var(--out),
+    color 0.16s;
 }
 .signal > .signal-node::before,
 .signal > .relay-node::before {
@@ -674,7 +674,7 @@
 .signal[data-route='relay'] .relay-node {
   transform: translate(-50%, -50%) scale(1);
   opacity: 1;
-  transition-delay: 0.11s;
+  transition-delay: 0.055s;
 }
 .relay-node span {
   position: absolute;
@@ -772,8 +772,10 @@
   mask-composite: intersect;
 }
 .sunrise canvas {
-  width: 100%;
+  /* The final spline ends halfway between the last two samples. */
+  width: 101%;
+  max-width: none;
   height: 100%;
   display: block;
-  mask-image: linear-gradient(to bottom, transparent, #000 13%);
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 87%, transparent);
 }

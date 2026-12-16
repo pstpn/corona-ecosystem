@@ -64,13 +64,33 @@ async function run() {
       assert.equal(await page.getAttribute('html', 'lang'), lang);
       assert.equal(await page.locator('h1:visible').count(), 1);
       if (isGuide) {
-        assert.equal(await page.locator('article[lang="' + lang + '"]').count(), 18);
+        const articles = page.locator('article[lang="' + lang + '"]');
+        assert.equal(await articles.count(), 18);
+        for (const slug of await articles.evaluateAll((nodes) => nodes.map((n) => n.dataset.slug))) {
+          await page.goto(host + route + '#' + lang + '/' + slug);
+          await page.waitForSelector('article[data-slug="' + slug + '"]:visible');
+          assert.equal(await page.locator('h1:visible').count(), 1);
+        }
+        await page.fill('#query', lang === 'ru' ? 'звонки' : 'calls');
+        await page.waitForSelector('#results [role="option"]');
+        await page.keyboard.press('Escape');
+        for (const part of ['trace/message', 'api/sendMessage']) {
+          await page.goto(host + route + '#' + lang + '/' + part);
+          await page.waitForSelector('#interactive:visible');
+        }
         await page.goto(host + route + '#' + lang + '/install/mobile');
         await page.waitForSelector('article[data-slug=install]:visible');
         await page.click('#language');
         await page.waitForSelector('article[data-slug=install]:visible');
         assert.equal(new URL(page.url()).pathname, lang === 'ru' ? '/docs/' : '/ru/docs/');
       } else {
+        for (const title of await page.locator('main h1, main h2').allTextContents()) {
+          assert.doesNotMatch(title.trim(), /\.$/, 'Landing headings have no trailing period');
+        }
+        const cue =
+          lang === 'ru' ? 'Нажмите и потяните, чтобы закрутить ленты' : 'Hold and drag to twist the ribbons';
+        assert(original.includes('aria-label="' + cue + '"'));
+        assert.equal(await page.getAttribute('.sunrise', 'aria-label'), cue);
         const app = graph.find((item) => item['@type'] === 'SoftwareApplication');
         assert.equal(app.offers.price, '0');
         assert.equal(await page.getAttribute('.release', 'href'), app.downloadUrl);

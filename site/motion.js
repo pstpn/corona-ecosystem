@@ -1,7 +1,8 @@
 // Illustration time is independent of page time. Measure only when layout changes.
-function kineticSurface(node, draw, label) {
+function kineticSurface(node, draw, label, motion) {
+  const { initialTime = 0, follow, attack, release, pixelLimit, opaque = false } = motion;
   const view = {
-    time: 0,
+    time: initialTime,
     x: 0.5,
     y: 0.5,
     pressure: 0,
@@ -9,12 +10,12 @@ function kineticSurface(node, draw, label) {
     trail: 1,
     width: 0,
     height: 0,
-    scale: 1,
+    compact: false,
     approach: 0,
     origin: 0.5,
   };
   const canvas = one('canvas', node);
-  const ctx = canvas.getContext('2d', { alpha: true });
+  const ctx = canvas.getContext('2d', { alpha: !opaque });
   if (!ctx) return () => {};
   let frame = 0,
     last = 0,
@@ -24,23 +25,27 @@ function kineticSurface(node, draw, label) {
     ay = 0.5,
     hover = false,
     pulse = 0,
-    step = 0,
     at = 0,
-    skip = false,
-    expensive = 0;
+    samples = 0,
+    slow = 0;
   let measured = false;
-  const ready = () => seen && !document.hidden && !document.querySelector('dialog[open]');
+  let covered = !!one('dialog[open]');
+  const ready = () => seen && !document.hidden && !covered;
   function request() {
-    if (!frame && seen && !document.hidden) frame = requestAnimationFrame(tick);
+    if (!frame && ready()) frame = requestAnimationFrame(tick);
   }
   function size() {
     view.width = node.clientWidth;
     view.height = node.clientHeight;
     if (!view.width || !view.height) return false;
-    const maxPixels = node.classList.contains('sunrise') ? 960000 : 1160000;
-    view.scale = Math.min(2, devicePixelRatio || 1, Math.sqrt(maxPixels / (view.width * view.height)));
-    const width = Math.round(view.width * view.scale),
-      height = Math.round(view.height * view.scale);
+    const limit = view.compact ? pixelLimit * 0.62 : pixelLimit;
+    const scale = Math.min(
+      view.compact ? 1.35 : 2.1,
+      devicePixelRatio || 1,
+      Math.sqrt(limit / (view.width * view.height))
+    );
+    const width = Math.max(1, Math.round(view.width * scale)),
+      height = Math.max(1, Math.round(view.height * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -52,47 +57,45 @@ function kineticSurface(node, draw, label) {
   function tick(now) {
     frame = 0;
     if (!ready() || (!measured && !size())) return;
-    if (!reduce.matches && last && (now - last < 7 || (skip && now - last < 28))) {
-      request();
-      return;
-    }
-    const dt = last ? Math.min(0.064, Math.max(0, (now - last) / 1000)) : 1 / 60;
+    // Each callback is already synchronized to the display. A fixed interval
+    // drops alternate frames on high-refresh screens.
+    const dt = last ? Math.min(0.15, Math.max(0, (now - last) / 1000)) : 0;
     last = now;
     const freeze = reduce.matches;
     const held = down !== undefined;
-    const lean = freeze ? 1 : 1 - Math.exp(-dt * 12.5);
+    const lean = freeze ? 1 : 1 - Math.exp(-dt * follow);
     view.x += (ax - view.x) * lean;
     view.y += (ay - view.y) * lean;
-    view.approach += (Number(!freeze && (hover || held)) - view.approach) * lean;
-    view.pressure += (Number(held) - view.pressure) * (freeze ? 1 : 1 - Math.exp(-dt * (held ? 9 : 5.8)));
+    view.approach += (Number((!freeze && hover) || held) - view.approach) * lean;
+    view.pressure +=
+      (Number(held) - view.pressure) * (freeze ? 1 : 1 - Math.exp(-dt * (held ? attack : release)));
     if (freeze) {
-      view.time = 0;
+      view.time = initialTime;
       view.trail = 1;
       view.echo = 0;
-    } else {
-      view.time += dt * (1 + 0.79 * view.pressure + 0.22 * view.approach);
-      view.trail = Math.min(1, view.trail + dt * 0.88);
-      view.echo = pulse * (1 - view.trail) ** 2;
-    }
+    } else motion.advance(view, dt, pulse);
     const before = performance.now();
-    ctx.clearRect(0, 0, view.width, view.height);
+    if (!opaque) ctx.clearRect(0, 0, view.width, view.height);
     draw(ctx, view, now, freeze);
-    const duration = performance.now() - before;
-    if (!freeze) {
-      expensive = expensive * 0.94 + duration * 0.06;
-      if (++step > 36) {
-        // Allow a longer interval only when the drawing commands alone
-        // consume most of a 60 Hz frame over a sustained interval.
-        if (expensive > 12) skip = true;
-        if (expensive < 7) skip = false;
-        step = 0;
+    if (freeze) return;
+    // Keep velocity and interactivity under load. Reduce geometry and
+    // pixel count only after sustained pressure, never on a single late frame.
+    if (!view.compact && dt > 0) {
+      if (dt > 0.023 || performance.now() - before > 8) slow++;
+      if (++samples === 30) {
+        if (slow >= 9) {
+          view.compact = true;
+          measured = false;
+        }
+        samples = slow = 0;
       }
-      request();
     }
+    request();
   }
   function aim(e) {
     if (down !== undefined && down !== e.pointerId) return;
     const box = node.getBoundingClientRect();
+    if (!box.width || !box.height) return;
     ax = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
     ay = Math.max(0, Math.min(1, (e.clientY - box.top) / box.height));
     hover = e.pointerType === 'mouse';
@@ -102,6 +105,7 @@ function kineticSurface(node, draw, label) {
     if (down !== undefined) return;
     down = id;
     at = performance.now();
+    pulse = 0;
     node.classList.add('holding');
     request();
   }
@@ -123,6 +127,7 @@ function kineticSurface(node, draw, label) {
   node.addEventListener('pointermove', aim, { passive: true });
   node.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0 || down !== undefined) return;
+    if (e.pointerType === 'mouse' && e.cancelable) e.preventDefault();
     aim(e);
     press(e.pointerId);
     node.setPointerCapture(e.pointerId);
@@ -171,14 +176,21 @@ function kineticSurface(node, draw, label) {
   const reset = () => {
     if (!ready()) {
       finish();
-      last = 0;
+      pulse = 0;
+      view.approach = view.pressure = 0;
+      ax = ay = 0.5;
+      last = samples = slow = 0;
+      hover = false;
       cancelAnimationFrame(frame);
       frame = 0;
     } else request();
   };
   window.addEventListener('blur', finish);
   document.addEventListener('visibilitychange', reset);
-  document.addEventListener('layer-change', reset);
+  document.addEventListener('layer-change', () => {
+    covered = !!one('dialog[open]');
+    reset();
+  });
   const relabel = () => node.setAttribute('aria-label', say(...label));
   relabel();
   document.addEventListener('site-language', relabel);
@@ -188,12 +200,16 @@ function kineticSurface(node, draw, label) {
   }).observe(node);
   const resize = () => {
     measured = false;
+    view.compact = false;
+    last = samples = slow = 0;
     request();
   };
   new ResizeObserver(resize).observe(node);
+  window.addEventListener('resize', resize, { passive: true });
   reduce.addEventListener('change', () => {
     last = 0;
     view.trail = 1;
+    pulse = 0;
     request();
   });
   return request;
@@ -260,78 +276,117 @@ function atoms(count) {
     sampleNoise(i + 1220),
   ]);
 }
+// Bake the four light layers once per tint. Each moving highlight then
+// needs a single rotated image, including while the pointer is held.
+const sparks = new Map();
 function flash(c, x, y, amp, kind, tilt = 0) {
-  shine(c, kind, x, y, 66 * amp, 43 * amp, 0.62);
-  shine(c, 'white', x, y, 22 * amp, 12 * amp, 0.91, tilt);
-  shine(c, 'white', x, y, 5.4 * amp, 4.7 * amp, 1);
-  shine(c, 'white', x, y, 44 * amp, 2.4 * amp, 0.7, tilt);
+  if (amp < 0.01) return;
+  let sprite = sparks.get(kind);
+  if (!sprite) {
+    sprite = document.createElement('canvas');
+    sprite.width = 264;
+    sprite.height = 172;
+    const g = sprite.getContext('2d');
+    g.scale(2, 2);
+    g.globalCompositeOperation = 'lighter';
+    shine(g, kind, 66, 43, 66, 43, 0.62);
+    shine(g, 'white', 66, 43, 22, 12, 0.91);
+    shine(g, 'white', 66, 43, 5.4, 4.7, 1);
+    shine(g, 'white', 66, 43, 44, 2.4, 0.7);
+    sparks.set(kind, sprite);
+  }
+  c.save();
+  c.translate(x, y);
+  c.rotate(tilt);
+  c.scale(amp, amp);
+  c.globalAlpha = 1;
+  c.drawImage(sprite, -66, -43, 132, 86);
+  c.restore();
 }
 function movingCrest(v, u) {
   const dx = Math.abs(u - v.origin);
   return v.echo * bell((dx - v.trail * 0.93) * 18);
 }
-// A curve's shape is computed once for every horizontal sample. The
-// trigonometric addition rule shares the result across all strands.
+// Resolve the shared harmonics per horizontal sample. Each thread is a
+// weighted sum of those four values and stays attached to the same endpoints.
 function ribbon() {
-  const columns = Array.from({ length: 223 }, () => new Float32Array(9));
-  const flecks = atoms(512);
-  let end = 0,
-    fill,
-    stamp = '';
+  const flecks = atoms(230).map(([origin, b, c, z], i) => ({
+    origin,
+    velocity: (0.034 + 0.055 * b) * (i % 2 ? 1 : -1),
+    size: 0.5 + 1.15 * c ** 4,
+    offset: (2 * b - 1) * (0.87 + z * 0.55),
+    light: 0.21 + 0.38 * z,
+  }));
+  let width, height, compact, end, length, steps, d, fill, columns, count;
+  function geometry(ctx, w, h, small) {
+    width = w;
+    height = h;
+    compact = small;
+    const narrow = w < 650;
+    end = one('.signal-node.left').offsetWidth * 0.5 + 2;
+    length = w - 2 * end;
+    const spacing = (narrow ? 4.6 : 8.8) * (compact ? 1.32 : 1);
+    steps = Math.max(60, Math.min(186, Math.ceil(length / spacing)));
+    d = length / steps;
+    count = compact ? (narrow ? 20 : 30) : narrow ? 28 : 43;
+    columns = Array.from({ length: steps + 1 }, (_, j) => {
+      const u = j / steps;
+      const envelope = Math.sin(Math.PI * u) ** 0.73;
+      return {
+        x: end + u * length,
+        u,
+        envelope,
+        arc: envelope ** 4,
+        neck: bell(10 * (u - 0.5)),
+        y: 0,
+        amp: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+        k: 0,
+      };
+    });
+    fill = illumination(ctx, w, h, waveHues);
+  }
+  const shapeAt = (a, b, c, k, q) => q.y + q.a * a + q.b * b + q.c * c + q.k * k;
   return (ctx, v, relay) => {
     const { width: w, height: h, time: t, pressure: p, approach: m, x, y } = v;
-    const narrow = w < 650;
-    if (stamp !== w + '/' + h) {
-      end = one('.signal-node.left').offsetWidth * 0.5 + 2;
-      fill = illumination(ctx, w, h, waveHues);
-      stamp = w + '/' + h;
-    }
-    const length = w - end * 2;
+    if (w !== width || h !== height || v.compact !== compact) geometry(ctx, w, h, v.compact);
     if (length <= 0) return;
-    const rawCount = Math.ceil(length / (narrow ? 3.5 : 6.4));
-    const steps = Math.max(74, Math.min(columns.length - 1, rawCount));
-    const d = length / steps,
-      base = h * 0.5;
+    const narrow = w < 650;
     const peak = Math.min(h * 0.42, length * 0.36);
     const focus = waveClamp((x * w - end) / length),
       brightness = 1 + 0.6 * p;
     const offset = -h * 0.16 * relay;
     for (let j = 0; j <= steps; j++) {
-      const u = j / steps,
-        q = columns[j];
-      const envelope = Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.73);
-      const touch = bell((u - focus) * 6.7),
-        pull = touch * m;
-      const waist = 1 - relay * bell(10 * (u - 0.5));
-      const flow = 2 * Math.PI * u - t * 0.84;
-      const crest = movingCrest(v, u);
+      const q = columns[j],
+        u = q.u;
+      const touch = m > 0.001 || p > 0.001 ? bell((u - focus) * 6.7) : 0;
+      const flow = fullTurn * u - t * 0.84;
       const path = 1.13 * Math.sin(flow * 0.88 + t * 0.38);
       const theta =
         fullTurn * u * 1.55 + path + t * 0.63 + 0.52 * Math.sin(10.2 * u - t * 0.64) + 0.52 * p * touch;
       const breadth = 0.67 + 0.16 * Math.cos(17 * u - t * 0.78) + 0.09 * Math.sin(u * 9 + t * 0.58);
-      q[0] = end + u * length;
-      q[1] =
-        base +
-        offset * envelope ** 4 +
-        peak * envelope * waist * (0.134 * Math.sin(flow * 1.6) + pull * (y - 0.5) * 0.51);
-      q[2] = envelope * waist * peak * breadth * (1 - 0.78 * p * touch + 0.13 * crest);
-      q[3] = Math.sin(theta);
-      q[4] = Math.cos(theta);
-      q[5] = 0.165 * Math.cos(u * 11.4 + t * 0.81);
-      q[6] = 0.133 * Math.sin(2.6 * theta + t * 0.28);
-      q[7] = Math.sin(2.5 * theta - t * 0.35);
-      q[8] = Math.cos(2.5 * theta - t * 0.35);
+      const spread = q.envelope * (1 - relay * q.neck) * peak;
+      const crest = v.echo > 0.001 ? movingCrest(v, u) : 0;
+      q.y = h * 0.5 + offset * q.arc + spread * (0.134 * Math.sin(flow * 1.6) + touch * m * (y - 0.5) * 0.51);
+      const amp = spread * breadth * (1 - 0.78 * p * touch + 0.13 * crest);
+      q.amp = amp;
+      const bend = 2.5 * theta - t * 0.35;
+      q.a = amp * 0.8 * Math.sin(theta);
+      q.b = amp * (0.8 * Math.cos(theta) + 0.114 * Math.sin(bend));
+      q.c = amp * (0.133 * Math.sin(2.6 * theta + t * 0.28) + 0.114 * Math.cos(bend));
+      q.k = amp * 0.165 * Math.cos(u * 11.4 + t * 0.81);
     }
     ctx.globalCompositeOperation = 'lighter';
-    const center = columns[Math.floor(steps / 2)][1];
+    const center = columns[Math.floor(steps / 2)].y;
     shine(ctx, 'blue', w * 0.32, h * 0.49, length * 0.43, h * 0.61, 0.19);
     shine(ctx, 'violet', w * 0.72, h * 0.52, length * 0.42, h * 0.58, 0.15);
     shine(ctx, 'white', w / 2, center, 190, 108, 0.14 * relay);
     ctx.strokeStyle = fill;
-    const count = narrow ? 34 : 51;
+    const density = Math.sqrt((narrow ? 34 : 51) / count);
     const phaseAt = (n) => n * fullTurn + 0.3 * Math.sin(n * fullTurn * 2 - t * 0.32) + t * 0.29;
-    const shapeAt = (a, b, c, k, q) =>
-      q[1] + q[2] * ((q[3] * a + q[4] * b) * 0.8 + q[5] * k + q[6] * c + (q[7] * b + q[8] * c) * 0.114);
+
     function strand(n, alpha, weight, phaseOffset = 0) {
       const theta = phaseAt(n) + phaseOffset;
       const a = Math.cos(theta),
@@ -341,7 +396,7 @@ function ribbon() {
       ctx.beginPath();
       for (let j = 0; j <= steps; j++) {
         const q = columns[j];
-        ctx.lineTo(q[0], shapeAt(a, b, c, k, q));
+        ctx.lineTo(q.x, shapeAt(a, b, c, k, q));
       }
       ctx.lineWidth = weight;
       ctx.globalAlpha = Math.min(1, alpha * brightness);
@@ -352,7 +407,7 @@ function ribbon() {
     for (let j = 0; j < count; j++) {
       const n = j / (count - 1);
       const light = 0.5 + 0.5 * Math.cos(n * 4 * Math.PI + t * 0.55);
-      strand(n, 0.125 + 0.245 * light ** 3, narrow ? 0.88 : 0.95);
+      strand(n, density * (0.125 + 0.245 * light ** 3), narrow ? 0.88 : 0.95);
     }
     for (let j = 0; j < 4; j++) {
       const phase = t * 0.42 + j * 1.51;
@@ -360,32 +415,36 @@ function ribbon() {
       strand(0.09 + j * 0.245, 0.46, 1.05, phase);
     }
     ctx.fillStyle = '#bad8ff';
-    const dustCount = narrow ? 125 : 342;
+    const dustCount = compact ? (narrow ? 58 : 142) : narrow ? 98 : 230;
     for (let i = 0; i < dustCount; i++) {
-      const [a, b, c, z] = flecks[i],
-        u = (a + t * (0.034 + 0.055 * b) * (i % 2 ? 1 : -1) + Math.ceil(t * 0.1)) % 1;
+      const dot = flecks[i],
+        distance = dot.origin + t * dot.velocity;
+      const u = distance - Math.floor(distance);
       const slot = u * steps,
         j = Math.min(steps - 1, Math.floor(slot)),
         mix = slot - j;
       const q = columns[j],
         next = columns[j + 1];
-      const size = 0.5 + 1.15 * c ** 4;
-      ctx.globalAlpha = 0.09 + (0.21 + 0.38 * z) * Math.sin(Math.PI * u);
+      ctx.globalAlpha = 0.09 + dot.light * Math.sin(Math.PI * u);
       ctx.fillRect(
         end + u * length,
-        waveMix(q[1], next[1], mix) + waveMix(q[2], next[2], mix) * (2 * b - 1) * (0.87 + z * 0.55),
-        size,
-        size
+        waveMix(q.y, next.y, mix) + waveMix(q.amp, next.amp, mix) * dot.offset,
+        dot.size,
+        dot.size
       );
     }
     for (let i = 0; i < 5; i++) {
       const sign = i % 2 ? 1 : -1;
-      const u = (i * 0.217 + sign * t * (0.18 + i * 0.016) + Math.ceil(t * 0.4) + 1) % 1;
+      const distance = i * 0.217 + sign * t * (0.18 + i * 0.016);
+      const u = distance - Math.floor(distance);
       const index = u * steps,
         j = Math.min(steps - 1, Math.floor(index)),
         q = columns[j];
       const a = phaseAt((i + 0.4) / 5);
-      const pos = (col) => shapeAt(Math.cos(a), Math.sin(a), Math.sin(3.1 * a), (2 * (i + 0.4)) / 5 - 1, col);
+      const ca = Math.cos(a),
+        sa = Math.sin(a),
+        third = Math.sin(3.1 * a);
+      const pos = (col) => shapeAt(ca, sa, third, (2 * (i + 0.4)) / 5 - 1, col);
       const y0 = pos(q),
         y1 = pos(columns[j + 1]);
       flash(
@@ -401,14 +460,14 @@ function ribbon() {
       const k = steps * focus,
         j = Math.min(steps - 1, Math.floor(k)),
         fx = end + focus * length,
-        fy = waveMix(columns[j][1], columns[j + 1][1], k - j);
+        fy = waveMix(columns[j].y, columns[j + 1].y, k - j);
       shine(ctx, 'blue', fx, fy, 80 + 126 * p, 64 + 80 * p, 0.19 * m + 0.56 * p + 0.31 * v.echo);
       if (p > 0.008) flash(ctx, fx, fy, p * 1.25, 'blue');
       if (v.echo > 0.03)
         for (const sign of [-1, 1]) {
           const u = v.origin + sign * 0.93 * v.trail;
           if (u > 0 && u < 1)
-            flash(ctx, end + u * length, columns[Math.round(u * steps)][1], v.echo * 1.7, 'blue');
+            flash(ctx, end + u * length, columns[Math.round(u * steps)].y, v.echo * 1.7, 'blue');
         }
     }
     ctx.globalAlpha = 1;
@@ -416,123 +475,141 @@ function ribbon() {
   };
 }
 
-// A grazing projection of the pearl ring. The limb, filament samples and
-// dust coordinates are stored between frames. Only the changing phase moves.
-function sunrise() {
-  const target = one('.sunrise');
-  let stars,
-    columns,
-    strands,
-    stamp = '',
-    gradient,
-    beam;
-  kineticSurface(
-    target,
-    (ctx, v) => {
-      stars ??= atoms(540);
-      columns ??= Array.from({ length: 233 }, () => new Float32Array(9));
-      strands ??= atoms(64);
-      const { width: w, height: h, time: t, x, pressure: p, echo, approach: m } = v;
-      const focus = 0.5 + 0.072 * Math.sin(t * 0.71) * (1 - m) + (0.5 + 0.42 * p) * (x - 0.5) * m;
-      const narrow = w < 650,
-        steps = Math.min(232, Math.max(92, Math.ceil(w / 6.4)));
-      const lo = 0.51;
-      const curve = 2.66;
-      const rim = (u) => h * (lo + curve * (u - 0.5) ** 2 - p * 0.081 + 0.032 * echo);
-      const angle = Math.atan((2 * curve * (focus - 0.5) * h) / w);
-      if (stamp !== w + '/' + h) {
-        gradient = illumination(ctx, w, h, waveHues);
-        beam = illumination(ctx, w, h, ['#101724', waveHues[1], '#f4f9ff', waveHues[3], '#0c0f1b']);
-        stamp = w + '/' + h;
-      }
-      ctx.globalCompositeOperation = 'lighter';
-      shine(ctx, 'blue', w * 0.5, rim(0.5), w * 0.73, h * 0.57, 0.32);
-      shine(ctx, 'blue', focus * w, rim(focus), w * 0.3, h * 0.39, 0.56, angle);
-      shine(ctx, 'white', focus * w, rim(focus), w * 0.14, h * 0.135, 0.88, angle);
-      const count = narrow ? 23 : 37;
-      const phase = t * 0.94;
-      const lift = h * (0.09 + 0.13 * p);
-      for (let i = 0; i <= steps; i++) {
-        const q = columns[i],
-          u = i / steps;
-        const hotspot = bell((u - focus) * 6);
-        const extra = movingCrest(v, u);
-        const loop = 33 * u + 1.53 * Math.sin(16 * u - t * 0.48) + phase;
-        q[0] = w * u;
-        q[1] = rim(u);
-        q[2] =
-          h * (0.018 + 0.046 * (0.5 + 0.5 * Math.sin(23 * u + t)) ** 2 + 0.081 * extra) +
-          (lift + h * 0.079 * Math.sin(21 * u - phase) ** 2) * hotspot;
-        q[3] = Math.sin(loop);
-        q[4] = Math.cos(loop);
-        q[5] = Math.sin(2 * loop);
-        q[6] = Math.cos(2 * loop);
-        q[7] = Math.sin(76 * u - 1.6 * t);
-        q[8] = Math.cos(76 * u - 1.6 * t);
-      }
-      ctx.fillStyle = '#cee5ff';
-      for (let i = 0; i < (narrow ? 188 : 463); i++) {
-        const [u, z, a, mag] = stars[i];
-        const travel = (z + t * (0.032 + 0.043 * a)) % 1;
-        const r = travel * travel;
-        const size = 0.49 + mag ** 4 * 1.32;
-        ctx.globalAlpha = (1 - travel) * (0.22 + 0.58 * mag);
-        ctx.fillRect(
-          w * (u + 0.013 * Math.sin(t + mag * 6.28)),
-          rim(u) - r * h * (0.225 + 0.21 * bell((u - focus) * 8)),
-          size,
-          size
+// The two layers share the same blue-to-rose dye. Only their folds move.
+function veil() {
+  const { sin, cos, PI } = Math;
+  let width, height, compact, columns, threads, dye;
+
+  function layout(ctx, w, h, light) {
+    width = w;
+    height = h;
+    compact = light;
+    const narrow = w < 600;
+    // At least 51 intervals keep the final half-step inside the 1% bleed.
+    const steps = light ? (narrow ? 52 : 70) : narrow ? 62 : 106;
+    const count = light ? (narrow ? 27 : 49) : narrow ? 39 : 73;
+    const density = (narrow ? 40 : 74) / (count + 1);
+    const frequency = narrow ? 6.2 : 10.6;
+    dye = illumination(ctx, w, 0, ['#392a65', '#8caafe', '#fce0ff', '#dd77ac', '#ffb8ad']);
+    columns = Array.from({ length: steps + 1 }, (_, i) => {
+      const u = i / steps;
+      const x = Math.fround((w * i) / steps);
+      return {
+        u,
+        x,
+        center: (Math.fround((w * (i - 1)) / steps) + x) * 0.5,
+        phase: u * frequency,
+        slope: 0.19 * (u - 0.5) ** 2,
+        middle: 0,
+        span: 0,
+        sine: 0,
+        cosine: 0,
+      };
+    });
+    threads = Array.from({ length: count + 1 }, (_, j) => {
+      const n = j / count;
+      return {
+        angle: PI * (n - 0.5),
+        sine: sin(n * 7),
+        cosine: cos(n * 7),
+        phase: n * 13,
+        alpha: 0.045 + 0.083 * (2 * n - 1) ** 4,
+        density,
+        soft: j % 6 === 0,
+        edge: j === 0 || j === count,
+      };
+    });
+  }
+
+  function paint(ctx, view) {
+    const { width: w, height: h, time: t, pressure, approach, x, y, echo, trail, origin } = view;
+    if (w !== width || h !== height || compact !== view.compact) layout(ctx, w, h, view.compact);
+    ctx.fillStyle = '#09090e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = dye;
+    const weight = pressure + 0.17 * approach;
+
+    for (let layer = 1; layer >= 0; layer--) {
+      const tt = t * (0.72 + 0.122 * layer);
+      const flow = tt * 0.84 + layer * 3.34;
+      // Resolve the bend and touch response once per column, then reuse
+      // both for all the threads passing through it.
+      for (const q of columns) {
+        const u = q.u;
+        const grip = weight ? weight * bell((u - x) * 4.6) : 0;
+        const ripple = echo ? echo * bell((Math.abs(u - origin) - 0.59 * trail) * 18) : 0;
+        const phase = 5.59 * u - tt * 0.71 + layer * 1.75 + 0.39 * sin(tt + u * 4.7);
+        const curl = cos(u * 6 + 1.24 * sin(4.44 * u + tt * 0.4) + flow + grip * 1.78);
+        q.middle = Math.fround(
+          h *
+            (0.54 +
+              0.115 * sin(phase) +
+              0.062 * sin(9.81 * u + 0.86 * tt + 1.52 * layer) +
+              0.034 * cos(14.4 * u - tt * 1.13 + 2.13 * layer) +
+              q.slope +
+              0.043 * layer +
+              0.31 * (y - 0.5) * grip -
+              0.07 * ripple)
         );
+        q.span = Math.fround(
+          h * (0.024 + 0.134 * Math.sqrt(0.04 + curl * curl)) * (1 + 0.26 * layer + 0.18 * grip)
+        );
+        const twist = 0.0155 * PI * Math.fround(curl);
+        q.sine = twist * sin(t + q.phase);
+        q.cosine = twist * cos(t + q.phase);
       }
-      ctx.strokeStyle = gradient;
-      for (let i = 0; i < count; i++) {
-        const n = i / count;
-        const a = fullTurn * n;
-        const ca = Math.cos(a),
-          sa = Math.sin(a),
-          c2 = Math.cos(a * 5),
-          s2 = Math.sin(a * 5);
-        const r = 0.15 + 0.96 * strands[i][0];
-        ctx.globalAlpha = 0.104 + 0.092 * strands[i][2];
-        ctx.lineWidth = i % 7 === 0 ? 1.06 : 0.71;
+
+      const brightness = (1 - 0.41 * layer) * 1.22;
+      const lightPhase = t * 0.88 + layer * 2.15;
+      for (const thread of threads) {
+        const { angle, sine, cosine } = thread;
         ctx.beginPath();
-        for (let j = 0; j <= steps; j++) {
-          const q = columns[j];
-          const high = q[4] * ca - q[3] * sa,
-            width = q[3] * ca + q[4] * sa;
-          const dy =
-            q[2] * (0.65 + 0.54 * high + 0.135 * (q[5] * c2 + q[6] * s2)) * r +
-            h * 0.006 * (q[7] * ca + q[8] * sa);
-          const py = q[1] - dy;
-          ctx.lineTo(q[0] + width * dy * 0.58, py);
+        let last = 0;
+        for (let i = 0; i < columns.length; i++) {
+          const q = columns[i];
+          const py = Math.fround(q.middle + q.span * sin(angle + q.sine * cosine + q.cosine * sine));
+          if (i === 0) ctx.moveTo(0, py);
+          else ctx.quadraticCurveTo(columns[i - 1].x, last, q.center, (last + py) * 0.5);
+          last = py;
         }
+        const glint = 0.5 + 0.5 * cos(thread.phase + lightPhase);
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = brightness * thread.density * (thread.alpha + 0.149 * glint ** 6);
         ctx.stroke();
+        if (thread.soft) {
+          ctx.lineWidth = h * 0.052;
+          ctx.globalAlpha = 0.044 * thread.density;
+          ctx.stroke();
+        }
+        if (thread.edge) {
+          ctx.lineWidth = 0.83;
+          ctx.globalAlpha = 0.44;
+          ctx.stroke();
+        }
       }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.beginPath();
-      ctx.moveTo(0, rim(0));
-      ctx.quadraticCurveTo(w / 2, 2 * rim(0.5) - rim(0), w, rim(1));
-      ctx.lineTo(w, h + 6);
-      ctx.lineTo(0, h + 6);
-      ctx.closePath();
-      ctx.fillStyle = '#06070d';
-      ctx.fill();
-      ctx.strokeStyle = beam;
-      ctx.lineWidth = 1.35;
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'lighter';
-      shine(ctx, 'white', focus * w, rim(focus), w * 0.154, h * 0.118, 0.61, angle);
-      shine(ctx, 'white', focus * w, rim(focus), w * 0.058, h * 0.036, 0.92, angle);
-      flash(ctx, focus * w, rim(focus), 1.2 + 0.8 * p, 'blue', angle);
-      for (const dir of [-1, 1]) {
-        const u = waveClamp(focus + dir * 0.52 * v.trail);
-        flash(ctx, u * w, rim(u), v.echo * 1.8, 'blue', Math.atan((2 * curve * (u - 0.5) * h) / w));
-      }
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-    },
-    ['Hold to lift the corona', 'Удерживайте, чтобы поднять корону']
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  kineticSurface(
+    one('.sunrise'),
+    paint,
+    ['Hold and drag to twist the ribbons', 'Нажмите и потяните, чтобы закрутить ленты'],
+    {
+      initialTime: 2,
+      follow: 17.5,
+      attack: 9,
+      release: 5.7,
+      opaque: true,
+      pixelLimit: 1100000,
+      advance(view, dt, pulse) {
+        view.time += dt * (1.02 + 0.18 * view.pressure);
+        view.trail = Math.min(2, view.trail + dt);
+        view.echo = pulse * Math.exp(-view.trail * 1.85) * waveClamp(2 - view.trail * 1.2);
+      },
+    }
   );
 }
-sunrise();
+veil();

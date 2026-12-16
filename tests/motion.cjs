@@ -23,11 +23,14 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
       window.addEventListener('error', () => {
         window.renderFailed = true;
       });
-      const draw = CanvasRenderingContext2D.prototype.clearRect;
-      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-        this.canvas.ticks = (this.canvas.ticks || 0) + 1;
-        return draw.apply(this, args);
-      };
+      // The transparent signal clears its frame and Veil paints an opaque base.
+      for (const method of ['clearRect', 'fillRect']) {
+        const draw = CanvasRenderingContext2D.prototype[method];
+        CanvasRenderingContext2D.prototype[method] = function (x, y, w, h) {
+          if (x === 0 && y === 0 && w > 0 && h > 0) this.canvas.ticks = (this.canvas.ticks || 0) + 1;
+          return draw.call(this, x, y, w, h);
+        };
+      }
       const target = WebGL2RenderingContext.prototype;
       const render = target.drawArrays;
       target.drawArrays = function (...args) {
@@ -164,6 +167,33 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
     await page.waitForTimeout(320);
     assert.equal(await tick('.signal'), line);
     assert((await tick('.sunrise')) > foot);
+    // Feed the browser 144 Hz timestamps even on a 60 Hz CI runner. Count
+    // display opportunities, not milliseconds on the machine running the test.
+    const drawn = await page.evaluate(async () => {
+      const canvas = document.querySelector('.sunrise canvas');
+      const original = window.requestAnimationFrame;
+      let previous,
+        time = performance.now();
+      window.requestAnimationFrame = (callback) =>
+        original.call(window, (now) => {
+          if (previous !== now) {
+            previous = now;
+            time += 1000 / 144;
+          }
+          callback(time);
+        });
+      const next = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      try {
+        await next();
+        await next();
+        const count = canvas.ticks;
+        for (let i = 0; i < 16; i++) await next();
+        return canvas.ticks - count;
+      } finally {
+        window.requestAnimationFrame = original;
+      }
+    });
+    assert.equal(drawn, 16, 'Every high-refresh frame should advance the footer');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(320);
     await page.mouse.move(150, 205);

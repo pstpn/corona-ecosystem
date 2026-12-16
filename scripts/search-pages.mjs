@@ -6,7 +6,7 @@ const origin = 'https://ecorona.space';
 const languages = ['en', 'ru'];
 const home = {
   en: {
-    title: 'Corona · Self-hosted group chat with files and video calls',
+    title: 'Corona — Self-hosted group chat with files and video calls',
     description:
       'Run an open-source chat for your group. Share files, plan events and make video calls. Try the demo or download Corona for Mac, Windows or Linux.',
     alt: 'The Pearl ring and Corona’s open-source group chat',
@@ -20,7 +20,7 @@ const home = {
 };
 const manual = {
   en: {
-    title: 'Corona documentation · Installation, calls and HTTP API',
+    title: 'Corona documentation — installation, calls and HTTP API',
     description:
       'Join a group, install the server and configure HTTPS or TURN. Explore the architecture, trace a call and try API requests with local examples.',
     alt: home.en.alt,
@@ -145,7 +145,10 @@ ${ru ? '<link rel="preload" href="/media/onest-cyrillic.woff2" as="font" type="f
     .replace('<span>RU</span>', '<span>EN</span>')
     .replaceAll('aria-label="Navigation"', 'aria-label="Навигация"')
     .replace('aria-label="Menu"', 'aria-label="Меню"')
-    .replace('aria-label="Hold to lift the corona"', 'aria-label="Удерживайте, чтобы поднять корону"')
+    .replace(
+      'aria-label="Hold and drag to twist the ribbons"',
+      'aria-label="Нажмите и потяните, чтобы закрутить ленты"'
+    )
     .replace('aria-label="Hold to send a pulse"', 'aria-label="Удерживайте, чтобы отправить импульс"')
     .replace('placeholder="Search Afterglow"', 'placeholder="Поиск в Afterglow"')
     .replace('href="#tour/en/calls"', 'href="#tour/ru/calls"');

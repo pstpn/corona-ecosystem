@@ -75,8 +75,8 @@ function switchLanguage(choice) {
   if (editions) setEdition();
   else
     document.title = say(
-      'Corona · Self-hosted chat for small groups',
-      'Corona · Чат для группы на вашем сервере'
+      'Corona — Self-hosted chat for small groups',
+      'Corona — Чат для группы на вашем сервере'
     );
   document.dispatchEvent(new Event('site-language'));
 }
