@@ -107,8 +107,8 @@ h2:lang(ru) {
   border-radius: 8px;
   min-height: 42px;
 }
-.tour-frame :where(button:not(:disabled), a, select):hover {
-  background: #ffffff0b;
+.tour-frame :where(button:not(:disabled, .artwork, .demo-group), a, select):hover {
+  background-color: #ffffff0b;
 }
 .tour-rail {
   min-height: 0;
@@ -457,8 +457,9 @@ h2:lang(ru) {
   transition: fill 0.26s;
 }
 .tour-frame .artwork:focus-visible {
-  outline: none;
-  background-color: #96d6ff;
+  mask-image: none;
+  outline: 2px solid var(--tint);
+  outline-offset: 3px;
 }
 .quick-pages {
   display: grid;

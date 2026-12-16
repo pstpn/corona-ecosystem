@@ -26,11 +26,11 @@ async function exercise(page, touch) {
     }
   };
   const favicon = page.locator('#tab-mark');
-  const pearl = await favicon.getAttribute('href');
+  const pearl = await favicon.evaluate((link) => link.href);
   await send('touchStart', first);
   await page.waitForSelector('html[data-holding]');
   await page.waitForTimeout(720);
-  const contact = await favicon.getAttribute('href');
+  const contact = await favicon.evaluate((link) => link.href);
   assert.match(contact, /^data:image\/png/);
   assert.notEqual(contact, pearl);
   const state = await page.evaluate(() => {
@@ -63,7 +63,7 @@ async function exercise(page, touch) {
   }
   await send('touchEnd');
   await page.waitForSelector('html[data-holding]', { state: 'detached' });
-  assert.equal(await favicon.getAttribute('href'), pearl);
+  assert.equal(await favicon.evaluate((link) => link.href), pearl);
   assert.equal(await page.evaluate(() => window.getSelection().toString()), '');
   assert(
     await page.evaluate(() =>
@@ -105,7 +105,7 @@ async function exercise(page, touch) {
       await page.waitForSelector('dialog[open]');
       await page.keyboard.press('Escape');
       const icon = page.locator('#tab-mark');
-      const original = await icon.getAttribute('href');
+      const original = await icon.evaluate((link) => link.href);
       await page.goto(site + '#tour/en/spaces');
       await page.waitForSelector('#demo-spaces[aria-selected=true]');
       assert.equal(
@@ -117,9 +117,14 @@ async function exercise(page, touch) {
       const holds = async (selector) => {
         const trigger = page.locator(selector);
         await trigger.scrollIntoViewIfNeeded();
+        await trigger.hover();
         await trigger.focus();
+        const artwork = page.locator('.artwork');
+        const image = await artwork.evaluate((el) => getComputedStyle(el).backgroundImage);
+        assert(image.startsWith('url('), 'The tour retains its illustration on hover');
         await page.keyboard.down('Space');
-        assert.notEqual(await icon.getAttribute('href'), original);
+        assert.notEqual(await icon.evaluate((link) => link.href), original);
+        assert.equal(await artwork.evaluate((el) => getComputedStyle(el).backgroundImage), image);
         assert.equal(
           await page
             .locator('.tour-frame')
@@ -127,7 +132,7 @@ async function exercise(page, touch) {
           'rgb(128 205 255)'
         );
         await page.keyboard.up('Space');
-        assert.equal(await icon.getAttribute('href'), original);
+        assert.equal(await icon.evaluate((link) => link.href), original);
         assert.equal(await page.evaluate(() => window.getSelection().toString()), '');
       };
       if (width > 600) {
