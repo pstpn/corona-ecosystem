@@ -1,0 +1,111 @@
+// Press on the ring, move over adjacent text and release outside the artwork.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium, webkit, firefox } = require('playwright');
+const site =
+  process.env.HOLD_URL || pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index.html')).href;
+const engine = process.env.BROWSER || 'chromium';
+
+async function exercise(page, touch) {
+  const box = await page.locator('.field-art').boundingBox();
+  const link = await page.locator('.hero .secondary span').boundingBox();
+  const center = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+  const first = center(box);
+  const last = center(link);
+  const send = async (type, point) => {
+    if (touch) {
+      await touch.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+    } else if (type === 'touchStart') {
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+    } else if (type === 'touchMove') {
+      await page.mouse.move(point.x, point.y, { steps: 10 });
+    } else {
+      await page.mouse.up();
+    }
+  };
+  await send('touchStart', first);
+  await page.waitForSelector('html[data-holding]');
+  await page.waitForTimeout(720);
+  const state = await page.evaluate(() => {
+    const elements = [
+      ...document.querySelectorAll('.field-art, .field-art canvas, .hero .actions a span,.site-head .brand'),
+    ];
+    const selectable = elements.filter((el) => {
+      const css = getComputedStyle(el);
+      return (css.userSelect || css.webkitUserSelect) !== 'none';
+    });
+    const allowed = (target, type) =>
+      document.querySelector(target).dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+    return {
+      elements: elements.length,
+      selectable: selectable.map((el) => el.tagName),
+      context: allowed('.field-art', 'contextmenu'),
+      select: allowed('.hero .secondary span', 'selectstart'),
+      selected: window.getSelection().toString(),
+    };
+  });
+  assert(state.elements >= 5);
+  assert.deepEqual(state.selectable, []);
+  assert.equal(state.context, false);
+  assert.equal(state.select, false);
+  assert.equal(state.selected, '');
+  if (touch) {
+    await send('touchMove', { x: first.x + 32, y: first.y });
+  } else {
+    await send('touchMove', last);
+  }
+  await send('touchEnd');
+  await page.waitForSelector('html[data-holding]', { state: 'detached' });
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), '');
+  assert(
+    await page.evaluate(() =>
+      document
+        .querySelector('.intro p')
+        .dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }))
+    )
+  );
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+}
+
+(async () => {
+  const browser = await { chromium, webkit, firefox }[engine].launch(
+    engine === 'chromium'
+      ? { channel: process.env.CHROME_CHANNEL || undefined, args: ['--disable-webgl', '--mute-audio'] }
+      : {}
+  );
+  try {
+    for (const width of [393, 1280]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 820 },
+        hasTouch: width < 500,
+        isMobile: width < 500 && engine !== 'firefox',
+        locale: 'en',
+        reducedMotion: 'reduce',
+      });
+      page.setDefaultTimeout(7500);
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      await page.goto(site);
+      await page.waitForSelector('.field-art');
+      const touch = width < 500 && engine === 'chromium' ? await page.context().newCDPSession(page) : null;
+      await exercise(page, touch);
+      await page.locator('.hero [data-download]').focus();
+      await page.keyboard.down('Space');
+      assert(await page.locator('html[data-holding]').count());
+      await page.keyboard.up('Space');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('dialog[open]');
+      await page.keyboard.press('Escape');
+      assert.deepEqual(errors, []);
+      console.log(engine, width, 'hold, drag, text selection and keyboard passed');
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

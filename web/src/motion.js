@@ -84,15 +84,24 @@ function sculpture(host, options = {}) {
     ax = (2 * (e.clientX - r.left)) / r.width - 1;
     ay = (2 * (e.clientY - r.top)) / r.height - 1;
   });
+  on(host, 'contextmenu', (e) => e.preventDefault());
+  on(document, 'selectstart', (e) => {
+    if (held) e.preventDefault();
+  });
   on(host, 'pointerdown', (e) => {
-    if (e.button !== 0 || still) return;
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (e.cancelable) e.preventDefault();
+    if (still) return;
     host.setPointerCapture(e.pointerId);
     mark(true);
   });
-  on(host, 'pointerup', () => {
+  on(host, 'pointerup', (e) => {
+    if (!e.isPrimary) return;
     if (held) mark(false);
   });
-  on(host, 'pointercancel', () => mark(false));
+  on(host, 'pointercancel', (e) => {
+    if (e.isPrimary) mark(false);
+  });
   on(window, 'blur', () => mark(false));
   on(host, 'lostpointercapture', (e) => {
     if (held && e.target === host) mark(false);

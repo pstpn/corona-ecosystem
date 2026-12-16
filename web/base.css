@@ -38,6 +38,8 @@
 }
 * {
   box-sizing: border-box;
+  scrollbar-color: #766c8966 transparent;
+  scrollbar-width: thin;
 }
 [hidden] {
   display: none !important;
@@ -81,10 +83,6 @@ h3 {
 ::selection {
   background: #ac87ff60;
   color: white;
-}
-* {
-  scrollbar-color: #766c8966 transparent;
-  scrollbar-width: thin;
 }
 :focus-visible {
   outline: 2px solid var(--brand);
@@ -398,9 +396,18 @@ small {
   mix-blend-mode: screen;
   touch-action: pan-y;
   cursor: crosshair;
+  animation: flare 1.5s var(--ease);
+}
+.orbit,
+.orbit *,
+.landing .frontbar .brand,
+.landing .inline button,
+.landing:has(.orbit.holding) :is(.frontbar, .front-copy, button, a) {
   -webkit-user-select: none;
   user-select: none;
-  animation: flare 1.5s var(--ease);
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-drag: none;
 }
 .orbit canvas {
   position: absolute;
@@ -439,7 +446,6 @@ small {
   color: var(--sub);
 }
 .front-apps button:hover > svg {
-  color: var(--signal);
   color: var(--brand);
 }
 .front-apps b {
@@ -503,8 +509,6 @@ dialog[open] {
 }
 dialog::backdrop {
   animation: open-modal 0.16s ease-out;
-}
-dialog::backdrop {
   background: #050406ba;
   backdrop-filter: blur(3px);
 }
@@ -1065,13 +1069,11 @@ legend {
   }
   .frontbar .demo-label {
     display: block;
+    font-size: 0.7rem;
+    padding-inline: 10px;
   }
   .landing:has(.demo-label) .frontbar .btn.bare {
     display: flex;
-  }
-  .frontbar .demo-label {
-    font-size: 0.7rem;
-    padding-inline: 10px;
   }
   dialog {
     border-radius: 21px;

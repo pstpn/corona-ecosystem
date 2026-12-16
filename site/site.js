@@ -279,6 +279,7 @@ function lightMotion() {
   function begin(el, e) {
     const keyboard = e.type === 'keydown';
     if (held || (!keyboard && (e.button !== 0 || !e.isPrimary))) return;
+    if (el === host && e.cancelable) e.preventDefault();
     el.suppressClickUntil = 0;
     started = performance.now();
     held = true;
@@ -293,6 +294,9 @@ function lightMotion() {
     blendColor = 0.46;
     kick();
   }
+  document.addEventListener('selectstart', (e) => {
+    if (held && pointer !== null) e.preventDefault();
+  });
   for (const el of [host, one('.site-head .brand'), one('.hero [data-download]')]) {
     if (!el) continue;
     el.addEventListener('pointerdown', (e) => begin(el, e));
@@ -301,7 +305,7 @@ function lightMotion() {
     el.addEventListener('lostpointercapture', end);
     el.addEventListener('dragstart', (e) => e.preventDefault());
     el.addEventListener('contextmenu', (e) => {
-      if (held && owner === el) e.preventDefault();
+      if (el === host || (held && owner === el) || e.pointerType === 'touch') e.preventDefault();
     });
     if (el !== host) {
       el.setAttribute('aria-keyshortcuts', 'Space');
@@ -348,7 +352,10 @@ function lightMotion() {
     kick();
   }).observe(host);
   new ResizeObserver(kick).observe(host);
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) end();
+    else kick();
+  });
   document.addEventListener('site-color', kick);
   reduce.onchange = () => {
     paused = reduce.matches;

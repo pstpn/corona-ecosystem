@@ -588,10 +588,21 @@ h1:lang(ru) {
   }
 }
 
+/* WebKit can select the nearest link when a long press starts on a canvas.
+   Keep the surrounding controls out of the selection during the gesture. */
 .field-art,
-.field-art canvas {
+.field-art *,
+.hero .actions,
+.hero .actions *,
+.site-head .brand,
+.site-head .brand *,
+:root[data-holding] .hero,
+:root[data-holding] .hero * {
+  -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-drag: none;
 }
 .field-art canvas,
 .field-art .fallback {
@@ -609,11 +620,6 @@ h1:lang(ru) {
   }
 }
 
-.brand,
-.hero [data-download] {
-  user-select: none;
-  -webkit-touch-callout: none;
-}
 .hero [data-download] {
   position: relative;
   isolation: isolate;
