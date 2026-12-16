@@ -122,22 +122,21 @@ struct FileImage: View {
   let file: SharedFile
   @State private var image: UIImage?
   var body: some View {
-    GeometryReader { proxy in
-      ZStack {
-        Color.raised
-        if let image {
-          Image(uiImage: image).resizable().scaledToFill()
-        } else {
-          Image(systemName: file.image ? "photo" : "doc.text").foregroundStyle(Color.fern)
-        }
-      }.frame(width: proxy.size.width, height: proxy.size.height).clipped()
+    Color.raised.overlay {
+      if let image {
+        Image(uiImage: image).resizable().scaledToFill()
+      } else {
+        Image(systemName: file.image ? "photo" : "doc.text").foregroundStyle(Color.fern)
+      }
     }.clipShape(RoundedRectangle(cornerRadius: 13))
       .task(id: file.id) {
+        image = nil
         guard file.image, file.size < 17_000_000 else { return }
         if let data = try? await h.api.raw(h.base + "/files/\(file.id)?preview=1"),
           let original = UIImage(data: data)
         {
-          image = await original.byPreparingThumbnail(ofSize: CGSize(width: 1024, height: 1024))
+          let preview = await original.byPreparingThumbnail(ofSize: CGSize(width: 1024, height: 1024))
+          if !Task.isCancelled { image = preview }
         }
       }
   }
@@ -176,6 +175,19 @@ struct Drive: View {
     }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 15) {
+        HStack(spacing: 10) {
+          Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet)
+            .accessibilityHidden(true)
+          TextField(localCopy("Find a file"), text: $filter)
+            .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+          if !filter.isEmpty {
+            Button { filter = "" } label: {
+              Image(systemName: "xmark.circle.fill").foregroundStyle(Color.quiet)
+                .frame(width: 44, height: 44)
+            }.accessibilityLabel(localCopy("Clear"))
+          }
+        }.frame(minHeight: 46).padding(.leading, 14)
+          .background(Color.raised, in: RoundedRectangle(cornerRadius: 13))
         if files.isEmpty {
           ContentUnavailableView(
             filter.isEmpty ? localCopy("No files yet") : localCopy("No matches"), systemImage: "folder",
@@ -190,9 +202,8 @@ struct Drive: View {
           Divider()
         }
       }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle(localCopy("Drive")).searchable(
-      text: $filter, prompt: localCopy("Find a file")
-    )
+    }.background(Color.coal).navigationTitle(localCopy("Drive"))
+    .scrollDismissesKeyboard(.interactively)
     .toolbar {
       Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
         h.group == nil || h.busy)
@@ -501,36 +512,36 @@ struct Chat: View {
         TextField(localCopy("Message"), text: $text, axis: .vertical).lineLimit(1...5).focused($focus)
           .padding(.horizontal, 14).padding(.vertical, 11).background(
             Color.raised, in: RoundedRectangle(cornerRadius: 20))
-        Button(action: send) {
-          Group {
-            if showProgress { ProgressView().tint(Color.coal) }
-            else { Image(systemName: "arrow.up").bold() }
+        if focus && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending {
+          Button { focus = false } label: {
+            Image(systemName: "keyboard.chevron.compact.down")
+              .frame(width: 44, height: 44).foregroundStyle(Color.lagoon)
+              .background(Color.raised, in: RoundedRectangle(cornerRadius: 13))
+          }.accessibilityLabel(localCopy("Hide keyboard"))
+        } else {
+          Button(action: send) {
+            Group {
+              if showProgress { ProgressView().tint(Color.coal) }
+              else { Image(systemName: "arrow.up").bold() }
+            }
+            .frame(width: 44, height: 44).foregroundStyle(Color.coal)
+            .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.quiet : Color.lagoon,
+                        in: RoundedRectangle(cornerRadius: 13))
           }
-          .frame(width: 44, height: 44).foregroundStyle(Color.coal)
-          .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.quiet : Color.lagoon,
-                      in: RoundedRectangle(cornerRadius: 13))
+          .task(id: sending) {
+            showProgress = false
+            guard sending else { return }
+            try? await Task.sleep(nanoseconds: 210_000_000)
+            if !Task.isCancelled && sending { showProgress = true }
+          }
+          .accessibilityLabel(localCopy("Send message")).disabled(
+            text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
         }
-        .task(id: sending) {
-          showProgress = false
-          guard sending else { return }
-          try? await Task.sleep(nanoseconds: 210_000_000)
-          if !Task.isCancelled && sending { showProgress = true }
-        }
-        .accessibilityLabel(localCopy("Send message")).disabled(
-          text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
       }.padding(.horizontal, 12).padding(.vertical, 9).disabled(h.current == nil || h.paused)
     }.background(Color.coal).navigationBarTitleDisplayMode(.inline)
       .toolbarBackground(Color.coal, for: .navigationBar)
       .toolbarBackground(.visible, for: .navigationBar)
       .toolbar {
-        ToolbarItemGroup(placement: .keyboard) {
-          if focus {
-            Spacer()
-            Button { focus = false } label: {
-              Image(systemName: "keyboard.chevron.compact.down")
-            }.accessibilityLabel(localCopy("Hide keyboard"))
-          }
-        }
         ToolbarItem(placement: .topBarLeading) {
           Menu {
             ForEach(h.group?.rooms ?? []) { r in Button("# " + r.name) { h.showRoom(r.id) } }

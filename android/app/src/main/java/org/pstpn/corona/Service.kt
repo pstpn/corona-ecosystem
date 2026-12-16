@@ -163,10 +163,10 @@ class Service(val origin: String, val token: String = "") {
 
     fun body(res: Response): ResponseBody {
         if (!res.isSuccessful) {
-            val message = runCatching { Obj(res.body!!.string()).optString("error") }.getOrNull()
+            val message = runCatching { Obj(res.body.string()).optString("error") }.getOrNull()
             throw ServiceError(res.code, message ?: localCopy("Server returned an error."))
         }
-        return res.body ?: error(localCopy("Empty response."))
+        return res.body
     }
 
     suspend fun api(path: String, method: String = "GET", data: Obj = Obj()): Obj =
@@ -208,6 +208,8 @@ private class Credentials(app: Application) {
     }
         .getOrNull()
 
+    // Callers must see a failed disk write. The KTX helper discards the commit result.
+    @android.annotation.SuppressLint("UseKtx")
     fun save(client: Service) {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
@@ -350,7 +352,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
     }
 
-    fun call(target: Obj) {
+    fun call(target: Obj, mode: String = "") {
         if (paused) {
             problem = localCopy("Resume this conversation to call.")
             return
@@ -360,6 +362,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                 "$path/rooms/" + target.id + "/call",
                 if (direct) space.name else "#" + target.name,
                 client,
+                mode,
             )
     }
 

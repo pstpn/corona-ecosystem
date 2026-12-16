@@ -23,10 +23,15 @@ function bridge(body) {
     else reject(Error('Missing native session'));
   });
 }
-function ready(name) {
+let requested = false;
+function ready(name, mode = '') {
   if (instance) {
     const label = document.querySelector('.rtc-top strong');
     if (label) label.textContent = name;
+    if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+      requested = true;
+      instance.join(mode);
+    }
     return;
   }
   instance = coronaRoom(document.querySelector('.rtc'), {

@@ -32,7 +32,7 @@ val Rose = Color(0xFFFF94B1)
 val Iris = Color(0xFFA4AFFF)
 val productTones = listOf(Violet, Sky, Jade, Rose, Iris)
 
-data class CallTarget(val path: String, val name: String, val service: Service)
+data class CallTarget(val path: String, val name: String, val service: Service, val mode: String = "")
 
 @Composable
 fun Calls(h: Hub) {
@@ -46,12 +46,7 @@ fun Calls(h: Hub) {
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         item {
-            Glow(170, Iris)
-            Text(
-                localCopy("Talk or turn on video with up to six people."),
-                color = Quiet,
-                modifier = Modifier.padding(vertical = 12.dp),
-            )
+            Glow(146, Iris)
             Box {
                 TextButton(onClick = { menu = true }) {
                     Text(if (h.direct) h.space.name else "# " + (current?.name ?: localCopy("Channel")))
@@ -71,9 +66,32 @@ fun Calls(h: Hub) {
             }
         }
         item {
-            Primary(localCopy("Open call"), !h.paused && current != null) {
-                if (current != null) h.call(current)
+            val enabled = !h.paused && current != null
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { current?.let { h.call(it, "audio") } },
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Iris, contentColor = Color.Black),
+                    contentPadding = PaddingValues(10.dp),
+                    enabled = enabled,
+                ) {
+                    Icon(Icons.Outlined.Phone, null, Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(localCopy("Audio only"))
+                }
+                OutlinedButton(
+                    onClick = { current?.let { h.call(it, "video") } },
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Iris),
+                    contentPadding = PaddingValues(10.dp),
+                    enabled = enabled,
+                ) { Text(localCopy("With video")) }
             }
+            TextButton(
+                onClick = { current?.let { h.call(it, "listen") } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = enabled,
+            ) { Text(localCopy("Listen only"), color = Quiet) }
         }
         item {
             HorizontalDivider(Modifier.padding(vertical = 9.dp))
@@ -131,7 +149,10 @@ fun SearchSpace(h: Hub) {
     }
     ModalBottomSheet(
         onDismissRequest = { h.searching = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
         containerColor = ColorSheet,
     ) {
         Column(
@@ -355,7 +376,7 @@ fun CallSurface(h: Hub, d: CallTarget) {
                             override fun onPageFinished(v: WebView, url: String) {
                                 if (url == ROOM_URL || url == "about:blank")
                                     v.evaluateJavascript(
-                                        "ready(" + JSONObject.quote(d.name) + ")",
+                                        "ready(" + JSONObject.quote(d.name) + "," + JSONObject.quote(d.mode) + ")",
                                         null,
                                     )
                             }

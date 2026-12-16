@@ -20,7 +20,6 @@ function callsScreen() {
      </select></label>
      <div class="inline">${button('audio', tr('Audio call'), 'calls', 'primary')}${button('video', tr('Video call'), 'video')}</div>
     </div>
-    ${tool('voice-motion', tr('Pause animation'), 'pause', '', 'motion')}
    </div>
    <div class="calls-body">
     <section><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div></section>
@@ -43,7 +42,7 @@ function drawWaves() {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let frozen = reduced.matches || saved.get('pause') === '1',
+  let frozen = reduced.matches,
     frame,
     previous = 0,
     time = 0.1;
@@ -95,33 +94,27 @@ function drawWaves() {
     frame = requestAnimationFrame(paint);
   });
   resize.observe(canvas);
-  const update = () => {
-    const btn = $('[data-action="voice-motion"]');
-    btn.innerHTML = icon(frozen ? 'play' : 'pause');
-    btn.title = frozen ? tr('Play animation') : tr('Pause animation');
-    btn.setAttribute('aria-label', btn.title);
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(paint);
-  };
   const resume = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(paint);
   };
   document.addEventListener('corona-resume', resume);
   document.addEventListener('visibilitychange', resume);
+  const onMotion = () => {
+    frozen = reduced.matches;
+    resume();
+  };
+  reduced.addEventListener('change', onMotion);
   waveMotion = {
-    toggle() {
-      frozen = !frozen;
-      update();
-    },
     stop() {
+      reduced.removeEventListener('change', onMotion);
       document.removeEventListener('corona-resume', resume);
       document.removeEventListener('visibilitychange', resume);
       resize.disconnect();
       cancelAnimationFrame(frame);
     },
   };
-  update();
+  resume();
 }
 async function refreshCalls() {
   const seq = ++callsVersion;
@@ -219,7 +212,6 @@ function openCall(id, mode) {
 }
 const callActions = {
   'event-call': (id) => openCall(id),
-  'voice-motion': () => waveMotion?.toggle(),
   audio: () => openCall(0, 'audio'),
   video: () => openCall(0, 'video'),
   'call-join': async (id) => {

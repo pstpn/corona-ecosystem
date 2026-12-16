@@ -119,7 +119,10 @@ fun Sheet(h: Hub) {
         ctx.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newPlainText("Corona", v))
     }
-    val modal = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val modal = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     val danger = MaterialTheme.colorScheme.error
     ModalBottomSheet(onDismissRequest = h::close, sheetState = modal, containerColor = ColorSheet) {
         Column(

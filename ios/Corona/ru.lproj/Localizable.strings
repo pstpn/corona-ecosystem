@@ -153,7 +153,7 @@
 "Keep this backup private. Saving it stops Wi-Fi sharing and active calls." = "Храните копию в надёжном месте. При сохранении выключится доступ по Wi-Fi и прервутся звонки.";
 "Leave" = "Выйти";
 "Let people join on this Wi-Fi by invitation." = "Разрешите вход по приглашению в этой сети Wi-Fi.";
-"Live now" = "Сейчас в эфире";
+"Live now" = "Текущие звонки";
 "Loading…" = "Загрузка…";
 "Local link" = "Локальная ссылка";
 "Local network access is required for Nearby." = "Разрешите доступ к локальной сети для входа по Wi-Fi.";
@@ -189,7 +189,9 @@
 "Open Corona" = "Открыть Corona";
 "Open Corona first." = "Сначала откройте Corona.";
 "Open a web link directly, or paste your invitation here." = "Откройте ссылку в браузере или вставьте приглашение здесь.";
-"Open call" = "Открыть звонок";
+"Audio only" = "Только звук";
+"With video" = "С видео";
+"Listen only" = "Только слушать";
 "Open channel call" = "Открыть звонок в канале";
 "Open chat" = "В чат";
 "Open demo" = "Открыть демо";

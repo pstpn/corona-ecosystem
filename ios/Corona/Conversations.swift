@@ -22,6 +22,7 @@ struct CallDestination: Identifiable {
   let name: String
   let endpoint: String
   let transport: Service
+  var mode: String = ""
 }
 extension Hub {
   func getCalls() async {
@@ -33,14 +34,14 @@ extension Hub {
     guard let roster: Roster = try? await api.fetch("/calls"), route == base else { return }
     calls = roster.calls
   }
-  func openCall(_ room: Room) {
+  func openCall(_ room: Room, mode: String = "") {
     if paused {
       error = localCopy("Resume the conversation to start a call.")
       return
     }
     let title = direct ? group?.space.name ?? room.name : "#" + room.name
     call = CallDestination(
-      id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api)
+      id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api, mode: mode)
   }
 }
 struct PhoneCalls: View {
@@ -49,23 +50,33 @@ struct PhoneCalls: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        Glow().hueRotation(.degrees(-21)).frame(height: 178).accessibilityHidden(true)
+        Glow().hueRotation(.degrees(-21)).frame(height: 146).accessibilityHidden(true)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
-          Text(localCopy("Talk or turn on video with up to six people.")).foregroundStyle(Color.quiet)
           Menu {
             ForEach(group.rooms) { item in Button("# " + item.name) { choice = item.id } }
           } label: {
             Label(h.direct ? group.space.name : "# " + room.name, systemImage: "chevron.down")
           }.frame(minHeight: 44)
-          Button {
-            h.openCall(room)
-          } label: {
-            Label(localCopy("Open call"), systemImage: "phone.fill").font(.headline).frame(
-              maxWidth: .infinity, minHeight: 44)
-          }
-          .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(Color.coal)
-          .disabled(h.paused)
+          VStack(spacing: 8) {
+            HStack(spacing: 10) {
+              Button { h.openCall(room, mode: "audio") } label: {
+                Label(localCopy("Audio only"), systemImage: "phone.fill")
+                  .frame(maxWidth: .infinity, minHeight: 40)
+              }
+              .buttonStyle(.borderedProminent).foregroundStyle(Color.coal)
+              Button { h.openCall(room, mode: "video") } label: {
+                Label(localCopy("With video"), systemImage: "video.fill")
+                  .frame(maxWidth: .infinity, minHeight: 40)
+              }.buttonStyle(.bordered)
+            }
+            .font(.callout.weight(.semibold))
+            .buttonBorderShape(.roundedRectangle(radius: 16))
+            .lineLimit(1).minimumScaleFactor(0.82)
+            Button { h.openCall(room, mode: "listen") } label: {
+              Text(localCopy("Listen only")).frame(maxWidth: .infinity, minHeight: 44)
+            }.foregroundStyle(Color.quiet)
+          }.disabled(h.paused)
           Divider()
           Text(localCopy("Live now")).font(.title2.weight(.semibold))
           if h.calls.isEmpty { Text(localCopy("No active calls")).foregroundStyle(Color.quiet) }
@@ -149,7 +160,8 @@ struct RoomPage: UIViewRepresentable {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
       view.callAsyncJavaScript(
-        "ready(title)", arguments: ["title": route.name], in: nil, in: .page, completionHandler: nil
+        "ready(title, mode)", arguments: ["title": route.name, "mode": route.mode],
+        in: nil, in: .page, completionHandler: nil
       )
     }
     func webView(

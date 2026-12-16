@@ -73,6 +73,7 @@
   padding: 0 6px 16px;
 }
 .rtc-top > div:first-child {
+  flex: 1;
   min-width: 0;
 }
 .rtc-top strong {
@@ -568,4 +569,119 @@
       stroke-dashoffset: 28;
     }
   }
+}
+
+.rtc button.rtc-info {
+  display: block;
+  width: max-content;
+  text-align: left;
+  max-width: 100%;
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+}
+.rtc .rtc-info:disabled {
+  opacity: 1;
+  background: none;
+  cursor: default;
+}
+.rtc .rtc-info:not(:disabled) .rtc-state::after {
+  content: '';
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  width: 6px;
+  height: 6px;
+  transform: translateY(-2px) rotate(45deg);
+}
+.rtc .rtc-info[aria-expanded='true'] .rtc-state::after {
+  transform: translateY(1px) rotate(225deg);
+}
+.rtc .rtc-info[aria-expanded='true'],
+.rtc .rtc-info:not(:disabled):hover {
+  background: #ffffff0b;
+}
+.rtc-details {
+  position: absolute;
+  z-index: 5;
+  inset: max(80px, calc(env(safe-area-inset-top) + 70px)) auto auto max(16px, env(safe-area-inset-left));
+  width: min(340px, calc(100% - 32px));
+  max-height: calc(100% - 116px - env(safe-area-inset-top));
+  border: 1px solid #ffffff25;
+  border-radius: 16px;
+  background: #1a1923;
+  box-shadow: 0 12px 48px #0007;
+  padding: 8px 16px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rtc-details header {
+  position: static;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  height: auto;
+  border: none;
+}
+.rtc .rtc-details [data-rtc='dismiss'] {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  margin-right: -9px;
+}
+.rtc-details .rtc-inputs label,
+.rtc-details li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+  padding-block: 12px;
+  border-top: 1px solid #ffffff1f;
+}
+.rtc-details .rtc-inputs label {
+  grid-template-columns: 1fr;
+  color: var(--dim);
+}
+.rtc-details .rtc-inputs select {
+  width: 100%;
+  font: inherit;
+  min-height: 44px;
+  min-width: 0;
+  color: #f5f3ff;
+  background: #262534;
+  border: 1px solid #ffffff32;
+  border-radius: 8px;
+  padding-inline: 9px;
+}
+.rtc-details .rtc-links {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rtc-details li:last-child {
+  padding-bottom: 3px;
+}
+.rtc-details li b {
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.rtc-details li span {
+  color: var(--ice);
+}
+.rtc-details li small,
+.rtc .rtc-alone {
+  grid-column: 1/-1;
+  color: var(--dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.rtc .rtc-details [data-rtc='retry'] {
+  background: var(--ice);
+  color: #110d1f;
+  border-radius: 11px;
+  width: 100%;
+  margin-top: 12px;
 }

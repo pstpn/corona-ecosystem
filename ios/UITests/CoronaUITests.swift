@@ -84,15 +84,15 @@ final class CoronaUITests: XCTestCase {
     capture("Search")
     app.buttons["Done"].firstMatch.tap()
     app.tabBars.buttons["Calls"].tap()
-    XCTAssertTrue(app.buttons["Open call"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 5))
     capture("Calls")
-    app.buttons["Open call"].tap()
+    XCTAssertTrue(app.buttons["With video"].exists)
     XCTAssertTrue(app.buttons["Listen only"].waitForExistence(timeout: 10))
     app.buttons["Listen only"].tap()
     XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 12))
     capture("Listen")
     app.buttons["End call"].tap()
-    XCTAssertTrue(app.buttons["Open call"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 6))
   }
   @MainActor func testDemoRoundTrip() async throws {
     continueAfterFailure = false
@@ -115,10 +115,22 @@ final class CoronaUITests: XCTestCase {
     field.typeText(String(content))
     app.buttons["Send message"].tap()
     XCTAssertTrue(app.staticTexts[String(content)].waitForExistence(timeout: 8))
-    if app.buttons["Hide keyboard"].exists { app.buttons["Hide keyboard"].tap() }
+    let hide = app.buttons["Hide keyboard"]
+    XCTAssertTrue(hide.waitForExistence(timeout: 5))
+    hide.tap()
+    XCTAssertFalse(hide.exists)
     app.tabBars.buttons["Drive"].tap()
     XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout: 8))
     capture("Drive")
+    let search = app.textFields["Find a file"]
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Field-kit")
+    XCTAssertTrue(app.buttons["Share Field-kit.md"].waitForExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Share Moonrise.jpg"].exists)
+    app.buttons["Clear"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout: 4))
+    search.typeText("\n")
     app.tabBars.buttons["Events"].tap()
     XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout: 8))
     capture("Events")

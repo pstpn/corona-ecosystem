@@ -172,6 +172,60 @@ async function waitForMedia(page, count, video) {
       assert.deepEqual(route, ['relay', 'relay']);
       console.log('Verified selected pair:', route);
     }
+    for (const p of [a, b]) {
+      await click(p, 'details');
+      await p.waitForFunction(
+        (route) => document.querySelector('.rtc-links li span')?.textContent === route,
+        process.env.RELAY ? 'Via TURN' : 'Direct link'
+      );
+      assert(!(await p.locator('.rtc-details').evaluate((e) => e.scrollWidth > e.clientWidth)));
+      await shot(p, p === a ? 'call-details' : 'call-details-phone');
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('.rtc-details', { state: 'hidden' });
+      await p.waitForSelector('#rtc-window[open]');
+    }
+    if (!process.env.RELAY) {
+      const leader = (await a.evaluate(() => rtcPeers[0].localDescription.type === 'offer')) ? a : b;
+      await leader.evaluate(() => {
+        const pc = rtcPeers[0];
+        window.originalDescription = pc.localDescription.sdp.match(/^a=ice-ufrag:.+$/m)[0];
+        window.restarts = 0;
+        const offer = pc.createOffer.bind(pc);
+        pc.createOffer = (opts) => {
+          if (opts?.iceRestart) restarts++;
+          return offer(opts);
+        };
+        // Browsers can report both events for one interrupted path.
+        Object.defineProperty(pc, 'iceConnectionState', { value: 'failed', configurable: true });
+        pc.dispatchEvent(new Event('iceconnectionstatechange'));
+        pc.dispatchEvent(new Event('connectionstatechange'));
+        delete pc.iceConnectionState;
+      });
+      await leader.waitForFunction(() => {
+        const pc = rtcPeers[0];
+        return (
+          pc.signalingState === 'stable' &&
+          pc.connectionState === 'connected' &&
+          !pc.localDescription.sdp.includes(originalDescription)
+        );
+      });
+      assert.equal(await leader.evaluate(() => restarts), 1);
+      await waitForMedia(b, 1, true);
+      console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
+      const inputs = a.locator('.rtc-inputs select');
+      await click(a, 'details');
+      await a.waitForFunction(() => document.querySelector('.rtc-inputs select')?.options.length > 1);
+      const selection = await inputs.first().evaluate((s) => (s.selectedIndex === 0 ? 1 : 0));
+      await inputs.first().selectOption({ index: selection });
+      await a.waitForFunction(
+        (target) =>
+          document.querySelector('.rtc-inputs select')?.selectedIndex === target &&
+          !document.querySelector('.rtc-inputs select')?.disabled,
+        selection
+      );
+      await a.keyboard.press('Escape');
+      await waitForMedia(b, 1, true);
+    }
     await click(a, 'saver');
     await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
     const maxRate = (p) =>

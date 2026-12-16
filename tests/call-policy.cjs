@@ -1,0 +1,71 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const scope = vm.createContext({});
+vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
+const state = { tier: 0 };
+const apply = (metric, count = 1) => {
+  for (let i = 0; i < count; i++)
+    scope.coronaQualityStep(state, metric, 1350000, [1350000, 891000, 235000][state.tier]);
+  return state.tier;
+};
+const clear = { loss: 0, rtt: 0.04, available: 2700000, limited: true };
+assert.equal(apply(clear, 6), 0, 'an encoder cap does not imply congestion');
+assert.equal(apply({ limited: true }, 3), 0, 'missing network observations');
+assert.equal(apply({ available: 740000 }), 0, 'a single dip');
+assert.equal(apply(clear, 1), 0);
+assert.equal(apply({ rtt: 0.65 }, 2), 1, 'sustained latency');
+assert.equal(apply({ loss: 0.11 }, 2), 2, 'sustained loss');
+assert.equal(apply(clear, 2), 2, 'slow recovery');
+assert.equal(apply(clear), 1);
+assert.equal(apply(clear, 3), 0);
+assert.equal(apply({ available: 220000 }), 2, 'critical path capacity');
+assert.equal(apply({ rtt: 0.12 }, 6), 0, 'browser without capacity estimates');
+assert.equal(apply({ cpu: true }, 2), 1, 'sustained encoder CPU pressure');
+assert.equal(apply({ available: 250000 }), 2);
+assert.equal(apply({ available: 350000, loss: 0.01, rtt: 0.07 }, 6), 2, 'avoid increasing on a narrow path');
+assert.equal(apply({ available: 590000, loss: 0, rtt: 0.01 }, 3), 1, 'move beyond a low cap');
+assert.equal(apply({ available: 1140000, loss: 0, rtt: 0.01 }, 3), 0, 'try full resolution after recovery');
+assert.equal(
+  apply({ audioLoss: 0.19, loss: 0, rtt: 0.08 }),
+  2,
+  'protect speech even before video reports loss'
+);
+assert.equal(apply(clear, 6), 0);
+const fixture = new Map([
+  ['transport', { type: 'transport', selectedCandidatePairId: 'chosen' }],
+  [
+    'chosen',
+    {
+      type: 'candidate-pair',
+      currentRoundTripTime: 0.01,
+      localCandidateId: 'left',
+      remoteCandidateId: 'right',
+      availableOutgoingBitrate: 1500000,
+    },
+  ],
+  ['left', { type: 'local-candidate', candidateType: 'host' }],
+  ['right', { type: 'remote-candidate', candidateType: 'relay' }],
+  ['audio', { type: 'remote-inbound-rtp', kind: 'audio', fractionLost: 0.004, roundTripTime: 0.007 }],
+  [
+    'video',
+    {
+      type: 'outbound-rtp',
+      kind: 'video',
+      frameHeight: 720,
+      qualityLimitationReason: 'bandwidth',
+      bytesSent: 20,
+      framesEncoded: 13,
+    },
+  ],
+]);
+const stats = scope.coronaMetrics(fixture);
+assert.equal(stats.route, 'TURN');
+assert.equal(stats.rtt, 0.01);
+assert.equal(stats.available, 1500000);
+assert.equal(stats.frames, 13);
+assert.equal(stats.height, 720);
+assert.equal(stats.audioLoss, 0.004);
+assert.equal(stats.loss, undefined);
+assert(stats.limited);
+console.log('Call policy, quality recovery and route counters passed.');

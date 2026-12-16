@@ -8,6 +8,16 @@ const lang = (() => {
 })();
 document.documentElement.lang = lang;
 const translations = {
+  'Only a group owner can manage integrations.': 'Управлять подключениями может только владелец группы.',
+  'Call details': 'О звонке',
+  'Via TURN': 'Через TURN',
+  'Direct link': 'Напрямую',
+  'Round trip': 'Задержка',
+  Loss: 'Потери',
+  ms: 'мс',
+  Microphone: 'Микрофон',
+  Camera: 'Камера',
+  Reconnect: 'Подключиться снова',
   'A connection failed. Check whether the host has a TURN relay.':
     'Не удалось подключиться. Уточните у владельца, настроен ли сервер TURN.',
   'A connection is being retried.': 'Восстанавливаем соединение.',
@@ -26,7 +36,7 @@ const translations = {
   'Another Mac on this Wi-Fi': 'Другой Mac в этой сети Wi-Fi',
   'Anyone with this link can read the group calendar for one year.':
     'В течение года любой, у кого есть ссылка, сможет читать календарь группы.',
-  Apricot: 'Абрикос',
+  Violet: 'Фиолетовый',
   'Ask for a secure invitation.': 'Попросите приглашение по HTTPS.',
   'Ask the Mac owner to turn on Wi-Fi sharing.': 'Попросите владельца Mac включить доступ по Wi-Fi.',
   'At least 10 characters': 'Не менее 10 символов',
@@ -178,7 +188,7 @@ const translations = {
   Invite: 'Пригласить',
   'Invite a Mac': 'Пригласить с Mac',
   'Invite a friend': 'Пригласить друга',
-  'Invite a phone': 'Пригласить с телефона',
+  'Invite a phone': 'QR-код для телефона',
   'Invite someone': 'Пригласить',
   'Invite someone else': 'Пригласить ещё',
   'Invite to': 'Приглашение в',
@@ -210,7 +220,7 @@ const translations = {
   Lilac: 'Сирень',
   'List view': 'Список',
   'Listen only': 'Только слушать',
-  'Live now': 'Сейчас в эфире',
+  'Live now': 'Текущие звонки',
   'Local demo': 'Демо',
   'Local network': 'Локальная сеть',
   'Local network on': 'Локальная сеть включена',
