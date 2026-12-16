@@ -6,13 +6,16 @@ type Count = HashMap<usize, usize>;
 #[derive(Default)]
 struct Doc {
     kind: u8,
-    words: Vec<(usize, usize)>,
     length: usize,
     norm: f64,
 }
+struct Posting {
+    row: usize,
+    count: usize,
+}
 #[derive(Default)]
 struct Term {
-    rows: Vec<usize>,
+    rows: Vec<Posting>,
     neighbors: Vec<(usize, f64)>,
     in_shards: Vec<usize>,
     idf: f64,
@@ -140,15 +143,12 @@ impl Index {
             if training.is_empty() {
                 graph.add(context)
             }
-            let mut words: Vec<_> = tf.into_iter().collect();
-            words.sort_unstable();
-            for &(id, _) in &words {
-                idx.terms[id].rows.push(row)
-            }
             total += length;
+            for (id, count) in tf {
+                idx.terms[id].rows.push(Posting { row, count });
+            }
             idx.docs.push(Doc {
                 kind: kind.parse().unwrap_or(0),
-                words,
                 length,
                 norm: 0.0,
             });
@@ -168,14 +168,16 @@ impl Index {
         for term in &mut idx.terms {
             term.idf = (n as f64 / (term.rows.len() + 1) as f64).ln() + 1.0
         }
+        // One posting per term and document also supplies the document norm.
+        // Visit terms in ID order so floating point sums are deterministic.
+        for term in &idx.terms {
+            for posting in &term.rows {
+                idx.docs[posting.row].norm +=
+                    ((1.0 + (posting.count as f64).ln()) * term.idf).powi(2);
+            }
+        }
         for doc in &mut idx.docs {
-            doc.norm = doc
-                .words
-                .iter()
-                .map(|&(i, f)| ((1.0 + (f as f64).ln()) * idx.terms[i].idf).powi(2))
-                .sum::<f64>()
-                .sqrt()
-                .max(1e-10);
+            doc.norm = doc.norm.sqrt().max(1e-10);
         }
         let mut edges = Vec::new();
         for ((a, b), c) in graph.edges {
@@ -201,7 +203,7 @@ impl Index {
         let term = &mut self.terms[t];
         let s = &mut self.shards[shard];
         term.in_shards.push(shard);
-        s.docs.extend(term.rows.iter().copied());
+        s.docs.extend(term.rows.iter().map(|p| p.row));
         s.terms.insert(t);
     }
 
@@ -232,7 +234,7 @@ impl Index {
             .map(|(r, words)| {
                 let mut rows: Vec<usize> = words
                     .iter()
-                    .flat_map(|&t| self.terms[t].rows.iter().copied())
+                    .flat_map(|&t| self.terms[t].rows.iter().map(|p| p.row))
                     .collect();
                 rows.sort_unstable();
                 rows.dedup();
@@ -301,7 +303,7 @@ impl Index {
                         && self.terms[t]
                             .rows
                             .iter()
-                            .filter(|r| !shard.docs.contains(r))
+                            .filter(|p| !shard.docs.contains(&p.row))
                             .take(free + 1)
                             .count()
                             <= free
@@ -375,7 +377,7 @@ impl Index {
             .max(1e-10);
         // Greedy IDF-weighted cover, breaking equal scores by lower shard ID.
         let mut uncovered: BTreeSet<_> = terms.keys().copied().collect();
-        let mut rows = HashSet::new();
+        let mut routed = Vec::with_capacity(uncovered.len());
         let mut probes = 0;
         while !uncovered.is_empty() {
             let mut gains = BTreeMap::new();
@@ -392,52 +394,70 @@ impl Index {
             probes += 1;
             uncovered.retain(|t| match self.shards[chosen].terms.get(t) {
                 Some(found) => {
-                    rows.extend(self.terms[*found].rows.iter().copied());
+                    routed.push(*found);
                     false
                 }
                 None => true,
             });
         }
+        // Accumulate contributions directly from the selected posting lists.
+        // The temporary slot table maps a document to its one candidate entry.
+        routed.sort_unstable();
+        let mut slots = vec![usize::MAX; self.docs.len()];
         let mut hits = Vec::new();
-        for row in rows {
-            let doc = &self.docs[row];
-            if kind != 0 && doc.kind != kind {
-                continue;
-            }
-            let mut bm25 = 0.0;
-            let mut dot = 0.0;
-            let mut count = 0;
-            for &(t, tf) in &doc.words {
-                if let Some(w) = terms.get(&t) {
-                    let f = tf as f64;
-                    let idf = self.terms[t].idf;
-                    if exact.contains(&t) {
-                        count += 1;
-                        bm25 += idf * 2.2 * f
-                            / (f + 1.2 * (0.25 + 0.75 * doc.length as f64 / self.average));
-                    }
-                    dot += (1.0 + f.ln()) * idf * idf * w;
+        for t in routed {
+            let term = &self.terms[t];
+            let weight = terms[&t];
+            let direct = exact.contains(&t);
+            let idf = term.idf;
+            for posting in &term.rows {
+                let row = posting.row;
+                let doc = &self.docs[row];
+                if kind != 0 && doc.kind != kind {
+                    continue;
                 }
+                if slots[row] == usize::MAX {
+                    slots[row] = hits.len();
+                    hits.push(Hit {
+                        row,
+                        score: 0.,
+                        similarity: 0.,
+                        exact: 0,
+                    });
+                }
+                let candidate = &mut hits[slots[row]];
+                let f = posting.count as f64;
+                if direct {
+                    candidate.exact += 1;
+                    candidate.score += idf * 2.2 * f
+                        / (f + 1.2 * (0.25 + 0.75 * doc.length as f64 / self.average));
+                }
+                let tf = if posting.count == 1 {
+                    1.0
+                } else {
+                    1.0 + f.ln()
+                };
+                candidate.similarity += tf * idf * idf * weight;
             }
-            let cosine = dot / (norm * doc.norm);
-            if count == 0 && (cosine < 0.055 || doc.kind == 4 || doc.kind == 5) {
-                continue;
-            }
-            hits.push(Hit {
-                row,
-                score: bm25 + cosine * 1.55,
-                similarity: cosine,
-                exact: count,
-            });
         }
-        hits.sort_by(|a, b| {
+        hits.retain_mut(|hit| {
+            let doc = &self.docs[hit.row];
+            hit.similarity /= norm * doc.norm;
+            hit.score += hit.similarity * 1.55;
+            hit.exact > 0 || (hit.similarity >= 0.055 && doc.kind != 4 && doc.kind != 5)
+        });
+        let matched = hits.len();
+        let compare = |a: &Hit, b: &Hit| {
             (b.exact > 0)
                 .cmp(&(a.exact > 0))
                 .then(b.score.total_cmp(&a.score))
                 .then(a.row.cmp(&b.row))
-        });
-        let matched = hits.len();
-        hits.truncate(48);
+        };
+        if matched > 48 {
+            hits.select_nth_unstable_by(48, compare);
+            hits.truncate(48);
+        }
+        hits.sort_unstable_by(compare);
         ResultSet {
             hits,
             probes,
@@ -528,18 +548,37 @@ mod tests {
         for t in 0..30 {
             let text = format!("star{} planet{}", t, t % 12);
             let result = index.find(&text, 0, false);
-            let full = index
-                .docs
-                .iter()
-                .filter(|d| {
-                    d.words
-                        .iter()
-                        .any(|(i, _)| text.split(' ').any(|w| index.names[w] == *i))
+            let full = data
+                .lines()
+                .filter(|line| {
+                    line.split_whitespace()
+                        .any(|name| text.split(' ').any(|w| w == name))
                 })
                 .count();
             assert_eq!(full, result.matched);
             assert!(result.probes <= 2);
         }
+    }
+    #[test]
+    fn repeated_terms_and_ties() {
+        let data = "1\tblue blue blue\n2\tblue\n".repeat(75);
+        let index = Index::build(&data, 0);
+        assert_eq!(index.average, 2.0);
+        let result = index.find("blue", 0, false);
+        assert_eq!(result.matched, 150);
+        assert_eq!(result.hits.len(), 48);
+        assert!(result
+            .hits
+            .iter()
+            .enumerate()
+            .all(|(i, h)| h.row == 2 * i && h.exact == 1));
+        let filtered = index.find("blue", 2, false);
+        assert_eq!(filtered.matched, 75);
+        assert!(filtered
+            .hits
+            .iter()
+            .enumerate()
+            .all(|(i, h)| h.row == 2 * i + 1));
     }
     #[test]
     fn local_relationships() {

@@ -17,6 +17,32 @@ fn main() {
         inputs.push('\n')
     }
     let idx = Index::build(&inputs, train);
+    // Build the reference independently from the original documents.
+    let reference: Vec<Vec<(usize, usize)>> = inputs
+        .lines()
+        .skip(train)
+        .map(|line| {
+            let mut by_term = BTreeMap::new();
+            for name in split(line.split_once('\t').unwrap().1) {
+                *by_term.entry(idx.names[&name]).or_insert(0usize) += 1;
+            }
+            by_term.into_iter().collect()
+        })
+        .collect();
+    let mut total = 0;
+    for (row, words) in reference.iter().enumerate() {
+        let length: usize = words.iter().map(|(_, n)| *n).sum();
+        let norm = words
+            .iter()
+            .map(|(i, f)| ((1.0 + (*f as f64).ln()) * idx.terms[*i].idf).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            .max(1e-10);
+        assert_eq!(length, idx.docs[row].length);
+        assert!((norm - idx.docs[row].norm).abs() < 1e-9);
+        total += length;
+    }
+    assert_eq!(idx.average, (total as f64 / count.max(1) as f64).max(1.0));
     let replicated: usize = idx.shards.iter().map(|s| s.docs.len()).sum();
     let largest = idx.shards.iter().map(|s| s.docs.len()).max().unwrap_or(0);
     let placements: usize = idx.terms.iter().map(|t| t.in_shards.len()).sum();
@@ -49,7 +75,7 @@ fn main() {
         for (id, doc) in idx.docs.iter().enumerate() {
             let mut bm25 = 0.0;
             let mut dot = 0.0;
-            for &(t, tf) in &doc.words {
+            for &(t, tf) in &reference[id] {
                 if !known.contains(&t) {
                     continue;
                 }
