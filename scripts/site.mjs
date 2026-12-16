@@ -51,9 +51,9 @@ for (const [, key, value] of text('web/src/ui.js').matchAll(
     icons[key] = value;
 }
 for (const key of ['chat', 'spaces', 'drive', 'events', 'calls']) assert(icons[key], key);
-const mediaFile = (name, mime) => {
+const mediaFile = (name, mime, filename = path.basename(name)) => {
   if (!publish) return 'data:' + mime + ';base64,' + b64(name);
-  const relative = 'media/' + path.basename(name);
+  const relative = 'media/' + filename;
   fs.mkdirSync(path.join(folder, 'media'), { recursive: true });
   fs.copyFileSync(path.join(root, name), path.join(folder, relative));
   return relative;
@@ -101,10 +101,11 @@ const tokens = {
     text('site/scenes.js'),
   ].join('\n'),
   SYMBOL: symbol,
-  MARK: b64('web/assets/mark.svg'),
+  TAB: mediaFile('site/pearl-tab.png', 'image/png'),
+  TOUCH: mediaFile('web/assets/app-192.png', 'image/png', 'pearl-touch.png'),
   LATIN: b64('manual/fonts/onest-latin.woff2'),
   CYR: b64('manual/fonts/onest-cyrillic.woff2'),
-  HALO: mediaFile('manual/corona.webp', 'image/webp'),
+  HALO: mediaFile('manual/corona.webp', 'image/webp', 'pearl-tour.webp'),
   FIELD: mediaFile('site/pearl.webp', 'image/webp'),
   FONTS: text('manual/fonts/onest.txt'),
   ICONS: JSON.stringify(icons),
@@ -130,4 +131,17 @@ for (const [file, body] of Object.entries({
   fs.writeFileSync(path.join(folder, file), body);
 }
 fs.copyFileSync(path.join(root, 'site/share.jpg'), path.join(folder, 'share.jpg'));
+if (publish) {
+  // The implicit /favicon.ico request also needs the current Pearl mark.
+  const png = fs.readFileSync(path.join(root, 'site/pearl-tab.png'));
+  const icon = Buffer.alloc(22);
+  icon.writeUInt16LE(1, 2);
+  icon.writeUInt16LE(1, 4);
+  icon[6] = icon[7] = 64;
+  icon.writeUInt16LE(1, 10);
+  icon.writeUInt16LE(32, 12);
+  icon.writeUInt32LE(png.length, 14);
+  icon.writeUInt32LE(icon.length, 18);
+  fs.writeFileSync(path.join(folder, 'favicon.ico'), Buffer.concat([icon, png]));
+}
 console.log('Corona', version, '· site', Buffer.byteLength(html), 'bytes · guide', guide.length, 'bytes');

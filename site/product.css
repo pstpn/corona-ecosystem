@@ -137,6 +137,9 @@ h2:lang(ru) {
   align-items: center;
 }
 .demo-group {
+  justify-content: flex-start;
+  align-self: flex-start;
+  min-height: 40px;
   gap: 10px;
   font-size: 19px;
   font-weight: 560;
@@ -429,6 +432,33 @@ h2:lang(ru) {
   background: center/100% 100% no-repeat url(@HALO@);
   mask-image: radial-gradient(ellipse at center, black 45%, transparent 73%);
   mix-blend-mode: screen;
+  background-color: white;
+  background-blend-mode: multiply;
+  transition: background-color 0.28s;
+  cursor: crosshair;
+}
+.demo-group,
+.demo-group *,
+.tour-frame .artwork,
+:root[data-holding] .tour-frame :is(h3, .members, .group-title p) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-holding] .tour-frame {
+  --tint: var(--held-ink);
+  --beam: var(--held-edge);
+}
+:root[data-holding] .tour-frame .artwork {
+  background-color: var(--held-ink);
+}
+.demo-group path {
+  transition: fill 0.26s;
+}
+.tour-frame .artwork:focus-visible {
+  outline: none;
+  background-color: #96d6ff;
 }
 .quick-pages {
   display: grid;
@@ -638,7 +668,6 @@ h2:lang(ru) {
 .sample-lobby .artwork {
   height: 188px;
   width: min(85%, 360px);
-  filter: hue-rotate(16deg) saturate(2.8);
 }
 .sample-lobby h3 {
   font-size: 38px;

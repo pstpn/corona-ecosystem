@@ -25,9 +25,14 @@ async function exercise(page, touch) {
       await page.mouse.up();
     }
   };
+  const favicon = page.locator('#tab-mark');
+  const pearl = await favicon.getAttribute('href');
   await send('touchStart', first);
   await page.waitForSelector('html[data-holding]');
   await page.waitForTimeout(720);
+  const contact = await favicon.getAttribute('href');
+  assert.match(contact, /^data:image\/png/);
+  assert.notEqual(contact, pearl);
   const state = await page.evaluate(() => {
     const elements = [
       ...document.querySelectorAll('.field-art, .field-art canvas, .hero .actions a span,.site-head .brand'),
@@ -58,6 +63,7 @@ async function exercise(page, touch) {
   }
   await send('touchEnd');
   await page.waitForSelector('html[data-holding]', { state: 'detached' });
+  assert.equal(await favicon.getAttribute('href'), pearl);
   assert.equal(await page.evaluate(() => window.getSelection().toString()), '');
   assert(
     await page.evaluate(() =>
@@ -98,6 +104,38 @@ async function exercise(page, touch) {
       await page.keyboard.press('Enter');
       await page.waitForSelector('dialog[open]');
       await page.keyboard.press('Escape');
+      const icon = page.locator('#tab-mark');
+      const original = await icon.getAttribute('href');
+      await page.goto(site + '#tour/en/spaces');
+      await page.waitForSelector('#demo-spaces[aria-selected=true]');
+      assert.equal(
+        await page
+          .locator('.tour-frame')
+          .evaluate((node) => getComputedStyle(node).getPropertyValue('--tint').trim()),
+        '#e5e9f4'
+      );
+      const holds = async (selector) => {
+        const trigger = page.locator(selector);
+        await trigger.scrollIntoViewIfNeeded();
+        await trigger.focus();
+        await page.keyboard.down('Space');
+        assert.notEqual(await icon.getAttribute('href'), original);
+        assert.equal(
+          await page
+            .locator('.tour-frame')
+            .evaluate((node) => getComputedStyle(node).getPropertyValue('--tint').trim()),
+          'rgb(128 205 255)'
+        );
+        await page.keyboard.up('Space');
+        assert.equal(await icon.getAttribute('href'), original);
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), '');
+      };
+      if (width > 600) {
+        await holds('.demo-group');
+        await holds('.group-title .artwork');
+      }
+      await page.click('#demo-calls');
+      await holds('.sample-lobby .artwork');
       assert.deepEqual(errors, []);
       console.log(engine, width, 'hold, drag, text selection and keyboard passed');
       await page.close();

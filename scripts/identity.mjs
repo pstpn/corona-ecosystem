@@ -24,6 +24,13 @@ for (const [file, color] of [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${shape}</svg>\n`
   );
 }
+// A dedicated tab asset gives browsers a fresh URL after an identity change.
+fs.writeFileSync(
+  new URL('../site/pearl-tab.png', import.meta.url),
+  execFileSync('rsvg-convert', ['-w', '64', '-h', '64'], {
+    input: fs.readFileSync(new URL('mark.svg', assets)),
+  })
+);
 const vector = halo(54, 54, 31).replace(
   /<path fill="([^"]*)" d="([^"]*)"\/>/g,
   '  <path android:fillColor="$1" android:pathData="$2"/>'

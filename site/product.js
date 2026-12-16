@@ -370,10 +370,12 @@ const formatDate = (d) =>
 function screenBar(title, action = '') {
   return `<div class="demo-header"><strong>${title}</strong>${action}</div>`;
 }
+const tourRing = () =>
+  `<button type="button" class="artwork" aria-label="${say('Hold to change the ring color', 'Удерживайте, чтобы изменить цвет кольца')}"></button>`;
 function spacesView() {
   return `<div class="workspace-overview">
    <div class="group-title"><div><h3>Afterglow</h3><p>${say('Long exposures and evenings outdoors.', 'Длинные выдержки и вечерние прогулки.')}</p>
-   <div class="members">${faces()}${say('4 members', '4 участника')}</div></div><i class="artwork"></i></div>
+   <div class="members">${faces()}${say('4 members', '4 участника')}</div></div>${tourRing()}</div>
    <div class="quick-pages">
     <button data-go="chat">${svg('hash')} <span>general<small>${say('Group chat', 'Чат группы')}</small></span>${svg('right')}</button>
     <button data-go="events">${stamp(walks[0])}<span>${say(...walks[0].title)}<small>${formatDate(walks[0].start)}</small></span>${svg('right')}</button>
@@ -524,7 +526,7 @@ function callsView() {
   if (!calling)
     return (
       screenBar(screenTitle('calls')) +
-      `<div class="sample-lobby"><div class="artwork"></div><h3>#general</h3><p>${explain}</p>
+      `<div class="sample-lobby">${tourRing()}<h3>#general</h3><p>${explain}</p>
  <button class="demo-action" data-preview-call>${svg('calls')} ${say('Try call controls', 'Открыть пример')}</button></div>`
     );
   return (
@@ -556,6 +558,8 @@ const renders = {
 };
 function renderView() {
   panel.innerHTML = renders[view]();
+  one('.demo-group').title = say('Hold to change the ring color', 'Удерживайте, чтобы изменить цвет кольца');
+  document.dispatchEvent(new CustomEvent('tour-ring', { detail: one('.artwork', panel) }));
   if (view === 'chat') {
     const thread = one('#thread');
     for (const img of all('img', thread))

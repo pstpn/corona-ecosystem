@@ -149,7 +149,39 @@ function edgeMotion(button) {
     kick();
   };
 }
+// Redraw the same 16 segments as the visible logo. Keep the tab icon still
+// between interactions and limit browser chrome updates to six per second.
+function tabMark() {
+  const link = one('#tab-mark');
+  if (!link || typeof Path2D === 'undefined') return () => {};
+  const pearl = link.href;
+  const segments = all('.site-head .brand svg path').map((path) => new Path2D(path.getAttribute('d')));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context || segments.length !== 16) return () => {};
+  context.scale(0.64, 0.64);
+  let next = 0;
+  return (tint, beam) => {
+    if (!tint) {
+      next = 0;
+      if (link.href !== pearl) link.href = pearl;
+      return;
+    }
+    const now = performance.now();
+    if (now < next) return;
+    next = now + 166;
+    context.clearRect(0, 0, 100, 100);
+    segments.forEach((shape, i) => {
+      context.fillStyle = i < 8 ? tint : beam;
+      context.fill(shape);
+    });
+    link.href = canvas.toDataURL('image/png');
+  };
+}
 function lightMotion() {
+  const paintTab = tabMark();
+  const tourFrame = one('.tour-frame');
   const contour = edgeMotion(one('.hero [data-download]'));
   const host = one('.field-art'),
     canvas = one('canvas', host);
@@ -195,6 +227,11 @@ function lightMotion() {
       node.style.setProperty('--held-edge', edge);
     }
     if (!draw) stillImage.style.setProperty('--held-ink', ink);
+    if (tourFrame) {
+      tourFrame.style.setProperty('--held-ink', ink);
+      tourFrame.style.setProperty('--held-edge', edge);
+    }
+    paintTab(ink, edge);
   }
   function lightColor(now, dt) {
     const u = paused ? 0 : Math.max(0, now - started) / 2350;
@@ -211,12 +248,12 @@ function lightMotion() {
     return flame.map((c, k) => c + (shade[k] - c) * blendColor);
   }
   function kick() {
-    if (!frame && (draw || held) && onscreen && !document.hidden) frame = requestAnimationFrame(tick);
+    if (!frame && ((draw && onscreen) || held) && !document.hidden) frame = requestAnimationFrame(tick);
   }
   function tick(now) {
     frame = 0;
-    if (document.hidden || !onscreen) return;
-    if (!draw) {
+    if (document.hidden) return;
+    if (!draw || !onscreen) {
       if (held && !paused) {
         if (now - prev > 1000 / 26) {
           holdColors(Math.max(0, now - started) / 2350);
@@ -267,7 +304,8 @@ function lightMotion() {
     if (pointer !== null && owner !== host && performance.now() - started > 360)
       owner.suppressClickUntil = performance.now() + 800;
     pulse = charge;
-    contour(false);
+    if (!tourFrame?.contains(owner)) contour(false);
+    paintTab();
     held = false;
     host.classList.remove('holding');
     html.removeAttribute('data-holding');
@@ -285,7 +323,7 @@ function lightMotion() {
     held = true;
     owner = el;
     pointer = keyboard ? null : e.pointerId;
-    contour(true, keyboard ? { target: host } : e);
+    if (!tourFrame?.contains(el)) contour(true, keyboard ? { target: host } : e);
     host.classList.add('holding');
     holdColors(0);
     html.setAttribute('data-holding', '');
@@ -297,8 +335,8 @@ function lightMotion() {
   document.addEventListener('selectstart', (e) => {
     if (held && pointer !== null) e.preventDefault();
   });
-  for (const el of [host, one('.site-head .brand'), one('.hero [data-download]')]) {
-    if (!el) continue;
+  function bindRing(el) {
+    if (!el) return;
     el.addEventListener('pointerdown', (e) => begin(el, e));
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -336,6 +374,12 @@ function lightMotion() {
         true
       );
   }
+  for (const el of [host, one('.site-head .brand'), one('.hero [data-download]'), one('.demo-group')])
+    bindRing(el);
+  document.addEventListener('tour-ring', (e) => {
+    if (owner && !owner.isConnected) end();
+    bindRing(e.detail);
+  });
   window.addEventListener('blur', end);
   window.addEventListener('pagehide', end);
   host.onpointerleave = () => {
