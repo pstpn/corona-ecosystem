@@ -15,7 +15,7 @@
 }
 .ambience:hover,
 .ambience[aria-pressed='true'] {
-  color: var(--ink, #faf9ff);
+  color: var(--ink, #f7f8fb);
 }
 .ambience .level-bars {
   display: flex;
@@ -35,7 +35,7 @@
   transform-origin: center;
 }
 .ambience[aria-pressed='true'] .level-bars {
-  color: var(--tint, var(--violet));
+  color: var(--tint, var(--pearl));
 }
 @media (prefers-reduced-motion: no-preference) {
   .ambience[aria-pressed='true'] .level-bars i {
@@ -99,7 +99,7 @@
   height: 12px;
   margin-top: -4.5px;
   border-radius: 50%;
-  background: var(--ink, #faf9ff);
+  background: var(--ink, #f7f8fb);
 }
 .ring-volume::-moz-range-track {
   height: 3px;
@@ -109,7 +109,7 @@
 .ring-volume::-moz-range-thumb {
   width: 12px;
   height: 12px;
-  background: var(--ink, #faf9ff);
+  background: var(--ink, #f7f8fb);
   border: 0;
   border-radius: 50%;
 }

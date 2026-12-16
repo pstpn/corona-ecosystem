@@ -34,7 +34,7 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.5.0"
+const version = "0.6.0"
 const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20

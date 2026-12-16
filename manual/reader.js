@@ -53,6 +53,7 @@ const symbols = {
     'M6 5a9.5 9.5 0 0 0 0 14m12 0a9.5 9.5 0 0 0 0-14M9 8a5.5 5.5 0 0 0 0 8m6 0a5.5 5.5 0 0 0 0-8m-2 4a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
   index: 'M3 5q9-5 18 0v14q-9 5-18 0ZM3 5q9 5 18 0M3 12q9 5 18 0',
   start: 'M4 10l8-7 8 7v10h-6v-6h-4v6H4z',
+  install: 'M12 3v12m-5-5 5 5 5-5M4 15v4h16v-4',
   host: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h1M7 17h1',
   structure: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
   connect: 'M9 4v5m6-5v5M6 9h12v2a6 6 0 0 1-12 0zM12 17v4',
@@ -69,6 +70,8 @@ const symbols = {
   pause: 'M7 4v16M17 4v16',
   reset: 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
   down: 'm6 9 6 6 6-6',
+  plus: 'M5 12h14M12 5v14',
+  minus: 'M5 12h14',
   edit: 'M16 5l3 3M5 16 17 4l3 3L8 19l-5 2z',
   download: 'M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5',
   protocol: 'M8 7l-6 5 6 5M16 7l6 5-6 5M14 4l-4 16',
@@ -146,7 +149,6 @@ for (const a of all('article')) {
     row.append(heading, headingActions(key, a.lang));
   }
   for (const pre of all('pre', a)) terminal(pre, a.lang, slug === 'start');
-  if (slug === 'start') one('a', a).href = '#' + a.lang + '/start/join';
   if (slug === 'protocol') {
     const specLink = one('a[href$="openapi.json"]', a);
     specLink.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(one('#spec').textContent);
@@ -201,10 +203,7 @@ for (const a of all('article')) {
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
     img.onclick = () => {
-      const preview = one('img', large);
-      preview.alt = img.alt;
-      preview.src = img.src;
-      large.showModal();
+      showDiagram(img);
     };
     img.onkeydown = (e) => {
       if (['Enter', ' '].includes(e.key)) {
@@ -214,7 +213,7 @@ for (const a of all('article')) {
     };
   }
 }
-one('button', large).onclick = () => large.close();
+one('#close-diagram').onclick = () => large.close();
 large.onclick = (e) => {
   if (e.target === large) large.close();
 };
@@ -237,10 +236,19 @@ function reset() {
 function display() {
   const [l, original, section, subview] = location.hash.slice(1).split('/');
   const oldSections = {
+    structure: ['overview', 'message', 'disk', 'memory', 'media', 'capacity'],
+    host: ['overview', 'compose', 'proxy', 'systemd', 'systemd', 'operations'],
     calls: ['overview', 'controls', 'screen', 'quality', 'adapt', 'relay', 'external'],
     search: ['overview', 'matches', 'guide', 'index', 'routing', 'phrases', 'limits'],
   };
-  const jump = oldSections[original]?.[/^s(\d+)$/.exec(section)?.[1]] || section;
+  const renamed = {
+    host: { binary: 'prepare' },
+    checks: { linux: 'reproduce', tests: 'reproduce', scenarios: 'reproduce' },
+  };
+  const jump =
+    oldSections[original]?.[/^s(\d+)$/.exec(section)?.[1]] ||
+    (Object.hasOwn(renamed[original] || {}, section) && renamed[original][section]) ||
+    section;
   const route =
     original === 'calls' && ['adapt', 'relay', 'external'].includes(jump)
       ? 'relay'
@@ -289,6 +297,13 @@ function display() {
   if (mode === 'trace') lastTrace = 'trace/' + (traceNames.find(([id]) => id === jump)?.[0] || 'message');
   if (mode === 'api')
     lastApi = 'api/' + (operations.find((op) => op.operationId === jump)?.operationId || 'sendMessage');
+  if (
+    mode === 'guide' &&
+    slug === 'structure' &&
+    old === 'database' &&
+    Object.hasOwn(database.tables, subview)
+  )
+    lastGuide += '/' + subview;
   const currentPath = { guide: lastGuide, trace: lastTrace, api: lastApi }[mode];
   for (const [id, title, path] of [
     ['guide', choose('Guide', 'Руководство'), lastGuide],
@@ -331,7 +346,7 @@ function display() {
   print.prepend(symbol('print'));
   link.onclick = () => clipboard(permalink(lastGuide), link);
   print.onclick = () => window.print();
-  one('button', large).setAttribute('aria-label', choose('Close', 'Закрыть'));
+
   const other = choose('ru', 'en');
   one('#language').textContent = choose('RU', 'EN');
   hint(one('#language'), choose('RU · Русский', 'EN · English'));
@@ -378,7 +393,12 @@ function display() {
       : mode === 'trace'
         ? { message: 'host', search: 'search', call: 'calls' }[lastTrace.split('/')[1]]
         : current;
-  if (mode === 'guide' && current === 'structure') architecture(activeArticle, one('section', activeArticle));
+  if (mode === 'guide' && current === 'structure') {
+    architecture(activeArticle, one('section', activeArticle));
+    tableExplorer(activeArticle, section === 'database' ? subview : undefined);
+    if (section === 'full') showDiagram(one('img[data-dark]', activeArticle));
+  }
+  if (large.open && (current !== 'structure' || section !== 'full')) large.close();
   window.scrollTo(0, 0);
   if (mode !== 'guide') {
     activeArticle = null;
@@ -433,8 +453,70 @@ document.addEventListener('pointerdown', (e) => {
   if (side.classList.contains('expanded') && !side.contains(e.target) && !menu.contains(e.target))
     menuState(false);
 });
-one('.zoom img').onclick = () => one('.zoom').classList.toggle('zoomed');
-large.addEventListener('close', () => one('.zoom').classList.remove('zoomed'));
+
+const zoom = one('.zoom', large);
+const preview = one('img', zoom);
+const zoomLevels = [1, 1.5, 2, 3, 4, 5];
+let zoomLevel = 0;
+function scaleDiagram(index, point) {
+  zoomLevel = Math.min(zoomLevels.length - 1, Math.max(0, index));
+  const before = preview.getBoundingClientRect();
+  const viewport = zoom.getBoundingClientRect();
+  const x = point?.clientX ?? viewport.left + viewport.width / 2;
+  const y = point?.clientY ?? viewport.top + viewport.height / 2;
+  const relativeX = before.width ? (x - before.left) / before.width : 0;
+  const relativeY = before.height ? (y - before.top) / before.height : 0;
+  const factor = zoomLevels[zoomLevel];
+  const base = Math.min(zoom.clientWidth, zoom.clientHeight * (1560 / 1480));
+  preview.style.width = Math.floor(base * factor) + 'px';
+  const after = preview.getBoundingClientRect();
+  zoom.scrollLeft = zoomLevel ? zoom.scrollLeft + (after.left + relativeX * after.width - x) : 0;
+  zoom.scrollTop = zoomLevel ? zoom.scrollTop + (after.top + relativeY * after.height - y) : 0;
+  preview.classList.toggle('enlarged', zoomLevel > 0);
+  one('#zoom-fit').textContent = factor * 100 + '%';
+  one('#zoom-out').disabled = !zoomLevel;
+  one('#zoom-in').disabled = zoomLevel === zoomLevels.length - 1;
+}
+function showDiagram(img) {
+  preview.alt = img.alt;
+  preview.src = img.src;
+  one('#diagram-title').textContent = choose('System architecture', 'Архитектура');
+  const saveButton = one('#save-diagram');
+  saveButton.href = img.src;
+  saveButton.download = choose('architecture.svg', 'architecture.ru.svg');
+  for (const [id, glyph, en, ru] of [
+    ['zoom-out', 'minus', 'Zoom out', 'Уменьшить'],
+    ['zoom-in', 'plus', 'Zoom in', 'Увеличить'],
+    ['save-diagram', 'download', 'Save SVG', 'Скачать SVG'],
+    ['close-diagram', 'close', 'Close', 'Закрыть'],
+  ]) {
+    const control = one('#' + id);
+    hint(control, choose(en, ru));
+    control.replaceChildren(symbol(glyph));
+  }
+  hint(one('#zoom-fit'), choose('Fit diagram to window', 'Показать схему целиком'));
+  if (!large.open) large.showModal();
+  scaleDiagram(0);
+}
+one('#zoom-out').onclick = () => scaleDiagram(zoomLevel - 1);
+one('#zoom-in').onclick = () => scaleDiagram(zoomLevel + 1);
+one('#zoom-fit').onclick = () => scaleDiagram(0);
+preview.onclick = (e) => scaleDiagram(zoomLevel ? 0 : zoom.clientWidth < 600 ? 3 : 2, e);
+large.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['+', '=', '-', '0'].includes(e.key)) {
+    e.preventDefault();
+    scaleDiagram(e.key === '0' ? 0 : zoomLevel + (e.key === '-' ? -1 : 1));
+  }
+});
+new ResizeObserver(() => {
+  if (large.open) scaleDiagram(zoomLevel);
+}).observe(zoom);
+large.addEventListener('close', () => {
+  if (location.hash.endsWith('/structure/full')) {
+    history.replaceState(null, '', '#' + language + '/structure');
+  }
+});
 
 function indexDocs(lang) {
   const rows = records.filter((r) => r.lang === lang);

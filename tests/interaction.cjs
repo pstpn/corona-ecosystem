@@ -47,6 +47,25 @@ const engine = process.env.BROWSER || 'chromium';
           });
       };
       await page.goto(base);
+      await page.waitForSelector('.front-apps button');
+      assert.equal(await page.textContent('#toast'), '', 'unexpected startup error');
+      assert.equal(await page.locator('.front-apps button').count(), 5);
+      assert.equal(
+        await page
+          .locator('.front-copy .primary')
+          .evaluate((button) => getComputedStyle(button).getPropertyValue('--tone').trim()),
+        '#e5e9f4'
+      );
+      await page.focus('.front-apps [data-id="chat"]');
+      assert.equal(
+        await page.locator('.orbit').evaluate((node) => node.style.getPropertyValue('--saturation')),
+        '2.8'
+      );
+      await page.focus('.front-copy .primary');
+      assert.equal(
+        await page.locator('.orbit').evaluate((node) => node.style.getPropertyValue('--saturation')),
+        '1'
+      );
       await page.click('[data-action=demo]');
       await page.waitForSelector('.space-cover');
       await page.click('[data-nav=chat]');

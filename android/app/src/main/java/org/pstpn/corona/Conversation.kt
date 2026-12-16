@@ -26,11 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
-val Sky = Color(0xFF79CCFF)
-val Jade = Color(0xFF64E3AF)
-val Rose = Color(0xFFFF94B1)
+val Sky = Color(0xFF83CFFF)
+val Jade = Color(0xFF69E4B7)
+val Rose = Color(0xFFFF9DAF)
 val Iris = Color(0xFFA4AFFF)
-val productTones = listOf(Violet, Sky, Jade, Rose, Iris)
+val productTones = listOf(Pearl, Sky, Jade, Rose, Iris)
 
 data class CallTarget(val path: String, val name: String, val service: Service, val mode: String = "")
 
@@ -176,7 +176,7 @@ fun SearchSpace(h: Hub) {
                         when (type) {
                             "file" -> Jade
                             "event" -> Rose
-                            "person" -> Violet
+                            "person" -> Pearl
                             else -> Sky
                         }
                     Column(
@@ -385,7 +385,7 @@ fun CallSurface(h: Hub, d: CallTarget) {
                     // network-free UI.
                     attachRoom(bridge)
                     val html =
-                        context.assets.open("Call.html").bufferedReader().use { it.readText() }
+                        context.assets.open("call.html").bufferedReader().use { it.readText() }
                     loadDataWithBaseURL(ROOM_URL, html, "text/html", "UTF-8", null)
                 }
             },

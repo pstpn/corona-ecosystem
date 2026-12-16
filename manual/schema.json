@@ -1,0 +1,931 @@
+{
+  "version": 3,
+  "tables": {
+    "attendance": {
+      "columns": [
+        [
+          "event",
+          "INTEGER",
+          1,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          2,
+          1
+        ],
+        [
+          "status",
+          "TEXT",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "event"
+          ],
+          "table": "events",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "deliveries": {
+      "columns": [
+        [
+          "hook",
+          "INTEGER",
+          1,
+          1
+        ],
+        [
+          "delivery",
+          "TEXT",
+          2,
+          1
+        ],
+        [
+          "payload",
+          "BLOB",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "hook",
+          "payload"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "hook"
+          ],
+          "table": "integrations",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "direct": {
+      "columns": [
+        [
+          "space",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "lo",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "hi",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "loPaused",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "hiPaused",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "lo",
+          "hi"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "hi"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        },
+        {
+          "from": [
+            "lo"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        },
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "events": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "space",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "title",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "location",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "details",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "start",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "end",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "updated",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "files": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "space",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "name",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "object",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "size",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "mime",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "object"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "integrations": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "space",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "kind",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "label",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "room",
+          "INTEGER",
+          0,
+          0
+        ],
+        [
+          "key",
+          "BLOB",
+          0,
+          1
+        ],
+        [
+          "endpoint",
+          "TEXT",
+          0,
+          0
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "expires",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "endpoint"
+        ],
+        [
+          "key"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "room"
+          ],
+          "table": "rooms",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "space",
+            "user"
+          ],
+          "table": "members",
+          "to": [
+            "space",
+            "user"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "invites": {
+      "columns": [
+        [
+          "secret",
+          "BLOB",
+          1,
+          0
+        ],
+        [
+          "space",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "expires",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "members": {
+      "columns": [
+        [
+          "space",
+          "INTEGER",
+          1,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          2,
+          1
+        ],
+        [
+          "joined",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "messages": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "room",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "text",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "edited",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "file",
+          "INTEGER",
+          0,
+          0
+        ],
+        [
+          "event",
+          "INTEGER",
+          0,
+          0
+        ],
+        [
+          "reply",
+          "INTEGER",
+          0,
+          0
+        ],
+        [
+          "client",
+          "TEXT",
+          0,
+          0
+        ]
+      ],
+      "unique": [
+        [
+          "user",
+          "client"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "event"
+          ],
+          "table": "events",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "file"
+          ],
+          "table": "files",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "reply"
+          ],
+          "table": "messages",
+          "to": [
+            "id"
+          ],
+          "delete": "SET NULL"
+        },
+        {
+          "from": [
+            "room"
+          ],
+          "table": "rooms",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "reactions": {
+      "columns": [
+        [
+          "message",
+          "INTEGER",
+          1,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          2,
+          1
+        ],
+        [
+          "emoji",
+          "TEXT",
+          3,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "message"
+          ],
+          "table": "messages",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "reads": {
+      "columns": [
+        [
+          "room",
+          "INTEGER",
+          1,
+          1
+        ],
+        [
+          "user",
+          "INTEGER",
+          2,
+          1
+        ],
+        [
+          "last",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "room"
+          ],
+          "table": "rooms",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        },
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "rooms": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "space",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "name",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "space",
+          "name"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "space"
+          ],
+          "table": "spaces",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "sessions": {
+      "columns": [
+        [
+          "token",
+          "BLOB",
+          1,
+          0
+        ],
+        [
+          "user",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "expires",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "user"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "sources": {
+      "columns": [
+        [
+          "message",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "kind",
+          "TEXT",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "message"
+          ],
+          "table": "messages",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
+    },
+    "spaces": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "name",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "about",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "color",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "owner",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "owner"
+          ],
+          "table": "users",
+          "to": [
+            "id"
+          ],
+          "delete": "NO ACTION"
+        }
+      ]
+    },
+    "users": {
+      "columns": [
+        [
+          "id",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "handle",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "name",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "salt",
+          "BLOB",
+          0,
+          1
+        ],
+        [
+          "hash",
+          "BLOB",
+          0,
+          1
+        ],
+        [
+          "created",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "handle"
+        ]
+      ],
+      "foreign": []
+    }
+  }
+}

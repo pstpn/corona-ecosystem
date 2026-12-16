@@ -1,0 +1,35 @@
+# Calls
+
+Select a channel in **Calls** and choose **Audio call** or **Video call**. For a one-to-one call, open a direct chat and use its phone or camera button.
+
+## Join a call
+
+On iPhone and Android, select a channel and choose your mode directly in **Calls**.
+
+Under **Live now**, select **Join**. Choose **Audio only**, **With video** or **Listen only**. Listening requires no microphone or camera access.
+
+A call supports up to six people, each on one device. On a phone, keep Corona open. Incoming calls do not ring in the background.
+
+## Control the conversation
+
+Mute the microphone or turn off the camera using the controls below the call. Select the expand icon on a participant’s video to enlarge it. Press **Esc** to return to the grid.
+
+In a browser, **Minimize call** lets you use [Chat](chat.md) or [Drive](drive.md) during a conversation. Choose **Return to call** to reopen the grid.
+
+## Share your screen
+
+In a desktop browser, select **Share screen** and pick one window or a display. The screen replaces your camera.
+
+Select **Stop sharing** when you finish. Turn the camera on again if you want to be seen.
+
+## Change a device
+
+Select the channel name at the top of the call to open **Call details**. With the microphone or camera on, you can select another input if the browser lists more than one.
+
+On a phone, use **Switch camera** to change between front and rear cameras.
+
+## If video breaks up
+
+Choose the signal bars to enable **Data saver**. It reduces video to a target of 270p at 14 frames per second. Turn it off to restore automatic quality. For an unstable connection, turn off video and continue by voice.
+
+**Call details** shows each connection and the available delay, packet loss and outgoing resolution measurements. If **Reconnect** appears, choose it to retry the affected link. If this happens on different networks, ask the operator to [check TURN](relay.md).

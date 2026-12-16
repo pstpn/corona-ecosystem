@@ -50,7 +50,7 @@ fun Empty(h: Hub) {
 fun Section(title: String, add: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        IconButton(onClick = add) { Icon(Icons.Outlined.Add, localCopy("Add to") + " " + title, tint = Violet) }
+        IconButton(onClick = add) { Icon(Icons.Outlined.Add, localCopy("Add to") + " " + title, tint = Pearl) }
     }
 }
 
@@ -245,7 +245,7 @@ fun EventRow(h: Hub, item: Obj) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.size(55.dp, 62.dp).background(Color(0xFF34254C), RoundedCornerShape(14.dp)),
+            Modifier.size(55.dp, 62.dp).background(Color(0xFF323B49), RoundedCornerShape(14.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

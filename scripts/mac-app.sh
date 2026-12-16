@@ -11,7 +11,7 @@ mkdir -p "$out/MacOS" "$out/Resources"
 cp mac/Info.plist "$out/Info.plist"
 mkdir -p "$out/Resources/ru.lproj"
 cp ios/Corona/ru.lproj/Localizable.strings "$out/Resources/ru.lproj/"
-cp LICENSE "$out/Resources/LICENSE"
+cp LICENSE "$out/Resources/license"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 for arch in arm64 amd64;do
@@ -28,7 +28,7 @@ for n in 16 32 128 256 512;do
   sips -z "$((n*2))" "$((n*2))" web/assets/app-1024.png --out "$iconset/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset" -o "$out/Resources/Corona.icns"
-cp docs/NOTICE.txt "$out/Resources/NOTICE.txt"
+cp docs/notice.txt "$out/Resources/notice.txt"
 identity="${DEVELOPER_ID_APPLICATION:--}"
 stamp=()
 if [[ "$identity" != "-" ]];then stamp=(--options runtime --timestamp);fi

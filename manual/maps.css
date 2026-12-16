@@ -1404,3 +1404,130 @@
     flex: 1;
   }
 }
+
+.schema {
+  margin: 20px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: clip;
+}
+.schema-tools,
+.schema-tools label,
+.schema-link,
+.schema-back,
+.schema-ref {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.schema-tools {
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.schema-tools select {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 8px 13px;
+  min-height: 42px;
+  border-radius: 7px;
+  font: 500 14px var(--mono);
+  cursor: pointer;
+}
+.schema table.columns {
+  display: table;
+  width: 100%;
+  margin: 0;
+  font: 400 14px/1.5 var(--mono);
+}
+.schema .columns :is(th, td) {
+  padding: 9px 20px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.schema .columns thead th {
+  font: 500 14px var(--sans);
+  color: var(--sub);
+}
+.schema .columns tbody th {
+  font-weight: 550;
+  color: var(--ink);
+  background: transparent;
+}
+.schema .columns td {
+  color: var(--sub);
+  font-size: 13px;
+}
+.schema-relations {
+  padding: 0 20px 17px;
+  font-size: 14px;
+}
+.schema-relations b {
+  display: block;
+  margin: 20px 0 7px;
+  font: 550 15px var(--sans);
+}
+.schema-relations code {
+  display: inline-block;
+  margin-right: 4px;
+}
+.schema-link {
+  gap: 4px 10px;
+}
+.schema-link small {
+  color: var(--sub);
+  font: 400 12px var(--mono);
+}
+.schema-ref {
+  font: 500 14px var(--mono);
+  color: var(--accent);
+  min-height: 36px;
+  gap: 4px;
+}
+.schema-ref:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.schema .glyph {
+  width: 15px;
+  height: 15px;
+}
+.schema-link .schema-ref svg {
+  display: none;
+}
+.schema-back {
+  gap: 2px 20px;
+}
+@media (max-width: 560px) {
+  .schema-tools {
+    padding: 10px 12px;
+  }
+  .schema table.columns,
+  .schema .columns td {
+    font-size: 11.5px;
+  }
+  .schema .columns thead th {
+    font-size: 12px;
+  }
+  .schema .columns :is(th, td) {
+    padding: 9px 7px;
+  }
+  .schema-relations {
+    padding: 0 12px 16px;
+  }
+  .schema-link {
+    padding-bottom: 10px;
+  }
+  .schema-link small {
+    width: 100%;
+  }
+  .schema-ref {
+    min-height: 44px;
+  }
+}

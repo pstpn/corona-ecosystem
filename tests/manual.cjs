@@ -81,7 +81,17 @@ const play = require('playwright');
         }),
         'Clear space between art and introduction'
       );
-      assert.equal(await page.locator('article').count(), 34);
+      assert.equal(await page.locator('article').count(), 36);
+      for (const language of ['en', 'ru']) {
+        const install = page.locator('article[lang=' + language + '][data-slug=install]');
+        assert.equal(await install.locator('section[data-jump=mac]').count(), 1);
+        assert.equal(await install.locator('a[href$="corona-mac.zip"]').count(), 1);
+        assert(
+          (await page.locator('article[lang=' + language + '][data-slug=host]').textContent()).includes(
+            'sudo ./deploy/install.sh'
+          )
+        );
+      }
       const demo = page.locator('article[data-slug=start]:visible');
       const command = async (key, expected) => {
         await demo.locator('[data-variant=' + key + ']').click();
@@ -162,8 +172,31 @@ const play = require('playwright');
       assert.match(await page.textContent('.map-inspect'), /objects/);
       await page.click('.map-top button');
       await page.waitForSelector('dialog[open]');
+      await page.locator('#large img').evaluate((img) => img.decode());
+      assert.equal(await page.locator('#save-diagram').getAttribute('download'), 'architecture.ru.svg');
+      await shot('system');
+      await page.click('#zoom-in');
+      assert.equal(await page.textContent('#zoom-fit'), '150%');
+      await page.keyboard.press('0');
+      assert.equal(await page.textContent('#zoom-fit'), '100%');
       await page.keyboard.press('Escape');
       await page.waitForSelector('dialog[open]', { state: 'hidden' });
+      await page.goto(url + '#ru/structure/database/messages');
+      const model = page.locator('article:visible .schema');
+      assert.equal(await model.locator('option').count(), 16);
+      await model.locator('.schema-ref[data-table=rooms]').first().click();
+      assert.equal(await model.locator('select').inputValue(), 'rooms');
+      await page.click('#language');
+      await page.waitForURL(/#en\/structure\/database\/rooms$/);
+      await page.waitForSelector('article[lang=en][data-slug=structure]:visible .schema select');
+      assert.equal(await model.locator('select').inputValue(), 'rooms');
+      await model.locator('select').selectOption('integrations');
+      assert((await model.textContent()).includes('members (space, user)'));
+      await shot('database');
+      await page.goto(url + '#en/structure/full');
+      await page.waitForSelector('#large[open]');
+      await page.click('#close-diagram');
+      await page.waitForURL(/#en\/structure$/);
       await page.goto(url + '#ru/checks/video');
       await page.waitForSelector('article:visible .video-study');
       const chart = page.locator('article:visible .video-study');
@@ -171,7 +204,7 @@ const play = require('playwright');
       await chart.locator('button[value="6"]').click();
       assert.equal(await chart.locator('button[value="6"]').getAttribute('aria-pressed'), 'true');
       assert.notEqual(await chart.locator('.study-rate').first().textContent(), baseline);
-      assert.equal(await chart.locator('.study-row').count(), 5);
+      assert.equal(await chart.locator('.study-row').count(), 4);
       assert(await chart.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
       await shot('video');
       await chart.locator('button[value="4"]').click();

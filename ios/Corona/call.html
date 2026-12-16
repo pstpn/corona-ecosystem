@@ -1,0 +1,2331 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; base-uri 'none'"><style>html,body{min-height:100vh;height:100vh;padding:0;margin:0;background:#09090e;overflow:hidden}/* A call view shared by the browser and the local native WebRTC surfaces. */
+.rtc {
+  box-sizing: border-box;
+  --ice: #b4c3ff;
+  --dim: #b3abbf;
+  --canvas: #0b0a12;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: #f7f8fb;
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+  padding: max(15px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  font:
+    530 15px/1.45 Manrope,
+    system-ui,
+    sans-serif;
+  isolation: isolate;
+}
+.rtc * {
+  box-sizing: border-box;
+}
+.rtc [hidden] {
+  display: none !important;
+}
+.rtc button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  min-height: 46px;
+  touch-action: manipulation;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+.rtc button:hover {
+  background: #ffffff16;
+}
+.rtc button:active {
+  filter: brightness(0.88);
+}
+.rtc button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.rtc button:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
+}
+.rtc-top,
+.rtc-tools,
+.rtc-bottom,
+.rtc-label,
+.rtc-state,
+.rtc-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rtc-top {
+  justify-content: space-between;
+  padding: 0 6px 16px;
+}
+.rtc-top > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.rtc-top strong {
+  font-size: clamp(17px, 2.2vw, 24px);
+  letter-spacing: -0.03em;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rtc-state,
+.rtc-top time {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.rtc-state {
+  gap: 7px;
+}
+.rtc-state:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 20px;
+  background: #e5e9f4;
+}
+.rtc-state.is-online:before {
+  background: #65ebc3;
+}
+.rtc-tools {
+  gap: 12px;
+  flex-shrink: 0;
+}
+.rtc-tools button {
+  border: 1px solid #ffffff36;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+.rtc-tools time:empty {
+  display: none;
+}
+.rtc-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.rtc-stage[data-total='0'] {
+  display: none;
+}
+.rtc-stage[data-total='1'] {
+  grid-template-columns: 1fr;
+}
+.rtc-stage[data-total='5'],
+.rtc-stage[data-total='6'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-tile {
+  overflow: hidden;
+  position: relative;
+  border-radius: 20px;
+  min-width: 0;
+  min-height: 0;
+  background: #17141f;
+  isolation: isolate;
+}
+.rtc-stage.rtc-stack[data-total='2'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage.rtc-stack[data-total='5'],
+.rtc-stage.rtc-stack[data-total='6'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rtc-tile.rtc-featured {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #07060a;
+}
+.rtc-tile.rtc-featured video {
+  object-fit: contain;
+}
+.rtc button.rtc-focus {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: #100e18bd;
+  border: 1px solid #ffffff3d;
+}
+.rtc .rtc-focus:hover,
+.rtc .rtc-focus:focus-visible {
+  background: #31294a;
+}
+.rtc-focus svg {
+  width: 18px;
+  height: 18px;
+}
+.rtc .rtc-tile:not(.rtc-visible):not(.rtc-featured) .rtc-focus {
+  display: none;
+}
+.rtc .rtc-tile[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
+.rtc-stage.rtc-stack .rtc-label {
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+}
+.rtc-tile video,
+.rtc-portrait {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+}
+.rtc-tile video {
+  opacity: 0;
+}
+.rtc-visible video {
+  opacity: 1;
+}
+.rtc-casting video {
+  object-fit: contain;
+}
+.rtc-mirror video {
+  transform: scaleX(-1);
+}
+.rtc-portrait {
+  display: grid;
+  place-items: center;
+  filter: hue-rotate(var(--shift));
+  background: radial-gradient(ellipse at 50% 50%, #273350 0%, #192438 32%, #121822 80%);
+}
+.rtc-portrait span {
+  border-radius: 100%;
+  display: grid;
+  place-items: center;
+  font-size: clamp(26px, min(5vh, 4vw), 72px);
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  width: 2.9em;
+  height: 2.9em;
+  color: #fffbff;
+  background: #485d99;
+  outline: 1px solid #c2ceff66;
+  outline-offset: 9px;
+  position: relative;
+}
+.rtc-label {
+  position: absolute;
+  left: 15px;
+  bottom: 15px;
+  max-width: calc(100% - 24px);
+  color: white;
+  background: #100e18c9;
+  padding: 7px 13px;
+  border-radius: 28px;
+  gap: 6px;
+}
+.rtc-label b {
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rtc-label span {
+  display: grid;
+  place-items: center;
+}
+.rtc-label svg {
+  width: 17px;
+  height: 17px;
+}
+.rtc-lobby {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px 4px;
+  overflow: auto;
+  max-height: 100%;
+}
+.rtc-lobby h2 {
+  margin: 0;
+  font:
+    500 clamp(30px, min(5vw, 7vh), 60px) / 1.1 Manrope,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.rtc-lobby p {
+  max-width: 38ch;
+  color: var(--dim);
+  font-size: 16px;
+  margin: 17px auto 30px;
+}
+.rtc-orb {
+  width: clamp(78px, 17vh, 164px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  margin: 6px 0 42px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#b7c8ff 0deg 2deg, transparent 2.8deg 6deg);
+  mask-image: radial-gradient(closest-side, transparent 50%, black 51%);
+}
+.rtc-start {
+  justify-content: center;
+}
+.rtc-start button {
+  min-height: 56px;
+  border-radius: 30px;
+  padding: 0 25px;
+  background: #2c273b;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rtc-start button:last-child {
+  background: var(--ice);
+  color: #1e1636;
+}
+.rtc-start button:hover {
+  background: #51496a;
+}
+.rtc-start button:last-child:hover {
+  background: #d6defd;
+}
+.rtc button.rtc-listen {
+  margin-top: 13px;
+  color: var(--dim);
+  padding: 4px 14px;
+  border-radius: 30px;
+}
+.rtc-bottom {
+  justify-content: center;
+  padding: 17px 0 0;
+  gap: clamp(8px, 1.3vw, 20px);
+  flex-wrap: wrap;
+}
+.rtc-bottom button {
+  width: 58px;
+  height: 58px;
+  min-height: 48px;
+  border-radius: 50%;
+  background: #272330;
+}
+.rtc-bottom button:hover {
+  background: #3d354a;
+}
+.rtc-bottom button[aria-pressed='true'] {
+  background: var(--ice);
+  color: #190d30;
+}
+.rtc-bottom [data-rtc='leave'] {
+  background: #e34454;
+  width: 82px;
+  border-radius: 36px;
+  color: white;
+}
+.rtc-bottom [data-rtc='leave']:hover {
+  background: #ff6574;
+}
+.rtc-notice {
+  margin: 12px auto 0;
+  color: #ffda9d;
+  font-size: 14px;
+  text-align: center;
+  max-width: 48ch;
+}
+.rtc-portrait span:before,
+.rtc-portrait span:after {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  border-radius: 100%;
+  border: 1px solid #e8dcff83;
+  opacity: calc(0.12 + var(--level, 0) * 0.7);
+  transform: scale(calc(1 + 0.23 * var(--level, 0)));
+  transition:
+    transform 0.19s,
+    opacity 0.28s;
+}
+.rtc-portrait span:after {
+  inset: -28%;
+  border-color: #c1cbff64;
+  transform: scale(calc(1 + 0.46 * var(--level, 0)));
+}
+.rtc-speaking .rtc-label:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #76f6c2;
+}
+.rtc-speaking {
+  outline: 2px solid #b3c2ff96;
+  outline-offset: -2px;
+}
+@media (max-aspect-ratio: 4/5) {
+  .rtc-stage[data-total='2'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rtc-stage[data-total='5'],
+  .rtc-stage[data-total='6'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rtc-label {
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 20px);
+  }
+  .rtc-label b {
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .rtc {
+    padding-inline: 10px;
+  }
+  .rtc-tools {
+    gap: 7px;
+  }
+  .rtc-top {
+    padding: 0 2px 12px;
+  }
+  .rtc-tools button {
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .rtc-bottom button {
+    width: 50px;
+    height: 50px;
+  }
+  .rtc-bottom [data-rtc='leave'] {
+    width: 64px;
+  }
+  .rtc-start button {
+    padding-inline: 18px;
+    font-size: 14px;
+  }
+  .rtc-start {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rtc-stage {
+    gap: 7px;
+  }
+  .rtc-tile {
+    border-radius: 16px;
+  }
+  .rtc-lobby p {
+    margin-inline: 14px;
+  }
+}
+@media (max-height: 520px) {
+  .rtc-orb {
+    display: none;
+  }
+  .rtc-lobby {
+    padding-block: 8px;
+  }
+  .rtc-top {
+    padding-bottom: 8px;
+  }
+  .rtc-bottom {
+    padding-top: 8px;
+  }
+  .rtc-bottom button {
+    width: 46px;
+    height: 46px;
+  }
+  .rtc-lobby p {
+    margin-block: 9px 14px;
+  }
+}
+.rtc.room-tall .rtc-orb {
+  display: block;
+  width: 118px;
+  height: 118px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtc * {
+    animation: none;
+    transition: none;
+  }
+}
+
+.rtc [data-rtc='saver'][aria-pressed='true'] {
+  color: #1e172c;
+  background: var(--ice);
+  border-color: var(--ice);
+}
+.rtc .rtc-tools [data-rtc='saver'] svg {
+  width: 20px;
+  height: 20px;
+}
+.rtc .rtc-bottom button {
+  transition:
+    background 0.16s ease,
+    color 0.15s;
+}
+.rtc .rtc-state {
+  line-height: 1.35;
+}
+@media (max-width: 450px) {
+  .rtc .rtc-tools {
+    gap: 4px;
+  }
+  .rtc .rtc-top {
+    gap: 6px;
+  }
+  .rtc .rtc-tools time {
+    font-size: 12px;
+  }
+  .rtc .rtc-bottom {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .rtc .rtc-bottom button {
+    width: 46px;
+    height: 46px;
+  }
+  .rtc .rtc-bottom [data-rtc='leave'] {
+    width: 58px;
+  }
+  .rtc .rtc-state {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtc .rtc-bottom button,
+  .rtc .rtc-portrait span:before,
+  .rtc .rtc-portrait span:after {
+    transition: none;
+  }
+  .rtc .rtc-orb {
+    animation: none;
+  }
+}
+
+.rtc button[aria-busy='true'] {
+  cursor: progress;
+}
+.rtc-button[data-waiting] {
+  position: relative;
+}
+.rtc-button[data-waiting] svg {
+  visibility: hidden;
+}
+.rtc-button[data-waiting]::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 9px);
+  border: 2px solid currentColor;
+  border-left-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc-button[data-waiting]::after {
+    animation: rtc-wait 0.72s linear infinite;
+  }
+  @keyframes rtc-wait {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .rtc-button .media-off {
+    stroke-dasharray: 28;
+    animation: mute-line 0.16s ease-out;
+  }
+  @keyframes mute-line {
+    from {
+      stroke-dashoffset: 28;
+    }
+  }
+}
+
+.rtc button.rtc-info {
+  display: block;
+  width: max-content;
+  text-align: left;
+  max-width: 100%;
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+}
+.rtc .rtc-info:disabled {
+  opacity: 1;
+  background: none;
+  cursor: default;
+}
+.rtc .rtc-info:not(:disabled) .rtc-state::after {
+  content: '';
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  width: 6px;
+  height: 6px;
+  transform: translateY(-2px) rotate(45deg);
+}
+.rtc .rtc-info[aria-expanded='true'] .rtc-state::after {
+  transform: translateY(1px) rotate(225deg);
+}
+.rtc .rtc-info[aria-expanded='true'],
+.rtc .rtc-info:not(:disabled):hover {
+  background: #ffffff0b;
+}
+.rtc-details {
+  position: absolute;
+  z-index: 5;
+  inset: max(80px, calc(env(safe-area-inset-top) + 70px)) auto auto max(16px, env(safe-area-inset-left));
+  width: min(340px, calc(100% - 32px));
+  max-height: calc(100% - 116px - env(safe-area-inset-top));
+  border: 1px solid #ffffff25;
+  border-radius: 16px;
+  background: #1a1923;
+  box-shadow: 0 12px 48px #0007;
+  padding: 8px 16px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rtc-details header {
+  position: static;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  height: auto;
+  border: none;
+}
+.rtc .rtc-details [data-rtc='dismiss'] {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  margin-right: -9px;
+}
+.rtc-details .rtc-inputs label,
+.rtc-details li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+  padding-block: 12px;
+  border-top: 1px solid #ffffff1f;
+}
+.rtc-details .rtc-inputs label {
+  grid-template-columns: 1fr;
+  color: var(--dim);
+}
+.rtc-details .rtc-inputs select {
+  width: 100%;
+  font: inherit;
+  min-height: 44px;
+  min-width: 0;
+  color: #f5f3ff;
+  background: #262534;
+  border: 1px solid #ffffff32;
+  border-radius: 8px;
+  padding-inline: 9px;
+}
+.rtc-details .rtc-links {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rtc-details li:last-child {
+  padding-bottom: 3px;
+}
+.rtc-details li b {
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.rtc-details li span {
+  color: var(--ice);
+}
+.rtc-details li small,
+.rtc .rtc-alone {
+  grid-column: 1/-1;
+  color: var(--dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.rtc .rtc-details [data-rtc='retry'] {
+  background: var(--ice);
+  color: #110d1f;
+  border-radius: 11px;
+  width: 100%;
+  margin-top: 12px;
+}
+</style></head><body><div class="rtc"></div><script>'use strict';
+const lang = (() => {
+  try {
+    const explicit = localStorage.getItem('corona:language');
+    if (['ru', 'en'].includes(explicit)) return explicit;
+  } catch {}
+  return navigator.language?.startsWith('ru') ? 'ru' : 'en';
+})();
+document.documentElement.lang = lang;
+const translations = {
+  'Only a group owner can manage integrations.': 'Управлять подключениями может только владелец группы.',
+  'Call details': 'О звонке',
+  'Via TURN': 'Через TURN',
+  'Direct link': 'Напрямую',
+  'Round trip': 'Задержка',
+  Loss: 'Потери',
+  ms: 'мс',
+  Microphone: 'Микрофон',
+  Camera: 'Камера',
+  Reconnect: 'Подключиться снова',
+  'A connection failed. Check whether the host has a TURN relay.':
+    'Не удалось подключиться. Уточните у владельца, настроен ли сервер TURN.',
+  'A connection is being retried.': 'Восстанавливаем соединение.',
+  'Access was not granted. Check your camera and microphone settings or listen only.':
+    'Проверьте доступ к камере и микрофону или войдите как слушатель.',
+  Account: 'Аккаунт',
+  'Account settings': 'Настройки аккаунта',
+  'Add to calendar (.ics)': 'В календарь (.ics)',
+  'Address or meeting link': 'Адрес или ссылка на встречу',
+  'Alerts enabled while Corona is open.': 'Уведомления работают, пока открыта Corona.',
+  All: 'Все',
+  'All unused links for this space will stop working.':
+    'Все неиспользованные ссылки для входа в группу перестанут работать.',
+  'Allow notifications in your browser settings first.': 'Сначала разрешите уведомления в браузере.',
+  'Announce in': 'Опубликовать в канале',
+  'Another Mac on this Wi-Fi': 'Другой Mac в этой сети Wi-Fi',
+  'Anyone with this link can read the group calendar for one year.':
+    'В течение года любой, у кого есть ссылка, сможет читать календарь группы.',
+  Pearl: 'Жемчужный',
+  'Ask for a secure invitation.': 'Попросите приглашение по HTTPS.',
+  'Ask the Mac owner to turn on Wi-Fi sharing.': 'Попросите владельца Mac включить доступ по Wi-Fi.',
+  'At least 10 characters': 'Не менее 10 символов',
+  Attachment: 'Вложение',
+  'Audio call': 'Аудиозвонок',
+  'Audio only': 'Только звук',
+  'Automatic video quality': 'Качество видео подбирается автоматически',
+  Back: 'Назад',
+  'Back to latest': 'К последним сообщениям',
+  'Bring your group together': 'Соберите свою группу',
+  Calendar: 'Календарь',
+  'Calendar URL': 'Ссылка на календарь',
+  'Call channel': 'Канал звонка',
+  'Call ended.': 'Звонок завершён.',
+  'Call in': 'Звонок в',
+  Calls: 'Звонки',
+  Cancel: 'Отмена',
+  'Cancel event': 'Отменить событие',
+  'Cancel event?': 'Отменить событие?',
+  'Cancel reply': 'Отменить ответ',
+  'Can’t go': 'Не пойду',
+  'Can’t reach Corona': 'Сервер недоступен',
+  'Change invite': 'Заменить',
+  'Change password': 'Сменить пароль',
+  'Change your microphone or camera at any time.': 'Микрофон и камеру можно переключать во время звонка.',
+  'Channel messages': 'Сообщения канала',
+  'Channel name': 'Название канала',
+  Channels: 'Каналы',
+  Chat: 'Чат',
+  'Check Wi-Fi': 'Проверить Wi-Fi',
+  'Check again': 'Проверить ещё раз',
+  'Check the input device.': 'Проверьте устройство ввода.',
+  'Check the invite': 'Проверьте приглашение',
+  'Check your server connection. Your account lives on that server.':
+    'Проверьте соединение с сервером, где создан ваш аккаунт.',
+  'Checking Wi-Fi…': 'Проверяем Wi-Fi…',
+  'Choose Invite in Spaces and send the link privately.':
+    'В группе нажмите «Пригласить» и отправьте ссылку лично.',
+  'Choose a username to sign in later.': 'Укажите логин для последующего входа.',
+  'Choose an end after the start.': 'Время окончания должно быть позже начала.',
+  'Choose files': 'Выбрать файлы',
+  'Clear invitation': 'Удалить приглашение',
+  Close: 'Закрыть',
+  'Close call': 'Закрыть звонок',
+  'Close search': 'Закрыть поиск',
+  'Coming up': 'Ближайшие события',
+  'Connect a device': 'Подключить устройство',
+  'Connect another device': 'Подключить другое устройство',
+  Connected: 'Подключено',
+  'Connected ·': 'На связи ·',
+  'Connecting ·': 'Подключение ·',
+  'Connecting…': 'Подключение…',
+  'Connection interrupted. Check your server and try again.':
+    'Связь прервалась. Проверьте сервер и повторите попытку.',
+  Continue: 'Далее',
+  Copied: 'Скопировано',
+  Retry: 'Повторить',
+  'Copy connection': 'Скопировать адрес',
+  'Copy event link': 'Скопировать ссылку',
+  'Copy invite': 'Скопировать приглашение',
+  'Copy link': 'Скопировать ссылку',
+  'Copy text': 'Скопировать текст',
+  'Copy the whole invitation and try again.': 'Скопируйте приглашение целиком и повторите попытку.',
+  'Copy this text': 'Скопируйте этот текст',
+  'Copy now. These values appear only once.': 'Скопируйте сейчас. Повторно увидеть эти данные нельзя.',
+  'Could not open this invitation.': 'Не удалось открыть приглашение.',
+  'Create a channel': 'Новый канал',
+  'Create a space': 'Создать группу',
+  'Create a space or join one with an invitation.': 'Создайте группу или вступите по приглашению.',
+  'Create an account': 'Создать аккаунт',
+  'Create channel': 'Создать канал',
+  'Create event': 'Создать событие',
+  'Create space': 'Создать группу',
+  'Create subscription': 'Создать подписку',
+  'Create token': 'Создать токен',
+  'Create webhook': 'Создать вебхук',
+  'Current password': 'Текущий пароль',
+  'Data saver': 'Экономия трафика',
+  'Data saver on': 'Экономия трафика включена',
+  Delete: 'Удалить',
+  'Delete file': 'Удалить файл',
+  'Delete file?': 'Удалить файл?',
+  'Delete message': 'Удалить сообщение',
+  'Delete message?': 'Удалить сообщение?',
+  Demo: 'Демо',
+  'Description (optional)': 'Описание (по желанию)',
+  'Details (optional)': 'Подробности (по желанию)',
+  'Device unavailable. Choose another way to join.': 'Устройство недоступно. Выберите другой способ входа.',
+  'Dinner in the garden': 'Ужин в саду',
+  Direct: 'Личные',
+  'Direct conversation': 'Личный чат',
+  'Dismiss call': 'Скрыть звонок',
+  'Display name': 'Ваше имя',
+  Done: 'Готово',
+  Download: 'Скачать',
+  Drive: 'Диск',
+  'Drop files anywhere in Drive to share. Up to 64 MB each.': 'Перетащите файлы сюда. До 64 МБ на файл.',
+  'Earlier messages': 'Более ранние сообщения',
+  'Edit display name': 'Изменить имя',
+  'Edit event': 'Изменить событие',
+  'Edit message': 'Изменить сообщение',
+  'Edit space': 'Изменить группу',
+  'Edit username': 'Изменить логин',
+  'Edit username @': 'Изменить логин @',
+  'Enable playback': 'Включить звук',
+  'End call': 'Завершить звонок',
+  Ended: 'Завершено',
+  Ends: 'Окончание',
+  'Enlarge video for': 'Увеличить видео',
+  'Event added to Chat and Events': 'Событие добавлено в чат и календарь',
+  'Event cancelled': 'Событие отменено',
+  'Event no longer available': 'Событие недоступно',
+  'Event updated': 'Событие обновлено',
+  Events: 'События',
+  'Everyone in this space can read this channel.': 'Этот канал виден всем участникам группы.',
+  'Explore the demo': 'Открыть демо',
+  'Export all events as iCalendar': 'Скачать все события в формате iCalendar',
+  'Export calendar': 'Скачать календарь',
+  'Export conversation': 'Скачать переписку',
+  'Export space as ZIP': 'Скачать группу в ZIP',
+  Expires: 'Действует до',
+  'File deleted': 'Файл удалён',
+  'File no longer available': 'Файл недоступен',
+  Files: 'Файлы',
+  'Find a file': 'Найти файл',
+  First: 'Первые',
+  'Former member': 'Бывший участник',
+  Fr: 'Пт',
+  Friends: 'Друзья',
+  'From #': 'Из канала #',
+  'Give a local tool read-only access to this space.': 'Доступ к этой группе только для чтения.',
+  Going: 'Пойду',
+  'Got it': 'Понятно',
+  'Grid view': 'Плитка',
+  'Have an invite?': 'Есть приглашение?',
+  Help: 'Помощь',
+  'How search works': 'Как работает поиск',
+  'I already have an account': 'Уже есть аккаунт',
+  'In GitHub, add a webhook with these values and application/json.':
+    'Добавьте вебхук в GitHub. Выберите формат application/json и вставьте эти данные.',
+  'In this space': 'В группе',
+  'Index capacity reached. Older items may be missing.':
+    'Достигнут лимит индекса. Старые записи могут отсутствовать.',
+  Integrations: 'Интеграции',
+  Invitation: 'Приглашение',
+  'Invitation code': 'Код приглашения',
+  'Invitation link': 'Ссылка-приглашение',
+  'Invitations revoked': 'Приглашения отозваны',
+  Invite: 'Пригласить',
+  'Invite a Mac': 'Пригласить с Mac',
+  'Invite a friend': 'Пригласить друга',
+  'Invite a phone': 'QR-код для телефона',
+  'Invite someone': 'Пригласить',
+  'Invite someone else': 'Пригласить ещё',
+  'Invite to': 'Приглашение в',
+  'Invites work in your own space.': 'Приглашения доступны в вашей группе.',
+  'It will disappear for everyone in this channel. Shared files and events stay in their own apps.':
+    'Сообщение исчезнет у всех. Файлы и события останутся в соответствующих разделах.',
+  'It will disappear from Drive and Chat for all members.':
+    'Файл исчезнет с диска и из чата у всех участников.',
+  Jade: 'Нефрит',
+  Join: 'Войти',
+  'Join a Wi-Fi network to invite someone.': 'Подключитесь к Wi-Fi, чтобы отправить приглашение.',
+  'Join a space': 'Вступить в группу',
+  'Join as': 'Войти как',
+  'Join space': 'Вступить',
+  'Join the conversation': 'Присоединиться к звонку',
+  'Join this space to open the link.': 'Сначала вступите в группу.',
+  'Join with an invite': 'По приглашению',
+  'Join with invite': 'По приглашению',
+  'Jump to a channel': 'Перейти в канал',
+  'Just you two. The host can access stored content.':
+    'Здесь только вы вдвоём. Администратор сервера имеет доступ к данным.',
+  'Keep files within reach': 'Файлы всегда под рукой',
+  Label: 'Название',
+  'Largest first': 'Сначала большие',
+  Leave: 'Выйти',
+  'Leave space': 'Выйти из группы',
+  'Leave this space?': 'Выйти из группы?',
+  'Let people join on this Wi-Fi by invitation.': 'Разрешите вход по приглашению в этой сети Wi-Fi.',
+  Lilac: 'Сирень',
+  'List view': 'Список',
+  'Listen only': 'Только слушать',
+  'Live now': 'Текущие звонки',
+  'Local demo': 'Демо',
+  'Local network': 'Локальная сеть',
+  'Local network on': 'Локальная сеть включена',
+  'Local network on ·': 'Локальная сеть ·',
+  'Location (optional)': 'Место (по желанию)',
+  'Make plans together': 'Планируйте встречи',
+  Maybe: 'Возможно',
+  Members: 'Участники',
+  'Members and settings': 'Участники и настройки',
+  Message: 'Сообщение',
+  'Message actions': 'Действия с сообщением',
+  'Message was removed.': 'Сообщение удалено.',
+  Messages: 'Сообщения',
+  'Minimize call': 'Свернуть звонок',
+  Mo: 'Пн',
+  'More than 64 MB': 'Больше 64 МБ',
+  'Mute microphone': 'Выключить микрофон',
+  Name: 'Имя',
+  'Name saved': 'Имя сохранено',
+  Network: 'Сеть',
+  'New event': 'Событие',
+  'New members see shared history. The host can access stored messages and files.':
+    'Новым участникам доступна история группы. Администратор сервера может читать сообщения и файлы.',
+  'Newest first': 'Сначала новые',
+  'Next event': 'Ближайшее событие',
+  'Next month': 'Следующий месяц',
+  'No active calls': 'Сейчас нет звонков',
+  'No files yet.': 'Пока нет файлов.',
+  'No matches': 'Ничего не найдено',
+  'No matching files': 'Файлы не найдены',
+  'No past events': 'Нет прошедших событий',
+  'No plans for this date': 'На этот день ничего не запланировано',
+  'No plans yet': 'Планов пока нет',
+  'No results': 'Ничего не найдено',
+  'No spaces yet': 'Групп пока нет',
+  'Northside friends': 'Друзья',
+  'Not connected': 'Нет подключения',
+  'Nothing scheduled yet': 'Нет предстоящих событий',
+  'One space, read only. The token expires in 90 days.':
+    'Одна группа, только чтение. Токен действует 90 дней.',
+  'One use · Shares group history': 'Один вход с доступом к истории группы',
+  'Only a space owner can invite someone.': 'Приглашать может только владелец группы.',
+  'Only this Mac can connect.': 'Подключиться можно только с этого Mac.',
+  'Open Drive': 'На диск',
+  'Open a web link directly, or paste your invitation here.':
+    'Откройте ссылку в браузере или вставьте приглашение здесь.',
+  'Open channel call': 'Открыть звонок в канале',
+  'Open chat': 'В чат',
+  'Open direct conversation': 'Открыть личный чат',
+  'Open my spaces': 'Мои группы',
+  'Open the invitation in Corona for Mac.': 'Откройте приглашение в Corona для Mac.',
+  Password: 'Пароль',
+  'Password changed': 'Пароль изменён',
+  Past: 'Прошедшие',
+  Paste: 'Вставить',
+  'Paste into the field.': 'Вставьте в поле.',
+  'Paste the link into the subscription field in your calendar.':
+    'Вставьте ссылку в поле подписки в календаре.',
+  'Paste this Wi-Fi invite into the Corona app on your Mac.':
+    'Вставьте приглашение в приложение Corona на Mac.',
+  'Pause animation': 'Приостановить анимацию',
+  'Pause conversation': 'Приостановить чат',
+  'Payload URL': 'Адрес вебхука',
+  People: 'Люди',
+  'Plan an event': 'Запланировать событие',
+  'Play animation': 'Включить анимацию',
+  'Please try again.': 'Повторите попытку.',
+  'Preparing invitation…': 'Готовим приглашение…',
+  'Press ⌘V to paste.': 'Нажмите ⌘V для вставки.',
+  'Previous month': 'Предыдущий месяц',
+  Privacy: 'Конфиденциальность',
+  Products: 'Разделы',
+  'Ready to join': 'Можно подключиться',
+  'Recent files': 'Недавние файлы',
+  'Recent spaces': 'Недавние группы',
+  'Reconnecting to your server…': 'Восстанавливаем соединение…',
+  Related: 'По смыслу',
+  'Related matches': 'Похожие результаты',
+  Remove: 'Удалить',
+  'Remove member': 'Удалить участника',
+  Reply: 'Ответить',
+  'Replying to': 'Ответ',
+  Repository: 'Репозиторий',
+  'Response saved': 'Ответ сохранён',
+  'Resume conversation': 'Возобновить чат',
+  'Resume this conversation first.': 'Сначала возобновите чат.',
+  Return: 'Вернуться',
+  'Return to call': 'К звонку',
+  'Return to grid': 'К сетке',
+  Revoke: 'Отозвать',
+  'Revoke access': 'Отозвать доступ',
+  'Revoke access?': 'Отозвать доступ?',
+  'Revoke invites?': 'Отозвать приглашения?',
+  'Revoke outstanding invitations': 'Отозвать приглашения',
+  Rose: 'Роза',
+  Sa: 'Сб',
+  Sand: 'Песок',
+  'Save changes': 'Сохранить',
+  'Save invite file': 'Сохранить приглашение',
+  'Scan in Corona': 'Сканируйте в Corona',
+  'Scan in the Corona app': 'Сканируйте в приложении Corona',
+  'Scan with Corona on the same Wi-Fi.': 'Сканируйте в Corona в той же сети Wi-Fi.',
+  Search: 'Поиск',
+  'Search messages': 'Поиск сообщений',
+  'Search messages, files, people and events': 'Сообщения, файлы, люди и события',
+  'Search stays in this space. Related matches use similar spellings and words that occur together. Turn them off to search for direct terms only. Text files include up to 32 KiB of content.':
+    'Поиск идёт только в этой группе. Похожие результаты учитывают опечатки и частые сочетания слов. Для точного поиска отключите их. Учитываются первые 32 КиБ текстовых файлов.',
+  'Search this channel': 'Поиск в канале',
+  'Search this space': 'Поиск в группе',
+  'Searching…': 'Ищем…',
+  Secret: 'Секрет',
+  'Select and copy': 'Выделите и скопируйте',
+  'Select and copy the invitation': 'Выделите и скопируйте приглашение',
+  'Send message': 'Отправить сообщение',
+  'Send repository updates to one channel.': 'Новости репозитория в выбранном канале.',
+  'Set both variables for the process that runs corona mcp.':
+    'Задайте обе переменные для процесса corona mcp.',
+  'Set username': 'Выбрать логин',
+  'Setup code': 'Код настройки',
+  'Share a file': 'Поделиться файлом',
+  'Share an invite link': 'Отправьте ссылку',
+  'Share screen': 'Показать экран',
+  'Shared files': 'Общие файлы',
+  'Show all': 'Показать все',
+  'Show members': 'Показать участников',
+  'Sign in': 'Войти',
+  'Sign in and join': 'Войти и вступить',
+  'Sign in instead': 'Войти в аккаунт',
+  'Sign out': 'Выйти',
+  'Signed updates appear in the selected channel for one year.':
+    'Подписанные уведомления будут приходить в выбранный канал в течение года.',
+  Sky: 'Небо',
+  'Someone planned an event.': 'В группе новое событие.',
+  'Someone shared a file.': 'В группе новый файл.',
+  'Someone started a call.': 'В группе начался звонок.',
+  'Sort files': 'Сортировка',
+  'Space color': 'Цвет группы',
+  'Space members': 'Участники группы',
+  'Space name': 'Название группы',
+  'Space settings': 'Настройки группы',
+  Spaces: 'Группы',
+  'Start audio call': 'Аудиозвонок',
+  'Start local network': 'Включить локальную сеть',
+  'Start the conversation': 'Начните разговор',
+  'Start video call': 'Видеозвонок',
+  Starts: 'Начало',
+  'Still connecting': 'Подключаемся',
+  'Still connecting. Check the host’s relay settings or try rejoining.':
+    'Подключаемся. Проверьте настройки TURN на сервере или войдите ещё раз.',
+  'Stop local network': 'Отключить локальную сеть',
+  'Stop sharing': 'Завершить показ',
+  Su: 'Вс',
+  'Subscribe in Apple Calendar, Google Calendar or Outlook.':
+    'Подписка для календарей Apple, Google и Outlook.',
+  'Subscribe to calendar': 'Подписаться на календарь',
+  'Switch camera': 'Сменить камеру',
+  'Switch space': 'Сменить группу',
+  'Talk face to face': 'Общайтесь по видео',
+  'Talk in real time': 'Общайтесь в чате',
+  'Term groups come from the content of this space.': 'Связи слов найдены в материалах группы.',
+  Th: 'Чт',
+  'That code has no address. Ask the host for the full invite.':
+    'В коде нет адреса. Попросите полное приглашение.',
+  'That link opens only on the host. Ask for a Wi-Fi invite.':
+    'Эта ссылка доступна только на исходном компьютере. Попросите приглашение по Wi-Fi.',
+  'The conversation is paused.': 'Чат приостановлен.',
+  'The event and its announcement will be removed for everyone.': 'Событие и его анонс исчезнут у всех.',
+  'The host provided a phrase set.': 'Сервер использует набор фраз.',
+  'The server returned an unexpected response.': 'Сервер вернул неожиданный ответ.',
+  'They will lose access. Their messages and files will stay in this space.':
+    'Участник потеряет доступ. Сообщения и файлы останутся в группе.',
+  'This browser does not support WebRTC.': 'Браузер не поддерживает WebRTC.',
+  'This browser does not support alerts.': 'Браузер не поддерживает уведомления.',
+  'This connection will stop working.': 'Подключение перестанет работать.',
+  'This invitation has already been used or expired.':
+    'Приглашение уже использовано или срок действия истёк.',
+  'This invite was used or expired. Ask the host for a new one.':
+    'Приглашение недействительно. Попросите новое.',
+  'This signs out other devices and revokes your integrations.':
+    'Сессии на других устройствах завершатся, а интеграции отключатся.',
+  'Times in': 'Часовой пояс',
+  Title: 'Название',
+  Today: 'Сегодня',
+  'Try a different name.': 'Попробуйте другое название.',
+  'Try again': 'Повторить',
+  'Try another invite': 'Другое приглашение',
+  'Try another phrase.': 'Попробуйте другой запрос.',
+  'Try fewer words or choose another category.': 'Сократите запрос или выберите другую категорию.',
+  Tu: 'Вт',
+  'Turn into event': 'Создать событие',
+  'Turn off alerts': 'Отключить уведомления',
+  'Turn off camera': 'Выключить камеру',
+  'Turn on browser alerts': 'Включить уведомления',
+  'Turn on camera': 'Включить камеру',
+  'Turn on microphone': 'Включить микрофон',
+  'Unable to connect one participant. Try rejoining.': 'Не удалось подключить участника. Войдите ещё раз.',
+  'Unable to open the call.': 'Не удалось открыть звонок.',
+  Upcoming: 'Предстоящие',
+  'Update password': 'Сменить пароль',
+  'Upload files': 'Загрузить',
+  'Upload report': 'Результаты загрузки',
+  Uploading: 'Загрузка',
+  'Use Corona for Mac or a reachable HTTPS address to invite others.':
+    'Для приглашений нужен доступный адрес HTTPS или Corona для Mac.',
+  'Use HTTPS or open Corona on this computer to use media.':
+    'Для доступа к камере и микрофону используйте HTTPS или откройте Corona локально.',
+  'Use a public HTTPS address to share links.':
+    'Для отправки ссылок откройте группу по публичному адресу HTTPS.',
+  'Use the same Wi-Fi.': 'Подключитесь к той же сети Wi-Fi.',
+  Username: 'Логин',
+  'Video call': 'Видеозвонок',
+  'Waiting for others': 'Ожидаем участников',
+  We: 'Ср',
+  'Wi-Fi invitation': 'Приглашение по Wi-Fi',
+  'Wi-Fi sharing stopped. Reopen Invite.': 'Доступ по Wi-Fi закрыт. Откройте приглашение снова.',
+  'With video': 'С видео',
+  'You have a new message.': 'Новое сообщение.',
+  'You left the space.': 'Вы вышли из группы.',
+  'You paused this conversation. Open members to resume.':
+    'Чат приостановлен. Возобновите его в разделе участников.',
+  'Your group': 'Ваша группа',
+  'Your group will see it here and in the general channel.': 'Участники увидят файл здесь и в общем канале.',
+  'Your name': 'Ваше имя',
+  'Your spaces': 'Ваши группы',
+  'You’ll need another invitation to get back in. Your messages and files will stay here.':
+    'Для возвращения понадобится новое приглашение. Сообщения и файлы останутся здесь.',
+  edited: 'изменено',
+  joined: 'теперь в группе',
+  'ms on the server.': 'мс на сервере.',
+  'shared in Drive and #': 'на диске и в канале #',
+  '· Owner': '· Владелец',
+  '· You': '· Вы',
+  '· Your demo data resets on server restart.': '· Данные демо сбрасываются при перезапуске.',
+  'Your group, together': 'Место для своих',
+  'This address works only on this device.': 'Этот адрес доступен только на этом устройстве.',
+  'GitHub needs a public HTTPS address. Open your hosted space to connect it.':
+    'Для GitHub нужен публичный адрес HTTPS. Откройте группу по этому адресу.',
+  'Finish the call to change language.': 'Завершите звонок, чтобы сменить язык.',
+  'Enable site storage to save language.': 'Разрешите хранение данных сайта для смены языка.',
+  'Loading…': 'Загрузка…',
+  'Check your handle and passphrase.': 'Проверьте логин и пароль.',
+  'Choose another handle.': 'Этот логин занят.',
+  'Choose a passphrase with at least 10 characters and at most 512 bytes.':
+    'Пароль должен содержать не менее 10 символов и не более 512 байт.',
+  'Use 3–32 letters a–z, numbers, dots, underscores or hyphens for your handle.':
+    'Логин должен содержать от 3 до 32 латинских букв, цифр, точек, дефисов или подчёркиваний.',
+  'Enter a display name up to 48 characters.': 'Введите имя длиной до 48 символов.',
+  'Check the setup code printed on the server.': 'Проверьте код настройки на сервере.',
+  'This invitation is invalid, used or expired.': 'Приглашение неверно, использовано или устарело.',
+  'That item no longer exists.': 'Этот элемент недоступен.',
+  'You do not have access to this item.': 'Нет доступа к этому элементу.',
+  'Wait a minute before trying again.': 'Повторите попытку через минуту.',
+  'Please try again in a moment.': 'Попробуйте ещё раз через несколько секунд.',
+  'This channel already exists.': 'Канал с таким названием уже есть.',
+  'You already belong to this space.': 'Вы уже состоите в этой группе.',
+  'This conversation is paused.': 'Чат приостановлен.',
+  'Enter owner/repository.': 'Введите владельца и репозиторий в формате owner/repository.',
+  'This integration needs a space owner.': 'Только владелец может настроить подключение.',
+  'Search is busy. Try again shortly.': 'Поиск занят. Повторите попытку позже.',
+};
+const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);
+
+// Shared by the browser and the two native call views. No media starts on page load.
+'use strict';
+// RTCPeerConnection reports encoder limits even when the path is healthy.
+// Require measured pressure before reducing the browser's own rate target further.
+function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
+  const { rtt, available, limited, cpu } = metrics;
+  const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
+  const known = Number.isFinite(available) && available > 0;
+  const stalled = known && available < currentBudget * 0.56;
+  const congested = known && available < currentBudget * 0.82 && limited;
+  const poor = loss > 0.075 || rtt > 0.5 || stalled || congested || cpu;
+  const observed =
+    Number.isFinite(metrics.loss) ||
+    Number.isFinite(metrics.audioLoss) ||
+    Number.isFinite(rtt) ||
+    known ||
+    cpu;
+  if (!observed) return false;
+  // A capped sender may never probe up to the full budget. Use headroom
+  // above the current layer and require three clean samples before stepping up.
+  const goal = Math.min(budget * 0.9, currentBudget * (state.tier === 2 ? 1.6 : 1.16));
+  const recovered = !poor && (loss ?? 0) < 0.025 && (rtt ?? 0) < 0.32 && (!known || available >= goal);
+  state.bad = poor ? (state.bad || 0) + 1 : 0;
+  state.good = recovered ? (state.good || 0) + 1 : 0;
+  const current = state.tier || 0;
+  let next = current;
+  if (loss > 0.18 || rtt > 1.1 || (known && available < budget * 0.32)) next = 2;
+  else if (state.bad >= 2) next = Math.min(2, current + 1);
+  else if (state.good >= 3) next = Math.max(0, current - 1);
+  if (next === current) return false;
+  state.tier = next;
+  state.bad = state.good = 0;
+  return true;
+}
+function coronaMetrics(report) {
+  const stats = { limited: false, cpu: false, frames: 0, route: '' };
+  for (const r of report.values()) {
+    if (r.type === 'transport' && r.selectedCandidatePairId) {
+      const pair = report.get(r.selectedCandidatePairId);
+      if (!pair) continue;
+      stats.route = [pair.localCandidateId, pair.remoteCandidateId].some(
+        (id) => report.get(id)?.candidateType === 'relay'
+      )
+        ? 'TURN'
+        : 'direct';
+      if (Number.isFinite(pair.currentRoundTripTime)) stats.rtt = pair.currentRoundTripTime;
+      if (Number.isFinite(pair.availableOutgoingBitrate)) stats.available = pair.availableOutgoingBitrate;
+    }
+    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'audio') {
+      if (Number.isFinite(r.fractionLost)) stats.audioLoss = Math.max(0, r.fractionLost);
+      if (Number.isFinite(r.roundTripTime) && stats.rtt == null) stats.rtt = r.roundTripTime;
+    }
+    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'video') {
+      if (Number.isFinite(r.fractionLost)) stats.loss = Math.max(stats.loss || 0, r.fractionLost);
+      if (Number.isFinite(r.roundTripTime)) stats.rtt = Math.max(stats.rtt || 0, r.roundTripTime);
+    }
+    if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video' && r.bytesSent > 0) {
+      if (r.qualityLimitationReason === 'bandwidth') stats.limited = true;
+      if (r.qualityLimitationReason === 'cpu') stats.cpu = true;
+      stats.frames += r.framesEncoded || 0;
+      if (r.frameHeight) stats.height = r.frameHeight;
+    }
+  }
+  return stats;
+}
+
+function coronaRoom(host, options) {
+  const { request, name, onClose, native = false } = options;
+  const $ = (selector) => host.querySelector(selector);
+  const icons = {
+    saver: '<path d="M4 20v-3m5 3v-8m5 8V8m5 12V4" stroke-width="2.6"/>',
+    mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/>',
+    camera: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/>',
+    flip: '<path d="M20 6h-4l-2-3h-4L8 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-4 5a4 4 0 1 0 0 4m-3-4h3V8"/>',
+    display: '<rect x="2" y="3" width="20" height="15" rx="2"/><path d="M12 14V7m-3 3 3-3 3 3M7 21h10"/>',
+    leave:
+      '<path d="M2 14c0-6 20-6 20 0v2a1 1 0 0 1-1 1l-4-1c-1 0-1-2-1-3a15 15 0 0 0-8 0c0 1 0 3-1 3l-4 1a1 1 0 0 1-1-1Z" fill="currentColor"/>',
+    sound: '<path d="M2 10h4l5-5v14l-5-5H2Zm13-1q3 3 0 6m4-9q5 6 0 12"/>',
+    close: '<path d="M5 5l14 14m0-14L5 19"/>',
+    shrink: '<path d="M4 13h7V6m9 12H4"/>',
+    expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
+    restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
+  };
+  function glyph(id, off = false) {
+    return `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[id]}${off ? '<path class="media-off" d="M3 3l18 18"/>' : ''}</svg>`;
+  }
+  const control = (id, title) =>
+    `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id)}</button>`;
+  host.innerHTML = `    <div class="rtc-top"><div><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Call details')}" aria-label="${tr('Call details')}"><strong></strong><span class="rtc-state" role="status">${tr('Ready to join')}</span></button></div><div class="rtc-tools"><time></time>${control('saver', tr('Data saver'))}${native ? '' : control('shrink', tr('Minimize call'))}${control('close', tr('Close call'))}</div></div>
+    <aside class="rtc-details" aria-label="${tr('Call details')}" hidden>
+      <header><b>${tr('Call details')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
+      <div class="rtc-inputs"></div><p class="rtc-alone">${tr('Waiting for others')}</p>
+      <ul class="rtc-links"></ul>
+      <button type="button" data-rtc="retry" hidden>${tr('Reconnect')}</button>
+    </aside>
+    <div class="rtc-stage" data-total="0"></div>
+    <div class="rtc-lobby"><div class="rtc-orb" aria-hidden="true"></div>
+      <h2>${tr('Join the conversation')}</h2><p></p><div class="rtc-start">
+      <button data-rtc="audio">${glyph('mic')} ${tr('Audio only')}</button>
+      <button data-rtc="video">${glyph('camera')} ${tr('With video')}</button></div>
+      <button class="rtc-listen" data-rtc="listen">${tr('Listen only')}</button>
+    </div>
+    <div class="rtc-notice" role="status" hidden></div>
+    <div class="rtc-bottom" hidden>
+      ${control('mic', tr('Mute microphone'))}${control('camera', tr('Turn on camera'))}${control('flip', tr('Switch camera'))}
+      ${native || !navigator.mediaDevices?.getDisplayMedia ? '' : control('display', tr('Share screen'))}
+      ${control('sound', tr('Enable playback'))}${control('leave', tr('End call'))}
+    </div>`;
+  const button = (id) => $('[data-rtc="' + id + '"]');
+  $('.rtc-top strong').textContent = name;
+  $('.rtc-lobby p').textContent = tr('Change your microphone or camera at any time.');
+  const device = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  let session,
+    active = false,
+    destroyed = false,
+    serial = 0,
+    version = 0,
+    peers = [],
+    audio = null,
+    camera = null,
+    screen = null,
+    facing = 'user',
+    clock = null,
+    noticeTimer,
+    joining = false;
+  const connections = new Map(),
+    tiles = new Map(),
+    hidden = new AbortController();
+  const panel = $('.rtc-details'),
+    trigger = button('details');
+  let detailTimer,
+    querying = false,
+    deviceVersion = 0;
+  function showDetails(show, focus = false) {
+    clearInterval(detailTimer);
+    panel.hidden = !show;
+    trigger.setAttribute('aria-expanded', String(show));
+    if (!show) {
+      if (focus) trigger.focus({ preventScroll: true });
+      return;
+    }
+    refreshDevices();
+    refreshStats();
+    detailTimer = setInterval(refreshStats, 2200);
+    button('dismiss').focus({ preventScroll: true });
+  }
+  async function refreshStats() {
+    if (querying || !active || panel.hidden || document.hidden || !host.getClientRects().length) return;
+    querying = true;
+    try {
+      const rows = await Promise.all(
+        [...connections.values()].map(async (peer) => {
+          const info = peers.find((item) => item.id === peer.id);
+          let stats = {};
+          try {
+            stats = coronaMetrics(await peer.pc.getStats());
+          } catch {}
+          if (peer.closed || !info) return;
+          const row = document.createElement('li'),
+            name = document.createElement('b'),
+            route = document.createElement('span'),
+            metrics = document.createElement('small');
+          name.textContent = info.name;
+          route.textContent = peer.failed
+            ? tr('Not connected')
+            : stats.route === 'TURN'
+              ? tr('Via TURN')
+              : stats.route === 'direct'
+                ? tr('Direct link')
+                : tr('Connecting…');
+          const fields = [];
+          if (Number.isFinite(stats.rtt))
+            fields.push(tr('Round trip') + ' ' + Math.round(stats.rtt * 1000) + ' ' + tr('ms'));
+          const loss = stats.loss ?? stats.audioLoss;
+          if (Number.isFinite(loss))
+            fields.push(
+              tr('Loss') + ' ' + (loss * 100).toLocaleString(lang, { maximumFractionDigits: 1 }) + '%'
+            );
+          if (stats.height && peer.sources.video?.track) fields.push('↑ ' + stats.height + 'p');
+          metrics.textContent = fields.join(' · ');
+          row.append(name, route);
+          if (fields.length) row.append(metrics);
+          return row;
+        })
+      );
+      if (panel.hidden || !active) return;
+      const list = $('.rtc-links');
+      list.replaceChildren(...rows.filter(Boolean));
+      $('.rtc-alone').hidden = !!list.childElementCount;
+    } finally {
+      querying = false;
+    }
+  }
+  // Inspect device labels only after joining with media. Selecting a different
+  // input keeps the current track live until its replacement is available.
+  async function refreshDevices() {
+    if (panel.hidden || !active || !navigator.mediaDevices?.enumerateDevices) return;
+    const version = ++deviceVersion;
+    const parent = $('.rtc-inputs');
+    if (!audio && !camera) {
+      parent.replaceChildren();
+      return;
+    }
+    let devices;
+    try {
+      devices = await navigator.mediaDevices.enumerateDevices();
+    } catch {
+      return;
+    }
+    if (panel.hidden || !active || version !== deviceVersion) return;
+    parent.replaceChildren();
+    for (const [kind, track, title] of [
+      ['audio', audio, tr('Microphone')],
+      ['video', camera, tr('Camera')],
+    ]) {
+      if (!live(track)) continue;
+      const available = devices.filter((item) => item.kind === kind + 'input' && item.deviceId && item.label);
+      if (available.length < 2) continue;
+      const label = document.createElement('label'),
+        select = document.createElement('select');
+      for (const device of available) select.add(new Option(device.label, device.deviceId));
+      select.value = track.getSettings?.().deviceId || '';
+      if (!select.value) select.prepend(new Option(track.label || title, '', true, true));
+      select.onchange = async () => {
+        if (!select.value || !active) return;
+        select.disabled = true;
+        try {
+          const next = await capture(kind, select.value);
+          if (!next) return;
+          if (!active || track !== (kind === 'audio' ? audio : camera) || (kind === 'video' && screen)) {
+            next.stop();
+            return;
+          }
+          if (kind === 'audio') audio = next;
+          else camera = next;
+          track.onended = null;
+          track.stop();
+          await publish();
+        } catch (error) {
+          tell(errorText(error));
+        } finally {
+          if (active) refreshDevices();
+        }
+      };
+      label.append(title, select);
+      parent.append(label);
+    }
+  }
+  const events = { signal: hidden.signal };
+  navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices, events);
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target))
+        showDetails(false);
+    },
+    events
+  );
+  host.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showDetails(false, true);
+      }
+    },
+    { ...events, capture: true }
+  );
+  trigger.onclick = () => {
+    if (active) showDetails(panel.hidden, !panel.hidden);
+  };
+  button('dismiss').onclick = () => showDetails(false, true);
+  button('retry').onclick = () => {
+    for (const peer of connections.values())
+      if (peer.failed) {
+        peer.retries = 0;
+        peer.failed = false;
+        peer.nextTry = 0;
+        peer.restart();
+      }
+    tell(tr('A connection is being retried.'));
+    updateState();
+    refreshStats();
+  };
+  const stage = $('.rtc-stage');
+  // Embedded browser windows can report a different aspect ratio from the
+  // actual video area, especially after rotation or a permission dialog.
+  const adjustGrid = () => {
+    const { width, height } = stage.getBoundingClientRect();
+    if (width && height) stage.classList.toggle('rtc-stack', height > width * 1.12);
+  };
+  const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
+  if (layout) layout.observe(stage);
+  else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
+  let featured = null;
+  function showTile(selected) {
+    featured = selected;
+    for (const view of tiles.values()) {
+      const enlarged = view === featured;
+      view.classList.toggle('rtc-featured', enlarged);
+      view.inert = !!featured && !enlarged;
+      const expand = view.querySelector('.rtc-focus');
+      const label = enlarged
+        ? tr('Return to grid')
+        : tr('Enlarge video for') + ' ' + view.querySelector('.rtc-label b').textContent;
+      expand.title = label;
+      expand.setAttribute('aria-label', label);
+      expand.setAttribute('aria-pressed', String(enlarged));
+      expand.innerHTML = glyph(enlarged ? 'restore' : 'expand');
+    }
+  }
+  host.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || !featured) return;
+      event.preventDefault();
+      event.stopPropagation();
+      showTile(null);
+    },
+    { signal: hidden.signal }
+  );
+  const live = (track) => track?.readyState === 'live' && track.enabled;
+  const media = () => ({ mic: !!live(audio), camera: !!live(camera), screen: !!live(screen) });
+  const send = (action, body = {}) => request({ action, peer: session?.peer, key: session?.key, ...body });
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  function tell(text, sticky = false) {
+    if (destroyed) return;
+    const message = $('.rtc-notice');
+    message.hidden = !text;
+    message.textContent = text;
+    clearTimeout(noticeTimer);
+    if (!sticky)
+      noticeTimer = setTimeout(() => {
+        message.hidden = true;
+      }, 5500);
+  }
+  function toggle(id, label, enabled, slashes = true) {
+    const el = button(id);
+    if (!el) return;
+    if (el.getAttribute('aria-pressed') === String(enabled) && el.title === label) return;
+    el.setAttribute('aria-label', label);
+    el.title = label;
+    el.setAttribute('aria-pressed', String(enabled));
+    el.innerHTML = glyph(id, slashes && !enabled);
+  }
+  function setButtons() {
+    const m = media();
+    toggle('mic', m.mic ? tr('Mute microphone') : tr('Turn on microphone'), m.mic);
+    toggle('camera', m.camera ? tr('Turn off camera') : tr('Turn on camera'), m.camera);
+    toggle('display', m.screen ? tr('Stop sharing') : tr('Share screen'), m.screen, false);
+    button('camera').disabled = m.screen;
+    button('flip').hidden = !m.camera || m.screen || (!native && !matchMedia('(pointer:coarse)').matches);
+  }
+  function updateState() {
+    if (!session || destroyed) return;
+    const failed = [...connections.values()].some((p) => p.failed);
+    button('retry').hidden = !failed;
+    const connected = [...connections.values()].filter(
+      (p) =>
+        p.pc.connectionState === 'connected' ||
+        p.pc.iceConnectionState === 'connected' ||
+        p.pc.iceConnectionState === 'completed'
+    ).length;
+    const status = failed
+      ? tr('Reconnect')
+      : peers.length === 1
+        ? tr('Waiting for others')
+        : connected === peers.length - 1
+          ? tr('Connected ·') + ' ' + peers.length
+          : connected
+            ? tr('Connecting ·') + ' ' + (connected + 1) + (lang === 'ru' ? ' из ' : ' of ') + peers.length
+            : tr('Connecting…');
+    if ($('.rtc-state').textContent !== status) $('.rtc-state').textContent = status;
+    $('.rtc-state').classList.toggle('is-online', connected > 0);
+  }
+  function play(el) {
+    const result = el.play();
+    if (result)
+      result.catch((e) => {
+        if (!destroyed && e.name === 'NotAllowedError') button('sound').hidden = false;
+      });
+  }
+  let analyzerContext, levelTimer;
+  const meters = new Map();
+  function dropMeter(id) {
+    const old = meters.get(id);
+    if (!old) return;
+    old.node.disconnect();
+    old.analyzer.disconnect();
+    meters.delete(id);
+  }
+  function meter(id, track) {
+    if (!analyzerContext || !track || meters.get(id)?.track === track) return;
+    try {
+      dropMeter(id);
+      const node = analyzerContext.createMediaStreamSource(new MediaStream([track]));
+      const analyzer = analyzerContext.createAnalyser();
+      analyzer.fftSize = 256;
+      node.connect(analyzer);
+      meters.set(id, { node, track, analyzer, buf: new Uint8Array(analyzer.fftSize) });
+    } catch {}
+  }
+  function levels() {
+    if (document.hidden || !host.getClientRects().length) return;
+    for (const [id, m] of meters) {
+      const view = tiles.get(id);
+      if (!view) continue;
+      m.analyzer.getByteTimeDomainData(m.buf);
+      let power = 0;
+      for (const value of m.buf) power += (value - 128) ** 2;
+      const level = Math.min(1, Math.sqrt(power / m.buf.length) / 26);
+      const volume = view.classList.contains('rtc-muted') ? 0 : level;
+      const levelText = volume.toFixed(2);
+      if (m.last === levelText) continue;
+      m.last = levelText;
+      view.style.setProperty('--level', levelText);
+      view.classList.toggle('rtc-speaking', volume > 0.13);
+    }
+  }
+  function tile(info) {
+    let view = tiles.get(info.id);
+    const local = info.id === session.peer;
+    if (!view) {
+      view = document.createElement('section');
+      view.className = 'rtc-tile';
+      view.dataset.peer = info.id;
+      view.innerHTML =
+        '<div class="rtc-portrait"><span></span></div><video autoplay playsinline></video><div class="rtc-label"><b></b><span></span></div><button type="button" class="rtc-focus"></button>';
+      view.querySelector('video').muted = local;
+      const letters = info.name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => Array.from(p)[0])
+        .join('')
+        .toUpperCase();
+      view.querySelector('.rtc-portrait span').textContent = letters;
+      view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
+      view.querySelector('.rtc-label b').textContent = local ? info.name + ' ' + tr('· You') : info.name;
+      view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
+      tiles.set(info.id, view);
+      stage.append(view);
+      showTile(featured);
+    }
+    const status = local ? media() : info;
+    view.querySelector('.rtc-label span').innerHTML = status.mic ? '' : glyph('mic', true);
+    view.classList.toggle('rtc-muted', !status.mic);
+    view.classList.toggle('rtc-casting', status.screen);
+    view.classList.toggle('rtc-mirror', local && facing === 'user' && !status.screen);
+    const video = view.querySelector('video');
+    if (local) {
+      if (audio) meter(info.id, audio);
+      else {
+        dropMeter(info.id);
+        view.style.setProperty('--level', 0);
+        view.classList.remove('rtc-speaking');
+      }
+      const track = live(screen) ? screen : camera;
+      if (track && video.srcObject?.getVideoTracks()[0] !== track) {
+        video.srcObject = new MediaStream([track]);
+        play(video);
+      }
+      if (!track) video.srcObject = null;
+    }
+    const track = video.srcObject?.getVideoTracks()[0];
+    const visible = (status.camera || status.screen) && track?.readyState === 'live' && !track.muted;
+    view.classList.toggle('rtc-visible', !!visible);
+    if (featured === view && !status.camera && !status.screen) showTile(null);
+    return view;
+  }
+  function release(peer) {
+    peer.closed = true;
+    dropMeter(peer.id);
+    clearTimeout(peer.timer);
+    peer.pc.onicecandidate =
+      peer.pc.ontrack =
+      peer.pc.onconnectionstatechange =
+      peer.pc.oniceconnectionstatechange =
+        null;
+    peer.pc.close();
+    connections.delete(peer.id);
+    const view = tiles.get(peer.id);
+    if (view) {
+      view.querySelector('video').srcObject = null;
+      view.remove();
+      tiles.delete(peer.id);
+      if (featured === view) showTile(null);
+    }
+  }
+  // The participant with the smaller random ID is the sole offerer. Both
+  // directions reserve audio and video before the first answer, avoiding
+  // renegotiation collisions when cameras, microphones or screens change.
+  function createPeer(other) {
+    const pc = new RTCPeerConnection({
+      iceServers: session.iceServers || [],
+      iceTransportPolicy: session.relayOnly ? 'relay' : 'all',
+      bundlePolicy: 'max-bundle',
+    });
+    const remote = new MediaStream();
+    const peer = {
+      pc,
+      id: other.id,
+      remote,
+      sources: {},
+      ice: [],
+      leader: session.peer < other.id,
+      closed: false,
+      work: Promise.resolve(),
+      retries: 0,
+      nextTry: 0,
+    };
+    connections.set(other.id, peer);
+    const view = tile(other),
+      video = view.querySelector('video');
+    video.srcObject = remote;
+    pc.ontrack = ({ track }) => {
+      if (!remote.getTracks().includes(track)) remote.addTrack(track);
+      if (track.kind === 'audio') meter(other.id, track);
+      const sync = () => {
+        const info = peers.find((x) => x.id === peer.id);
+        if (info && !destroyed && !peer.closed) {
+          tile(info);
+          play(video);
+        }
+      };
+      track.onunmute = track.onmute = track.onended = sync;
+      sync();
+    };
+    peer.transmit = async (data) => {
+      if (!active || peer.closed) return;
+      try {
+        await send('signal', { to: peer.id, data });
+      } catch (e) {
+        if (!peer.closed && e.code !== 404) tell(tr('A connection is being retried.'));
+      }
+    };
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) peer.transmit({ candidate: candidate.toJSON() });
+    };
+    // Only the offerer creates a restart offer. A single retry timer covers
+    // both ICE and transport events, which may fire for the same outage.
+    const connected = () =>
+      pc.connectionState === 'connected' && !['failed', 'disconnected'].includes(pc.iceConnectionState);
+    const schedule = (delay, force = false) => {
+      clearTimeout(peer.timer);
+      peer.timer = setTimeout(() => peer.restart(force), delay);
+    };
+    peer.restart = (requested = false) => {
+      if (peer.closed || !active || peer.restarting || (!requested && connected())) return;
+      if (peer.retries >= 3) {
+        peer.failed = true;
+        updateState();
+        tell(tr('A connection failed. Check whether the host has a TURN relay.'), true);
+        return;
+      }
+      const cooldown = peer.nextTry - performance.now();
+      if (cooldown > 0) {
+        if (!requested) schedule(cooldown);
+        return;
+      }
+      clearTimeout(peer.timer);
+      peer.restarting = true;
+      peer.retries++;
+      peer.nextTry = performance.now() + 3000;
+      queue(peer, async () => {
+        try {
+          if (peer.leader) {
+            // A lost initial offer or answer can leave the sender waiting forever.
+            if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' });
+            if (pc.signalingState === 'stable') await offer(peer, true);
+          } else await peer.transmit({ restart: true });
+        } finally {
+          peer.restarting = false;
+          if (active && !peer.closed && !connected()) schedule(4000 + peer.retries * 2000);
+        }
+      });
+    };
+    schedule(15000);
+    pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
+      if (!active || peer.closed) return;
+      if (connected()) {
+        clearTimeout(peer.timer);
+        peer.retries = 0;
+        peer.failed = false;
+        if (
+          !Array.from(connections.values()).some((p) => p.failed) &&
+          $('.rtc-notice')?.textContent ===
+            tr('A connection failed. Check whether the host has a TURN relay.')
+        )
+          tell('');
+        queue(peer, () => tune(peer));
+      } else if (pc.connectionState === 'failed' || pc.iceConnectionState === 'failed') {
+        peer.restart();
+      } else if (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected') {
+        schedule(4000);
+      }
+      updateState();
+    };
+    if (peer.leader) {
+      for (const kind of ['audio', 'video'])
+        peer.sources[kind] = pc.addTransceiver(kind, { direction: 'sendrecv' }).sender;
+      queue(peer, () => offer(peer, false));
+    }
+    return peer;
+  }
+  function queue(peer, fn) {
+    peer.work = peer.work
+      .then(() => (peer.closed ? null : fn()))
+      .catch((e) => {
+        if (active && !peer.closed) {
+          console.warn('Call negotiation', e.name);
+          tell(tr('Unable to connect one participant. Try rejoining.'));
+        }
+      });
+    return peer.work;
+  }
+  let saver = !!navigator.connection?.saveData,
+    qualityTimer,
+    capturePreset = '';
+  button('saver').setAttribute('aria-pressed', String(saver));
+  function limits(peer, baseline = false) {
+    const links = Math.max(1, connections.size);
+    const tier = baseline ? 0 : saver ? 2 : peer.tier || 0;
+    const saving = tier === 2;
+    const sharing = !!screen;
+    const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
+    const height = sharing ? [1080, 900, 720][tier] : [standard, Math.min(standard, 450), 270][tier];
+    const fps = sharing ? [14, 10, 6][tier] : [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier];
+    const bitrate = Math.floor(
+      Math.min(
+        (saving ? 950000 : 2300000) / links,
+        sharing
+          ? saving
+            ? 530000
+            : 1500000
+          : saving
+            ? saver
+              ? 300000
+              : 235000
+            : links > 2
+              ? 540000
+              : links === 2
+                ? 900000
+                : 1350000
+      )
+    );
+    return {
+      height,
+      fps,
+      bitrate: tier === 1 ? Math.floor(bitrate * 0.66) : bitrate,
+      preference: !sharing && tier > 0 ? 'maintain-framerate' : 'maintain-resolution',
+    };
+  }
+  async function tune(peer) {
+    if (!active || peer.closed || peer.pc.signalingState !== 'stable') return;
+    // Give speech first claim on the available encoder budget when supported.
+    const mic = peer.sources.audio;
+    if (mic?.track && peer.voice !== mic && mic.setParameters && mic.getParameters) {
+      try {
+        const params = mic.getParameters();
+        if (params.encodings?.length) {
+          for (const row of params.encodings) row.priority = 'high';
+          await mic.setParameters(params);
+          peer.voice = mic;
+        }
+      } catch {}
+    }
+    const sender = peer.sources.video;
+    const track = sender?.track;
+    if (!track || !sender.setParameters || !sender.getParameters) return;
+    const { height, fps, bitrate, preference } = limits(peer);
+    const input = track.getSettings?.() || {};
+    const scale = Math.max(1, Math.min(input.height || height, input.width || height) / height);
+    const signature = [track.id, bitrate, fps, scale, preference].join('/');
+    if (peer.profile === signature) return;
+    try {
+      const current = sender.getParameters();
+      if (!current.encodings?.length) return;
+      for (const row of current.encodings) {
+        row.maxBitrate = bitrate;
+        row.maxFramerate = fps;
+        row.scaleResolutionDownBy = scale;
+      }
+      current.degradationPreference = preference;
+      await sender.setParameters(current);
+      peer.profile = signature;
+    } catch {
+      // Some WebViews expose the encodings but reject scaling or frame-rate changes.
+      try {
+        const params = sender.getParameters();
+        if (params.encodings?.length) {
+          for (const row of params.encodings) row.maxBitrate = bitrate;
+          await sender.setParameters(params);
+          peer.profile = signature;
+        }
+      } catch {}
+    }
+  }
+  function rebalance() {
+    if (!active) return;
+    const profile = [saver, Math.min(3, connections.size), camera?.id].join('/');
+    if (camera && capturePreset !== profile) {
+      capturePreset = profile;
+      const constraints = videoConstraints();
+      delete constraints.facingMode;
+      const track = camera;
+      track
+        .applyConstraints?.(constraints)
+        .then(() => {
+          if (camera === track) for (const peer of connections.values()) queue(peer, () => tune(peer));
+        })
+        .catch(() => {});
+    }
+    for (const peer of connections.values()) queue(peer, () => tune(peer));
+  }
+  async function sample(peer) {
+    if (peer.sampling || peer.closed || !active || !peer.sources.video?.track || saver) return;
+    const track = peer.sources.video.track;
+    peer.sampling = true;
+    try {
+      const stats = coronaMetrics(await peer.pc.getStats());
+      if (!active || saver || peer.closed || peer.sources.video?.track !== track || !stats.frames) return;
+      if (coronaQualityStep(peer, stats, limits(peer, true).bitrate, limits(peer).bitrate)) {
+        peer.profile = '';
+        queue(peer, () => tune(peer));
+      }
+    } catch {
+    } finally {
+      peer.sampling = false;
+    }
+  }
+  async function bind(peer) {
+    for (const transceiver of peer.pc.getTransceivers()) {
+      const kind = transceiver.receiver.track.kind;
+      transceiver.direction = 'sendrecv';
+      peer.sources[kind] = transceiver.sender;
+      const source = kind === 'audio' ? audio : screen || camera;
+      if (transceiver.sender.track !== source) await transceiver.sender.replaceTrack(source);
+    }
+  }
+  async function offer(peer, restart) {
+    const pc = peer.pc;
+    if (pc.signalingState !== 'stable') return;
+    await bind(peer);
+    await pc.setLocalDescription(await pc.createOffer({ iceRestart: restart }));
+    await peer.transmit({ description: pc.localDescription.toJSON() });
+  }
+  async function receive(peer, data) {
+    const pc = peer.pc;
+    if (data.restart) {
+      if (peer.leader && peer.retries < 3) peer.restart(true);
+      return;
+    }
+    if (data.candidate) {
+      const fragment = data.candidate.usernameFragment;
+      if (
+        pc.remoteDescription &&
+        (!fragment || pc.remoteDescription.sdp.includes('a=ice-ufrag:' + fragment))
+      ) {
+        await pc.addIceCandidate(data.candidate);
+      } else if (peer.ice.length < 64) peer.ice.push(data.candidate);
+      return;
+    }
+    const desc = data.description;
+    if (!desc || desc.type !== (peer.leader ? 'answer' : 'offer')) return;
+    if (desc.type === 'answer' && pc.signalingState !== 'have-local-offer') return;
+    await pc.setRemoteDescription(desc);
+    for (const candidate of peer.ice.splice(0)) {
+      if (candidate.usernameFragment && !desc.sdp.includes('a=ice-ufrag:' + candidate.usernameFragment))
+        continue;
+      await pc.addIceCandidate(candidate).catch(() => {});
+    }
+    if (!peer.leader) {
+      await bind(peer);
+      await pc.setLocalDescription(await pc.createAnswer());
+      await peer.transmit({ description: pc.localDescription.toJSON() });
+    }
+    await tune(peer);
+  }
+  function syncRoster(data) {
+    const previous = peers.length;
+    version = data.version;
+    peers = data.peers;
+    for (const peer of [...connections.values()]) if (!peers.some((p) => p.id === peer.id)) release(peer);
+    $('.rtc-stage').dataset.total = peers.length;
+    if (!layout) adjustGrid();
+    const self = peers.find((info) => info.id === session.peer);
+    if (self) tile(self);
+    for (const info of peers.filter((p) => p !== self)) {
+      if (!connections.has(info.id)) createPeer(info);
+      tile(info);
+    }
+    updateState();
+    setButtons();
+    if (previous !== peers.length) rebalance();
+  }
+  async function watch() {
+    let failures = 0;
+    while (active) {
+      try {
+        const result = await send('poll', { after: serial, version });
+        if (!active) return;
+        if (failures) tell('');
+        failures = 0;
+        if (result.version !== version) syncRoster(result);
+        for (const sig of result.signals || []) {
+          if (!active) return;
+          if (sig.seq <= serial) continue;
+          const peer = connections.get(sig.from);
+          if (peer) queue(peer, () => receive(peer, sig.data));
+          serial = sig.seq;
+        }
+      } catch (e) {
+        if (!active) return;
+        if ([401, 403, 404, 409, 410].includes(e.code) || ++failures > 6) {
+          leave(tr('Call ended.'));
+          return;
+        }
+        tell(tr('Reconnecting to your server…'), true);
+        await delay(Math.min(5000, 600 * failures));
+      }
+    }
+  }
+  function clearCapture() {
+    for (const track of [audio, camera, screen])
+      if (track) {
+        track.onended = null;
+        track.stop();
+      }
+    audio = camera = screen = null;
+  }
+  function own(track) {
+    if (destroyed) {
+      track.stop();
+      return null;
+    }
+    track.onended = () => {
+      if (track === screen) screen = null;
+      if (track === audio) audio = null;
+      if (track === camera) camera = null;
+      if (active) publish().catch(() => tell(tr('Check the input device.')));
+    };
+    return track;
+  }
+  const audioConstraints = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    channelCount: { ideal: 1 },
+  };
+  const videoConstraints = () => ({
+    width: { ideal: saver ? 480 : connections.size > 2 ? 640 : connections.size === 2 ? 960 : 1280 },
+    height: { ideal: saver ? 270 : connections.size > 2 ? 360 : connections.size === 2 ? 540 : 720 },
+    frameRate: { ideal: saver ? 14 : connections.size > 2 ? 18 : 24, max: saver ? 16 : 30 },
+    facingMode: { ideal: facing },
+  });
+  async function capture(kind, deviceId) {
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw Error(tr('Use HTTPS or open Corona on this computer to use media.'));
+    const input = await navigator.mediaDevices.getUserMedia(
+      kind === 'audio'
+        ? { audio: deviceId ? { ...audioConstraints, deviceId: { exact: deviceId } } : audioConstraints }
+        : { video: deviceId ? { ...videoConstraints(), deviceId: { exact: deviceId } } : videoConstraints() }
+    );
+    const track = input.getTracks()[0];
+    try {
+      track.contentHint = kind === 'audio' ? 'speech' : '';
+    } catch {}
+    return own(track);
+  }
+  function errorText(error) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+      return tr('Access was not granted. Check your camera and microphone settings or listen only.');
+    if (error.name === 'NotFoundError' || error.name === 'NotReadableError')
+      return tr('Device unavailable. Choose another way to join.');
+    return error.message || tr('Unable to open the call.');
+  }
+  async function join(mode) {
+    if (active || joining || destroyed) return;
+    joining = true;
+    $('.rtc-state').textContent = tr('Connecting…');
+    try {
+      if (!analyzerContext)
+        try {
+          analyzerContext = new AudioContext();
+          analyzerContext.resume().catch(() => {});
+        } catch {}
+      if (!window.RTCPeerConnection) throw Error(tr('This browser does not support WebRTC.'));
+      if (mode === 'video') {
+        if (!navigator.mediaDevices?.getUserMedia)
+          throw Error(tr('Use HTTPS or open Corona on this computer to use media.'));
+        const input = await navigator.mediaDevices.getUserMedia({
+          audio: audioConstraints,
+          video: videoConstraints(),
+        });
+        if (destroyed) {
+          for (const track of input.getTracks()) track.stop();
+          return;
+        }
+        if (!input.getAudioTracks().length || !input.getVideoTracks().length) {
+          for (const track of input.getTracks()) track.stop();
+          throw Error(tr('Device unavailable. Choose another way to join.'));
+        }
+        audio = own(input.getAudioTracks()[0]);
+        camera = own(input.getVideoTracks()[0]);
+        try {
+          audio.contentHint = 'speech';
+        } catch {}
+      } else if (mode === 'audio') audio = await capture('audio');
+      if (destroyed) return;
+      session = await send('join', { device, ...media() });
+      if (destroyed) {
+        send('leave').catch(() => {});
+        return;
+      }
+      active = true;
+      trigger.disabled = false;
+      $('.rtc-lobby').hidden = true;
+      $('.rtc-bottom').hidden = false;
+      button('sound').hidden = true;
+      button('close').hidden = true;
+      const since = Date.now();
+      const tick = () => {
+        const t = Math.floor((Date.now() - since) / 1000);
+        $('time').textContent =
+          String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+      };
+      tick();
+      clock = setInterval(tick, 1000);
+      levelTimer = setInterval(levels, 145);
+      let tickNumber = 0;
+      qualityTimer = setInterval(() => {
+        if (!active || (!camera && !screen) || saver) return;
+        tickNumber++;
+        for (const peer of connections.values()) if (!peer.tier || tickNumber % 2 === 0) sample(peer);
+      }, 1000);
+      syncRoster(session);
+      watch();
+      button('mic').focus({ preventScroll: true });
+    } catch (error) {
+      clearCapture();
+      if (destroyed) return;
+      $('.rtc-state').textContent = tr('Not connected');
+      $('.rtc-lobby p').textContent = errorText(error);
+      if (active) leave(tr('Call ended.'));
+    } finally {
+      joining = false;
+    }
+  }
+  async function publish() {
+    if (!active) return;
+    const tasks = [];
+    for (const peer of connections.values())
+      tasks.push(
+        queue(peer, async () => {
+          if (peer.sources.audio && peer.sources.audio.track !== audio)
+            await peer.sources.audio.replaceTrack(audio);
+          if (peer.sources.video && peer.sources.video.track !== (screen || camera))
+            await peer.sources.video.replaceTrack(screen || camera);
+        })
+      );
+    setButtons();
+    if (!panel.hidden) refreshDevices();
+    const me = peers.find((info) => info.id === session.peer);
+    if (me) tile(me);
+    await Promise.all(tasks);
+    rebalance();
+    await send('media', media());
+  }
+  function leave(reason = '', beacon = false) {
+    if (destroyed) return;
+    destroyed = true;
+    active = false;
+    layout?.disconnect();
+    hidden.abort();
+    clearInterval(clock);
+    clearTimeout(noticeTimer);
+    clearCapture();
+    clearInterval(levelTimer);
+    clearInterval(qualityTimer);
+    clearInterval(detailTimer);
+    for (const id of meters.keys()) dropMeter(id);
+    analyzerContext?.close().catch(() => {});
+    for (const peer of [...connections.values()]) release(peer);
+    if (session) {
+      if (beacon && options.onLeave)
+        options.onLeave({ action: 'leave', peer: session.peer, key: session.key });
+      else send('leave').catch(() => {});
+    }
+    host.replaceChildren();
+    onClose(reason);
+  }
+  async function action(id) {
+    if (['listen', 'audio', 'video'].includes(id)) {
+      await join(id);
+      return;
+    }
+    if (id === 'saver') {
+      saver = !saver;
+      for (const peer of connections.values()) {
+        peer.bad = peer.good = peer.tier = 0;
+        peer.profile = '';
+      }
+      button('saver').setAttribute('aria-pressed', String(saver));
+      tell(saver ? tr('Data saver on') : tr('Automatic video quality'));
+      rebalance();
+      return;
+    }
+    if (id === 'close' || id === 'leave') {
+      leave();
+      return;
+    }
+    if (id === 'shrink') {
+      showDetails(false);
+      options.minimize?.();
+      return;
+    }
+    if (!active) return;
+    if (id === 'sound') {
+      button('sound').hidden = true;
+      for (const view of tiles.values()) play(view.querySelector('video'));
+      return;
+    }
+    if (id === 'mic') {
+      if (audio) {
+        audio.onended = null;
+        audio.stop();
+        audio = null;
+      } else audio = await capture('audio');
+    }
+    if (id === 'camera') {
+      if (camera) {
+        camera.onended = null;
+        camera.stop();
+        camera = null;
+      } else camera = await capture('video');
+    }
+    if (id === 'flip') {
+      facing = facing === 'user' ? 'environment' : 'user';
+      if (camera) {
+        camera.onended = null;
+        camera.stop();
+        camera = null;
+      }
+      camera = await capture('video');
+    }
+    if (id === 'display') {
+      if (screen) {
+        screen.onended = null;
+        screen.stop();
+        screen = null;
+      } else {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 12, max: 15 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+        screen = own(stream.getVideoTracks()[0]);
+        if (screen)
+          try {
+            screen.contentHint = 'detail';
+          } catch {}
+        if (camera) {
+          camera.onended = null;
+          camera.stop();
+          camera = null;
+        }
+      }
+    }
+    await publish();
+  }
+  host.onclick = async (event) => {
+    const btn = event.target.closest('button[data-rtc]');
+    if (!btn || btn.disabled || ['details', 'dismiss', 'retry'].includes(btn.dataset.rtc)) return;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    const pending = setTimeout(() => {
+      if (btn.isConnected) btn.dataset.waiting = '';
+    }, 210);
+    try {
+      await action(btn.dataset.rtc);
+    } catch (e) {
+      tell(errorText(e));
+      if (active) await publish().catch(() => {});
+    } finally {
+      clearTimeout(pending);
+      delete btn.dataset.waiting;
+      btn.removeAttribute('aria-busy');
+      btn.disabled = false;
+      if (active) setButtons();
+    }
+  };
+  window.addEventListener('pagehide', () => leave('', true), { signal: hidden.signal });
+  return {
+    leave,
+    join,
+    get active() {
+      return active;
+    },
+    get participants() {
+      return peers.length;
+    },
+  };
+}
+
+'use strict';
+// Credentials stay with the native transport. The room can only signal its own channel.
+const callbacks = new Map();
+let instance,
+  nonce = 0;
+// Called from WKWebView and Android WebView after the native request returns.
+window.complete = function complete(id, envelope) {
+  const pair = callbacks.get(id);
+  if (!pair) return;
+  callbacks.delete(id);
+  if (envelope.error) {
+    const problem = Error(envelope.error);
+    problem.code = envelope.code;
+    pair.reject(problem);
+  } else pair.resolve(envelope.data);
+};
+function bridge(body) {
+  const id = ++nonce;
+  return new Promise((resolve, reject) => {
+    callbacks.set(id, { resolve, reject });
+    const payload = JSON.stringify({ id, body });
+    if (window.webkit?.messageHandlers?.corona) window.webkit.messageHandlers.corona.postMessage(payload);
+    else if (window.CoronaAndroid) window.CoronaAndroid.request(payload);
+    else {
+      callbacks.delete(id);
+      reject(Error('Missing native session'));
+    }
+  });
+}
+let requested = false;
+function ready(name, mode = '') {
+  if (instance) {
+    const label = document.querySelector('.rtc-top strong');
+    if (label) label.textContent = name;
+    if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+      requested = true;
+      instance.join(mode);
+    }
+    return;
+  }
+  instance = coronaRoom(document.querySelector('.rtc'), {
+    name,
+    native: true,
+    request: bridge,
+    onClose: () => bridge({ action: 'close' }).catch(() => {}),
+  });
+}
+window.endCall = () => instance?.leave();
+function fitRoom() {
+  const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
+  if (!height) return;
+  document.querySelector('.rtc').classList.toggle('room-tall', height > 610);
+  for (const node of [document.documentElement, document.body, document.querySelector('.rtc')])
+    node.style.height = height + 'px';
+}
+window.addEventListener('resize', fitRoom);
+window.visualViewport?.addEventListener('resize', fitRoom);
+fitRoom();
+ready('Corona Calls');
+</script></body></html>

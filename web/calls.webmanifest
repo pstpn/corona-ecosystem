@@ -5,8 +5,8 @@
   "start_url": "/calls",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0d0c11",
-  "theme_color": "#0d0c11",
+  "background_color": "#09090e",
+  "theme_color": "#09090e",
   "icons": [
     {
       "src": "/assets/calls-192.png",

@@ -1,13 +1,14 @@
 :root {
-  --bg: #faf9fd;
-  --rail: #f6f5fb;
+  --bg: #fafbfe;
+  --rail: #f2f4f9;
   --ink: #1f1f20;
-  --sub: #585662;
-  --line: #dedce6;
-  --soft: #eeedf4;
-  --tint: #bc9aff;
-  --deep: #6535c8;
+  --sub: #515867;
+  --line: #dadde6;
+  --soft: #eaeef6;
+  --tint: #e5e9f4;
+  --deep: #36445f;
   --turn: 0deg;
+  --saturation: 2.9;
   --accent: var(--deep);
   --selected: color-mix(in srgb, var(--accent) 10%, var(--bg));
   --mono: Code, ui-monospace, Menlo, Consolas, monospace;
@@ -25,116 +26,124 @@
 }
 :root.dark {
   color-scheme: dark;
-  --bg: #0e0e11;
-  --rail: #111115;
-  --ink: #f6f5fb;
-  --sub: #b6b3c0;
-  --line: #2c2b33;
-  --soft: #1d1c23;
+  --bg: #0d0f15;
+  --rail: #111217;
+  --ink: #f2f4f9;
+  --sub: #b6bac6;
+  --line: #2a2d37;
+  --soft: #1b1d24;
   --accent: var(--tint);
   --selected: color-mix(in srgb, var(--accent) 14%, var(--bg));
 }
 :root[data-page='spaces'],
 [data-target='spaces'] {
-  --tint: #bc9aff;
-  --deep: #6833c9;
+  --tint: #e5e9f4;
+  --deep: #36445f;
   --turn: 0deg;
+  --saturation: 1;
+}
+:root[data-page='install'],
+[data-target='install'] {
+  --tint: #9dc9ed;
+  --deep: #2a5b89;
+  --turn: -12deg;
 }
 :root[data-page='chat'],
 [data-target='chat'] {
   --tint: #83cfff;
   --deep: #16619c;
-  --turn: -61deg;
+  --turn: -18deg;
 }
 :root[data-page='drive'],
 [data-target='drive'] {
   --tint: #69e4b7;
   --deep: #07684f;
-  --turn: -108deg;
+  --turn: -65deg;
 }
 :root[data-page='events'],
 [data-target='events'] {
   --tint: #ff9daf;
   --deep: #a02f58;
-  --turn: 62deg;
+  --turn: 105deg;
 }
 :root[data-page='account'],
 [data-target='account'] {
   --tint: #e1b4ff;
   --deep: #7529a3;
-  --turn: 24deg;
+  --turn: 67deg;
 }
 :root[data-page='index'],
 [data-target='index'] {
   --tint: #bae092;
   --deep: #406825;
-  --turn: -162deg;
+  --turn: -119deg;
 }
 :root[data-page='relay'],
 [data-target='relay'] {
   --tint: #9cbaff;
   --deep: #244fac;
-  --turn: -42deg;
+  --turn: 1deg;
 }
 :root[data-page='start'],
 [data-target='start'] {
-  --tint: #bc9aff;
-  --deep: #6833c9;
+  --tint: #e5e9f4;
+  --deep: #36445f;
   --turn: 0deg;
+  --saturation: 1;
 }
 :root[data-page='host'],
 [data-target='host'] {
   --tint: #80caff;
   --deep: #135fa5;
-  --turn: -63deg;
+  --turn: -20deg;
 }
 :root[data-page='structure'],
 [data-target='structure'] {
   --tint: #69dedf;
   --deep: #026a70;
-  --turn: -90deg;
+  --turn: -47deg;
 }
 :root[data-page='connect'],
 [data-target='connect'] {
   --tint: #7be3b6;
   --deep: #07684f;
-  --turn: -108deg;
+  --turn: -65deg;
 }
 :root[data-page='search'],
 [data-target='search'] {
   --tint: #badd83;
   --deep: #446813;
-  --turn: -158deg;
+  --turn: -115deg;
 }
 :root[data-page='calls'],
 [data-target='calls'] {
   --tint: #a4afff;
   --deep: #4854b6;
-  --turn: -24deg;
+  --turn: 19deg;
 }
 :root[data-page='data'],
 [data-target='data'] {
   --tint: #ff9fbd;
   --deep: #a32857;
-  --turn: 60deg;
+  --turn: 103deg;
 }
 :root[data-page='protocol'],
 [data-target='protocol'] {
   --tint: #8cdeee;
   --deep: #00667a;
-  --turn: -79deg;
+  --turn: -36deg;
 }
 :root[data-page='checks'],
 [data-target='checks'] {
   --tint: #e2d577;
   --deep: #705a05;
-  --turn: 160deg;
+  --turn: 203deg;
 }
 :root[data-page='release'],
 [data-target='release'] {
   --tint: #eaa8ff;
   --deep: #8939a8;
-  --turn: 23deg;
+  --turn: 66deg;
 }
 nav [data-target] .glyph {
   color: var(--deep);
@@ -285,6 +294,9 @@ footer a:hover,
   font: 650 24px/1.2 var(--sans);
   letter-spacing: -0.043em;
   color: var(--ink);
+}
+:root:not(.dark) .mast .word img {
+  filter: brightness(0.46) contrast(1.16);
 }
 .mast .word img {
   width: 31px;
@@ -676,12 +688,12 @@ article blockquote {
   pointer-events: none;
   background: center/contain no-repeat url(data:image/webp;base64,@HALO@);
   mask-image: radial-gradient(ellipse at center, black 49%, transparent 73%);
-  filter: invert(1) hue-rotate(calc(var(--turn) + 179deg)) saturate(0.95);
+  filter: invert(1) hue-rotate(calc(var(--turn) + 179deg)) saturate(var(--saturation));
   mix-blend-mode: multiply;
 }
 .dark .halo {
   mix-blend-mode: screen;
-  filter: hue-rotate(var(--turn)) saturate(0.95);
+  filter: hue-rotate(var(--turn)) saturate(var(--saturation));
 }
 article[data-slug='structure'] .chapter-lead {
   display: block;
@@ -739,32 +751,96 @@ footer a {
   margin-left: auto;
   text-align: right;
 }
-dialog {
-  background: var(--bg);
-  padding: 0 12px 16px;
-  border: none;
-  border-radius: 15px;
-  color: var(--ink);
-  text-align: right;
-  width: min(1560px, 97vw);
-  max-height: 95dvh;
+body:has(#large[open]) {
+  overflow: hidden;
 }
-dialog button {
-  font-size: 27px;
-  width: 44px;
+#large {
+  background: var(--bg);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  width: min(1640px, 97vw);
+  max-width: 97vw;
+  height: min(1620px, 95dvh, calc(92vw + 58px));
+  max-height: 95dvh;
+  overflow: hidden;
+}
+.diagram-toolbar {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.diagram-toolbar strong {
+  margin-right: auto;
+  font-size: 16px;
+  font-weight: 550;
+}
+.diagram-toolbar :is(button, a) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.diagram-toolbar .glyph {
+  width: 20px;
+  height: 20px;
+}
+.diagram-toolbar :is(button:enabled, a):hover {
+  background: var(--soft);
+}
+.diagram-toolbar button:disabled {
+  color: var(--sub);
+  opacity: 0.6;
+}
+#zoom-fit {
+  min-width: 57px;
 }
 .zoom {
+  height: calc(100% - 56px);
   overflow: auto;
-  max-height: calc(95dvh - 60px);
+  overscroll-behavior: contain;
+}
+.zoom:focus-visible {
+  outline-offset: -3px;
 }
 .zoom img {
-  width: 100%;
   display: block;
+  margin: 0 auto;
+  max-width: none;
+  height: auto;
+  width: 100%;
   cursor: zoom-in;
+  user-select: none;
 }
-.zoom.zoomed img {
-  width: max(145%, 1120px);
+.zoom img.enlarged {
   cursor: zoom-out;
+}
+@media (max-width: 570px) {
+  #large {
+    width: 100%;
+    max-width: 100%;
+    height: min(94dvh, calc(95vw + 58px));
+    border-radius: 12px;
+  }
+  .diagram-toolbar {
+    padding: 0 5px;
+    justify-content: center;
+  }
+  .diagram-toolbar strong {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(100%);
+    height: 1px;
+  }
 }
 dialog::backdrop {
   background: #000a;
@@ -1068,7 +1144,7 @@ dialog::backdrop {
     --ink: #111;
     --bg: white;
     --sub: #333;
-    --accent: #5b30b2;
+    --accent: #344360;
     --line: #aaa;
     --soft: #eee;
     --code: white;

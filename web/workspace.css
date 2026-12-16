@@ -1,27 +1,22 @@
 /* Frame, navigation and shared interaction states */
 :root {
   --coal: #111115;
-  --dim: #19181f;
-  --raised: #1c1b22;
-  --paper: #faf9ff;
-  --sub: #bebcca;
-  --violet: #bc9aff;
-  --sky: #83cfff;
-  --jade: #69e4b7;
-  --rose: #ff9daf;
-  --iris: #a4afff;
+  --dim: #191b21;
+  --raised: #1b1d23;
+  --paper: #f7f8fb;
+  --sub: #bec2cd;
   --line: #ffffff16;
   --border: #ffffff2e;
-  --faint: #a8a6b0;
+  --faint: #a7acb8;
   --ease: cubic-bezier(0.18, 0.84, 0.21, 1);
   --curve: 13px;
 }
 :root[data-app]:not([data-app='home']) {
   --black: #101014;
   --ground: #131317;
-  --raised: #1d1c23;
+  --raised: #1d1f25;
   --light: #2a2a31;
-  --sub: #bebcca;
+  --sub: #bec2cd;
 }
 :root[lang='ru'] {
   font-family: Manrope, 'Helvetica Neue', Arial, sans-serif;
@@ -1348,7 +1343,7 @@ button[data-waiting]:is(.primary, .danger, .send-btn)[aria-busy='true']::after {
   pointer-events: none;
 }
 .orbit.holding canvas {
-  filter: hue-rotate(-67deg);
+  filter: hue-rotate(-26deg) saturate(2.8);
   transition-duration: 0.13s;
 }
 
@@ -1399,7 +1394,7 @@ dialog > header .topic-link:hover {
   width: fit-content;
   max-width: calc(100% - 32px);
   padding: 12px;
-  color: var(--violet);
+  color: var(--pearl);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

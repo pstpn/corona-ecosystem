@@ -80,8 +80,8 @@ function choosePackage() {
   const row = (asset, name, desc) =>
     `<a href="${baseRelease + asset}" class="package"><span><strong>${name}</strong><small>${desc}</small></span>${svg('download')}</a>`;
   const desktop =
-    row('Corona-Mac.zip', say('Mac app', 'Приложение для Mac'), 'macOS 14+ · Apple silicon + Intel') +
-    `<p>${say('This build has an ad hoc signature and no Apple notarization. If your Mac blocks it, use the browser or ', 'У сборки локальная подпись без нотариального заверения Apple. Если macOS блокирует запуск, откройте веб-версию или ')}<a href="${homeRepo}/blob/main/docs/Build.md">${say('build from source', 'соберите приложение из исходного кода')}</a>.</p>`;
+    row('corona-mac.zip', say('Mac app', 'Приложение для Mac'), 'macOS 14+ · Apple silicon + Intel') +
+    `<p>${say('macOS may block this download because it can’t verify the developer. Open your group’s link in a browser or ', 'macOS может заблокировать запуск, если не удастся проверить разработчика. Откройте ссылку на группу в браузере или ')}<a href="${homeRepo}/blob/main/docs/build.md">${say('build from source', 'соберите приложение из исходного кода')}</a>.</p>`;
   const phone = `<p>${say('On a phone, open your group’s server in a browser. Native builds require signing.', 'На телефоне откройте адрес сервера группы в браузере. Для установки приложения нужна подписанная сборка.')}</p>
  <div class="sources"><a href="${homeRepo}/tree/main/ios">iOS ${svg('external')}</a><a href="${homeRepo}/tree/main/android">Android ${svg('external')}</a></div>`;
   let os = ['darwin', 'windows', 'linux'].includes(system) ? system : 'linux';
@@ -89,7 +89,7 @@ function choosePackage() {
  <div class="server-download"><h3>${say('Server and web app', 'Сервер и веб-приложение')}</h3>
  <div id="os-options" role="tablist" aria-label="${say('Operating system', 'Операционная система')}"></div><div role="tabpanel" id="binaries"></div></div>
  <div>${system === 'mobile' ? desktop : phone}</div>
- <p class="verify">v@VERSION@ · <a href="${baseRelease}SHA256SUMS.txt">SHA-256</a> · <a href="${releaseURL}/tag/v@VERSION@">${say('All downloads', 'Все файлы')}</a></p>`;
+ <p class="verify">v@VERSION@ · <a href="${baseRelease}sha256sums.txt">SHA-256</a> · <a href="${releaseURL}/tag/v@VERSION@">${say('All downloads', 'Все файлы')}</a></p>`;
   const select = (id) => {
     os = id;
     const systems = { darwin: 'macOS', windows: 'Windows', linux: 'Linux' };
@@ -236,16 +236,16 @@ one('#copy-command').onclick = async () => {
 const people = ['Alex Park', 'Mara Chen', 'Noah Rivera', 'Iris Song'];
 const photos = {
   moon: {
-    name: 'Moonrise.jpg',
+    name: 'moonrise.jpg',
     label: ['Moon rising over the ridge', 'Луна поднимается над хребтом'],
     author: 0,
   },
   north: {
-    name: 'North-light.jpg',
+    name: 'north-light.jpg',
     label: ['Aurora above a fjord', 'Северное сияние над фьордом'],
     author: 3,
   },
-  list: { name: 'Field-kit.md', label: ['Field kit', 'Что взять с собой'], author: 2 },
+  list: { name: 'field-kit.md', label: ['Field kit', 'Что взять с собой'], author: 2 },
 };
 const today = new Date();
 const eventTime = (days) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 18, 30);

@@ -2,13 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
 
-extension Color {
-  static let coronaViolet = Color(red: 0.737, green: 0.604, blue: 1)
-  static let coal = Color(red: 0.051, green: 0.047, blue: 0.067)
-  static let raised = Color(red: 0.106, green: 0.098, blue: 0.129)
-  static let quiet = Color(red: 0.741, green: 0.729, blue: 0.792)
-}
-
 struct Brand: View {
   var body: some View {
     HStack(spacing: 8) {
@@ -23,7 +16,7 @@ struct Avatar: View {
   let id: Int
   var size: CGFloat = 36
   var body: some View {
-    let color: [Color] = [.coronaViolet, .mint, .cyan, .indigo, .pink, .yellow]
+    let color: [Color] = [.coronaPearl, .mint, .cyan, .indigo, .pink, .yellow]
     let tint = color[id % color.count]
     let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
     Text(String(letters).uppercased()).font(.caption.bold()).lineLimit(1)
@@ -46,7 +39,7 @@ struct CoronaApp: App {
           VStack(alignment: .leading, spacing: 18) {
             Brand()
             Spacer()
-            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaViolet)
+            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaPearl)
             Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
             Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
             Text(
@@ -62,7 +55,7 @@ struct CoronaApp: App {
         }
       }
       .environmentObject(hub)
-      .tint(.coronaViolet).preferredColorScheme(.dark)
+      .tint(.coronaPearl).preferredColorScheme(.dark)
       .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
         if phase == .active { await hub.stream() }
       }
@@ -180,7 +173,7 @@ struct SignIn: View {
                 .textContentType(creating ? .newPassword : .password).submitLabel(.done).padding()
                 .background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
               if creating && !password.isEmpty && password.count < 10 {
-                Text(localCopy("Use at least 10 characters.")).font(.footnote).foregroundStyle(Color.coronaViolet)
+                Text(localCopy("Use at least 10 characters.")).font(.footnote).foregroundStyle(Color.coronaPearl)
               }
               Primary(creating ? localCopy("Create account") : localCopy("Sign in"), system: "arrow.right") {
                 authenticate(demo: false)
@@ -276,7 +269,7 @@ struct Primary: View {
         Text(text)
         Image(systemName: system)
       }.font(.headline).frame(maxWidth: .infinity, minHeight: 40)
-    }.buttonStyle(.borderedProminent).tint(.coronaViolet).foregroundStyle(Color.coal).buttonBorderShape(
+    }.buttonStyle(.borderedProminent).tint(.coronaPearl).foregroundStyle(Color.coal).buttonBorderShape(
       .roundedRectangle(radius: 14))
   }
 }

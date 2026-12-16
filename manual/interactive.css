@@ -117,7 +117,7 @@
   --soft: #252729;
   --line: #36383b;
   --accent: var(--tint);
-  --selected: #453362;
+  --selected: #34425c;
   --mint: #96dbbd;
   color: var(--ink);
   background: var(--paper);
@@ -270,7 +270,7 @@
   font: 470 13px/1.65 var(--mono);
 }
 .syn-keyword {
-  color: #d7adff;
+  color: #c6d6f1;
 }
 .syn-field,
 .syn-variable {
@@ -354,13 +354,13 @@
 /* API workbench */
 .workbench {
   --get: #0a7155;
-  --post: #643fba;
+  --post: #355798;
   --patch: #93475a;
   --delete: #b53644;
 }
 .dark .workbench {
   --get: #75d7ac;
-  --post: #c6abff;
+  --post: #adc6ff;
   --patch: #f7b0ce;
   --delete: #ff919a;
 }
@@ -719,7 +719,7 @@
   -webkit-text-fill-color: transparent;
 }
 .json-input textarea::selection {
-  background: #a08ec454;
+  background: #8799b854;
 }
 .json-input:focus-within {
   box-shadow: inset 3px 0 var(--tint);
@@ -746,7 +746,7 @@
   padding: 0 14px;
   gap: 9px;
   background: var(--tint);
-  color: #1c1030;
+  color: #141926;
   border-radius: 7px;
   font-size: 14px;
   font-weight: 590;

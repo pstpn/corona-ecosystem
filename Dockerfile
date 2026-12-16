@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM scratch
 COPY --from=compile /corona /corona
 COPY --from=compile --chown=65532:65532 /data /data
-COPY docs/NOTICE.txt /NOTICE.txt
+COPY docs/notice.txt /notice.txt
 COPY LICENSE /LICENSE
 COPY --from=compile /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER 65532:65532

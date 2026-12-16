@@ -18,7 +18,7 @@
 		A4EC76ED61B37C7BB92E0359 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 2712021803AF58101466A33E /* Localizable.strings */; };
 		C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */; };
 		CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04C852D8E95C3C102D4869 /* Glow.swift */; };
-		DC3F40119D82FD57F0651B89 /* Call.html in Resources */ = {isa = PBXBuildFile; fileRef = E2FDAC65E75C9DE485FC82CB /* Call.html */; };
+		DC3F40119D82FD57F0651B89 /* call.html in Resources */ = {isa = PBXBuildFile; fileRef = E2FDAC65E75C9DE485FC82CB /* call.html */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -45,7 +45,7 @@
 		83463DEA45B67D3840C9DC8B /* Panel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel.swift; sourceTree = "<group>"; };
 		996A61CB370CFDC34DFFA2C6 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		B092BBCFBB8EB51446966AE0 /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
-		E2FDAC65E75C9DE485FC82CB /* Call.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Call.html; sourceTree = "<group>"; };
+		E2FDAC65E75C9DE485FC82CB /* call.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = call.html; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -53,7 +53,7 @@
 			isa = PBXGroup;
 			children = (
 				0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */,
-				E2FDAC65E75C9DE485FC82CB /* Call.html */,
+				E2FDAC65E75C9DE485FC82CB /* call.html */,
 				0231DE14A3DEC2186873B232 /* Conversations.swift */,
 				36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */,
 				2E04C852D8E95C3C102D4869 /* Glow.swift */,
@@ -177,7 +177,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				41388DE94E218E22C6018425 /* Assets.xcassets in Resources */,
-				DC3F40119D82FD57F0651B89 /* Call.html in Resources */,
+				DC3F40119D82FD57F0651B89 /* call.html in Resources */,
 				A4EC76ED61B37C7BB92E0359 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -321,7 +321,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -334,7 +334,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -381,7 +381,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -400,7 +400,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -1,0 +1,88 @@
+# HTTP protocol
+
+Corona uses `/api/v1` for web and native clients. Open the [OpenAPI document](../manual/openapi.json) for all operations or export it with `corona openapi`.
+
+## Read the server state
+
+Call `GET /status` first. The response includes the version, public URL, setup state and file size limit.
+
+Use UTF-8 JSON except for raw uploads, downloads and event streams. IDs belong to one server. Timestamps are Unix milliseconds.
+
+A successful write normally returns HTTP 200. Errors include the status code and an `error` string.
+
+## Sign in
+
+Browsers receive an HTTP-only session cookie. Native apps send `X-Corona-Client: native` when calling `POST /login` or `POST /register`.
+
+Send the returned token as `Authorization: Bearer <token>`. Use HTTPS beyond localhost. Sign out with `POST /logout`.
+
+## Open a space
+
+1. Call `GET /me` to list your spaces.
+2. Fetch `GET /spaces/{space}` for members, channels, files and events.
+3. Read `GET /spaces/{space}/rooms/{room}/messages` for up to 60 messages in chronological order.
+
+Use `before` for older messages and `after` to catch up.
+
+## Retry a message
+
+Post to the same messages URL. Include `text` and a unique `client` string of at most 80 bytes.
+
+If you lose the response, resend the same request with the same key. The server returns the saved message without sending another notification. Use a new key for every new message.
+
+## Follow changes
+
+Open one `GET /watch` stream per active client. Each data line carries a JSON event.
+
+| Event | Client action |
+| --- | --- |
+| `ready` | Refresh the current view |
+| `message` | Fetch rows after the last known ID |
+| `change` | Reload edits, removals or reactions |
+| `call` | Refresh the roster |
+| `removed` | Refresh membership and close inaccessible views |
+
+On reconnect, reload membership and the space snapshot. The stream has no replay cursor.
+
+## Search
+
+Post `query`, optional `kind` and Boolean `related` to `/spaces/{space}/search`. A query can contain up to 180 characters.
+
+The response includes the matches, shard coverage and elapsed time. If a simultaneous edit returns HTTP 409, repeat the query. See [search](search.md).
+
+## Exchange call signals
+
+Send actions to `/spaces/{space}/rooms/{room}/call`. Join with a per-attempt `device` ID and the three media flags. Keep the returned `peer` and `key` private.
+
+| Action | Send with the peer and key |
+| --- | --- |
+| `poll` | Roster `version` and highest processed sequence `after`, starting at zero |
+| `signal` | Destination `to` and `data` containing `description`, `candidate` or `restart` |
+| `media` | Boolean `mic`, `camera` and `screen` flags |
+| `leave` | No additional fields |
+
+Poll continuously. A poll waits up to 12 seconds. HTTP 410 ends the session. Stop all capture tracks on leave.
+
+## Pair a local device
+
+A Nearby invitation contains a private address, a trust anchor and an optional one-use ticket. The native client validates the host for that connection. It installs no system-wide root.
+
+The short Mac link includes the certificate fingerprint. Keep the host key and invitations private. See [Wi-Fi setup](sharing.md).
+
+### Desktop controls
+
+The local helper accepts `POST /local/sharing`, `/local/connect`, `/local/recents` and `/local/forget` on loopback. Send JSON and `X-Corona-Local: 1`.
+
+Only the first owner or the local launcher can change the sharing listener. The helper keeps saved hosts separate from the server backup.
+
+## Connect a service
+
+Use `/spaces/{space}/integrations` as the owner. Each space supports up to 24 active connections. Creation returns credentials once.
+
+[Integration setup](integrations.md) covers calendar subscriptions, GitHub signatures and the MCP connector. MCP supports `2025-11-25` initialization and `2026-07-28` discovery.
+
+## Check availability
+
+Outside the versioned API, `/healthz` reports liveness and `/readyz` checks the database. The server also serves `/docs` and `/openapi.json`.
+
+See [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) and [iCalendar](https://www.rfc-editor.org/rfc/rfc5545) for the underlying formats.

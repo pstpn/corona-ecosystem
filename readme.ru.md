@@ -1,0 +1,47 @@
+# <picture><source media="(prefers-color-scheme: dark)" srcset="web/assets/mark.svg"><img src="web/assets/mark-light.svg" width="32" height="32" alt=""></picture> Corona
+
+Чат, общие файлы, встречи и звонки на вашем сервере. Corona бесплатна, исходный код открыт. На одном сервере можно создать несколько групп. У каждой будет свой состав участников и своя история переписки.
+
+**[Попробовать в браузере](https://pstpn.github.io/corona-ecosystem/#tour/ru/chat)** · [Скачать](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Руководство](https://pstpn.github.io/corona-ecosystem/#ru/start) · [English](readme.md)
+
+![Группа фотоклуба с каналами, ближайшими встречами и общими файлами](docs/screens/spaces.ru.jpg)
+
+## С чего начать
+
+| Задача | Как это сделать |
+| --- | --- |
+| Вступить в группу | [Откройте приглашение в браузере](docs/ru/start.md#вступить-по-приглашению). Свой сервер не нужен. |
+| Установить Corona на Mac | [Скачайте архив](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), распакуйте его и перенесите Corona в папку «Программы». [Требования к Mac](docs/ru/install.md#установить-приложение-на-mac) |
+| Войти с телефона | [Откройте ссылку на группу](docs/ru/install.md#открыть-corona-на-телефоне-или-планшете) в Safari или Chrome. |
+| Запустить сервер для группы | [Используйте Docker Compose с HTTPS](docs/ru/server.md#docker-compose-и-https) или [установите службу в Linux](docs/ru/server.md#установка-службы-в-linux). |
+
+## Попробовать на компьютере
+
+[Выберите архив с сервером](docs/ru/install.md#запустить-сервер-из-архива) для Windows, Linux или macOS. Распакуйте его, откройте терминал в папке с программой и выполните команду.
+
+```sh
+./corona -demo -demo-lang ru -open
+```
+
+В Windows выполните `.\corona.exe -demo -demo-lang ru -open` в PowerShell. В браузере нажмите **Открыть демо**. Когда вы остановите сервер сочетанием клавиш **Ctrl+C**, демогруппа и изменения в ней исчезнут.
+
+Чтобы продолжить работу на этом компьютере с сохранением данных, запустите `./start.sh` или `start.bat`. Переписка и файлы сохранятся в папке `runtime/`. Для доступа через интернет [настройте HTTPS](docs/ru/server.md).
+
+## Что есть в группе
+
+Прикрепите файл в [чате](docs/ru/chat.md), и он появится на [диске](docs/ru/drive.md). Из сообщения можно создать [встречу](docs/ru/events.md), а в канале — начать [звонок](docs/ru/calls.md) на шесть человек. [Поиск](docs/ru/search.md) откроет найденное сообщение прямо в переписке.
+
+Приглашения выдаёт [владелец группы](docs/ru/spaces.md). Новым участникам доступна история переписки. Администратор сервера может читать сохранённые сообщения и открывать файлы. Учитывайте это при выборе [сервера](docs/ru/server.md).
+
+## Сборка из исходного кода
+
+Понадобится Go 1.26 или новее. При сборке Go включит в программу файлы веб-приложения, руководство и поисковый модуль. Выполните команды в корне репозитория.
+
+```sh
+go build -trimpath -o corona .
+go test ./...
+```
+
+[Архитектура](docs/ru/architecture.md) · [Примеры API](https://pstpn.github.io/corona-ecosystem/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](contributing.md)
+
+[Что нового](docs/ru/release.md) · [Справка для чтения без интернета](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Сторонние лицензии](docs/notice.txt)

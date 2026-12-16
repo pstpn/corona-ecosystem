@@ -242,7 +242,7 @@ private val russianLabels = mapOf(
     "Save file" to "Сохранить файл",
     "Save name" to "Сохранить имя",
     "Save space" to "Сохранить группу",
-    "Saved Corona-Mac.zip." to "Файл Corona-Mac.zip сохранён.",
+    "Saved corona-mac.zip." to "Файл corona-mac.zip сохранён.",
     "Scan a code" to "Сканировать код",
     "Scan a trusted Corona code" to "Сканируйте код Corona",
     "Scan with Corona on the same Wi-Fi." to "Сканируйте в Corona в той же сети Wi-Fi.",

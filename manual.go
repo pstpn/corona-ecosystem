@@ -21,23 +21,24 @@ import (
 var handbook embed.FS
 
 var chapters = []struct{ slug, file, en, ru string }{
-	{"start", "Start", "Get started", "Начало работы"},
-	{"spaces", "Spaces", "Spaces", "Группы"},
-	{"chat", "Chat", "Chat", "Чат"},
-	{"drive", "Drive", "Drive", "Диск"},
-	{"events", "Events", "Events", "События"},
-	{"calls", "Calls", "Calls", "Звонки"},
-	{"search", "Search", "Search", "Поиск"},
-	{"account", "Account", "Account", "Аккаунт"},
-	{"connect", "Integrations", "Integrations", "Интеграции"},
-	{"host", "Server", "Deployment", "Установка"},
-	{"data", "Sharing", "Invitations and backups", "Приглашения и копии"},
-	{"relay", "Relay", "Call setup", "Настройка звонков"},
-	{"structure", "Architecture", "Architecture", "Архитектура"},
-	{"index", "Index", "Search index", "Поисковый индекс"},
-	{"protocol", "Protocol", "HTTP API", "HTTP API"},
-	{"checks", "Checks", "Tests and measurements", "Тесты и замеры"},
-	{"release", "Release", "Release notes", "Что нового"},
+	{"start", "start", "Get started", "Начало работы"},
+	{"install", "install", "Install Corona", "Установка Corona"},
+	{"spaces", "spaces", "Spaces", "Группы"},
+	{"chat", "chat", "Chat", "Чат"},
+	{"drive", "drive", "Drive", "Диск"},
+	{"events", "events", "Events", "События"},
+	{"calls", "calls", "Calls", "Звонки"},
+	{"search", "search", "Search", "Поиск"},
+	{"account", "account", "Account", "Аккаунт"},
+	{"connect", "integrations", "Integrations", "Интеграции"},
+	{"host", "server", "Run a server", "Запуск сервера"},
+	{"data", "sharing", "Invitations and backups", "Приглашения и резервные копии"},
+	{"relay", "relay", "Call setup", "Настройка звонков"},
+	{"structure", "architecture", "Architecture", "Архитектура"},
+	{"index", "index", "Search index", "Поисковый индекс"},
+	{"protocol", "protocol", "HTTP API", "HTTP API"},
+	{"checks", "checks", "Benchmarks", "Производительность"},
+	{"release", "release", "Release notes", "Что нового"},
 }
 
 type guideAsset struct {
@@ -130,6 +131,10 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 	if err := json.Compact(&spec, []byte(read("openapi.json"))); err != nil {
 		return nil, err
 	}
+	var model bytes.Buffer
+	if err := json.Compact(&model, []byte(read("schema.json"))); err != nil {
+		return nil, err
+	}
 	halo := base64.StdEncoding.EncodeToString([]byte(read("corona.webp")))
 	style = strings.ReplaceAll(style, "@HALO@", halo)
 	data := []byte(strings.NewReplacer(
@@ -137,6 +142,7 @@ var buildGuide = sync.OnceValues(func() (*guideAsset, error) {
 		"@WASM@", base64.StdEncoding.EncodeToString(lens), "@CONTENT@", content.String(),
 		"@MARK@", asset("mark.svg"), "@VERSION@", version,
 		"@MEASUREMENTS@", strings.ReplaceAll(read("video.json"), "<", `\u003c`),
+		"@MODEL@", strings.ReplaceAll(model.String(), "<", `\u003c`),
 		"@SPEC@", strings.ReplaceAll(spec.String(), "<", `\u003c`),
 		"@LICENSES@", html.EscapeString(licenses.String()),
 	).Replace(read("index.html")))

@@ -1,5 +1,7 @@
 // The same silhouette works in a title bar, a document and the app icon.
-export function halo(cx, cy, r, color = '#9559ff', inner = 0.54) {
+export const pearl = { tint: '#e5e9f4', beam: '#929db5', coal: '#09090e', ink: '#36445f' };
+export const pearlFill = (i) => (i < 8 ? pearl.tint : pearl.beam);
+export function halo(cx, cy, r, color = pearlFill, inner = 0.54) {
   const count = 16;
   const point = (ratio, deg) => {
     const a = (deg * Math.PI) / 180;

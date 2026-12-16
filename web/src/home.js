@@ -37,13 +37,18 @@ function landing() {
     <button class="ambience" type="button" aria-pressed="false"></button>
   </main>`;
   mountRing({ scale: 0.72 });
-  const hues = { spaces: 0, chat: -65, drive: -115, events: 77, calls: -21 };
+  const hues = { spaces: 0, chat: -26, drive: -67, events: 128, calls: 16 };
+  const hostColor = (angle) => {
+    const ring = $('.orbit');
+    ring?.style.setProperty('--shift', angle + 'deg');
+    ring?.style.setProperty('--saturation', angle ? '2.8' : '1');
+  };
   for (const entry of $$('.front-apps button')) {
     const preview = () => {
-      $('.orbit')?.style.setProperty('--shift', hues[entry.dataset.id] + 'deg');
+      hostColor(hues[entry.dataset.id]);
       document.dispatchEvent(new Event('corona-pulse'));
     };
-    const reset = () => $('.orbit')?.style.removeProperty('--shift');
+    const reset = () => hostColor(0);
     entry.onmouseenter = entry.onfocus = preview;
     entry.onmouseleave = entry.onblur = reset;
   }
@@ -116,7 +121,7 @@ function switcher() {
 }
 function groupForm(edit = false) {
   const current = edit ? S.space : { color: S.spaces.length % 6 };
-  const swatches = [tr('Violet'), tr('Jade'), tr('Sky'), tr('Lilac'), tr('Rose'), tr('Sand')];
+  const swatches = [tr('Pearl'), tr('Jade'), tr('Sky'), tr('Lilac'), tr('Rose'), tr('Sand')];
   show(
     edit ? tr('Space settings') : tr('Create a space'),
     form(

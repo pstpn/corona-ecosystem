@@ -5,9 +5,10 @@ dist/
 **/package-lock.json
 manual/openapi.json
 manual/video.json
+manual/schema.json
 bench/measurements.json
-ios/Corona/Call.html
-android/app/src/main/assets/Call.html
+ios/Corona/call.html
+android/app/src/main/assets/call.html
 # Source templates contain placeholders inserted at build time.
 manual/index.html
 site/index.html

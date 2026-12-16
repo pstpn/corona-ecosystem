@@ -67,7 +67,7 @@
   bottom: var(--front);
 }
 .entry {
-  color: #faf9ff;
+  color: #f7f8fb;
   animation: openEntry 0.35s var(--ease);
 }
 @keyframes openEntry {
@@ -195,7 +195,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #fbfaff0e;
+  background: #f8f8fc0e;
   border: 1px solid #f6efff36;
   border-radius: 15px;
   padding: 0 6px 0 16px;
@@ -209,7 +209,7 @@
 }
 .invite-field:focus-within {
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px #bc9aff19;
+  box-shadow: 0 0 0 3px #e5e9f419;
 }
 .invite-field:has(.short-invite:not([hidden])) .invite-symbol {
   color: #73efbc;
@@ -228,7 +228,7 @@
   box-shadow: none;
   outline: 0;
   background: none;
-  color: #fbfaff;
+  color: #f8f8fc;
 }
 .short-invite {
   height: auto;
@@ -313,9 +313,9 @@
   border-radius: 24px;
   display: grid;
   place-items: center;
-  color: #c4adff;
-  background: linear-gradient(160deg, #a271ff28, #c1a4ff0a);
-  border: 1px solid #b493fa29;
+  color: #dce3f6;
+  background: linear-gradient(160deg, #a4b8db28, #d1dbf20a);
+  border: 1px solid #adbedb29;
 }
 .delivery strong {
   font-weight: 620;
@@ -822,11 +822,11 @@
 }
 #lan-control .lan-off {
   color: var(--paper);
-  border-color: #be9dff4f;
-  background: #bc9aff12;
+  border-color: #bfcce54f;
+  background: #e5e9f412;
 }
 #lan-control .lan-off svg {
-  color: var(--violet);
+  color: var(--pearl);
 }
 #lan-control .btn:hover {
   border-color: currentColor;

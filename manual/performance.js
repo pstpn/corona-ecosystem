@@ -5,7 +5,7 @@ function videoComparison(article) {
   const local = (en, ru) => (article.lang === 'ru' ? ru : en);
   const figure = tag('figure', 'video-study'),
     caption = tag('figcaption', 'study-head');
-  caption.append(tag('b', '', local('Video upload', 'Исходящее видео')));
+  caption.append(tag('b', '', local('Video upload', 'Исходящий видеотрафик')));
   const controls = tag('div', 'study-controls');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', local('Room size', 'Число участников'));
@@ -19,7 +19,6 @@ function videoComparison(article) {
     ['Saver', local('Data saver', 'Экономия трафика')],
     ['PeerJS', 'PeerJS'],
     ['LiveKit', 'LiveKit'],
-    ['Before', local('Previous build', 'Прошлая сборка')],
   ];
   const format = new Intl.NumberFormat(article.lang, { maximumFractionDigits: 1 });
   const numberOfPeople = (n) => n + local(' people', n === 6 ? ' человек' : ' человека');
@@ -54,7 +53,7 @@ function videoComparison(article) {
             local(' fps', ' кадр/с') +
             ' · ' +
             format.format(delay) +
-            local(' ms to media', ' мс до приёма')
+            local(' ms to media', ' мс до первого кадра')
         )
       );
       if (completed < attempts) {

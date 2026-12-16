@@ -146,7 +146,7 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         await page.click('[data-file="north"]');
         await visible('#preview[open]');
         await fit('file');
-        assert.equal(await page.getAttribute('#file-body [download]', 'download'), 'North-light.jpg');
+        assert.equal(await page.getAttribute('#file-body [download]', 'download'), 'north-light.jpg');
         await page.click('#share-photo');
         await visible('.post:last-child [data-file="north"]');
         await tab('events');

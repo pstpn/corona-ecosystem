@@ -1,5 +1,6 @@
 // Build the standalone product site with the guide from the matching executable.
 import fs from 'node:fs';
+import { pearl } from './mark.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +17,10 @@ assert(run('version').toString().includes(version), 'Build the matching server v
 const symbol = text('web/assets/mark.svg')
   .replace(/<svg[^>]*>|<\/svg>/g, '')
   .trim()
-  .replaceAll('#bc99ff', 'var(--tint)')
-  .replaceAll('#9056ff', 'var(--beam)');
+  .replaceAll(pearl.tint, 'var(--tint)')
+  .replaceAll(pearl.beam, 'var(--beam)');
+assert.equal(symbol.match(/var\(--tint\)/g)?.length, 8, 'Rebuild the Corona mark with scripts/identity.mjs');
+assert.equal(symbol.match(/var\(--beam\)/g)?.length, 8);
 const icons = {};
 for (const [, key, value] of text('web/src/ui.js').matchAll(
   /(?:^ {2}|^paths\.)(\w+)(?::| =)\s*'(<[^']+)'/gm
@@ -56,10 +59,10 @@ const mediaFile = (name, mime) => {
   return relative;
 };
 const media = {
-  north: mediaFile('samples/North-light.jpg', 'image/jpeg'),
-  moon: mediaFile('samples/Moonrise.jpg', 'image/jpeg'),
-  list: mediaFile('samples/Field-kit.md', 'text/markdown'),
-  russianList: mediaFile('samples/Field-kit.ru.md', 'text/markdown'),
+  north: mediaFile('samples/north-light.jpg', 'image/jpeg'),
+  moon: mediaFile('samples/moonrise.jpg', 'image/jpeg'),
+  list: mediaFile('samples/field-kit.md', 'text/markdown'),
+  russianList: mediaFile('samples/field-kit.ru.md', 'text/markdown'),
 };
 const tokens = {
   PRODUCT: text('site/product.html'),

@@ -40,15 +40,15 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.math.*
 import kotlinx.coroutines.delay
 
-val Coal = Color(0xFF0D0C11)
-val Violet = Color(0xFFBC9AFF)
-val Snow = Color(0xFFFBFAFF)
-val Quiet = Color(0xFFBCBACB)
-val Panel = Color(0xFF1B1921)
-val Line = Color(0xFF383342)
+val Coal = Color(0xFF09090E)
+val Pearl = Color(0xFFE5E9F4)
+val Snow = Color(0xFFF8F8FC)
+val Quiet = Color(0xFFBBC1CE)
+val Panel = Color(0xFF191B22)
+val Line = Color(0xFF343845)
 val tones =
     listOf(
-        Violet,
+        Pearl,
         Color(0xFF9FE8C7),
         Color(0xFF9ED3FF),
         Color(0xFFB5B9FF),
@@ -57,20 +57,20 @@ val tones =
     )
 val scheme =
     darkColorScheme(
-        primary = Violet,
+        primary = Pearl,
         onPrimary = Coal,
-        primaryContainer = Color(0xFF382554),
-        onPrimaryContainer = Violet,
-        secondary = Violet,
-        secondaryContainer = Color(0xFF34254C),
-        onSecondaryContainer = Violet,
+        primaryContainer = Color(0xFF343E50),
+        onPrimaryContainer = Pearl,
+        secondary = Pearl,
+        secondaryContainer = Color(0xFF323B49),
+        onSecondaryContainer = Pearl,
         surface = Coal,
         onSurface = Snow,
         surfaceContainer = Panel,
         background = Coal,
         onBackground = Snow,
         onSurfaceVariant = Quiet,
-        outline = Color(0xFF746980),
+        outline = Color(0xFF747C91),
         outlineVariant = Line,
     )
 
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Brand()
                             Spacer(Modifier.height(64.dp))
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Violet)
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Pearl)
                             Text(
                                 localCopy("Waiting for your server"),
                                 style = MaterialTheme.typography.headlineLarge,
@@ -159,7 +159,7 @@ fun Brand() {
 }
 
 @Composable
-fun Glow(height: Int = 218, ink: Color = Violet) {
+fun Glow(height: Int = 218, ink: Color = Pearl) {
     val ctx = LocalContext.current
     val reduced = remember {
         Settings.Global.getFloat(
@@ -237,13 +237,13 @@ fun Glow(height: Int = 218, ink: Color = Violet) {
                     )
             }
             paint.strokeWidth = .65.dp.toPx()
-            if (ink == Violet)
-                paint.setARGB((51 + 16 * fuzz).toInt(), (145 + 27 * sin(4 * v)).toInt(), 60, 255)
+            if (ink == Pearl)
+                paint.setARGB((37 + 13 * fuzz).toInt(), (169 + 18 * sin(4 * v)).toInt(), 193, 244)
             else paint.setARGB((48 + 14 * fuzz).toInt(), 91, (115 + 23 * sin(4 * v)).toInt(), 255)
             canvas.drawPath(path, paint)
             if (i % 3 == 0) {
                 paint.strokeWidth = 4.dp.toPx()
-                if (ink == Violet) paint.setARGB(9, 103, 23, 240) else paint.setARGB(9, 47, 70, 224)
+                if (ink == Pearl) paint.setARGB(6, 124, 152, 206) else paint.setARGB(9, 47, 70, 224)
                 canvas.drawPath(path, paint)
             }
         }

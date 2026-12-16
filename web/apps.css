@@ -179,7 +179,7 @@
 }
 .view-button[aria-pressed='true'] {
   color: var(--accent);
-  background: #a682fc0f;
+  background: #bfceed0f;
 }
 .find {
   border: 1px solid var(--line);
@@ -235,7 +235,7 @@
 }
 .document {
   position: relative;
-  color: #c6abff;
+  color: #c7d6f1;
   gap: 7px;
   flex-direction: column;
   font-size: 0.73rem;
@@ -311,7 +311,7 @@
   width: 100%;
   max-height: 53vh;
   object-fit: contain;
-  background: #0d0c11;
+  background: #09090e;
   border-radius: 12px;
 }
 .media-dialog .file-art {
@@ -356,9 +356,9 @@
 }
 .event-filter .btn[aria-pressed='true'],
 .votes button[aria-pressed='true'] {
-  background: #ad84ff17;
+  background: #bdcbea17;
   color: var(--accent);
-  border-color: #ad84ff24;
+  border-color: #bdcbea24;
 }
 .event-filter .tool {
   margin-left: auto;
@@ -371,7 +371,7 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  background: #241933;
+  background: #1f2532;
   color: #eee8ff;
   width: 56px;
   height: 61px;
@@ -507,7 +507,7 @@
 .chat-context {
   padding: 25px 22px;
   overflow: auto;
-  background: #100f14;
+  background: #101116;
   display: flex;
   flex-direction: column;
 }
@@ -703,7 +703,7 @@
 }
 .attachment {
   padding: 0 16px;
-  background: #1b1921;
+  background: #191b22;
   border: 1px solid var(--line);
 }
 .attachment .event-row {
@@ -734,8 +734,8 @@
 }
 .reactions button[aria-pressed='true'],
 .emoji-line button[aria-pressed='true'] {
-  background: #ae82ff20;
-  border-color: #ba97ff4a;
+  background: #c7d4ee20;
+  border-color: #bfcae44a;
 }
 .reactions span {
   font-size: 0.79rem;
@@ -769,7 +769,7 @@
   padding: 7px;
 }
 .composer:focus-within {
-  border-color: #c1a8ff94;
+  border-color: #c7d4ed94;
 }
 .composer textarea {
   border: 0;
@@ -787,11 +787,11 @@
   place-items: center;
   border-radius: 14px;
   flex: none;
-  color: #170d26;
+  color: #0f1421;
   background: var(--brand);
 }
 .send-btn:hover {
-  background: #dac1ff;
+  background: #dce4f9;
 }
 #reply-bar:not(:empty),
 .quote {

@@ -1,0 +1,81 @@
+# Сборка Corona
+
+Если нужна готовая программа, перейдите к [установке](install.md). Для сборки сервера понадобится Go 1.26 или новее. Выполните команды в корне репозитория.
+
+```sh
+mkdir -p build
+go build -trimpath -o build/corona .
+./build/corona -demo -demo-lang ru -open
+```
+
+Директива `//go:embed` указывает компилятору, какие файлы включить в программу. В [main.go](../../main.go) перечислены веб-приложение и схема базы данных, в [manual.go](../../manual.go) — руководство и описание API, в [search.go](../../search.go) — готовый поисковый модуль на Rust. Сервер отдаёт эти файлы из памяти. Данные группы он хранит отдельно, в папке, указанной через `-data`.
+
+## Когда нужно обновить файлы проекта
+
+| Что изменилось | Что выполнить до сборки |
+| --- | --- |
+| Схема SQLite | `python3 scripts/schema.py` |
+| Маршруты или описание API | `node scripts/api.mjs` |
+| Экран звонка или общий перевод | `node scripts/room.mjs` |
+| Схема архитектуры | `node scripts/architecture.mjs` |
+| Значки | `node scripts/identity.mjs` с установленным `rsvg-convert` |
+| Отрисовка кольца | `node scripts/guide-art.cjs` и `node scripts/artwork.cjs` с установленным Chromium |
+| Поисковый модуль | `bash scripts/index.sh` с Rust 1.89.0 и целевой платформой `wasm32-unknown-unknown` |
+
+После изменений в справке, веб-приложении или встроенных файлах заново соберите сервер. Rust нужен только для пересборки поискового модуля.
+
+## Тесты
+
+Установите Node.js 24 LTS. Команда `npm ci` возьмёт версии пакетов из файла `package-lock.json`. Тесты используют временные серверы и тестовые аккаунты.
+
+```sh
+npm ci --ignore-scripts
+npm run lint
+npm test
+```
+
+Для проверки интерфейса и звонков установите браузеры Playwright. Для проверки гонок данных в Go понадобится компилятор C.
+
+```sh
+npx playwright install chromium firefox webkit
+RACE=1 npm run test:browsers
+```
+
+Чтобы [проверить обновление](../../tests/upgrade.cjs), укажите в `PREVIOUS_CORONA_BINARY` путь к программе предыдущей версии. Остальные проверки описаны в [правилах работы с кодом](../../contributing.md).
+
+## Сайт и автономная справка
+
+Сначала соберите сервер. Обе версии сайта используют то же руководство, которое открывается по адресу `/docs`.
+
+```sh
+node scripts/kit.mjs dist
+node scripts/site.mjs dist/offline
+npm run site
+```
+
+Файл `dist/offline/index.html` можно открыть с диска. Для публикации используйте только содержимое `dist/site/`. Демогруппа работает в браузере без подключения к вашему серверу.
+
+## Архивы с сервером
+
+В системе с оболочкой POSIX, утилитой `zip` и Python 3.10 или новее выполните две команды. Первая создаёт шесть архивов, вторая проверяет содержимое каждого.
+
+```sh
+bash scripts/servers.sh dist
+python3 scripts/packages.py dist
+```
+
+Контрольные суммы сохранятся в `dist/sha256sums.txt`. Если вы также собрали `dist/corona-mac.zip`, добавьте ко второй команде параметр `--mac`. Схема архитектуры входит в автономное руководство.
+
+## Приложение для Mac
+
+Установите Xcode. Убедитесь, что в папке `dist` ещё нет `Corona.app`.
+
+```sh
+bash scripts/mac-app.sh dist
+codesign --verify --deep --strict dist/Corona.app
+ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
+```
+
+По умолчанию скрипт собирает приложение для запуска на этом Mac. Если у вас есть сертификат Developer ID Application и профиль для `notarytool` в связке ключей, [отдельный скрипт](../../scripts/notarize-mac.sh) может подписать сборку для распространения и отправить её на проверку в Apple.
+
+Инструкции для мобильных приложений находятся в разделах [iOS](../../ios/readme.md) и [Android](../../android/readme.md).

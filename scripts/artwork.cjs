@@ -14,9 +14,7 @@ const read = (file) => fs.readFileSync(source(file), 'utf8');
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
     await page.context().setOffline(true);
     const font = fs.readFileSync(source('manual/fonts/onest-latin.woff2')).toString('base64');
-    const mark = read('web/assets/mark.svg')
-      .replaceAll('#bc99ff', '#e5e9f4')
-      .replaceAll('#9056ff', '#929db5');
+    const mark = read('web/assets/mark.svg');
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>
    @font-face{font-family:Onest;src:url(data:font/woff2;base64,${font});font-weight:100 900}
    *{box-sizing:border-box;margin:0}body{overflow:hidden;background:#09090e;color:#f8f7fb;padding:56px 66px;font:450 26px/1.36 Onest,sans-serif}

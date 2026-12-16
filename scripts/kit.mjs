@@ -10,7 +10,7 @@ const binary =
 const directory = path.resolve(process.argv[2] || path.join(root, 'dist'));
 fs.mkdirSync(directory, { recursive: true });
 for (const [command, name] of [
-  ['manual', 'Corona-Guide.html'],
+  ['manual', 'corona-guide.html'],
   ['openapi', 'openapi.json'],
 ]) {
   const data = execFileSync(binary, [command], { maxBuffer: 8 * 1024 * 1024 });

@@ -1,9 +1,10 @@
 'use strict';
 const sourceRoot = 'https://github.com/pstpn/corona-ecosystem';
 const sectionIds = {
-  start: ['demo', 'join', 'host', 'shortcuts'],
-  host: ['compose', 'proxy', 'systemd', 'binary', 'operations'],
-  structure: ['message', 'disk', 'memory', 'media', 'capacity'],
+  start: ['join', 'demo', 'host', 'shortcuts'],
+  install: ['browser', 'mac', 'mobile', 'portable', 'verify'],
+  host: ['prepare', 'compose', 'systemd', 'proxy', 'first', 'operations'],
+  structure: ['entry', 'message', 'disk', 'database', 'memory', 'media', 'services', 'capacity'],
   connect: ['calendar', 'github', 'access', 'mcp', 'tools', 'revoke'],
   spaces: ['switch', 'invite', 'direct', 'members'],
   chat: ['channels', 'send', 'reply', 'attach', 'event', 'edit'],
@@ -28,18 +29,7 @@ const sectionIds = {
     'connections',
     'sources',
   ],
-  checks: [
-    'video',
-    'audio',
-    'recovery',
-    'ranking',
-    'search',
-    'tasks',
-    'linux',
-    'tests',
-    'reproduce',
-    'scenarios',
-  ],
+  checks: ['video', 'audio', 'recovery', 'ranking', 'search', 'tasks', 'reproduce'],
   release: ['changes', 'upgrade', 'downloads'],
 };
 function tag(name, cls = '', text) {

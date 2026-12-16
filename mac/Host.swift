@@ -6,12 +6,6 @@ import SwiftUI
 import SystemConfiguration
 import UniformTypeIdentifiers
 
-extension Color {
-  static let coronaViolet = Color(red: 0.737, green: 0.604, blue: 1)
-  static let coal = Color(red: 0.051, green: 0.047, blue: 0.067)
-  static let quiet = Color(red: 0.741, green: 0.729, blue: 0.792)
-}
-
 // Share only the packaged application. No data directory or invitation is
 // a possible representation of this item.
 struct AppArchive: Transferable {
@@ -20,10 +14,10 @@ struct AppArchive: Transferable {
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(exportedContentType: .zip) { archive in
       SentTransferredFile(archive.url)
-    }.suggestedFileName("Corona-Mac.zip")
+    }.suggestedFileName("corona-mac.zip")
   }
   static func make(from bundle: URL, in directory: URL) throws -> AppArchive {
-    let url = directory.appendingPathComponent("Corona-Mac.zip")
+    let url = directory.appendingPathComponent("corona-mac.zip")
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let task = Process()
@@ -114,13 +108,13 @@ func wiFiDevice() -> String {
     guard let package else { return }
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.zip]
-    panel.nameFieldStringValue = "Corona-Mac.zip"
+    panel.nameFieldStringValue = "corona-mac.zip"
     panel.message =
       localCopy("Send the app to another Mac. Accounts, files, invitations and server keys stay here.")
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
       try package.save(to: url)
-      shareStatus = "Saved Corona-Mac.zip."
+      shareStatus = "Saved corona-mac.zip."
       NSWorkspace.shared.activateFileViewerSelecting([url])
     } catch { shareStatus = error.localizedDescription }
   }
@@ -741,7 +735,7 @@ private struct ActionStyle: ButtonStyle {
     .frame(maxWidth: .infinity, minHeight: 48)
     .background(
       primary && enabled
-        ? Color.coronaViolet : Color.white.opacity(configuration.isPressed ? 0.12 : 0.065),
+        ? Color.coronaPearl : Color.white.opacity(configuration.isPressed ? 0.12 : 0.065),
       in: RoundedRectangle(cornerRadius: 15, style: .continuous)
     )
     .overlay(
@@ -839,7 +833,7 @@ struct HostView: View {
     }
     .padding(.horizontal, 38).padding(.top, 14).padding(.bottom, 19)
     .frame(width: 448, height: 566)
-    .background(Color(red: 0.063, green: 0.059, blue: 0.078)).tint(.coronaViolet).preferredColorScheme(
+    .background(Color(red: 0.063, green: 0.067, blue: 0.086)).tint(.coronaPearl).preferredColorScheme(
       .dark
     )
     .onChange(of: host.pane) { _, next in focus = next == 1 }
@@ -945,7 +939,7 @@ struct HostView: View {
           ).textFieldStyle(.plain).focused($focus).onSubmit { host.join() }
             .font(.system(size: 14))
           Button(localCopy("Paste")) { host.paste() }.buttonStyle(.plain).fontWeight(.semibold)
-            .foregroundStyle(Color.coronaViolet)
+            .foregroundStyle(Color.coronaPearl)
         } else {
           Text(host.inviteLabel).font(.system(size: 14, weight: .medium)).lineLimit(1)
           Spacer()
@@ -962,7 +956,7 @@ struct HostView: View {
         .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
         .overlay(
           RoundedRectangle(cornerRadius: 15).strokeBorder(
-            focus ? Color.coronaViolet.opacity(0.65) : Color.white.opacity(0.19)))
+            focus ? Color.coronaPearl.opacity(0.65) : Color.white.opacity(0.19)))
       Button(action: {
         if host.replaceInvite {
           host.changeCode("")

@@ -42,7 +42,7 @@ struct Spaces: View {
                 if room.unread > 0 {
                   Text("\(room.unread)").font(.caption.bold()).padding(.horizontal, 9).padding(
                     .vertical, 4
-                  ).background(Color.coronaViolet, in: Capsule()).foregroundStyle(Color.coal)
+                  ).background(Color.coronaPearl, in: Capsule()).foregroundStyle(Color.coal)
                 }
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
               }.frame(minHeight: 44).contentShape(Rectangle())

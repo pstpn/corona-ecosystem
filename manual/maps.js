@@ -519,3 +519,100 @@ function architecture(article, lead) {
   target.buttons.forEach((b, i) => (b.onclick = () => detail(i)));
   detail(1);
 }
+
+const database = JSON.parse(one('#model').textContent);
+
+// The explorer only reads the metadata from the checked-in SQL schema.
+function tableExplorer(article, selected) {
+  const area = one('[data-jump="database"]', article);
+  let browser = one('.schema', area);
+  if (!browser) {
+    const t = choose;
+    browser = tag('div', 'schema');
+    const header = tag('div', 'schema-tools');
+    const label = tag('label', '', t('Table', 'Таблица'));
+    const picker = tag('select');
+    for (const name of Object.keys(database.tables)) {
+      const opt = tag('option', '', name);
+      opt.value = name;
+      picker.append(opt);
+    }
+    label.append(picker);
+    header.append(label, fileLink('schema.sql'));
+    const output = tag('div', 'schema-content');
+    browser.append(header, output);
+    const jump = (name) => {
+      browser.renderTable(name);
+      const route = 'structure/database/' + name;
+      history.replaceState(null, '', '#' + language + '/' + route);
+      lastGuide = route;
+      one('#language').href = '#' + choose('ru', 'en') + '/' + route;
+      picker.focus({ preventScroll: true });
+    };
+    picker.onchange = () => jump(picker.value);
+    const targetButton = (name, title) => {
+      const node = action(title, () => jump(name), 'schema-ref');
+      node.dataset.table = name;
+      node.append(symbol('arrow'));
+      return node;
+    };
+    browser.renderTable = (name) => {
+      if (!Object.hasOwn(database.tables, name)) name = 'messages';
+      picker.value = name;
+      const model = database.tables[name];
+      const grid = tag('table', 'columns');
+      grid.setAttribute('aria-label', name);
+      const row = grid.createTHead().insertRow();
+      for (const field of [t('Column', 'Поле'), t('Type', 'Тип'), t('Constraints', 'Ограничения')]) {
+        const heading = tag('th', '', field);
+        heading.scope = 'col';
+        row.append(heading);
+      }
+      const body = grid.createTBody();
+      for (const [field, type, pk, required] of model.columns) {
+        const column = body.insertRow();
+        const head = tag('th', '', field);
+        head.scope = 'row';
+        column.append(head);
+        column.insertCell().textContent = type;
+        column.insertCell().textContent =
+          [
+            pk ? 'PK' + (model.columns.filter((c) => c[2]).length > 1 ? ' ' + pk : '') : '',
+            required ? 'NOT NULL' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || '—';
+      }
+      const links = tag('div', 'schema-relations');
+      if (model.unique.length) {
+        links.append(tag('b', '', 'UNIQUE'));
+        for (const keys of model.unique) links.append(tag('code', '', keys.join(', ')));
+      }
+      if (model.foreign.length) {
+        links.append(tag('b', '', t('Foreign keys', 'Внешние ключи')));
+        for (const rel of model.foreign) {
+          const line = tag('div', 'schema-link');
+          line.append(
+            tag('code', '', rel.from.join(', ')),
+            symbol('arrow'),
+            targetButton(rel.table, rel.table + ' (' + rel.to.join(', ') + ')'),
+            tag('small', '', 'ON DELETE ' + rel.delete)
+          );
+          links.append(line);
+        }
+      }
+      const inbound = Object.entries(database.tables).filter(([, other]) =>
+        other.foreign.some((rel) => rel.table === name)
+      );
+      if (inbound.length) {
+        links.append(tag('b', '', t('Referenced by', 'На таблицу ссылаются')));
+        const back = tag('div', 'schema-back');
+        for (const [id] of inbound) back.append(targetButton(id, id));
+        links.append(back);
+      }
+      output.replaceChildren(grid, links);
+    };
+    area.append(browser);
+  }
+  browser.renderTable(selected);
+}

@@ -1,0 +1,81 @@
+# Build Corona
+
+To use a prebuilt package, follow [Install Corona](install.md). To work on the server, start at the repository root with Go 1.26 or later.
+
+```sh
+mkdir -p build
+go build -trimpath -o build/corona .
+./build/corona -demo -open
+```
+
+Go reads the files listed by `//go:embed` at compile time. [main.go](../main.go) embeds the browser client and schema, [manual.go](../manual.go) the guide and API specification, and [search.go](../search.go) the compiled Rust search module. The server serves them from memory. It writes group data separately to the directory passed to `-data`.
+
+## Rebuild generated files
+
+| After changing | Run before building |
+| --- | --- |
+| SQLite schema | `python3 scripts/schema.py` |
+| Routes or API descriptions | `node scripts/api.mjs` |
+| Call screen or shared translations | `node scripts/room.mjs` |
+| Architecture diagram | `node scripts/architecture.mjs` |
+| Icons | `node scripts/identity.mjs` with `rsvg-convert` |
+| Ring rendering | `node scripts/guide-art.cjs` and `node scripts/artwork.cjs` with Chromium |
+| Search engine | `bash scripts/index.sh` with Rust 1.89.0 and target `wasm32-unknown-unknown` |
+
+A change to the guide, the client or a generated asset requires another Go build. Rust is only needed to rebuild the search module.
+
+## Tests
+
+Use Node.js 24 LTS and the checked-in lockfile. The fast checks start temporary servers with sample accounts.
+
+```sh
+npm ci --ignore-scripts
+npm run lint
+npm test
+```
+
+For browser and call tests, install the Playwright engines. The race detector needs a C compiler.
+
+```sh
+npx playwright install chromium firefox webkit
+RACE=1 npm run test:browsers
+```
+
+Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../contributing.md) for the other linters.
+
+## Website and offline guide
+
+Build the server first. Both versions use the same guide as `/docs` on the server.
+
+```sh
+node scripts/kit.mjs dist
+node scripts/site.mjs dist/offline
+npm run site
+```
+
+Open `dist/offline/index.html` directly. Serve only `dist/site/` over HTTP. The product tour works with local sample data. It never signs in to your server.
+
+## Server archives
+
+On a POSIX host with `zip` and Python 3.10 or later, build the six archives and verify their contents.
+
+```sh
+bash scripts/servers.sh dist
+python3 scripts/packages.py dist
+```
+
+The verifier writes `dist/sha256sums.txt`. Add `--mac` to include an existing `dist/corona-mac.zip`. The architecture diagram is embedded in the offline guide.
+
+## Mac app
+
+Use Xcode on a Mac. Start with a directory that contains no other `Corona.app`.
+
+```sh
+bash scripts/mac-app.sh dist
+codesign --verify --deep --strict dist/Corona.app
+ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
+```
+
+The default signature is ad hoc. If you have a Developer ID Application certificate and a notary profile in Keychain, [the distribution script](../scripts/notarize-mac.sh) can sign and submit a separate build to Apple.
+
+For mobile development, see [iOS](../ios/readme.md) and [Android](../android/readme.md).

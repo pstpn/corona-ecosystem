@@ -1,5 +1,13 @@
 import SwiftUI
 
+extension Color {
+  static let coronaPearl = Color(red: 229 / 255, green: 233 / 255, blue: 244 / 255)
+  static let coronaBeam = Color(red: 146 / 255, green: 157 / 255, blue: 181 / 255)
+  static let coal = Color(red: 9 / 255, green: 9 / 255, blue: 14 / 255)
+  static let raised = Color(red: 25 / 255, green: 27 / 255, blue: 34 / 255)
+  static let quiet = Color(red: 187 / 255, green: 193 / 255, blue: 206 / 255)
+}
+
 /// The same closed paths as the desktop sculpture, sampled at phone resolution.
 struct Glow: View {
   @Environment(\.accessibilityReduceMotion) var reduced
@@ -22,7 +30,7 @@ struct Glow: View {
               x: center.x - scale * 1.35, y: center.y - scale, width: scale * 2.7, height: scale * 2
             )),
           with: .radialGradient(
-            Gradient(colors: [.clear, Color.coronaViolet.opacity(0.13), .clear]), center: center,
+            Gradient(colors: [.clear, Color.coronaPearl.opacity(0.13), .clear]), center: center,
             startRadius: scale * 0.36, endRadius: scale * 1.12))
         var filaments = Path()
         for i in 0..<234 {
@@ -53,17 +61,17 @@ struct Glow: View {
               let particle = CGRect(
                 x: point.x + fuzz * 21, y: point.y + sin(a * 14 + v + t) * 18, width: 0.9,
                 height: 0.9)
-              context.fill(Path(ellipseIn: particle), with: .color(Color.coronaViolet.opacity(0.65)))
+              context.fill(Path(ellipseIn: particle), with: .color(Color.coronaPearl.opacity(0.65)))
             }
           }
-          let color = Color(red: 0.54 + 0.11 * sin(v * 4), green: 0.235, blue: 1)
-          context.stroke(strand, with: .color(color.opacity(0.16 + 0.06 * fuzz)), lineWidth: 0.53)
+          let color = Color(red: 0.67 + 0.07 * sin(v * 4), green: 0.76, blue: 0.96)
+          context.stroke(strand, with: .color(color.opacity(0.125 + 0.049 * fuzz)), lineWidth: 0.53)
           if i % 3 == 0 { filaments.addPath(strand) }
         }
         context.drawLayer { layer in
           layer.addFilter(.blur(radius: 4))
           layer.stroke(
-            filaments, with: .color(Color(red: 0.405, green: 0.09, blue: 1).opacity(0.32)),
+            filaments, with: .color(Color(red: 0.48, green: 0.59, blue: 0.81).opacity(0.23)),
             lineWidth: 2.6)
         }
       }
@@ -93,7 +101,7 @@ struct CoronaMark: View {
         path.addQuadCurve(to: point(0.974, 43), control: point(1, 35))
         path.addQuadCurve(to: point(0.54, 19), control: point(0.77, 21))
         path.addQuadCurve(to: point(0.54, 0), control: point(0.528, 11))
-        context.fill(path, with: .color(Color(red: i < 8 ? 0.737 : 0.565, green: i < 8 ? 0.60 : 0.337, blue: 1)))
+        context.fill(path, with: .color(i < 8 ? Color.coronaPearl : Color.coronaBeam))
         context.rotate(by: .degrees(22.5))
       }
     }.accessibilityHidden(true)

@@ -15,7 +15,7 @@
   color: #171820;
   padding: clamp(46px, 6svh, 85px) 0;
   color-scheme: light;
-  --tint: #42456a;
+  --tint: #36445f;
 }
 .tour > .wrap,
 .host > .wrap {
@@ -70,8 +70,8 @@ h2:lang(ru) {
   justify-self: end;
 }
 .tour-frame {
-  --tint: #bc9aff;
-  --beam: #9252ff;
+  --tint: #e5e9f4;
+  --beam: #929db5;
   --edge: #ffffff26;
   --muted: #b3b0be;
   --accent: var(--tint);
@@ -80,7 +80,7 @@ h2:lang(ru) {
   color-scheme: dark;
   display: grid;
   grid-template-columns: clamp(176px, 18%, 228px) minmax(0, 1fr);
-  background: #100f14;
+  background: #101116;
   color: var(--paper);
   height: clamp(558px, min(46vw, 65svh), 660px);
   border-radius: 20px;
@@ -198,7 +198,7 @@ h2:lang(ru) {
   color: #ffedc4;
 }
 .person2 {
-  background: #40315d;
+  background: #37445c;
   color: #e8daff;
 }
 .person3 {
@@ -416,7 +416,7 @@ h2:lang(ru) {
 .faces .avatar {
   width: 33px;
   height: 33px;
-  border: 2px solid #100f14;
+  border: 2px solid #101116;
 }
 .faces .avatar + .avatar {
   margin-left: -7px;
@@ -638,7 +638,7 @@ h2:lang(ru) {
 .sample-lobby .artwork {
   height: 188px;
   width: min(85%, 360px);
-  filter: hue-rotate(-26deg);
+  filter: hue-rotate(16deg) saturate(2.8);
 }
 .sample-lobby h3 {
   font-size: 38px;

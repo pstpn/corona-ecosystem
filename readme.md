@@ -1,0 +1,47 @@
+# <picture><source media="(prefers-color-scheme: dark)" srcset="web/assets/mark.svg"><img src="web/assets/mark-light.svg" width="32" height="32" alt=""></picture> Corona
+
+Group chat, shared files, events and calls on your own server. Corona is free and open source. One server can host several groups, each with its own members and history.
+
+**[Try the tour](https://pstpn.github.io/corona-ecosystem/#tour/en/chat)** · [Download](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Guide](https://pstpn.github.io/corona-ecosystem/#en/start) · [Русский](readme.ru.md)
+
+![A photo club’s space with channels, upcoming walks and shared files](docs/screens/spaces.jpg)
+
+## Start here
+
+| I want to… | Where to start |
+| --- | --- |
+| Join an existing group | [Open the invitation in a browser](docs/start.md#join-a-group). You don’t need a server. |
+| Install the Mac app | [Download corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), unzip it and move Corona to Applications. [Mac requirements](docs/install.md#install-the-mac-app) |
+| Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. |
+| Run a server for my group | [Use Docker Compose with HTTPS](docs/server.md#docker-compose-with-https) or [install the Linux service](docs/server.md#install-the-linux-service). |
+
+## Try a local demo
+
+[Choose a portable server](docs/install.md#run-the-portable-server) for Windows, Linux or macOS. Extract the archive and run this command in the extracted folder.
+
+```sh
+./corona -demo -open
+```
+
+On Windows, run `.\corona.exe -demo -open` in PowerShell. Choose **Explore the demo** in the browser. The sample photo club disappears when you stop the server with **Ctrl+C**.
+
+For a group you can return to on this computer, run `./start.sh` or `start.bat`. The launcher stores your data in `runtime/`. To invite people over the internet, [set up HTTPS](docs/server.md).
+
+## Inside a group
+
+Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. [Search](docs/search.md) opens a result in its original channel.
+
+The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](security.md) before choosing a host.
+
+## Build from source
+
+Go 1.26 or later embeds the web client, guide and search engine in the server executable. Run these commands from the repository root.
+
+```sh
+go build -trimpath -o corona .
+go test ./...
+```
+
+[Architecture](docs/architecture.md) · [API explorer](https://pstpn.github.io/corona-ecosystem/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](contributing.md)
+
+[Release notes](docs/release.md) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Third-party notices](docs/notice.txt)

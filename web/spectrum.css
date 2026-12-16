@@ -1,11 +1,11 @@
 /* One spectral signature for each product, inside a shared dark shell. */
 :root {
-  --violet: #bc9aff;
-  --sky: #79ccff;
-  --jade: #64e3af;
-  --rose: #ff94b1;
+  --pearl: #e5e9f4;
+  --sky: #83cfff;
+  --jade: #69e4b7;
+  --rose: #ff9daf;
   --iris: #a4afff;
-  --tone: var(--violet);
+  --tone: var(--pearl);
   --brand: var(--tone);
   --accent: var(--tone);
 }
@@ -41,7 +41,7 @@ body {
   transition: background 0.28s;
 }
 :where([data-id='spaces'], [data-nav='spaces']) {
-  --signal: var(--violet);
+  --signal: var(--pearl);
 }
 :where([data-id='chat'], [data-nav='chat']) {
   --signal: var(--sky);
@@ -86,7 +86,7 @@ body {
   color: var(--signal);
 }
 .landing .orbit {
-  filter: hue-rotate(var(--shift, 0deg));
+  filter: hue-rotate(var(--shift, 0deg)) saturate(var(--saturation, 1));
   transition: filter 0.68s var(--ease);
 }
 .landing .frontbar {
@@ -129,7 +129,7 @@ body {
 }
 .btn.primary {
   background: var(--tone);
-  color: #100f14;
+  color: #101116;
 }
 .btn.primary:hover,
 .send-btn:hover {
@@ -270,7 +270,7 @@ body:has(#rtc-window[open]) #root {
   right: max(4vw, 16px);
   bottom: calc(26px + var(--nav-bottom));
   background: #a4afff;
-  color: #160d25;
+  color: #0e1420;
   border-radius: 100px;
   padding: 12px 21px;
   display: flex;
@@ -285,8 +285,8 @@ body:has(#rtc-window[open]) #root {
   justify-content: center;
   gap: 12px;
   padding: 6px 12px;
-  border-bottom: 1px solid #352852;
-  background: #211738;
+  border-bottom: 1px solid #323f58;
+  background: #222a3c;
   color: #e5dcff;
   font-size: 0.87rem;
   font-weight: 650;
@@ -295,7 +295,7 @@ body:has(#rtc-window[open]) #root {
   min-height: 40px;
   padding-inline: 16px;
   background: var(--iris);
-  color: #170f24;
+  color: #151b27;
 }
 .tabs a.on-air:after {
   content: '';
@@ -350,7 +350,7 @@ body:has(#rtc-window[open]) #root {
   width: fit-content;
   max-width: 100%;
   padding: 0 8px 0 14px;
-  background: #1a1524;
+  background: #171d2a;
   border: 1px solid var(--border);
   border-radius: 13px;
   margin: 0 0 24px;
@@ -358,7 +358,7 @@ body:has(#rtc-window[open]) #root {
 }
 .call-picker select {
   border: 0;
-  background: #1a1524;
+  background: #171d2a;
   color: var(--paper);
   font-weight: 600;
   min-width: 130px;
@@ -408,7 +408,7 @@ body:has(#rtc-window[open]) #root {
   place-items: center;
   border-radius: 50%;
   color: var(--iris);
-  background: #2c2046;
+  background: #293247;
   flex: none;
 }
 .live-row strong {

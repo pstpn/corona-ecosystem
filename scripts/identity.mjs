@@ -1,7 +1,7 @@
 // Build the Corona radial mark and its five home screen variants.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { halo } from './mark.mjs';
+import { halo, pearl } from './mark.mjs';
 const assets = new URL('../web/assets/', import.meta.url);
 const web = new URL('../web/', import.meta.url);
 const glyphs = {
@@ -14,9 +14,17 @@ const glyphs = {
   events:
     '<rect x="38" y="40" width="24" height="22" rx="4"/><path d="M44 37v6m12-6v6m-18 5h24m-17 6h2m5 0h2"/>',
 };
-const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${halo(50, 50, 48, (i) => (i < 8 ? '#bc99ff' : '#9056ff'))}</svg>`;
-fs.writeFileSync(new URL('mark.svg', assets), mark + '\n');
-const vector = halo(54, 54, 31, '#ae83ff').replace(
+for (const [file, color] of [
+  ['mark.svg', undefined],
+  ['mark-light.svg', (i) => (i < 8 ? pearl.beam : pearl.ink)],
+]) {
+  const shape = halo(50, 50, 48, color);
+  fs.writeFileSync(
+    new URL(file, assets),
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${shape}</svg>\n`
+  );
+}
+const vector = halo(54, 54, 31).replace(
   /<path fill="([^"]*)" d="([^"]*)"\/>/g,
   '  <path android:fillColor="$1" android:pathData="$2"/>'
 );
@@ -37,13 +45,13 @@ for (const [id, glyph] of Object.entries(glyphs)) {
     38,
     (i, n) => {
       const l = (Math.sin((2 * Math.PI * i) / n + 0.25) + 1) / 2;
-      const from = ink || [127, 59, 255];
-      const to = ink ? [238, 248, 255] : [212, 181, 255];
+      const from = ink || [126, 140, 171];
+      const to = ink ? [238, 248, 255] : [242, 245, 255];
       return 'rgb(' + from.map((x, j) => Math.round(x + l * (to[j] - x))).join(',') + ')';
     },
     id === 'app' ? 0.52 : 0.6
   );
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect width="100" height="100" fill="#110f17"/>${mark}<g fill="none" stroke="#f5f0ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><rect width="100" height="100" fill="${pearl.coal}"/>${mark}<g fill="none" stroke="#f6f7fc" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`;
   for (const n of [192, 512, ...(id === 'app' ? [1024] : [])]) {
     const bin = execFileSync('rsvg-convert', ['-w', String(n), '-h', String(n)], { input: svg });
     fs.writeFileSync(new URL(id + '-' + n + '.png', assets), bin);
@@ -61,8 +69,8 @@ for (const [id, glyph] of Object.entries(glyphs)) {
     start_url: id === 'app' ? '/' : '/' + id,
     scope: '/',
     display: 'standalone',
-    background_color: '#0d0c11',
-    theme_color: '#0d0c11',
+    background_color: pearl.coal,
+    theme_color: pearl.coal,
     icons: [192, 512].map((n) => ({
       src: '/assets/' + id + '-' + n + '.png',
       sizes: n + 'x' + n,

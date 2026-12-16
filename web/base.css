@@ -13,15 +13,15 @@
 }
 :root {
   color-scheme: dark;
-  --black: #0d0c11;
-  --ground: #100f14;
-  --raised: #1b1921;
-  --light: #272431;
-  --sub: #b8b5c3;
-  --faint: #a39eaf;
-  --paper: #fbfaff;
-  --brand: #bc9aff;
-  --accent: #c7adff;
+  --black: #09090e;
+  --ground: #101116;
+  --raised: #191b22;
+  --light: #262a33;
+  --sub: #b6bac6;
+  --faint: #a0a6b5;
+  --paper: #f8f8fc;
+  --brand: #e5e9f4;
+  --accent: #dce2f2;
   --line: #ffffff1a;
   --border: #ffffff2b;
   --red: #ff9187;
@@ -38,7 +38,7 @@
 }
 * {
   box-sizing: border-box;
-  scrollbar-color: #766c8966 transparent;
+  scrollbar-color: #76819666 transparent;
   scrollbar-width: thin;
 }
 [hidden] {
@@ -81,7 +81,7 @@ h3 {
   letter-spacing: -0.018em;
 }
 ::selection {
-  background: #ac87ff60;
+  background: #b6c4df60;
   color: white;
 }
 :focus-visible {
@@ -146,7 +146,7 @@ select {
   border-radius: 11px;
   color: var(--paper);
   caret-color: var(--accent);
-  background: #100f14;
+  background: #101116;
   transition: border-color 0.2s;
   min-height: 46px;
 }
@@ -248,14 +248,14 @@ small {
 .btn.primary,
 .btn.danger {
   background: var(--brand);
-  color: #190c28;
+  color: #101622;
 }
 .btn.primary:hover {
-  background: #cfbaff;
+  background: #dce2f2;
 }
 .btn.danger {
   background: #ff998b;
-  color: #211133;
+  color: #1c2231;
 }
 .btn.danger:hover {
   background: #ffb8ac;
@@ -478,9 +478,9 @@ small {
 }
 .demo-label {
   font-size: 0.78rem;
-  color: #d8c8ff;
+  color: #dfe5f5;
   border-radius: 30px;
-  background: #af86ff17;
+  background: #c0cae017;
   line-height: 1;
   padding: 9px 13px;
   font-weight: 640;
@@ -489,7 +489,7 @@ small {
   overflow: hidden;
 }
 dialog {
-  background: #19181f;
+  background: #191b21;
   color: inherit;
   border: 1px solid var(--border);
   border-radius: 24px;
@@ -520,7 +520,7 @@ dialog > header {
   padding: 17px 17px 10px 26px;
   position: sticky;
   top: 0;
-  background: #19181f;
+  background: #191b21;
   z-index: 2;
 }
 dialog > header h2 {
@@ -608,7 +608,7 @@ legend {
 .selector .selected,
 .selector button:hover {
   color: var(--accent);
-  background: #b28fff14;
+  background: #c2cce214;
 }
 #toast {
   position: fixed;
@@ -621,7 +621,7 @@ legend {
   max-width: 92vw;
   width: max-content;
   background: #f3edff;
-  color: #190f29;
+  color: #111624;
   font-size: 0.86rem;
   font-weight: 650;
   padding: 13px 20px;
@@ -641,8 +641,8 @@ legend {
   top: calc(var(--top) + 10px);
   z-index: 4;
   font-size: 0.86rem;
-  color: #180d28;
-  background: #dac6fc;
+  color: #10151f;
+  background: #e0e6f4;
   padding: 8px 18px;
   border-radius: 22px;
 }
@@ -652,7 +652,7 @@ legend {
   min-height: var(--top);
   padding: env(safe-area-inset-top) var(--edge) 0;
   border-bottom: 1px solid var(--line);
-  background: #0d0c11fe;
+  background: #09090efe;
 }
 .top-actions {
   gap: 17px;
@@ -679,8 +679,8 @@ legend {
   color: var(--paper);
 }
 .tabs a[aria-current] {
-  background: #ad84ff17;
-  color: #c5adff;
+  background: #bdcbea17;
+  color: #c7d2ef;
 }
 .switch {
   gap: 11px;
@@ -723,8 +723,8 @@ legend {
   letter-spacing: -0.02em;
 }
 .tint-0 {
-  --tint: #c5abff;
-  --shade: #3a2658;
+  --tint: #dce3f6;
+  --shade: #2c3548;
 }
 .tint-1 {
   --tint: #96e6c2;
@@ -777,7 +777,7 @@ legend {
   min-width: 22px;
   padding: 5px 6px;
   border-radius: 30px;
-  color: #1c0c2e;
+  color: #141a25;
   background: var(--brand);
   text-align: center;
   flex-shrink: 0;

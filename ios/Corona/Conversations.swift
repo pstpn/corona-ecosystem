@@ -2,11 +2,11 @@ import SwiftUI
 import WebKit
 
 extension Color {
-  static let lagoon = Color(red: 0.47, green: 0.80, blue: 1)
-  static let fern = Color(red: 0.39, green: 0.89, blue: 0.69)
-  static let bloom = Color(red: 1, green: 0.58, blue: 0.69)
+  static let lagoon = Color(red: 0.514, green: 0.812, blue: 1)
+  static let fern = Color(red: 0.412, green: 0.894, blue: 0.718)
+  static let bloom = Color(red: 1, green: 0.616, blue: 0.686)
   static let iris = Color(red: 0.643, green: 0.686, blue: 1)
-  static let products: [Color] = [.coronaViolet, .lagoon, .fern, .bloom, .iris]
+  static let products: [Color] = [.coronaPearl, .lagoon, .fern, .bloom, .iris]
 }
 
 struct LiveRoom: Decodable, Identifiable {
@@ -129,7 +129,7 @@ struct RoomPage: UIViewRepresentable {
     view.isOpaque = false
     view.backgroundColor = UIColor(Color.coal)
     view.scrollView.isScrollEnabled = false
-    if let page = Bundle.main.url(forResource: localCopy("Call"), withExtension: "html"),
+    if let page = Bundle.main.url(forResource: "call", withExtension: "html"),
       let html = try? String(contentsOf: page, encoding: .utf8)
     {
       view.loadHTMLString(html, baseURL: URL(string: "https://room.corona.invalid/"))
@@ -250,7 +250,7 @@ struct SearchAnswer: Decodable {
     }
     var tone: Color {
       ["file": Color.fern, "message": Color.lagoon, "channel": Color.lagoon, "event": Color.bloom][
-        kind] ?? Color.coronaViolet
+        kind] ?? Color.coronaPearl
     }
   }
   let results: [Match]

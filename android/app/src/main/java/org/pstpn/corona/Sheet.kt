@@ -180,7 +180,7 @@ fun Sheet(h: Hub) {
                             Text(g.name, Modifier.weight(1f))
                             if (g.optInt("unread") > 0)
                                 Badge { Text(g.optInt("unread").toString()) }
-                            if (g.id == space.id) Text(localCopy("Current"), color = Violet)
+                            if (g.id == space.id) Text(localCopy("Current"), color = Pearl)
                         }
                     }
                     Primary(localCopy("Create space")) { h.panel("space") }
@@ -335,7 +335,7 @@ fun Sheet(h: Hub) {
                                 }
                             }
                             if (h.direct) Unit
-                            else if (p.id == space.optLong("owner")) Text(localCopy("Owner"), color = Violet)
+                            else if (p.id == space.optLong("owner")) Text(localCopy("Owner"), color = Pearl)
                             else if (h.owner || h.me.id == p.id)
                                 TextButton(onClick = { h.panel("remove", p) }) {
                                     Text(if (h.owner) localCopy("Remove") else localCopy("Leave"), color = danger)
@@ -571,4 +571,4 @@ fun Sheet(h: Hub) {
     }
 }
 
-val ColorSheet = androidx.compose.ui.graphics.Color(0xFF1B1921)
+val ColorSheet = androidx.compose.ui.graphics.Color(0xFF191B22)

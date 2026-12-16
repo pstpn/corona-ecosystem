@@ -79,7 +79,7 @@ final class CoronaUITests: XCTestCase {
     field.typeText("moonrise")
     XCTAssertTrue(
       app.descendants(matching: .any).matching(
-        NSPredicate(format: "label CONTAINS[c] 'Moonrise.jpg'")
+        NSPredicate(format: "label CONTAINS[c] 'moonrise.jpg'")
       ).firstMatch.waitForExistence(timeout: 12))
     capture("Search")
     app.buttons["Done"].firstMatch.tap()
@@ -94,6 +94,29 @@ final class CoronaUITests: XCTestCase {
     app.buttons["End call"].tap()
     XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 6))
   }
+  @MainActor func testRussianCallScreen() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    for title in ["Тестовый сервер", "Открыть демо"] {
+      let action = app.buttons[title]
+      XCTAssertTrue(action.waitForExistence(timeout: 10), title)
+      action.tap()
+    }
+    let tab = app.tabBars.buttons["Звонки"]
+    XCTAssertTrue(tab.waitForExistence(timeout: 10))
+    tab.tap()
+    let listen = app.buttons["Только слушать"]
+    XCTAssertTrue(listen.waitForExistence(timeout: 10))
+    listen.tap()
+    let leave = app.buttons["Завершить звонок"]
+    XCTAssertTrue(leave.waitForExistence(timeout: 12))
+    capture("Listen-ru")
+    leave.tap()
+    XCTAssertTrue(listen.waitForExistence(timeout: 6))
+  }
+
   @MainActor func testDemoRoundTrip() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -120,16 +143,16 @@ final class CoronaUITests: XCTestCase {
     hide.tap()
     XCTAssertFalse(hide.exists)
     app.tabBars.buttons["Drive"].tap()
-    XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 8))
     capture("Drive")
     let search = app.textFields["Find a file"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
     search.tap()
     search.typeText("Field-kit")
-    XCTAssertTrue(app.buttons["Share Field-kit.md"].waitForExistence(timeout: 4))
-    XCTAssertFalse(app.buttons["Share Moonrise.jpg"].exists)
+    XCTAssertTrue(app.buttons["Share field-kit.md"].waitForExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Share moonrise.jpg"].exists)
     app.buttons["Clear"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Share Moonrise.jpg"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 4))
     search.typeText("\n")
     app.tabBars.buttons["Events"].tap()
     XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout: 8))

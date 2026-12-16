@@ -36,7 +36,7 @@ const translations = {
   'Another Mac on this Wi-Fi': 'Другой Mac в этой сети Wi-Fi',
   'Anyone with this link can read the group calendar for one year.':
     'В течение года любой, у кого есть ссылка, сможет читать календарь группы.',
-  Violet: 'Фиолетовый',
+  Pearl: 'Жемчужный',
   'Ask for a secure invitation.': 'Попросите приглашение по HTTPS.',
   'Ask the Mac owner to turn on Wi-Fi sharing.': 'Попросите владельца Mac включить доступ по Wi-Fi.',
   'At least 10 characters': 'Не менее 10 символов',

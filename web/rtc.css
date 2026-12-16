@@ -1,14 +1,14 @@
 /* A call view shared by the browser and the local native WebRTC surfaces. */
 .rtc {
   box-sizing: border-box;
-  --ice: #c3b0ff;
+  --ice: #b4c3ff;
   --dim: #b3abbf;
   --canvas: #0b0a12;
   position: relative;
   display: flex;
   flex-direction: column;
   background: var(--canvas);
-  color: #faf9ff;
+  color: #f7f8fb;
   overflow: hidden;
   height: 100%;
   min-height: 0;
@@ -99,7 +99,7 @@
   width: 6px;
   height: 6px;
   border-radius: 20px;
-  background: #bc9aff;
+  background: #e5e9f4;
 }
 .rtc-state.is-online:before {
   background: #65ebc3;
@@ -216,7 +216,7 @@
   display: grid;
   place-items: center;
   filter: hue-rotate(var(--shift));
-  background: radial-gradient(ellipse at 50% 50%, #34245a 0%, #201733 32%, #151120 80%);
+  background: radial-gradient(ellipse at 50% 50%, #273350 0%, #192438 32%, #121822 80%);
 }
 .rtc-portrait span {
   border-radius: 100%;
@@ -228,8 +228,8 @@
   width: 2.9em;
   height: 2.9em;
   color: #fffbff;
-  background: #7854b9;
-  outline: 1px solid #d5beff66;
+  background: #485d99;
+  outline: 1px solid #c2ceff66;
   outline-offset: 9px;
   position: relative;
 }
@@ -289,7 +289,7 @@
   flex-shrink: 0;
   margin: 6px 0 42px;
   border-radius: 50%;
-  background: repeating-conic-gradient(#cab7ff 0deg 2deg, transparent 2.8deg 6deg);
+  background: repeating-conic-gradient(#b7c8ff 0deg 2deg, transparent 2.8deg 6deg);
   mask-image: radial-gradient(closest-side, transparent 50%, black 51%);
 }
 .rtc-start {
@@ -311,7 +311,7 @@
   background: #51496a;
 }
 .rtc-start button:last-child:hover {
-  background: #dacdff;
+  background: #d6defd;
 }
 .rtc button.rtc-listen {
   margin-top: 13px;
@@ -370,7 +370,7 @@
 }
 .rtc-portrait span:after {
   inset: -28%;
-  border-color: #d6b9ff64;
+  border-color: #c1cbff64;
   transform: scale(calc(1 + 0.46 * var(--level, 0)));
 }
 .rtc-speaking .rtc-label:before {
@@ -381,7 +381,7 @@
   background: #76f6c2;
 }
 .rtc-speaking {
-  outline: 2px solid #c9abff96;
+  outline: 2px solid #b3c2ff96;
   outline-offset: -2px;
 }
 @media (max-aspect-ratio: 4/5) {

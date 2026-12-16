@@ -82,10 +82,10 @@ func (s *server) seedIn(lang string) error {
 		name            string
 		who, room, mins int
 	}{
-		{"North-light.jpg", 4, 2, 67}, {"Field-kit.md", 3, 2, 52}, {"Moonrise.jpg", 1, 1, 43}} {
+		{"north-light.jpg", 4, 2, 67}, {"field-kit.md", 3, 2, 52}, {"moonrise.jpg", 1, 1, 43}} {
 		sourceName := sample.name
-		if lang == "ru" && sourceName == "Field-kit.md" {
-			sourceName = "Field-kit.ru.md"
+		if lang == "ru" && sourceName == "field-kit.md" {
+			sourceName = "field-kit.ru.md"
 		}
 		data, e := samples.ReadFile("samples/" + sourceName)
 		if e != nil {
