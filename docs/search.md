@@ -10,7 +10,9 @@ After three characters you can match the start of a word. Search treats Russian 
 
 ## Include related words
 
-**Related matches** includes likely typos and terms that often appear together in this group. Turn it off when you know the exact words. Small groups may have too little text for suggestions.
+**Related matches** can correct a typo or a word entered on the wrong keyboard layout. Try `gjtpl` to find `поезд`. It also suggests terms that occur together in the group. Turn it off for direct matches only.
+
+If the host has enabled [multilingual search](index.md), you can also find a message by describing it in another language.
 
 ## Search inside files
 

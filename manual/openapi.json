@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Corona HTTP API",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "One server per origin. All timestamps are Unix milliseconds. Use a session cookie in the browser or a bearer token in native applications.",
     "license": {
       "name": "Apache-2.0",
@@ -920,10 +920,10 @@
         ],
         "operationId": "search",
         "summary": "Search a space",
-        "description": "Search the current space with its Rust index. Enable related results to include similar terms.",
+        "description": "Search the current space with its Rust index. Enable related results for spelling, keyboard layout, local term relationships and optional multilingual matches.",
         "x-ru": {
           "summary": "Поиск в группе",
-          "description": "Ищет по индексу группы на Rust. Параметр related включает похожие результаты."
+          "description": "Ищет по индексу группы на Rust. Параметр related учитывает опечатки, раскладку и связи между словами. Если на сервере настроен поиск по смыслу, он также находит тексты на другом языке."
         },
         "x-source": "search.go",
         "parameters": [
@@ -4172,10 +4172,10 @@
         ],
         "operationId": "call",
         "summary": "Exchange call signals",
-        "description": "Join with a device ID. Subsequent actions need the returned peer and key. Poll from the last processed sequence.",
+        "description": "Join with a device ID. Set splitVideo on join to negotiate separate camera and screen tracks with compatible peers. Send the returned peer and key on later calls. Poll from the last processed sequence.",
         "x-ru": {
           "summary": "Сигнализация звонка",
-          "description": "При входе передайте device. Для следующих действий нужны полученные peer и key. Укажите номер последнего обработанного сигнала в after."
+          "description": "При входе передайте device. Укажите splitVideo: true, если клиент поддерживает отдельные потоки камеры и экрана. В следующих запросах передавайте полученные peer и key. В after укажите номер последнего обработанного сигнала."
         },
         "x-source": "calls.go",
         "parameters": [
@@ -4449,6 +4449,9 @@
                   },
                   "screen": {
                     "type": "boolean"
+                  },
+                  "splitVideo": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -4460,7 +4463,8 @@
                 "device": "browser-demo",
                 "mic": true,
                 "camera": false,
-                "screen": false
+                "screen": false,
+                "splitVideo": true
               }
             }
           }
@@ -5833,7 +5837,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "__Host-corona",
-        "description": "HTTPS browser session. Loopback uses corona_session and demo mode uses corona_demo."
+        "description": "HTTPS browser session. Loopback uses corona_session, private SSH tunnels use corona_tunnel and demo mode uses corona_demo."
       },
       "Connector": {
         "type": "http",
@@ -5946,6 +5950,9 @@
           "localDesktop": {
             "type": "boolean"
           },
+          "privateTunnel": {
+            "type": "boolean"
+          },
           "wifi": {
             "type": "boolean"
           },
@@ -5970,6 +5977,7 @@
           "demo",
           "publicURL",
           "localDesktop",
+          "privateTunnel",
           "wifi",
           "localTest",
           "needsSetup",
@@ -6489,6 +6497,15 @@
               },
               "limited": {
                 "type": "boolean"
+              },
+              "vectors": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "indexing",
+                  "ready",
+                  "unavailable"
+                ]
               }
             },
             "required": [
@@ -6497,7 +6514,8 @@
               "sets",
               "source",
               "cached",
-              "limited"
+              "limited",
+              "vectors"
             ]
           }
         },
@@ -6530,6 +6548,9 @@
           },
           "screen": {
             "type": "boolean"
+          },
+          "splitVideo": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6538,7 +6559,8 @@
           "user",
           "mic",
           "camera",
-          "screen"
+          "screen",
+          "splitVideo"
         ]
       },
       "Roster": {

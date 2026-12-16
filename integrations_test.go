@@ -163,3 +163,19 @@ func TestSignedGitHub(t *testing.T) {
 		t.Fatal("revoked webhook was accepted")
 	}
 }
+
+func TestCheckConnectionLink(t *testing.T) {
+	_, h := fixture(t)
+	service := httptest.NewServer(h)
+	defer service.Close()
+	for _, path := range []string{"/readyz", "/healthz"} {
+		if err := checkReady([]string{service.URL + path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, endpoint := range []string{"/", "/readyz?private=1", "/readyz#code", "/docs"} {
+		if err := checkReady([]string{service.URL + endpoint}); err == nil {
+			t.Fatal("bad probe accepted")
+		}
+	}
+}

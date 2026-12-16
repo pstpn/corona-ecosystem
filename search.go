@@ -24,6 +24,9 @@ var lens []byte
 // Each space has an isolated module. Only one copy of the instructions is
 // compiled. A content change invalidates that space before the next search.
 type searchPool struct {
+	encode   encoder
+	life     context.Context
+	stop     context.CancelFunc
 	mu       sync.Mutex
 	epochs   sync.Map
 	runtime  wazero.Runtime
@@ -59,6 +62,7 @@ type catalog struct {
 	revision uint64
 	source   string
 	cropped  bool
+	vectors  *vectorIndex
 }
 
 func (p *searchPool) generation(sid int64) *atomic.Uint64 {
@@ -73,6 +77,9 @@ func (p *searchPool) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true
+	if p.stop != nil {
+		p.stop()
+	}
 	if p.runtime != nil {
 		_ = p.runtime.Close(context.Background())
 		p.runtime = nil
@@ -89,6 +96,7 @@ func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(
 		return nil, nil, context.Canceled
 	}
 	if p.spaces == nil {
+		p.life, p.stop = context.WithCancel(context.Background())
 		p.spaces = map[int64]*searchSlot{}
 		p.building = make(chan struct{}, 2)
 	}
@@ -107,6 +115,7 @@ func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(
 				return nil, nil, fail(503, "Search is busy. Try again shortly.")
 			}
 			if oldest.item != nil {
+				oldest.item.vectors.stop()
 				_ = oldest.item.module.Close(context.Background())
 			}
 			delete(p.spaces, victim)
@@ -312,7 +321,10 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 			return nil, ctx.Err()
 		case p.building <- struct{}{}:
 		}
+		var previous *vectorIndex
 		if item != nil {
+			previous = item.vectors
+			previous.stop()
 			_ = item.module.Close(context.Background())
 			slot.item = nil
 		}
@@ -320,6 +332,9 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 		<-p.building
 		if err != nil {
 			return nil, err
+		}
+		if p.encode != nil {
+			item.vectors = newVectorIndex(item.records, previous)
 		}
 		slot.item = item
 	}
@@ -336,16 +351,31 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 	if count > 48 {
 		return nil, fmt.Errorf("invalid response from search module")
 	}
-	hits := make([]record, 0, count)
+	ranking := make([]rankedRow, 0, count)
+	seen := map[int]bool{}
 	for n := uint32(0); n < count; n++ {
 		row, exact, score, cos := read(), read(), read(), read()
 		if int(row) >= len(item.records) {
 			return nil, fmt.Errorf("invalid result index")
 		}
-		r := item.records[row]
-		r.Score = float64(score) / 10000
-		r.Related = exact == 0
-		r.Cosine = float64(cos) / 10000
+		if item.vectors != nil {
+			seen[int(row)] = true
+		}
+		ranking = append(ranking, rankedRow{index: int(row), direct: int(exact), score: float64(score) / 10000, cosine: float64(cos) / 10000})
+	}
+	vectorState := "off"
+	if related != 0 && item.vectors != nil {
+		var extra []rankedRow
+		extra, vectorState = item.related(ctx, p, query, kind, seen)
+		ranking = combineRanks(query, ranking, extra)
+		matched += uint32(len(ranking)) - count
+	}
+	hits := make([]record, 0, len(ranking))
+	for _, row := range ranking {
+		r := item.records[row.index]
+		r.Related = row.direct == 0
+		r.Score = row.score
+		r.Cosine = row.cosine
 		if r.text != "" {
 			r.Detail = excerpt(r.text, query)
 		} else {
@@ -356,7 +386,7 @@ func (s *server) queryCatalog(ctx context.Context, sid int64, query string, kind
 	if rev != stamp.Load() {
 		return nil, fail(409, "Content changed. Search again.")
 	}
-	return obj{"results": hits, "total": matched, "documents": len(item.records), "coverage": obj{"shards": total, "probed": probes, "sets": sets, "source": item.source, "cached": hot, "limited": item.cropped}}, nil
+	return obj{"results": hits, "total": matched, "documents": len(item.records), "coverage": obj{"shards": total, "probed": probes, "sets": sets, "source": item.source, "cached": hot, "limited": item.cropped, "vectors": vectorState}}, nil
 }
 
 func (s *server) search(c request) error {

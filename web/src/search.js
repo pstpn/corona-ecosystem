@@ -30,6 +30,7 @@ function openLens() {
   let kind = 'all',
     turn = 0,
     timer,
+    controller,
     hits = [];
   const output = $('.lens-meta output', modal);
   const current = () => modal.open && list.isConnected && S.sid === sid;
@@ -79,8 +80,9 @@ function openLens() {
       : blank('search', tr('No matches'), tr('Try fewer words or choose another category.'));
     list.scrollTop = 0;
   }
-  function search() {
+  function search(attempt = 0) {
     clearTimeout(timer);
+    controller?.abort();
     const seq = ++turn,
       query = input.value.trim();
     output.textContent = '';
@@ -93,30 +95,62 @@ function openLens() {
         .join('')}</div>`;
       return;
     }
-    hits = [];
-    list.replaceChildren();
-    notice.textContent = tr('Searching…');
-    timer = setTimeout(async () => {
-      if (!current() || turn !== seq) return;
-      try {
-        const data = await post(base() + '/search', { query, kind, related: related.checked });
+    if (!attempt) {
+      hits = [];
+      list.replaceChildren();
+      notice.textContent = tr('Searching…');
+    }
+    timer = setTimeout(
+      async () => {
         if (!current() || turn !== seq) return;
-        hits = data.results;
-        notice.textContent =
-          (data.total > hits.length
-            ? tr('First') + ' ' + hits.length + (lang === 'ru' ? ' из ' : ' of ')
-            : '') + number(data.total, 'match', 'matches');
-        const c = data.coverage;
-        output.textContent = `${data.documents} ${lang === 'ru' ? 'записей' : 'items'} · ${c.probed} ${lang === 'ru' ? 'из' : 'of'} ${c.shards} ${lang === 'ru' ? 'шардов' : 'shards'} · ${(data.elapsedMicros / 1000).toFixed(1)} ${tr('ms on the server.')} ${c.source === 'phrases' ? tr('The host provided a phrase set.') : tr('Term groups come from the content of this space.')}${c.limited ? ' ' + tr('Index capacity reached. Older items may be missing.') : ''}`;
-        if (c.limited) notice.textContent += lang === 'ru' ? ' · часть индекса' : ' · partial index';
-        render();
-      } catch (error) {
-        if (current() && turn === seq) notice.textContent = error.message;
-      }
-    }, 156);
+        try {
+          controller = new AbortController();
+          const data = await api(
+            base() + '/search',
+            'POST',
+            { query, kind, related: related.checked },
+            { signal: controller.signal }
+          );
+          if (!current() || turn !== seq) return;
+          hits = data.results;
+          notice.textContent =
+            (data.total > hits.length
+              ? tr('First') + ' ' + hits.length + (lang === 'ru' ? ' из ' : ' of ')
+              : '') + number(data.total, 'match', 'matches');
+          const c = data.coverage;
+          output.textContent = `${data.documents} ${lang === 'ru' ? 'записей' : 'items'} · ${c.probed} ${lang === 'ru' ? 'из' : 'of'} ${c.shards} ${lang === 'ru' ? 'шардов' : 'shards'} · ${(data.elapsedMicros / 1000).toFixed(1)} ${tr('ms on the server.')} ${c.source === 'phrases' ? tr('The host provided a phrase set.') : tr('Term groups come from the content of this space.')}${c.limited ? ' ' + tr('Index capacity reached. Older items may be missing.') : ''}`;
+          if (c.limited) notice.textContent += lang === 'ru' ? ' · часть индекса' : ' · partial index';
+          if (c.vectors === 'indexing' && attempt < 5) {
+            if (!hits.length) notice.textContent = tr('Indexing related results…');
+            timer = setTimeout(
+              () => {
+                if (current() && turn === seq && document.activeElement === input) search(attempt + 1);
+              },
+              400 * (attempt + 1)
+            );
+          }
+          if (c.vectors === 'ready')
+            output.textContent += ' ' + tr('Multilingual search is available on this server.');
+          if (c.vectors === 'unavailable')
+            output.textContent += ' ' + tr('Only word matches are available right now.');
+          render();
+        } catch (error) {
+          if (current() && turn === seq) notice.textContent = error.message;
+        }
+      },
+      attempt ? 0 : 95
+    );
   }
-  input.oninput = search;
-  related.onchange = search;
+  modal.addEventListener(
+    'close',
+    () => {
+      clearTimeout(timer);
+      controller?.abort();
+    },
+    { once: true }
+  );
+  input.oninput = () => search();
+  related.onchange = () => search();
   input.focus();
   $('.lens-filters', modal).onclick = (e) => {
     const btn = e.target.closest('button[data-kind]');

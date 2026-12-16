@@ -465,7 +465,8 @@ async function invite() {
   );
   const view = $('.delivery', modal);
   const alive = () => view.isConnected && S.sid === sid;
-  const local = !shareOrigin();
+  const tunnel = S.info.privateTunnel && loopback(location.hostname);
+  const local = !tunnel && !shareOrigin();
   try {
     if (S.info.demo) {
       view.innerHTML = `<p>${tr('Invites work in your own space.')}</p>${button('close', tr('Got it'), 'check', 'primary')}`;
@@ -498,7 +499,9 @@ async function invite() {
     const result = await post(base() + '/invites');
     if (!alive()) return;
     const full = result.nearby || (result.image && S.nearby ? S.nearby + '#' + result.invite : '');
-    const link = local ? result.mac || full : new URL('/join#' + result.invite, shareOrigin()).href;
+    const link = local
+      ? result.mac || full
+      : new URL('/join#' + result.invite, tunnel ? location.origin : shareOrigin()).href;
     if (!link || (local && !link.startsWith('corona://')))
       throw Error(tr('Wi-Fi sharing stopped. Reopen Invite.'));
     const code = result.mac || full;
@@ -527,7 +530,7 @@ async function invite() {
       view.innerHTML = `
        ${phone ? pairingCard(result.image) : `<div class="share-art">${icon(local ? 'computer' : 'link', 35)}</div>`}
        <strong>${phone ? tr('Scan in Corona') : local ? tr('Another Mac on this Wi-Fi') : tr('Share an invite link')}</strong>
-       <p>${phone ? tr('Use the same Wi-Fi.') : tr('One use · Shares group history')}</p>
+       <p>${phone ? tr('Use the same Wi-Fi.') : tunnel ? tr('Open this link through the same SSH tunnel. The new member can read group history.') : tr('One use · Shares group history')}</p>
        <div class="invite-commands">
         <button type="button" class="btn primary copy-invitation">${icon('copy', 18)}${tr('Copy invite')}</button>
         ${!phone && local && code ? `<button type="button" class="save-invite" title="${tr('Save invite file')}" aria-label="${tr('Save invite file')}">${icon('download', 20)}</button>` : ''}

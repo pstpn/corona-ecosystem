@@ -22,6 +22,14 @@ Create `search/SPACE_ID.txt` in the data directory. Replace `SPACE_ID` with the 
 
 The server reads up to 512 KiB. It needs no external model or stored query history.
 
+## Search across languages
+
+By default, the index runs entirely inside the server. An operator can add a [local multilingual encoder](https://github.com/pstpn/corona-ecosystem/blob/main/docs/encoder.md) on Linux. With **Related matches** on, a query in one language can find a message written in another.
+
+Corona keeps matches for all the words first. It can add up to five suggestions from the first 1,024 messages, files and events ordered by date, newest first. The encoder reads the first 1,024 bytes of each entry. It uses no text from other spaces.
+
+The first related search starts indexing in the background. Word search still works while the model loads or if the encoder is unavailable.
+
 ## Know the limits
 
 | Resource | Limit |

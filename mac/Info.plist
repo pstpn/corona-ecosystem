@@ -5,9 +5,9 @@
  <key>CFBundleName</key><string>Corona</string>
  <key>CFBundleIconFile</key><string>Corona</string>
  <key>CFBundleIdentifier</key><string>org.pstpn.corona.host</string>
- <key>CFBundleVersion</key><string>6</string>
+ <key>CFBundleVersion</key><string>7</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
- <key>CFBundleShortVersionString</key><string>0.6.0</string>
+ <key>CFBundleShortVersionString</key><string>0.7.0</string>
  <key>CFBundleExecutable</key><string>Corona</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>NSHighResolutionCapable</key><true/>

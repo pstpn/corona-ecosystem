@@ -54,6 +54,8 @@ The response includes the matches, shard coverage and elapsed time. If a simulta
 
 Send actions to `/spaces/{space}/rooms/{room}/call`. Join with a per-attempt `device` ID and the three media flags. Keep the returned `peer` and `key` private.
 
+Set `splitVideo: true` at join if the client supports separate displays. When both peers advertise it, negotiate audio, camera and screen in that order. Otherwise use audio and one video track.
+
 | Action | Send with the peer and key |
 | --- | --- |
 | `poll` | Roster `version` and highest processed sequence `after`, starting at zero |

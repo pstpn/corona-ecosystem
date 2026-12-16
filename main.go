@@ -34,7 +34,7 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.6.0"
+const version = "0.7.0"
 const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
@@ -52,6 +52,7 @@ type server struct {
 	demo         bool
 	secure       bool
 	loopbackOnly bool
+	tunnel       bool
 	pairCode     string
 	setup        string
 	publicURL    string
@@ -370,8 +371,9 @@ func main() {
 			return
 		}
 	}
+	vectorSocket := flag.String("vector-socket", os.Getenv("CORONA_VECTOR_SOCKET"), "Optional private Unix socket for local multilingual search")
 	publicURL := flag.String("public-url", os.Getenv("CORONA_PUBLIC_URL"), "Canonical HTTPS origin for shared links")
-	listen := flag.String("listen", "127.0.0.1:7474", "HTTP listen address")
+	listen := flag.String("listen", "127.0.0.1:7474", "HTTP listen address or unix:/absolute/path for a private SSH tunnel")
 	dir := flag.String("data", "runtime", "Persistent data folder")
 	demo := flag.Bool("demo", false, "Disposable sample group for loopback only")
 	demoLanguage := flag.String("demo-lang", "en", "Sample messages and events in demo mode (en or ru)")
@@ -395,7 +397,7 @@ func main() {
 
   corona [flags]      Start the server
   corona -demo -open  Try a temporary group on this computer
-  corona check [URL]  Test readiness
+  corona check [URL]  Test readiness and print the connection link
   corona manual       Write the offline guide to stdout
   corona openapi      Write the OpenAPI specification to stdout
   corona mcp          Run the read-only stdio connector
@@ -416,11 +418,22 @@ Server flags
 		}
 		return
 	}
-	host, _, err := net.SplitHostPort(*listen)
-	if err != nil {
-		log.Fatal(err)
+	socket, tunnel := strings.CutPrefix(*listen, "unix:")
+	local := tunnel
+	if tunnel {
+		if *demo || *proxy || *cert != "" || *key != "" || *launch || *publicURL != "" || *nearbyAddr != "" || *relayIP != "" {
+			log.Fatal("Private sockets cannot be combined with demo, proxy, TLS, a public URL, local sharing or automatic browser launch.")
+		}
+		if err := privateDir(socket); err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		host, _, err := net.SplitHostPort(*listen)
+		if err != nil {
+			log.Fatal(err)
+		}
+		local = host == "localhost" || net.ParseIP(host).IsLoopback()
 	}
-	local := host == "localhost" || net.ParseIP(host).IsLoopback()
 	if *demo && *demoLanguage != "en" && *demoLanguage != "ru" {
 		log.Fatal("Choose en or ru for -demo-lang.")
 	}
@@ -448,6 +461,12 @@ Server flags
 	}
 	defer closeResource(s.db)
 	defer s.searches.close()
+	if *vectorSocket != "" {
+		if !filepath.IsAbs(*vectorSocket) {
+			log.Fatal("Use an absolute path for the vector socket.")
+		}
+		s.searches.encode = localEncoder(*vectorSocket)
+	}
 	s.ice, err = readICE(os.Getenv("CORONA_ICE_SERVERS"))
 	if err != nil {
 		log.Fatal(err)
@@ -457,6 +476,7 @@ Server flags
 		log.Fatal(err)
 	}
 	s.demo = *demo
+	s.tunnel = tunnel
 	s.loopbackOnly = local && !*proxy && *cert == ""
 	s.secure = *cert != "" || *proxy
 	if *nearbyAddr != "" && !*skipLocalRelay && *relayIP == "" && len(s.ice) == 0 {
@@ -499,7 +519,7 @@ Server flags
 			log.Fatal(err)
 		}
 	}
-	if !local || s.secure {
+	if !local || s.secure || tunnel {
 		var count int
 		if err := s.db.QueryRow("SELECT count(*) FROM users").Scan(&count); err != nil {
 			log.Fatal(err)
@@ -531,7 +551,7 @@ Server flags
 		}
 		s.pairCode = link.code
 	}
-	if s.loopbackOnly && !s.demo {
+	if s.loopbackOnly && !s.demo && !tunnel {
 		s.desk, err = newLocalDesk(*connections, *wifiInterface, os.Getenv("CORONA_CONTROL"), *skipLocalRelay)
 		if err != nil {
 			log.Fatal(err)
@@ -542,7 +562,12 @@ Server flags
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h := &http.Server{Addr: *listen, Handler: s.routes(), ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 70 * time.Second, MaxHeaderBytes: 32768}
-	listener, err := net.Listen("tcp", *listen)
+	var listener net.Listener
+	if tunnel {
+		listener, err = privateListener(socket)
+	} else {
+		listener, err = net.Listen("tcp", *listen)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -555,7 +580,18 @@ Server flags
 	if *cert != "" {
 		scheme = "https"
 	}
-	fmt.Printf("Corona %s at %s://%s\n", version, scheme, listener.Addr())
+	if tunnel {
+		fmt.Printf("Corona %s on a private socket\n", version)
+		fmt.Printf("SSH forwarding: -L 127.0.0.1:17474:%s\n", socket)
+		fmt.Println("Connect after forwarding: http://127.0.0.1:17474/")
+	} else {
+		fmt.Printf("Corona %s at %s://%s\n", version, scheme, listener.Addr())
+	}
+	if s.publicURL != "" {
+		fmt.Println("Connect:", s.publicURL+"/")
+	} else if *proxy {
+		fmt.Println("Set CORONA_PUBLIC_URL to show the HTTPS connection link.")
+	}
 	if *launch && local && !*proxy && *cert == "" {
 		go launchBrowser(scheme + "://" + listener.Addr().String())
 	}

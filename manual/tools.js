@@ -3,7 +3,7 @@ const sourceRoot = 'https://github.com/pstpn/corona-ecosystem';
 const sectionIds = {
   start: ['join', 'demo', 'host', 'shortcuts'],
   install: ['browser', 'mac', 'mobile', 'portable', 'verify'],
-  host: ['prepare', 'compose', 'systemd', 'proxy', 'first', 'operations'],
+  host: ['private', 'prepare', 'compose', 'systemd', 'proxy', 'first', 'operations'],
   structure: ['entry', 'message', 'disk', 'database', 'memory', 'media', 'services', 'capacity'],
   connect: ['calendar', 'github', 'access', 'mcp', 'tools', 'revoke'],
   spaces: ['switch', 'invite', 'direct', 'members'],
@@ -14,7 +14,7 @@ const sectionIds = {
   search: ['matches', 'related', 'files', 'guide'],
   account: ['profile', 'alerts', 'devices', 'password'],
   relay: ['routes', 'relay', 'external', 'budgets', 'adapt'],
-  index: ['index', 'routing', 'phrases', 'limits'],
+  index: ['index', 'routing', 'phrases', 'languages', 'limits'],
   data: ['invite', 'wifi', 'network', 'export', 'backups', 'restore', 'mac'],
   protocol: [
     'status',

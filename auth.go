@@ -74,6 +74,9 @@ func (s *server) cookieName() string {
 	if s.demo {
 		return "corona_demo"
 	}
+	if s.tunnel {
+		return "corona_tunnel"
+	}
 	if s.secure {
 		return "__Host-corona"
 	}
@@ -134,7 +137,7 @@ func (s *server) status(c request) error {
 	if s.demo && c.r.TLS == nil && c.r.Header.Get("X-Corona-Client") == "native" {
 		localTest = s.nearbyCode()
 	}
-	return send(c.w, obj{"name": "Corona", "publicURL": s.publicURL, "localDesktop": s.desk != nil && c.r.TLS == nil, "wifi": s.nearbyCode() != "" && c.r.TLS == nil, "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
+	return send(c.w, obj{"name": "Corona", "publicURL": s.publicURL, "privateTunnel": s.tunnel, "localDesktop": s.desk != nil && c.r.TLS == nil, "wifi": s.nearbyCode() != "" && c.r.TLS == nil, "signedIn": loginErr == nil, "localTest": localTest, "version": version, "demo": s.demo, "needsSetup": !ready, "setupCodeRequired": !ready && s.setup != "", "maxUpload": maxUpload})
 }
 
 type credentials struct{ Name, Handle, Password, Invite, Space, Setup string }

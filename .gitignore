@@ -76,3 +76,9 @@ __pycache__/
 .ruff_cache/
 *.jsonl
 !bench/example.jsonl
+
+# Optional local encoder
+*.onnx
+*.sock
+minilm.json
+e5.json

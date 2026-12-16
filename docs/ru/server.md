@@ -1,8 +1,41 @@
 # Запуск сервера
 
-Для нового сайта с HTTPS подойдёт **Docker Compose**. Если хотите установить готовую программу на Linux без сборки, выберите **systemd**. Достаточно одного способа. Для работы на одном компьютере можно просто [запустить сервер из архива](install.md).
+Для закрытого теста подойдёт SSH. Если хотите пригласить друзей по ссылке, настройте HTTPS с помощью Docker Compose или запустите службу в Linux за обратным прокси. На одном компьютере можно [запустить сервер из архива](install.md).
 
-## Что понадобится
+## Закрытый тест через SSH
+
+Подключитесь к серверу с Linux. В примере используется процессор x86-64 и новая папка. Для Arm замените `amd64` на `arm64` во всех командах.
+
+```sh
+ssh your-server
+```
+
+```sh
+mkdir -m 700 ~/corona-test
+cd ~/corona-test
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0/corona-linux-amd64.zip
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0/sha256sums.txt
+sha256sum --check --ignore-missing sha256sums.txt
+```
+
+Убедитесь, что рядом с именем архива стоит `OK`. Распакуйте архив и запустите программу от имени своего пользователя.
+
+```sh
+unzip -q corona-linux-amd64.zip
+./corona-linux-amd64/corona -listen "unix:$PWD/http.sock" -data ./data
+```
+
+Оставьте терминал открытым. Corona покажет код настройки и параметр `-L` для SSH. Во **втором терминале на своём компьютере** выполните команду ниже. Подставьте значение `-L` из первого терминала и адрес своего сервера.
+
+```sh
+ssh -N -L 127.0.0.1:17474:/home/you/corona-test/http.sock your-server
+```
+
+Откройте [Corona](http://127.0.0.1:17474/start) на компьютере. Введите код из первого терминала и придумайте пароль. Для входа нужен доступ к туннелю. Открывать порт в интернете не требуется.
+
+Для остановки нажмите **Ctrl+C** в каждом терминале. Сохраните папку `data`, чтобы вернуться к группе в следующий раз.
+
+## Что понадобится для доступа через интернет
 
 - Домен, которым вы управляете. В примерах замените `chat.example.org` своим адресом.
 - Запись A в DNS с публичным IPv4-адресом сервера. Добавляйте запись AAAA, только если сервер принимает подключения по IPv6.
@@ -15,14 +48,15 @@
 Установите на сервер Git и [Docker Engine с Compose](https://docs.docker.com/engine/install/). Откройте терминал и выполните команды ниже. При первом запуске Docker соберёт Corona из исходного кода выбранной версии.
 
 ```sh
-git clone --branch v0.6.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git
+git clone --branch v0.7.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git
 cd corona-ecosystem
 printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
 docker compose up -d --build --wait
+docker compose exec -T corona /corona check
 docker compose logs --tail=20 corona
 ```
 
-Запросы из интернета принимает Caddy. Он передаёт их Corona по внутренней сети Docker. При обновлении сохраните том `workspace` и имя папки проекта. Дальше переходите к разделу **Первый аккаунт**.
+В строке **Connect** появится ссылка на сервер. При первом запуске Caddy может понадобиться ещё минута на получение сертификата. Запросы к серверу группы проходят через Caddy по внутренней сети Docker. При обновлении сохраните том `workspace` и имя папки проекта. Дальше переходите к разделу **Первый аккаунт**.
 
 ## Установка службы в Linux
 
@@ -46,7 +80,10 @@ chat.example.org {
 
 ```sh
 sudo systemctl reload caddy
+corona check https://chat.example.org/readyz
 ```
+
+Вторая проверка обращается к серверу по HTTPS. Откройте ссылку из строки **Connect** в браузере или вставьте адрес в приложение. Чтобы адрес появлялся в журнале при каждом запуске, добавьте `CORONA_PUBLIC_URL=https://chat.example.org` в `/etc/corona/server.env` и перезапустите Corona.
 
 ## Если у вас уже есть обратный прокси
 
@@ -56,6 +93,7 @@ sudo systemctl reload caddy
 
 ```sh
 docker compose -f compose.origin.yaml up -d --build --wait
+docker compose -f compose.origin.yaml exec -T corona /corona check
 docker compose -f compose.origin.yaml logs --tail=20 corona
 ```
 

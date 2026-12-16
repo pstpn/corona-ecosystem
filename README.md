@@ -13,6 +13,7 @@ Group chat, shared files, events and calls on your own server. Corona is free an
 | Join an existing group | [Open the invitation in a browser](docs/start.md#join-a-group). You don’t need a server. |
 | Install the Mac app | [Download corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), unzip it and move Corona to Applications. [Mac requirements](docs/install.md#install-the-mac-app) |
 | Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. |
+| Try a private Linux server | [Connect over SSH](docs/server.md#try-a-private-server-over-ssh) with the prebuilt binary. |
 | Run a server for my group | [Use Docker Compose with HTTPS](docs/server.md#docker-compose-with-https) or [install the Linux service](docs/server.md#install-the-linux-service). |
 
 ## Try a local demo
@@ -29,7 +30,7 @@ For a group you can return to on this computer, run `./start.sh` or `start.bat`.
 
 ## Inside a group
 
-Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. [Search](docs/search.md) opens a result in its original channel.
+Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. Compare two shared screens while you can still see the presenters. [Search](docs/search.md) opens a result in its original channel.
 
 The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](SECURITY.md) before choosing a host.
 

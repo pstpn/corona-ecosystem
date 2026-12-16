@@ -22,7 +22,14 @@ function indexRows(engine, lines) {
     return {
       hits,
       total: read(2),
-      coverage: { shards: read(0), probed: read(1), sets: read(4), source: 'content', limited: false },
+      coverage: {
+        shards: read(0),
+        probed: read(1),
+        sets: read(4),
+        source: 'content',
+        limited: false,
+        vectors: 'off',
+      },
     };
   };
 }

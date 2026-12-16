@@ -26,7 +26,8 @@ const spec = {
         type: 'apiKey',
         in: 'cookie',
         name: '__Host-corona',
-        description: 'HTTPS browser session. Loopback uses corona_session and demo mode uses corona_demo.',
+        description:
+          'HTTPS browser session. Loopback uses corona_session, private SSH tunnels use corona_tunnel and demo mode uses corona_demo.',
       },
       Connector: {
         type: 'http',
@@ -92,6 +93,7 @@ const meta = schema(
     demo: bool,
     publicURL: str,
     localDesktop: bool,
+    privateTunnel: bool,
     wifi: bool,
     localTest: str,
     needsSetup: bool,
@@ -190,12 +192,23 @@ const result = schema(
       documents: int,
       total: int,
       elapsedMicros: int,
-      coverage: obj({ shards: int, probed: int, sets: int, source: str, cached: bool, limited: bool }),
+      coverage: obj({
+        shards: int,
+        probed: int,
+        sets: int,
+        source: str,
+        cached: bool,
+        limited: bool,
+        vectors: opts('off', 'indexing', 'ready', 'unavailable'),
+      }),
     },
     ['results', 'documents', 'total', 'coverage']
   )
 );
-const peer = schema('Peer', obj({ id: str, name: str, user: id, mic: bool, camera: bool, screen: bool }));
+const peer = schema(
+  'Peer',
+  obj({ id: str, name: str, user: id, mic: bool, camera: bool, screen: bool, splitVideo: bool })
+);
 const roster = schema(
   'Roster',
   obj({
@@ -423,8 +436,8 @@ post(
   'search',
   'Search a space',
   'Поиск в группе',
-  'Search the current space with its Rust index. Enable related results to include similar terms.',
-  'Ищет по индексу группы на Rust. Параметр related включает похожие результаты.',
+  'Search the current space with its Rust index. Enable related results for spelling, keyboard layout, local term relationships and optional multilingual matches.',
+  'Ищет по индексу группы на Rust. Параметр related учитывает опечатки, раскладку и связи между словами. Если на сервере настроен поиск по смыслу, он также находит тексты на другом языке.',
   'search.go',
   result,
   body(
@@ -818,6 +831,7 @@ const signal = obj(
     mic: bool,
     camera: bool,
     screen: bool,
+    splitVideo: bool,
   },
   ['action']
 );
@@ -846,13 +860,13 @@ post(
   'call',
   'Exchange call signals',
   'Сигнализация звонка',
-  'Join with a device ID. Subsequent actions need the returned peer and key. Poll from the last processed sequence.',
-  'При входе передайте device. Для следующих действий нужны полученные peer и key. Укажите номер последнего обработанного сигнала в after.',
+  'Join with a device ID. Set splitVideo on join to negotiate separate camera and screen tracks with compatible peers. Send the returned peer and key on later calls. Poll from the last processed sequence.',
+  'При входе передайте device. Укажите splitVideo: true, если клиент поддерживает отдельные потоки камеры и экрана. В следующих запросах передавайте полученные peer и key. В after укажите номер последнего обработанного сигнала.',
   calls,
   callReply,
   body(
     signal,
-    { action: 'join', device: 'browser-demo', mic: true, camera: false, screen: false },
+    { action: 'join', device: 'browser-demo', mic: true, camera: false, screen: false, splitVideo: true },
     { errors: [409, 410, 429] }
   )
 );

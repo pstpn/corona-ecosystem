@@ -32,13 +32,13 @@ The [interactive table reference](https://ecorona.space/#en/structure/database/m
 
 ## Search and temporary state
 
-The server runs the [Rust search module](index.md) in WebAssembly through wazero. Each group has an isolated index. Up to four can be cached and two built at once. Content changes invalidate that group’s index. Search rebuilds it on demand.
+The server runs the [Rust search module](index.md) in WebAssembly through wazero. Each group has an isolated index. Up to four can be cached and two built at once. Content changes invalidate that group’s index. Search rebuilds it on demand. With [multilingual search](index.md) enabled, Corona also keeps vectors for recent content in that same group’s memory cache. Text reaches the local encoder through a private Unix socket.
 
 Live event subscriptions, call participants, negotiation messages and temporary relay credentials are held in memory. Restarting disconnects calls. Saved conversations stay on disk.
 
 ## Audio and video
 
-The server checks access to the channel and relays session descriptions and ICE candidates. Devices exchange encrypted media directly or through a [TURN relay](relay.md). In a six-person call, each participant connects to the other five. The built-in relay forwards packets within the same call.
+The server checks access to the channel and relays session descriptions and ICE candidates. Devices exchange encrypted media directly or through a [TURN relay](relay.md). In a six-person call, each participant connects to the other five. The built-in relay forwards packets within the same call. Each modern connection reserves separate tracks for audio, camera and screen. Showing a window leaves the camera running.
 
 ## Integrations
 

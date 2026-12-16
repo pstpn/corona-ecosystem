@@ -1,12 +1,13 @@
-# Corona 0.6.0
+# Corona 0.7.0
 
-This release adds an installer for Linux servers, fixes the Russian iPhone call screen and brings the Pearl color scheme to the app and guide.
+Two people can now share their screens side by side while keeping their cameras on. Everyone in the call can follow both presentations, including people joining from a phone.
 
 ## What changed
 
-- Holding the ring changes its color and sound without selecting nearby text. Each app still has its own accent.
-- The [installation guide](install.md) separates joining a group, installing the Mac app and hosting a server. The [full architecture diagram](architecture.md) is available offline.
-- The server reuses compression buffers and can send a compressed API specification. If a conversation pauses during an upload, the server discards the unfinished file.
+- **[Calls](calls.md)** keep camera video and screen sharing on separate tracks. Expand a screen to read small text. Stop sharing without leaving the call.
+- **[Search](search.md)** catches more spelling mistakes and English–Russian keyboard mix-ups. Hosts can also enable local multilingual suggestions.
+- **Navigation** reuses the active space while its connection is healthy. Event responses have distinct colors. The Pearl ring reacts as you hold it in the apps and on the website.
+- **[Server setup](server.md)** prints a connection link after the readiness check. A fresh database now creates its tables in one transaction.
 
 ## Upgrade an existing server
 
@@ -18,4 +19,4 @@ For Docker Compose, keep the same project directory, `.env` and volumes. Check o
 
 ## Downloads
 
-[Get the release](https://github.com/pstpn/corona-ecosystem/releases/tag/v0.6.0) or save [corona-guide.html](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) for offline use. All release filenames use lowercase. Update any scripts that refer to the old filenames.
+[Download Corona 0.7.0](https://github.com/pstpn/corona-ecosystem/releases/tag/v0.7.0) or save the [offline guide](https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0/corona-guide.html). For simultaneous camera and screen video, update the server and clients. Older clients receive one video stream per presenter.

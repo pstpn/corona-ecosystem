@@ -53,6 +53,63 @@ fn split(text: &str) -> Vec<String> {
         .map(|s| s.to_lowercase().replace('ё', "е"))
         .collect()
 }
+// Convert a whole word typed with the other keyboard layout. Only
+// use the alternate spelling when it exists in this space's dictionary.
+fn other_layout(word: &str) -> Option<String> {
+    const KEYS: &str = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    const LETTERS: &str = "йцукенгшщзхъфывапролджэячсмитьбю";
+    let (from, to) = if word.is_ascii() {
+        (KEYS, LETTERS)
+    } else {
+        (LETTERS, KEYS)
+    };
+    word.chars()
+        .map(|ch| {
+            let i = from.chars().position(|k| k == ch)?;
+            to.chars().nth(i)
+        })
+        .collect()
+}
+
+// The prefix scan misses a mistake in either of the first two letters.
+// Use bounded dictionary probes instead of walking the entire vocabulary.
+fn leading_edits(names: &BTreeMap<String, usize>, word: &str, out: &mut Vec<usize>) {
+    let chars: Vec<_> = word.chars().collect();
+    let alphabet = if chars.iter().skip(1).all(char::is_ascii_alphabetic) {
+        "abcdefghijklmnopqrstuvwxyz"
+    } else if chars.iter().skip(1).all(|c| ('а'..='я').contains(c)) {
+        "абвгдежзийклмнопрстуфхцчшщъыьэюя"
+    } else {
+        return;
+    };
+    let mut probe = |candidate: &str| {
+        if let Some(&v) = names.get(candidate) {
+            out.push(v);
+        }
+    };
+    let mut candidate = String::with_capacity(word.len() + 4);
+    for position in 0..2 {
+        let prefix: String = chars[..position].iter().collect();
+        let suffix: String = chars[position + 1..].iter().collect();
+        probe(&(prefix.clone() + &suffix));
+        candidate.clear();
+        candidate.push_str(&prefix);
+        candidate.push(chars[position + 1]);
+        candidate.push(chars[position]);
+        candidate.extend(&chars[position + 2..]);
+        probe(&candidate);
+        for ch in alphabet.chars() {
+            candidate.clear();
+            candidate.push_str(&prefix);
+            candidate.push(ch);
+            candidate.push_str(&suffix);
+            probe(&candidate);
+            candidate.insert(prefix.len() + ch.len_utf8(), chars[position]);
+            probe(&candidate);
+        }
+    }
+}
+
 // One substitution, omission, insertion or adjacent transposition.
 fn nearby_word(a: &str, b: &str) -> bool {
     let (a, b) = (a.chars().collect::<Vec<_>>(), b.chars().collect::<Vec<_>>());
@@ -325,23 +382,30 @@ impl Index {
                 exact.insert(id);
                 terms.insert(id, 1.0);
             } else if q.chars().count() >= 3 {
-                let before = exact.len();
+                let mut prefix_found = false;
                 for (_, id) in self
                     .names
                     .range(q.clone()..)
                     .take_while(|(name, _)| name.starts_with(q))
                     .take(24)
                 {
-                    terms.insert(*id, 0.83);
+                    prefix_found = true;
+                    terms.entry(*id).or_insert(0.83);
                     exact.insert(*id);
+                }
+                if !related || prefix_found || !q.chars().all(char::is_alphabetic) {
+                    continue;
+                }
+                let length = q.chars().count();
+                if length >= 4 {
+                    if let Some(id) = other_layout(q).and_then(|alt| self.names.get(&alt)) {
+                        terms.entry(*id).or_insert(0.94);
+                        continue;
+                    }
                 }
                 // Compare a bounded lexical neighborhood only when an ordinary
                 // lookup fails. A spelling suggestion never counts as a direct hit.
-                if related
-                    && exact.len() == before
-                    && q.chars().count() >= 5
-                    && q.chars().all(char::is_alphabetic)
-                {
+                if length >= 5 {
                     let prefix: String = q.chars().take(2).collect();
                     let mut suggestions: Vec<_> = self
                         .names
@@ -351,7 +415,11 @@ impl Index {
                         .filter(|(name, _)| nearby_word(q, name))
                         .map(|(_, i)| *i)
                         .collect();
+                    if suggestions.is_empty() && length <= 30 {
+                        leading_edits(&self.names, q, &mut suggestions);
+                    }
                     suggestions.sort_by_key(|i| (std::cmp::Reverse(self.terms[*i].rows.len()), *i));
+                    suggestions.dedup();
                     for i in suggestions.into_iter().take(3) {
                         terms.entry(i).or_insert(0.65);
                     }
@@ -590,6 +658,32 @@ mod tests {
         assert_eq!(index.find("telescope", 0, true).hits[1].row, 1);
         assert_eq!(index.find("tri", 2, true).hits[0].row, 1);
         assert!(index.find("unknown", 0, true).hits.is_empty());
+    }
+    #[test]
+    fn keyboard_and_first_letters() {
+        let idx = Index::build(
+            "1\tПоезд\n2\tcamera\n3\tconcert\n4\tprofile\n5\tсуббота\n1\tотправление\n",
+            0,
+        );
+        for (text, row) in [
+            ("gjtpl", 0),
+            ("сфьукф", 1),
+            ("сoncert", 2),
+            ("ocncert", 2),
+            ("kconcert", 2),
+            ("oncert", 2),
+            ("cocnert", 2),
+        ] {
+            assert!(idx.find(text, 0, false).hits.is_empty(), "{text}");
+            let result = idx.find(text, 0, true);
+            assert_eq!(result.hits[0].row, row, "{text}");
+            assert_eq!(result.hits[0].exact, 0);
+        }
+        assert!(idx.find("phofile", 4, true).hits.is_empty());
+        assert!(idx.find("ce,,jnf", 5, true).hits.is_empty());
+        assert!(idx.find("2025", 0, true).hits.is_empty());
+        let exact = Index::build("1\tgjtpl\n1\tпоезд\n", 0);
+        assert_eq!(exact.find("gjtpl", 0, true).hits[0].row, 0);
     }
     #[test]
     fn corrected_terms() {

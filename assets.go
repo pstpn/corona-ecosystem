@@ -89,9 +89,13 @@ var website = sync.OnceValue(buildWebsite)
 
 func buildWebsite() http.Handler {
 	content := make(map[string]*staticAsset)
-	// Reuse the compressor's work buffers across all files at startup.
-	writer := gzip.NewWriter(nil)
-	err := fs.WalkDir(bundle, "web", func(name string, d fs.DirEntry, err error) error {
+	// The web client has many small files. A single fast encoder keeps
+	// startup bounded and its buffers can be reused for each representation.
+	writer, err := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	if err != nil {
+		panic(err)
+	}
+	err = fs.WalkDir(bundle, "web", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}

@@ -249,6 +249,7 @@ function sampleSpace() {
           localTest: '',
           demo: true,
           localDesktop: false,
+          privateTunnel: false,
           wifi: false,
           needsSetup: false,
           setupCodeRequired: false,

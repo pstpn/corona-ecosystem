@@ -10,10 +10,41 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// An SSH client may forward its own loopback port to this socket. Keep
+// the socket private even during the interval between bind and chmod.
+func privateDir(socket string) error {
+	if !filepath.IsAbs(socket) || strings.ContainsAny(socket, "\r\n\x00") {
+		return errors.New("use an absolute socket path in a private directory")
+	}
+	info, err := os.Lstat(filepath.Dir(socket))
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("use a private directory with mode 0700 for the server socket")
+	}
+	return nil
+}
+
+func privateListener(socket string) (net.Listener, error) {
+	if err := privateDir(socket); err != nil {
+		return nil, err
+	}
+	// Never unlink an existing socket. Another server may own it.
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.Chmod(socket, 0600); err != nil {
+		closeResource(listener)
+		return nil, err
+	}
+	return listener, nil
+}
 
 func canonicalURL(raw string) (string, error) {
 	if raw == "" {
@@ -72,14 +103,32 @@ func checkReady(args []string) error {
 		address = args[0]
 	}
 	client := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Get(address)
+	req, err := http.NewRequest(http.MethodGet, address, nil)
+	if err != nil || req.URL.User != nil || req.URL.RawQuery != "" || req.URL.Fragment != "" || req.URL.Hostname() == "" || (req.URL.Scheme != "https" && req.URL.Scheme != "http") {
+		return errors.New("use a readiness URL without credentials, query or fragment")
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer closeResource(res.Body)
-	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") {
+	data, err := io.ReadAll(io.LimitReader(res.Body, 16))
+	if err != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") || strings.TrimSpace(string(data)) != "ok" {
 		return errors.New("server is not ready")
 	}
+	// Only use a configured origin for a local probe. Never turn request
+	// paths, setup codes or a remote server's response into clickable links.
+	connect := req.URL.Scheme + "://" + req.URL.Host
+	if len(args) == 0 {
+		public, err := canonicalURL(os.Getenv("CORONA_PUBLIC_URL"))
+		if err != nil {
+			return err
+		}
+		if public != "" {
+			connect = public
+		}
+	}
+	fmt.Println("Connect:", connect+"/")
 	return nil
 }
 

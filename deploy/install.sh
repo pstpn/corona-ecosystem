@@ -34,8 +34,9 @@ install -D -m 0644 deploy/corona.service "$unit"
 systemctl daemon-reload
 systemctl enable --now corona.service
 for delay in 1 1 1 2 3; do
-  if systemctl is-active --quiet corona && "$binary" check 2>/dev/null; then
-    echo "Corona is running on 127.0.0.1:7474. Configure your HTTPS proxy."
+  if systemctl is-active --quiet corona && "$binary" check >/dev/null 2>&1; then
+    echo "Local service: http://127.0.0.1:7474/"
+    echo "After configuring HTTPS, run corona check https://YOUR-DOMAIN/readyz for the connection link."
     echo "Read the private setup code with sudo journalctl -u corona -n 20."
     exit 0
   fi
