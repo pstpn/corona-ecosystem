@@ -255,23 +255,20 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		return nil, forbidden()
 	}
 	if in.Action == "join" {
-		for _, room := range d.rooms {
-			for _, p := range room.peers {
-				if p.User == c.uid {
-					if room == v && session == p.session && in.Device == p.device {
-						p.last = now
-						return s.joinData(v, p), nil
-					}
-					return nil, fail(409, "Leave the other call first. A disconnected device clears in under a minute.")
-				}
-			}
-		}
 		if v == nil {
 			v = &conversation{id: secret(12), space: c.sid, room: rid, since: now.UnixMilli(), peers: map[string]*phone{}, changed: make(chan struct{})}
 			d.rooms[rid] = v
 		}
+		// A retry belongs to one connection in this channel, not the whole account.
+		// Check before capacity so a lost response can be recovered in a full room.
+		for _, p := range v.peers {
+			if p.User == c.uid && p.session == session && p.device == in.Device {
+				p.last = now
+				return s.joinData(v, p), nil
+			}
+		}
 		if len(v.peers) >= callLimit {
-			return nil, fail(409, "This call has six people already.")
+			return nil, fail(409, "This call already has six connected devices.")
 		}
 		p := &phone{
 			participant: participant{ID: secret(12), User: c.uid, Name: name, SplitVideo: in.SplitVideo, mediaState: in.mediaState},

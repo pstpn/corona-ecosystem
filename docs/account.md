@@ -35,6 +35,7 @@ On a shared computer, select **Sign out** before you leave.
 The dashboard refreshes every five seconds. Graphs show up to two minutes of samples collected while the panel is open.
 
 - **Connected users** counts each account with a live update connection once. It does not count browser tabs, saved sessions or requests.
+- **In calls** counts connections. One account on a phone and a laptop uses two places, even in the same call.
 - **Process CPU** uses one core as 100%. Linux reports resident memory. When a system counter is unavailable, the panel labels the Go heap separately or omits the counter.
 - **Stored data** includes SQLite, its side files and uploaded file sizes. **Available on disk** covers the filesystem. Backups and logs are separate.
 - **TURN relay configured** shows the server configuration. See [Call setup](relay.md) to check a particular call.

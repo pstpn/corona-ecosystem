@@ -54,6 +54,8 @@ The response includes the matches, shard coverage and elapsed time. If a simulta
 
 Send actions to `/spaces/{space}/rooms/{room}/call`. Join with a per-attempt `device` ID and the three media flags. Keep the returned `peer` and `key` private.
 
+Reuse `device` only when retrying the same join. The same session, channel and device ID return the original connection even when the call is full. A new tab or device gets its own connection. Identify each media stream by its peer ID because several peers can share a user ID.
+
 Set `splitVideo: true` at join if the client supports separate displays. When both peers advertise it, negotiate audio, camera and screen in that order. Otherwise use audio and one video track.
 
 | Action | Send with the peer and key |

@@ -409,6 +409,7 @@
 "This affects everyone in the space." = "Изменение коснётся всей группы.";
 "This browser does not support WebRTC." = "Браузер не поддерживает WebRTC.";
 "This browser does not support alerts." = "Браузер не поддерживает уведомления.";
+"This call already has six connected devices." = "К звонку уже подключены шесть устройств. Дождитесь свободного места.";
 "This call has six people already." = "В звонке уже шесть человек. Подключитесь, когда освободится место.";
 "This channel already exists." = "Канал с таким названием уже есть.";
 "This connection will stop working." = "Подключение перестанет работать.";

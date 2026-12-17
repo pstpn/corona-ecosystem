@@ -8,7 +8,9 @@ On iPhone and Android, select a channel and choose your mode directly in **Calls
 
 Under **Live now**, select **Join**. Choose **Audio only**, **With video** or **Listen only**. Listening requires no microphone or camera access.
 
-A call supports up to six people, each on one device. On a phone, keep Corona open. Incoming calls do not ring in the background.
+You can use the same account on two devices. Choose the same channel to join the current call, or another channel to start a separate call. Leaving on one device keeps the other connected.
+
+Each device takes one of six places in a call. If both devices are nearby, use headphones or mute one device to avoid echo. Keep Corona open on your phone. Incoming calls do not ring in the background.
 
 ## Control the conversation
 

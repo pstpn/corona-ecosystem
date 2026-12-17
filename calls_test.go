@@ -17,7 +17,11 @@ func TestCalls(t *testing.T) {
 	if a["peers"].([]any)[0].(obj)["mic"] != true {
 		t.Fatal("missing initial media state")
 	}
-	run(owner, obj{"action": "join", "device": "different-tab"}, 409)
+	tab := run(owner, obj{"action": "join", "device": "different-tab"}, 200)
+	if tab["peer"] == a["peer"] || tab["key"] == a["key"] || len(tab["peers"].([]any)) != 2 {
+		t.Fatal("two tabs need independent call connections")
+	}
+	run(owner, obj{"action": "leave", "peer": tab["peer"], "key": tab["key"]}, 200)
 	b := run(visitor, obj{"action": "join", "device": "second"}, 200)
 	roster := api(t, h, "GET", "/spaces/1/calls", owner, nil, 200)
 	raw, _ := json.Marshal(roster)
@@ -45,6 +49,43 @@ func TestCalls(t *testing.T) {
 	s.calls.mu.Unlock()
 	if len(api(t, h, "GET", "/spaces/1/calls", owner, nil, 200)["calls"].([]any)) != 0 {
 		t.Fatal("disconnected device remained active")
+	}
+}
+
+func TestSameAccountCalls(t *testing.T) {
+	_, h := fixture(t)
+	mac := setup(t, h)
+	phone := api(t, h, "POST", "/login", "", signup("owner", ""), 200)["token"].(string)
+	api(t, h, "POST", "/spaces/1/rooms", mac, obj{"name": "studio"}, 200)
+	const general = "/spaces/1/rooms/1/call"
+	const studio = "/spaces/1/rooms/2/call"
+	// Device IDs come from clients. Even matching IDs cannot share a session's peer key.
+	join := obj{"action": "join", "device": "same-id", "camera": true}
+	first := api(t, h, "POST", general, mac, join, 200)
+	second := api(t, h, "POST", general, phone, join, 200)
+	if first["peer"] == second["peer"] || first["key"] == second["key"] || len(second["peers"].([]any)) != 2 {
+		t.Fatal("the second device replaced the first")
+	}
+	usage := api(t, h, "GET", "/server/usage", mac, nil, 200)
+	if usage["calls"] != float64(1) || usage["participants"] != float64(2) {
+		t.Fatal("usage must count both devices in one call")
+	}
+	retry := api(t, h, "POST", general, phone, join, 200)
+	if retry["peer"] != second["peer"] || retry["key"] != second["key"] {
+		t.Fatal("retry allocated another connection")
+	}
+	poll := obj{"action": "poll", "peer": first["peer"], "key": first["key"]}
+	api(t, h, "POST", general, phone, poll, 410)
+	api(t, h, "POST", general, phone, obj{"action": "leave", "peer": second["peer"], "key": second["key"]}, 200)
+	other := api(t, h, "POST", studio, phone, join, 200)
+	if len(api(t, h, "GET", "/calls", mac, nil, 200)["calls"].([]any)) != 2 {
+		t.Fatal("starting a second call disrupted the first")
+	}
+	api(t, h, "POST", studio, phone, obj{"action": "signal", "peer": other["peer"], "key": other["key"], "to": first["peer"], "data": obj{"restart": true}}, 404)
+	api(t, h, "POST", "/logout", phone, nil, 200)
+	if len(api(t, h, "POST", general, mac, poll, 200)["peers"].([]any)) != 1 ||
+		len(api(t, h, "GET", "/calls", mac, nil, 200)["calls"].([]any)) != 1 {
+		t.Fatal("signing out must only remove that session's connections")
 	}
 }
 
@@ -82,6 +123,7 @@ func TestCallCapacityAndLogout(t *testing.T) {
 		}
 	}
 	api(t, h, "POST", path, tokens[6], join, 409)
+	api(t, h, "POST", path, owner, obj{"action": "join", "device": "another-device"}, 409)
 	api(t, h, "POST", "/logout", tokens[4], nil, 200)
 	joined := api(t, h, "POST", path, tokens[6], join, 200)
 	if len(joined["peers"].([]any)) != 6 {
