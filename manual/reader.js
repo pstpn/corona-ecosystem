@@ -219,7 +219,8 @@ for (const a of all('article')) {
     const [url, en, ru] = jumpTargets[slug];
     const cta = anchor(a.lang === 'ru' ? ru : en, '#' + a.lang + '/' + url, 'interactive-link');
     cta.append(symbol('arrow'));
-    one('section p', a).after(cta);
+    if (slug === 'structure') one('p', lead).after(cta);
+    else lead.append(cta);
   }
   for (const table of all('table', a)) {
     const label = one('h1,h2,h3', table.closest('section'));

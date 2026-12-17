@@ -70,6 +70,13 @@ async function run() {
           await page.goto(host + route + '#' + lang + '/' + slug);
           await page.waitForSelector('article[data-slug="' + slug + '"]:visible');
           assert.equal(await page.locator('h1:visible').count(), 1);
+          const intro = page.locator('article:visible .chapter-lead');
+          const stacked = await intro.evaluate((lead) => {
+            const blocks = Array.from(lead.children).filter((el) => el.matches('h1, p, .interactive-link'));
+            const boxes = blocks.map((el) => el.getBoundingClientRect()).filter((box) => box.height);
+            return boxes.every((box, i) => !i || box.top >= boxes[i - 1].bottom - 0.5);
+          });
+          assert(stacked, 'Overlapping chapter introduction in ' + lang + '/' + slug);
         }
         await page.fill('#query', lang === 'ru' ? 'звонки' : 'calls');
         await page.waitForSelector('#results [role="option"]');
