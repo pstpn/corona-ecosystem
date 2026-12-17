@@ -80,6 +80,25 @@ const prop = (name, schema, example, where = 'query', required = false) => ({
 });
 const header = (name, example, required = true) => prop(name, str, example, 'header', required);
 const error = schema('Error', obj({ error: str }));
+// Share the identical response schemas across operations and both offline guides.
+const errorLabels = {
+  Default: 'Request failed',
+  400: 'Invalid request',
+  401: 'Sign in again',
+  403: 'Access denied',
+  404: 'Item unavailable',
+  409: 'Conflict',
+  410: 'Call ended',
+  413: 'Body too large',
+  415: 'Unsupported content type',
+  429: 'Retry later',
+};
+spec.components.responses = Object.fromEntries(
+  Object.entries(errorLabels).map(([code, description]) => [
+    'Error' + code,
+    { description, content: media(error) },
+  ])
+);
 const ok = schema('Success', obj({ ok: { const: true, type: 'boolean' } })),
   created = schema('Created', obj({ id }));
 const account = schema('Account', obj({ id, handle: str, name: str }));
@@ -272,23 +291,12 @@ function op(
   ]);
   const responses = {
     200: { description: 'Success', content: media(response, out) },
-    default: { description: 'Request failed', content: media(error) },
+    default: { $ref: '#/components/responses/ErrorDefault' },
   };
-  for (const n of codes)
-    responses[n] = {
-      description: {
-        400: 'Invalid request',
-        401: 'Sign in again',
-        403: 'Access denied',
-        404: 'Item unavailable',
-        409: 'Conflict',
-        410: 'Call ended',
-        413: 'Body too large',
-        415: 'Unsupported content type',
-        429: 'Retry later',
-      }[n],
-      content: media(error),
-    };
+  for (const n of codes) {
+    if (!errorLabels[n]) throw Error('Missing response for status ' + n);
+    responses[n] = { $ref: '#/components/responses/Error' + n };
+  }
   const data = {
     tags: [group],
     operationId,
@@ -503,8 +511,36 @@ get(
   'List your spaces and the local pairing code when enabled.',
   'Возвращает ваши группы и код подключения, если включён локальный доступ.',
   spaces,
-  obj({ user: account, spaces: array(space), nearby: str }),
+  obj({ user: account, spaces: array(space), nearby: str, serverUsage: bool }, ['user', 'spaces', 'nearby']),
   demo
+);
+get(
+  '/server/usage',
+  'serverUsage',
+  'Server usage',
+  'Нагрузка на сервер',
+  'First account only. Aggregate activity and storage. CPU time is cumulative across cores.',
+  'Только для первого аккаунта. Сводка нагрузки и объёма данных. Время процессора суммируется по ядрам.',
+  'usage.go',
+  obj({
+    uptimeMs: int,
+    cpuMs: nullable(int),
+    memoryBytes: int,
+    memoryKind: opts('rss', 'heap'),
+    availableBytes: nullable(int),
+    databaseBytes: int,
+    uploadBytes: int,
+    accounts: int,
+    connected: int,
+    spaces: int,
+    messages: int,
+    files: int,
+    events: int,
+    calls: int,
+    participants: int,
+    relayConfigured: bool,
+  }),
+  { errors: [403] }
 );
 op(
   'PATCH',
@@ -645,10 +681,10 @@ post(
   'invite',
   'Issue an invitation',
   'Создать приглашение',
-  'The owner gets a single-use ticket valid for seven days. Share it privately.',
-  'Владелец получает одноразовое приглашение на семь дней. Отправьте его лично.',
+  'One use within seven days. For HTTPS the QR encodes qrOrigin + /join# + invite. Share it privately.',
+  'Одноразовое приглашение на семь дней. Для HTTPS в QR-коде записано qrOrigin + /join# + invite. Отправляйте лично.',
   spaces,
-  obj({ invite: str, expires: time, mac: str, nearby: str, image: str }, ['invite', 'expires'])
+  obj({ invite: str, expires: time, mac: str, nearby: str, image: str, qrOrigin: str }, ['invite', 'expires'])
 );
 post(
   '/preview',

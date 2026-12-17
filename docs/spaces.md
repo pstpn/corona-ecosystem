@@ -4,7 +4,7 @@ Open **Spaces** for the current group’s channels, members, recent files and up
 
 ## Create or switch spaces
 
-Select the group name to open **Your spaces**. Choose an existing space, **Create space** or **Join a space**.
+Any signed-in member can create a separate space. Open **Your spaces** from the group name to switch, create or join.
 
 A new space starts with a general channel. To add another, use the plus beside **Channels**. Everyone in the space can read every group channel.
 

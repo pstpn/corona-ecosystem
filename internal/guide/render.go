@@ -18,6 +18,7 @@ import (
 var chapters = []struct{ slug, file, en, ru string }{
 	{"start", "start", "Get started", "Начало работы"},
 	{"install", "install", "Install Corona", "Установка Corona"},
+	{"uninstall", "uninstall", "Uninstall Corona", "Удаление Corona"},
 	{"spaces", "spaces", "Spaces", "Группы"},
 	{"chat", "chat", "Chat", "Чат"},
 	{"drive", "drive", "Drive", "Диск"},
@@ -27,6 +28,7 @@ var chapters = []struct{ slug, file, en, ru string }{
 	{"account", "account", "Account", "Аккаунт"},
 	{"connect", "integrations", "Integrations", "Интеграции"},
 	{"host", "server", "Run a server", "Запуск сервера"},
+	{"linux", "linux", "Linux service", "Служба в Linux"},
 	{"data", "sharing", "Invitations and backups", "Приглашения и резервные копии"},
 	{"relay", "relay", "Call setup", "Настройка звонков"},
 	{"structure", "architecture", "Architecture", "Архитектура"},
@@ -39,6 +41,32 @@ var chapters = []struct{ slug, file, en, ru string }{
 type Page struct {
 	HTML   []byte
 	Policy string
+}
+
+// Drop formatting from the bundled stylesheets. Keep whitespace between
+// selector fragments and within values, including calc() expressions.
+func compactStyle(css string) string {
+	var out strings.Builder
+	out.Grow(len(css))
+	for row := range strings.Lines(css) {
+		line := strings.TrimSpace(row)
+		if line == "" {
+			continue
+		}
+		switch line[len(line)-1] {
+		case '{':
+			out.WriteString(strings.TrimSpace(line[:len(line)-1]))
+			out.WriteByte('{')
+		case ';':
+			out.WriteString(strings.Replace(line, ": ", ":", 1))
+		case '}', ',':
+			out.WriteString(line)
+		default:
+			out.WriteString(line)
+			out.WriteByte('\n')
+		}
+	}
+	return strings.ReplaceAll(out.String(), ";}", "}")
 }
 
 // Render reads all inputs from a single snapshot. The application supplies
@@ -68,21 +96,10 @@ func Render(files fs.FS, version string) (*Page, error) {
 				fragment = strings.ReplaceAll(fragment, `href="`+ch.file+`.md"`, `href="#`+lang+"/"+ch.slug+`"`)
 			}
 			if c.slug == "structure" {
-				fn := "architecture"
-				if lang == "ru" {
-					fn += ".ru"
-				}
-				light, err := fs.ReadFile(files, "docs/"+fn+".svg")
+				fragment, err = embedDiagram(files, fragment, lang)
 				if err != nil {
 					return nil, err
 				}
-				dark, err := fs.ReadFile(files, "docs/"+fn+".dark.svg")
-				if err != nil {
-					return nil, err
-				}
-				const svgPrefix = "data:image/svg+xml;base64,"
-				paths := `src="` + svgPrefix + base64.StdEncoding.EncodeToString(light) + `" data-dark="` + svgPrefix + base64.StdEncoding.EncodeToString(dark) + `"`
-				fragment = strings.NewReplacer(`src="`+fn+`.svg"`, paths, `src="../`+fn+`.svg"`, paths).Replace(fragment)
 			}
 			fmt.Fprintf(&content, `<article data-slug="%s" data-file="%s" lang="%s" hidden>%s</article>`, c.slug, c.file, lang, fragment)
 		}
@@ -105,7 +122,7 @@ func Render(files fs.FS, version string) (*Page, error) {
 	sum := sha256.Sum256([]byte(script))
 	policy := "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	// Keep the guide offline, with Latin and Cyrillic font subsets.
-	style := read("reader.css") + "\n" + read("interactive.css") + "\n" + read("maps.css")
+	style := compactStyle(read("reader.css") + "\n" + read("interactive.css") + "\n" + read("maps.css"))
 	var licenses strings.Builder
 	for _, f := range []struct{ family, name string }{{"Code", "jetbrains-mono"}, {"Onest", "onest"}} {
 		licenses.WriteString(read("fonts/"+f.name+".txt") + "\n")

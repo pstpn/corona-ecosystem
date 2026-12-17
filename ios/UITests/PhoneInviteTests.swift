@@ -5,6 +5,64 @@ import XCTest
 
 /// Run only with an expendable, loopback-only server and an invitation in the test bundle.
 final class PhoneInviteTests: XCTestCase {
+  // Opt in only with a fresh, disposable server on port 7481.
+  @MainActor func testEditedInvitationJoinsTheSelectedSpace() async throws {
+    guard ProcessInfo.processInfo.environment["CORONA_TEST_INVITATIONS"] == "1" else {
+      throw XCTSkip("Requires the disposable invitation fixture.")
+    }
+    continueAfterFailure = false
+    let server = TestServer(.invitations)
+    let status = try await server.request("status")
+    guard status["needsSetup"] as? Bool == true, status["setupCodeRequired"] as? Bool == false else {
+      throw XCTSkip("Only run against a fresh loopback fixture.")
+    }
+    let password = UUID().uuidString.lowercased()
+    let owner = try await server.request(
+      "register",
+      [
+        "name": "Reed", "handle": "reed", "password": password, "space": "Hiking",
+      ])
+    let ownerKey = try XCTUnwrap(owner["token"] as? String)
+    let first = try await server.request("spaces/1/invites", [:], token: ownerKey)
+    let guest = try await server.request(
+      "register",
+      [
+        "name": "Sam", "handle": "sam", "password": UUID().uuidString,
+        "invite": try XCTUnwrap(first["invite"] as? String),
+      ])
+    let guestKey = try XCTUnwrap(guest["token"] as? String)
+    let group = try await server.request("spaces", ["name": "Cycling"], token: guestKey)
+    let id = try XCTUnwrap(group["id"] as? Int)
+    let scanned = try await server.request("spaces/1/invites", [:], token: ownerKey)
+    let replacement = try await server.request("spaces/\(id)/invites", [:], token: guestKey)
+    let oldCode = try XCTUnwrap(scanned["invite"] as? String)
+    let newCode = try XCTUnwrap(replacement["invite"] as? String)
+
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture"]
+    app.launch()
+    let address = app.textFields["Server or invitation"]
+    XCTAssertTrue(address.waitForExistence(timeout: 8))
+    address.tap()
+    address.typeText(server.origin + "/join#" + oldCode)
+    app.buttons["Continue"].tap()
+    XCTAssertTrue(app.textFields["Your name"].waitForExistence(timeout: 6))
+    let invite = app.textFields.firstMatch
+    invite.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+    invite.typeText(newCode)
+    XCTAssertTrue(invite.value as? String == newCode, "The entire previewed invitation must be replaced.")
+    app.buttons["I already have an account"].tap()
+    app.textFields["Handle"].tap()
+    app.textFields["Handle"].typeText("reed")
+    app.secureTextFields.firstMatch.tap()
+    app.secureTextFields.firstMatch.typeText(password)
+    app.buttons["Sign in"].tap()
+    XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 10))
+    let me = try await server.request("me", token: ownerKey)
+    let spaces = try XCTUnwrap(me["spaces"] as? [[String: Any]])
+    XCTAssertTrue(spaces.contains { $0["id"] as? Int == id })
+  }
+
   func testScanAndJoin() throws {
     guard let file = Bundle(for: Self.self).url(forResource: "PhoneInvite", withExtension: "png")
     else {
@@ -76,5 +134,17 @@ final class PhoneInviteTests: XCTestCase {
     field.typeText("Joining you from my phone.")
     app.buttons["Send message"].tap()
     XCTAssertTrue(app.staticTexts["Joining you from my phone."].waitForExistence(timeout: 8))
+
+    // The test fixture clears the local keychain item on launch. A used
+    // invitation should now take the same person to sign-in, not registration.
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(address.waitForExistence(timeout: 8))
+    address.tap()
+    address.typeText(code)
+    app.buttons["Continue"].tap()
+    XCTAssertTrue(app.textFields["Handle"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.textFields["Your name"].exists)
+    XCTAssertTrue(app.buttons["Sign in"].exists)
   }
 }

@@ -1,5 +1,14 @@
 // Shared by the browser and the two native call views. No media starts on page load.
 'use strict';
+
+// ICE can finish while DTLS is still negotiating. Only use ICE as the
+// readiness signal on WebViews that lack the aggregate connection state.
+function coronaTransportConnected({ connectionState, iceConnectionState }) {
+  if (['failed', 'disconnected', 'closed'].includes(iceConnectionState)) return false;
+  if (connectionState != null) return connectionState === 'connected';
+  return iceConnectionState === 'connected' || iceConnectionState === 'completed';
+}
+
 // RTCPeerConnection reports encoder limits even when the path is healthy.
 // Require measured pressure before reducing the browser's own rate target further.
 function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
@@ -64,27 +73,21 @@ function coronaMetrics(report) {
   return stats;
 }
 
+function coronaVideoCap(links, saving, sharing, saver) {
+  if (sharing) return saving ? 530000 : 1500000;
+  if (saving) return saver ? 300000 : 235000;
+  if (links > 2) return 540000;
+  return links === 2 ? 900000 : 1350000;
+}
+
 // Keep the total outbound video budget bounded as participants join.
 // A text-heavy display keeps its resolution while the camera becomes a thumbnail.
 function coronaVideoPlan(links, tier, sharing, dual, saver) {
   const saving = tier === 2;
   const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
-  const cap = sharing
-    ? saving
-      ? 530000
-      : 1500000
-    : saving
-      ? saver
-        ? 300000
-        : 235000
-      : links > 2
-        ? 540000
-        : links === 2
-          ? 900000
-          : 1350000;
-  const total = Math.floor(
-    Math.min((saving ? 950000 : 2300000) / Math.max(1, links), cap) * (tier === 1 ? 0.66 : 1)
-  );
+  const cap = coronaVideoCap(links, saving, sharing, saver);
+  const perPeerBudget = (saving ? 950000 : 2300000) / Math.max(1, links);
+  const total = Math.floor(Math.min(perPeerBudget, cap) * (tier === 1 ? 0.66 : 1));
   const camera = {
     height: [standard, Math.min(standard, 450), 270][tier],
     fps: [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier],
@@ -134,6 +137,7 @@ function coronaRoom(host, options) {
       <header><b>${tr('Call details')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
       <div class="rtc-inputs"></div><p class="rtc-alone">${tr('Waiting for others')}</p>
       <ul class="rtc-links"></ul>
+      <p class="rtc-relay"></p>
       <button type="button" data-rtc="retry" hidden>${tr('Reconnect')}</button>
     </aside>
     <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
@@ -302,6 +306,14 @@ function coronaRoom(host, options) {
     }
   }
   const events = { signal: hidden.signal };
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!active || destroyed || document.hidden) return;
+      resumePlayback();
+    },
+    events
+  );
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices, events);
   document.addEventListener(
     'pointerdown',
@@ -408,33 +420,45 @@ function coronaRoom(host, options) {
     toggle('display', m.screen ? tr('Stop sharing') : tr('Share screen'), m.screen, false);
     button('flip').hidden = !m.camera || (!native && !matchMedia('(pointer:coarse)').matches);
   }
+  function hasRelay() {
+    return !!session?.iceServers?.some((server) => [server.urls].flat().some((url) => /^turns?:/i.test(url)));
+  }
   function updateState() {
     if (!session || destroyed) return;
     const failed = [...connections.values()].some((p) => p.failed);
     button('retry').hidden = !failed;
-    const connected = [...connections.values()].filter(
-      (p) =>
-        p.pc.connectionState === 'connected' ||
-        p.pc.iceConnectionState === 'connected' ||
-        p.pc.iceConnectionState === 'completed'
-    ).length;
-    const status = failed
-      ? tr('Reconnect')
-      : peers.length === 1
-        ? tr('Waiting for others')
-        : connected === peers.length - 1
-          ? tr('Connected ·') + ' ' + peers.length
-          : connected
-            ? tr('Connecting ·') + ' ' + (connected + 1) + (lang === 'ru' ? ' из ' : ' of ') + peers.length
-            : tr('Connecting…');
+    const connected = [...connections.values()].filter((peer) => coronaTransportConnected(peer.pc)).length;
+    let status = tr('Connecting…');
+    if (failed) status = tr('Reconnect');
+    else if (peers.length === 1) status = tr('Waiting for others');
+    else if (connected === peers.length - 1) status = tr('Connected ·') + ' ' + peers.length;
+    else if (connected) {
+      status = tr('Connecting ·') + ' ' + (connected + 1) + (lang === 'ru' ? ' из ' : ' of ') + peers.length;
+    }
     if ($('.rtc-state').textContent !== status) $('.rtc-state').textContent = status;
     $('.rtc-state').classList.toggle('is-online', connected > 0);
+    if (
+      connected === peers.length - 1 &&
+      $('.rtc-notice').textContent ===
+        tr('No TURN relay. Ask the host to enable it for calls across networks.')
+    )
+      tell('');
+  }
+  function resumePlayback() {
+    if (analyzerContext?.state !== 'running') analyzerContext?.resume().catch(() => {});
+    for (const view of tiles.values()) {
+      const el = view.querySelector('video');
+      if (el.srcObject && el.paused) play(el);
+    }
   }
   function play(el) {
     const result = el.play();
     if (result)
       result.catch((e) => {
-        if (!destroyed && e.name === 'NotAllowedError') button('sound').hidden = false;
+        if (!destroyed && el.isConnected && !el.muted && e.name === 'NotAllowedError') {
+          button('sound').hidden = false;
+          tell(tr('Tap the speaker to hear the call.'));
+        }
       });
   }
   let analyzerContext, levelTimer;
@@ -565,6 +589,7 @@ function coronaRoom(host, options) {
     peer.closed = true;
     dropMeter(peer.id);
     clearTimeout(peer.timer);
+    clearTimeout(peer.hint);
     peer.pc.onicecandidate =
       peer.pc.ontrack =
       peer.pc.onconnectionstatechange =
@@ -637,8 +662,13 @@ function coronaRoom(host, options) {
     };
     // Only the offerer creates a restart offer. A single retry timer covers
     // both ICE and transport events, which may fire for the same outage.
-    const connected = () =>
-      pc.connectionState === 'connected' && !['failed', 'disconnected'].includes(pc.iceConnectionState);
+    const connected = () => coronaTransportConnected(pc);
+    if (!hasRelay()) {
+      peer.hint = setTimeout(() => {
+        if (active && !peer.closed && !connected())
+          tell(tr('No TURN relay. Ask the host to enable it for calls across networks.'), true);
+      }, 7000);
+    }
     const schedule = (delay, force = false) => {
       clearTimeout(peer.timer);
       peer.timer = setTimeout(() => peer.restart(force), delay);
@@ -673,11 +703,12 @@ function coronaRoom(host, options) {
         }
       });
     };
-    schedule(15000);
+    schedule(10000);
     pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
       if (!active || peer.closed) return;
       if (connected()) {
         clearTimeout(peer.timer);
+        clearTimeout(peer.hint);
         peer.retries = 0;
         peer.failed = false;
         if (
@@ -955,21 +986,50 @@ function coronaRoom(host, options) {
     },
     facingMode: { ideal: facing },
   });
-  async function capture(kind, deviceId) {
+  async function userMedia(constraints) {
     if (!navigator.mediaDevices?.getUserMedia)
       throw Error(tr('Use HTTPS or open Corona on this computer to use media.'));
-    const input = await navigator.mediaDevices.getUserMedia(
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      // Some mobile cameras cannot meet the frame-rate cap. Never retry a
+      // declined permission or silently replace a device the caller picked.
+      if (
+        destroyed ||
+        error.name !== 'OverconstrainedError' ||
+        constraints.video?.deviceId ||
+        constraints.audio?.deviceId
+      )
+        throw error;
+      return navigator.mediaDevices.getUserMedia({ audio: !!constraints.audio, video: !!constraints.video });
+    }
+  }
+  async function capture(kind, deviceId) {
+    const input = await userMedia(
       kind === 'audio'
         ? { audio: deviceId ? { ...audioConstraints, deviceId: { exact: deviceId } } : audioConstraints }
         : { video: deviceId ? { ...videoConstraints(), deviceId: { exact: deviceId } } : videoConstraints() }
     );
-    const track = input.getTracks()[0];
+    const track = input.getTracks().find((item) => item.kind === kind && item.readyState === 'live');
+    for (const item of input.getTracks()) if (item !== track) item.stop();
+    if (!track) throw Error(tr('Device unavailable. Choose another way to join.'));
     try {
       track.contentHint = kind === 'audio' ? 'speech' : '';
     } catch {}
     return own(track);
   }
-  function errorText(error) {
+  function errorText(error, mode) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+      if (mode === 'audio' || mode === 'mic')
+        return tr('Allow microphone access in browser and device settings, then try again.');
+      if (mode === 'video' || mode === 'camera')
+        return tr('Check camera and microphone access. Try Audio only to join without video.');
+    }
+    if (
+      mode === 'video' &&
+      ['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error.name)
+    )
+      return tr('Camera or microphone unavailable. Try Audio only or Listen only.');
     if (error.name === 'NotAllowedError' || error.name === 'SecurityError')
       return tr('Access was not granted. Check your camera and microphone settings or listen only.');
     if (error.name === 'NotFoundError' || error.name === 'NotReadableError')
@@ -990,9 +1050,7 @@ function coronaRoom(host, options) {
         } catch {}
       if (!window.RTCPeerConnection) throw Error(tr('This browser does not support WebRTC.'));
       if (mode === 'video') {
-        if (!navigator.mediaDevices?.getUserMedia)
-          throw Error(tr('Use HTTPS or open Corona on this computer to use media.'));
-        const input = await navigator.mediaDevices.getUserMedia({
+        const input = await userMedia({
           audio: audioConstraints,
           video: videoConstraints(),
         });
@@ -1017,6 +1075,7 @@ function coronaRoom(host, options) {
         return;
       }
       active = true;
+      $('.rtc-relay').textContent = hasRelay() ? tr('TURN relay configured') : tr('No TURN relay configured');
       trigger.disabled = false;
       $('.rtc-lobby').hidden = true;
       $('.rtc-bottom').hidden = false;
@@ -1044,7 +1103,7 @@ function coronaRoom(host, options) {
       clearCapture();
       if (destroyed) return;
       $('.rtc-state').textContent = tr('Not connected');
-      $('.rtc-lobby p').textContent = errorText(error);
+      $('.rtc-lobby p').textContent = errorText(error, mode);
       if (active) leave(tr('Call ended.'));
     } finally {
       joining = false;
@@ -1118,7 +1177,8 @@ function coronaRoom(host, options) {
     if (!active) return;
     if (id === 'sound') {
       button('sound').hidden = true;
-      for (const view of tiles.values()) play(view.querySelector('video'));
+      if ($('.rtc-notice').textContent === tr('Tap the speaker to hear the call.')) tell('');
+      resumePlayback();
       return;
     }
     if (id === 'mic') {
@@ -1174,7 +1234,7 @@ function coronaRoom(host, options) {
     try {
       await action(btn.dataset.rtc);
     } catch (e) {
-      tell(errorText(e));
+      tell(errorText(e, btn.dataset.rtc));
       if (active) await publish().catch(() => {});
     } finally {
       clearTimeout(pending);

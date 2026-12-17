@@ -3,6 +3,9 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"net"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,7 +28,7 @@ func (s *server) me(c request) error {
 	if err != nil {
 		return err
 	}
-	return send(c.w, obj{"user": user, "spaces": spaces, "nearby": s.nearbyCode()})
+	return send(c.w, obj{"user": user, "spaces": spaces, "nearby": s.nearbyCode(), "serverUsage": s.canViewUsage(c.uid)})
 }
 
 type spaceForm struct {
@@ -93,6 +96,36 @@ func (s *server) updateSpace(c request) error {
 	return ok(c.w)
 }
 
+// A public phone QR must encode the exact HTTPS origin the browser uses.
+// Never infer a target from a forwarded host, a loopback URL or an SSH tunnel.
+func (s *server) inviteOrigin(r *http.Request) string {
+	if !s.secure || s.tunnel || s.demo {
+		return ""
+	}
+	base := s.publicURL
+	if base == "" {
+		origin := r.Header.Get("Origin")
+		if !strings.EqualFold(origin, "https://"+r.Host) {
+			return ""
+		}
+		var err error
+		base, err = canonicalURL(origin)
+		if err != nil {
+			return ""
+		}
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	name := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	ip := net.ParseIP(name)
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") || ip.IsLoopback() || ip.IsUnspecified() {
+		return ""
+	}
+	return base
+}
+
 func (s *server) invite(c request) error {
 	if !c.owner {
 		return forbidden()
@@ -110,6 +143,11 @@ func (s *server) invite(c request) error {
 		result["nearby"] = code + "#" + raw
 		if client, e := parseGuest(code); e == nil {
 			result["mac"] = client.invitation(raw)
+		}
+	} else if origin := s.inviteOrigin(c.r); origin != "" {
+		if image, e := qrImage(origin + "/join#" + raw); e == nil {
+			result["image"] = image
+			result["qrOrigin"] = origin
 		}
 	}
 	return send(c.w, result)

@@ -1,6 +1,5 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 struct Brand: View {
   var body: some View {
@@ -97,163 +96,6 @@ enum Sheet: Identifiable {
     }
   }
 }
-struct SignIn: View {
-  @EnvironmentObject var hub: Hub
-  @State private var address = ""
-  @State private var scanning = false
-  @State private var health: Health?
-  @State private var name = ""
-  @State private var handle = ""
-  @State private var password = ""
-  @State private var invite = ""
-  @State private var group = ""
-  @State private var setup = ""
-  @State private var registering = false
-  @State private var working = false
-  @FocusState private var addressFocused: Bool
-  private var creating: Bool { registering || health?.needsSetup == true }
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 15) {
-          if health == nil {
-            Glow().accessibilityHidden(true).frame(height: 208)
-            Text(localCopy("Your people,\nin one place.")).font(
-              .system(.largeTitle, design: .default, weight: .medium)
-            ).tracking(-1.3)
-            Text(
-              localCopy("Paste a link or enter a server address.")
-            ).foregroundStyle(Color.quiet)
-            entry(localCopy("Server or invitation"), value: $address, kind: .URL).keyboardType(.URL).focused(
-              $addressFocused
-            ).onSubmit { connect() }
-            Primary(localCopy("Continue"), system: "arrow.right") { connect() }.disabled(
-              working || address.isEmpty)
-            if DataScannerViewController.isSupported {
-              Button(localCopy("Scan a code"), systemImage: "qrcode.viewfinder") { scanning = true }
-                .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            #if targetEnvironment(simulator)
-              Button(Credential.fixture ? localCopy("Local test server") : localCopy("Connect to Corona on this Mac")) {
-                address = Credential.fixture ? "http://127.0.0.1:7480" : "http://127.0.0.1:7474"
-                connect()
-              }.frame(maxWidth: .infinity, minHeight: 44)
-            #endif
-          } else if let health {
-            Button {
-              self.health = nil
-              password = ""
-              invite = ""
-            } label: {
-              Label(Service(origin: address).endpoint, systemImage: "chevron.left").lineLimit(1)
-            }
-            Text(
-              health.demo
-                ? localCopy("Explore Corona")
-                : health.needsSetup
-                  ? localCopy("Start a space") : registering ? localCopy("Join the group") : localCopy("Welcome back")
-            ).font(.largeTitle.bold())
-            if health.demo {
-              Glow().frame(height: 220).accessibilityHidden(true)
-              Text(localCopy("Try a sample group. Changes disappear when the demo server stops."))
-                .foregroundStyle(Color.quiet)
-              Primary(localCopy("Open demo"), system: "arrow.right") { authenticate(demo: true) }
-            } else {
-              if creating {
-                if health.setupCodeRequired { entry(localCopy("Server setup code"), value: $setup) }
-                if health.needsSetup {
-                  entry(localCopy("Space name"), value: $group)
-                } else {
-                  entry(localCopy("Invitation code"), value: $invite)
-                }
-                entry(localCopy("Your name"), value: $name, kind: .name)
-              }
-              entry(localCopy("Handle"), value: $handle, kind: .username)
-              SecureField(creating ? localCopy("Passphrase, 10+ characters") : localCopy("Passphrase"), text: $password)
-                .textContentType(creating ? .newPassword : .password).submitLabel(.done).padding()
-                .background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
-              if creating && !password.isEmpty && password.count < 10 {
-                Text(localCopy("Use at least 10 characters.")).font(.footnote).foregroundStyle(Color.coronaPearl)
-              }
-              Primary(creating ? localCopy("Create account") : localCopy("Sign in"), system: "arrow.right") {
-                authenticate(demo: false)
-              }
-              .disabled(
-                working || password.isEmpty || handle.isEmpty
-                  || (creating && (password.count < 10 || name.isEmpty)))
-              if !health.needsSetup {
-                Button(registering ? localCopy("I already have an account") : localCopy("Use an invitation")) {
-                  registering.toggle()
-                }.frame(maxWidth: .infinity, minHeight: 44)
-              }
-            }
-          }
-          if working { ProgressView().frame(maxWidth: .infinity) }
-        }.frame(maxWidth: 510, alignment: .leading).padding(24).frame(maxWidth: .infinity)
-      }.background(Color.coal).scrollDismissesKeyboard(.interactively)
-        .toolbar { ToolbarItem(placement: .principal) { Brand().fixedSize() } }
-        .sheet(isPresented: $scanning) {
-          NavigationStack {
-            CodeReader(
-              found: { value in
-                address = value
-                scanning = false
-                connect()
-              },
-              cancelled: {
-                scanning = false
-                hub.error = localCopy("Camera unavailable. Paste the connection code instead.")
-              }
-            ).navigationTitle(localCopy("Scan a Corona code")).navigationBarTitleDisplayMode(.inline)
-              .toolbar { Button(localCopy("Cancel")) { scanning = false } }
-          }
-        }
-    }
-  }
-  func entry(_ title: String, value: Binding<String>, kind: UITextContentType? = nil) -> some View {
-    TextField(title, text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
-      .textContentType(kind)
-      .padding().background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
-  }
-  func connect() {
-    working = true
-    addressFocused = false
-    hub.run {
-      defer { working = false }
-      let (origin, code) = try Service.address(address)
-      let status: Health = try await Service(origin: origin).fetch("/status")
-      guard status.name == "Corona" else { throw AppIssue(localCopy("Check the server address.")) }
-      address = origin
-      invite = code
-      health = status
-      registering = !code.isEmpty
-      #if targetEnvironment(simulator)
-        if Credential.fixture, origin == "http://127.0.0.1:7480", status.demo,
-          let local = status.localTest,
-          !local.isEmpty
-        {
-          address = try Service.address(local).0
-        }
-      #endif
-    }
-  }
-  func authenticate(demo: Bool) {
-    working = true
-    hub.run {
-      defer { working = false }
-      try await hub.signIn(
-        address, path: demo ? "/demo" : creating ? "/register" : "/login",
-        fields: [
-          "name": name, "handle": handle, "password": password, "space": group, "invite": invite,
-          "setup": setup,
-        ])
-      if !creating && !invite.isEmpty && !demo {
-        let joined: NewID = try await hub.api.fetch("/join", "POST", ["invite": invite])
-        try await hub.reload(joined.id)
-      }
-    }
-  }
-}
 private struct PearlPress: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.isEnabled) var enabled
@@ -301,7 +143,7 @@ struct Products: View {
         h.calls.count
       ).tag(4)
     }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
-      if v == 1 {
+      if v == 1 && h.locate == nil {
         h.run { try await h.refreshChat() }
       } else if v == 0 && h.needsGroupSync {
         h.run { try await h.reload() }

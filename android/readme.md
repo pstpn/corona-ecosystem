@@ -7,7 +7,7 @@ To join from a browser, open your invitation in Chrome. The native app supports 
 Run these commands from the `android` directory. For the install step, connect a test device with USB debugging enabled or start an emulator.
 
 ```sh
-./gradlew :app:lintDebug :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ./gradlew :app:installDebug
 ```
 
@@ -15,7 +15,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Use `./
 
 ## Connect
 
-Paste a group invitation or your server’s HTTPS address. On the same Wi-Fi, scan the QR code created by the [host Mac](../docs/sharing.md#connect-over-wi-fi).
+Open a full invitation or enter the server’s HTTPS address. For an existing account, enter the server address and sign in. The QR scanner accepts HTTPS invitations and [local Wi-Fi invitations](../docs/sharing.md#connect-over-wi-fi).
 
 For an emulator test, start a temporary server on the development machine, then run `adb reverse tcp:7480 tcp:7480` in a second terminal. Choose **Local test server** in the debug app.
 
@@ -23,8 +23,16 @@ For an emulator test, start a temporary server on the development machine, then 
 ./corona -demo -listen 127.0.0.1:7480
 ```
 
+## Chat
+
+Swipe right to reply, tap a quote to see the original, or use search in the channel header. Each channel keeps its own draft in memory. Signing out clears drafts.
+
+[Workspace](app/src/main/java/org/pstpn/corona/Workspace.kt) handles navigation. [Chat history](app/src/main/java/org/pstpn/corona/ChatHistory.kt) keeps older results separate from new arrivals. [Draft tests](app/src/test/java/org/pstpn/corona/MessageDraftTest.kt) cover retries, edits and channel changes.
+
 ## Calls
 
 Keep the app in the foreground and use an up-to-date Android System WebView. **Listen only** requires no camera or microphone access. Voice and video modes ask for the corresponding permissions.
 
 The call view loads `app/src/main/assets/call.html`. Native code sends the signaling requests and keeps credentials out of the web view. Run `node scripts/room.mjs` from the repository root after changing the shared call view.
+
+[Uninstall the app](../docs/uninstall.md#iphone-ipad-and-android)

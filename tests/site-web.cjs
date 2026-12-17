@@ -65,7 +65,7 @@ async function run() {
       assert.equal(await page.locator('h1:visible').count(), 1);
       if (isGuide) {
         const articles = page.locator('article[lang="' + lang + '"]');
-        assert.equal(await articles.count(), 18);
+        assert.equal(await articles.count(), 20);
         for (const slug of await articles.evaluateAll((nodes) => nodes.map((n) => n.dataset.slug))) {
           await page.goto(host + route + '#' + lang + '/' + slug);
           await page.waitForSelector('article[data-slug="' + slug + '"]:visible');
@@ -74,6 +74,17 @@ async function run() {
         await page.fill('#query', lang === 'ru' ? 'звонки' : 'calls');
         await page.waitForSelector('#results [role="option"]');
         await page.keyboard.press('Escape');
+        await page.goto(host + route + '#' + lang + '/uninstall/compose');
+        const removal = page.locator('article[data-slug=uninstall]:visible section[data-jump=compose]');
+        await removal.waitFor();
+        assert((await removal.textContent()).includes('docker compose down'));
+        await page.goto(host + route + '#' + lang + '/linux/certificate');
+        const ip = page.locator('article[data-slug=linux]:visible section[data-jump=certificate]');
+        await ip.waitFor();
+        assert((await ip.textContent()).includes('profile shortlived'));
+        assert((await ip.textContent()).includes('reverse_proxy 127.0.0.1:7474'));
+        await page.goto(host + route + '#' + lang + '/host/systemd');
+        await page.waitForSelector('article[data-slug=host]:visible a[href="#' + lang + '/linux"]');
         for (const part of ['trace/message', 'api/sendMessage']) {
           await page.goto(host + route + '#' + lang + '/' + part);
           await page.waitForSelector('#interactive:visible');

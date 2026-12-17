@@ -37,7 +37,7 @@ for delay in 1 1 1 2 3; do
   if systemctl is-active --quiet corona && "$binary" check >/dev/null 2>&1; then
     echo "Local service: http://127.0.0.1:7474/"
     echo "After configuring HTTPS, run corona check https://YOUR-DOMAIN/readyz for the connection link."
-    echo "Read the private setup code with sudo journalctl -u corona -n 20."
+    echo "For the first account, run sudo /usr/local/bin/corona setup-code privately."
     exit 0
   fi
   sleep "$delay"

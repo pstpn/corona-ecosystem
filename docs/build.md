@@ -10,6 +10,24 @@ go build -trimpath -o build/corona .
 
 Go reads the files listed by `//go:embed` at compile time. [main.go](../main.go) embeds the browser client and schema, [manual.go](../manual.go) the guide and API specification, and [search.go](../search.go) the compiled Rust search module. The server serves them from memory. It writes group data separately to the directory passed to `-data`.
 
+## Where to make a change
+
+Follow a feature from its entry point to its data. For example, sending a message starts in [web chat](../web/src/chat.js), goes through the [route table](../main.go) and [access checks](../http.go), and ends in [chat.go](../chat.go). The clients receive updates over [the event stream](../chat.go#L45).
+
+| Area | Start here |
+| --- | --- |
+| Server | [Commands and flags](../cli.go) · [Startup and shutdown](../startup.go) · [SQLite](../database.go) · [Schema](../schema.sql) |
+| Accounts | [Sign-in](../auth.go) · [First-owner code](../setup_code.go) · [Server usage](../usage.go) |
+| Browser | [App shell](../web/index.html) · [Navigation](../web/src/app.js) · [Invitations](../web/src/invite.js) · [Usage panel](../web/src/usage.js) |
+| iOS | [Session](../ios/Corona/Hub.swift) · [History](../ios/Corona/Chat.swift) · [Composer and drafts](../ios/Corona/MessageComposer.swift) |
+| Android | [Navigation](../android/app/src/main/java/org/pstpn/corona/Workspace.kt) · [History](../android/app/src/main/java/org/pstpn/corona/ChatHistory.kt) · [Drafts](../android/app/src/main/java/org/pstpn/corona/MessageDraft.kt) |
+| Mac | [Window and menus](../mac/HostView.swift) · [Local server](../mac/Host.swift) · [Launcher checks](../mac/HostVerification.swift) |
+| Calls | [Signaling](../calls.go) · [Media](../web/src/rtc.js) · [Native bridge](../mobile/entry.js) · [TURN](../relay.go) |
+| Search and integrations | [Rust index](../search/lib.rs) · [Ranking](../search.go) · [Optional vectors](../vectors.go) · [MCP](../mcp.go) |
+| Website and guide | [Homepage](../site/index.html) · [Product tour](../site/product.js) · [Chapter list](../internal/guide/render.go) · [Section IDs](../manual/tools.js) |
+
+When adding a chapter, update both languages and keep the heading order in sync with its section IDs. Check links with `node scripts/docs.mjs`.
+
 ## Rebuild generated files
 
 | After changing | Run before building |

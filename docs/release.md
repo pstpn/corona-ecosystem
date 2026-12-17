@@ -11,6 +11,8 @@ Two people can now share their screens side by side while keeping their cameras 
 
 ## Upgrade an existing server
 
+For systemd, follow the [Linux service backup and upgrade commands](linux.md).
+
 1. Stop Corona and [back up the entire data directory](sharing.md).
 2. Replace the server executable with the new one for the same operating system and processor. Keep the data path and service settings. The Linux installer is for new hosts.
 3. Restart the server. Check `/readyz`, sign in and open an existing file.

@@ -1,5 +1,34 @@
 import XCTest
 
+/// All requests go to throwaway loopback fixtures, never to the signed-in server.
+@MainActor struct TestServer {
+  enum Host: Int {
+    case demo = 7480
+    case invitations = 7481
+  }
+
+  let origin: String
+  private let network = URLSession(configuration: .ephemeral)
+
+  init(_ host: Host) { origin = "http://127.0.0.1:\(host.rawValue)" }
+
+  func request(_ path: String, _ body: [String: Any]? = nil, token: String = "") async throws -> [String: Any] {
+    var request = URLRequest(url: URL(string: origin + "/api/v1/" + path)!)
+    request.setValue("native", forHTTPHeaderField: "X-Corona-Client")
+    if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+    if let body {
+      request.httpMethod = "POST"
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    }
+    let (bytes, response) = try await network.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      throw URLError(.badServerResponse)
+    }
+    return try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+  }
+}
+
 final class CoronaUITests: XCTestCase {
   private func capture(_ name: String) {
     let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -8,30 +37,11 @@ final class CoronaUITests: XCTestCase {
     add(shot)
   }
   @MainActor private func exerciseHistory(_ app: XCUIApplication) async throws {
-    let source = URL(string: "http://127.0.0.1:7480/api/v1")!
-    let network = URLSession(configuration: .ephemeral)
-    func post(_ path: String, _ payload: [String: Any], token: String = "") async throws -> [String:
-      Any]
-    {
-      var request = URLRequest(url: source.appendingPathComponent(path))
-      request.httpMethod = "POST"
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.setValue("native", forHTTPHeaderField: "X-Corona-Client")
-      if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-      request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-      let (bytes, response) = try await network.data(for: request)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-        throw URLError(.badServerResponse)
-      }
-      return try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-    }
-    let login = try await post("demo", [:])
+    let server = TestServer(.demo)
+    let login = try await server.request("demo", [:])
     let key = try XCTUnwrap(login["token"] as? String)
     func markers() async throws -> (Int, Int) {
-      var request = URLRequest(url: source.appendingPathComponent("spaces/1"))
-      request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-      let (bytes, _) = try await network.data(for: request)
-      let group = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+      let group = try await server.request("spaces/1", token: key)
       let channels = try XCTUnwrap(group["rooms"] as? [[String: Any]])
       return (
         try XCTUnwrap(channels.first?["lastRead"] as? Int),
@@ -41,7 +51,7 @@ final class CoronaUITests: XCTestCase {
     let route = "spaces/1/rooms/1/messages"
     let batch = String(UUID().uuidString.prefix(6))
     for index in 1...23 {
-      _ = try await post(
+      _ = try await server.request(
         route, ["text": "Gallery selection " + batch + " · " + String(index)], token: key)
     }
     let last = "Gallery selection " + batch + " · 23"
@@ -49,7 +59,7 @@ final class CoronaUITests: XCTestCase {
     app.swipeDown()
     app.swipeDown()
     let message = "New arrival " + batch
-    _ = try await post(route, ["text": message], token: key)
+    _ = try await server.request(route, ["text": message], token: key)
     let jump = app.buttons["New messages"]
     XCTAssertTrue(jump.waitForExistence(timeout: 8))
     XCTAssertFalse(app.staticTexts[message].isHittable)
@@ -60,7 +70,32 @@ final class CoronaUITests: XCTestCase {
     try await Task.sleep(nanoseconds: 500_000_000)
     let atEnd = try await markers()
     XCTAssertEqual(atEnd.0, atEnd.1)
-    _ = try await post("logout", [:], token: key)
+
+    // A reply outside the latest 60 posts should load just the original page.
+    // Use another room so these messages are not already cached in the client.
+    let archive = "spaces/1/rooms/2/messages"
+    let note = "The gate opens at five · " + batch
+    let original = try await server.request(archive, ["text": note], token: key)
+    let id = try XCTUnwrap(original["id"] as? Int)
+    for index in 1...60 {
+      _ = try await server.request(archive, ["text": "Photo " + String(index)], token: key)
+    }
+    _ = try await server.request(archive, ["text": "Has the time changed?", "reply": id], token: key)
+    app.navigationBars.buttons["# general"].tap()
+    app.buttons["# field-trips"].firstMatch.tap()
+    let quote = app.buttons["Show original message"].firstMatch
+    XCTAssertTrue(quote.waitForExistence(timeout: 8))
+    quote.tap()
+    let originalMessage = app.scrollViews.staticTexts[note].firstMatch
+    try await assertAbove(originalMessage, app.textFields["Message"])
+    let recent = "The new time is six · " + batch
+    _ = try await server.request(archive, ["text": recent], token: key)
+    XCTAssertTrue(jump.waitForExistence(timeout: 8))
+    XCTAssertTrue(originalMessage.isHittable)
+    XCTAssertFalse(app.staticTexts[recent].exists)
+    jump.tap()
+    try await assertAbove(app.scrollViews.staticTexts[recent].firstMatch, app.textFields["Message"])
+    _ = try await server.request("logout", [:], token: key)
   }
   @MainActor func testCallsAndSearch() async throws {
     continueAfterFailure = false
@@ -115,6 +150,180 @@ final class CoronaUITests: XCTestCase {
     capture("Listen-ru")
     leave.tap()
     XCTAssertTrue(listen.waitForExistence(timeout: 6))
+  }
+
+  @MainActor private func openChat(russian: Bool = false) -> XCUIApplication {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture"]
+    if russian { app.launchArguments += ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"] }
+    app.launch()
+    let actions = russian ? ["Тестовый сервер", "Открыть демо"] : ["Local test server", "Open demo"]
+    for title in actions {
+      let action = app.buttons[title]
+      XCTAssertTrue(action.waitForExistence(timeout: 10), title)
+      action.tap()
+    }
+    let tab = app.tabBars.buttons[russian ? "Чат" : "Chat"]
+    XCTAssertTrue(tab.waitForExistence(timeout: 10))
+    tab.tap()
+    XCTAssertTrue(app.textFields[russian ? "Сообщение" : "Message"].waitForExistence(timeout: 6))
+    return app
+  }
+
+  @MainActor private func assertAbove(
+    _ message: XCUIElement, _ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+  ) async throws {
+    XCTAssertTrue(message.exists || message.waitForExistence(timeout: 6), file: file, line: line)
+    XCTAssertTrue(control.exists || control.waitForExistence(timeout: 6), file: file, line: line)
+    for _ in 0..<12 {
+      if message.isHittable && message.frame.maxY < control.frame.minY { return }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTFail("Expected visible message \(message.frame) above \(control.frame)", file: file, line: line)
+  }
+
+  @MainActor func testChatComposer() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let text = "Meet at the trailhead at six?"
+    field.tap()
+    field.typeText(text)
+    app.buttons["Send message"].tap()
+    let last = app.scrollViews.staticTexts[text].firstMatch
+    try await assertAbove(last, field)
+    field.typeText("I can bring the tripod,\ntwo lenses,\nthe filters,\nspare batteries\nand a light.")
+    capture("Multiline")
+    try await assertAbove(last, field)
+    last.press(forDuration: 0.9)
+    app.buttons["Reply"].firstMatch.tap()
+    let cancel = app.buttons["Cancel reply"]
+    capture("Reply")
+    try await assertAbove(last, cancel)
+    XCTAssertFalse(app.buttons["Jump to latest"].exists)
+    let device = XCUIDevice.shared
+    addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+    device.orientation = .landscapeRight
+    try await assertAbove(last, cancel)
+    capture("Landscape")
+    device.orientation = .portrait
+    try await assertAbove(last, cancel)
+    XCTAssertTrue((field.value as? String)?.contains("batteries") == true)
+    cancel.tap()
+    try await assertAbove(last, field)
+    app.buttons["Send message"].tap()
+    XCTAssertTrue(app.buttons["Hide keyboard"].waitForExistence(timeout: 5))
+    app.buttons["Hide keyboard"].tap()
+    capture("Sent")
+  }
+
+  @MainActor func testReplyAndChannelDrafts() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let question = "Which lens should we take?"
+    let answer = "I can bring the 50 mm"
+    field.tap()
+    field.typeText(question)
+    app.buttons["Send message"].tap()
+    let message = app.scrollViews.staticTexts[question].firstMatch
+    try await assertAbove(message, field)
+    message.swipeRight()
+    let cancel = app.buttons["Cancel reply"]
+    XCTAssertTrue(cancel.waitForExistence(timeout: 4))
+    field.typeText(answer)
+    try await assertAbove(message, cancel)
+    capture("SwipeReply")
+    app.navigationBars.buttons["# general"].tap()
+    app.buttons["# field-trips"].firstMatch.tap()
+    XCTAssertTrue(app.navigationBars.buttons["# field-trips"].waitForExistence(timeout: 5))
+    XCTAssertFalse(cancel.exists)
+    XCTAssertFalse(app.buttons["Send message"].exists)
+    field.tap()
+    field.typeText("Two seats left")
+    app.navigationBars.buttons["# field-trips"].tap()
+    app.buttons["# general"].firstMatch.tap()
+    XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, answer)
+    app.buttons["Send message"].tap()
+    XCTAssertTrue(app.staticTexts[answer].waitForExistence(timeout: 8))
+    let source = app.buttons["Show original message"].firstMatch
+    XCTAssertTrue(source.waitForExistence(timeout: 5))
+    source.tap()
+    try await assertAbove(message, field)
+    app.navigationBars.buttons["# general"].tap()
+    app.buttons["# field-trips"].firstMatch.tap()
+    XCTAssertTrue(app.navigationBars.buttons["# field-trips"].waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Two seats left")
+  }
+
+  @MainActor func testRussianChat() async throws {
+    let app = openChat(russian: true)
+    let field = app.textFields["Сообщение"]
+    let text = "Встречаемся у станции?"
+    field.tap()
+    field.typeText(text)
+    app.buttons["Отправить сообщение"].tap()
+    let last = app.scrollViews.staticTexts[text].firstMatch
+    try await assertAbove(last, field)
+    last.swipeRight()
+    let cancel = app.buttons["Отменить ответ"]
+    XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+    field.typeText("В шесть.\nЯ захвачу штатив.")
+    try await assertAbove(last, cancel)
+    capture("Reply-ru")
+    cancel.tap()
+    try await assertAbove(last, field)
+  }
+
+  @MainActor func testSearchRefreshesCachedChannel() async throws {
+    let app = openChat()
+    let server = TestServer(.demo)
+    let login = try await server.request("demo", [:])
+    let token = try XCTUnwrap(login["token"] as? String)
+    let route = "spaces/1/rooms/1/messages"
+    let suffix = String(UUID().uuidString.prefix(6))
+    let previous = "Trail marker " + suffix
+    let arrival = "Updated route " + suffix
+
+    _ = try await server.request(route, ["text": previous], token: token)
+    try await assertAbove(app.scrollViews.staticTexts[previous].firstMatch, app.textFields["Message"])
+    app.tabBars.buttons["Spaces"].tap()
+    _ = try await server.request(route, ["text": arrival], token: token)
+    app.buttons["Search this space"].tap()
+    let field = app.textFields["Search this space"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText(previous)
+    let match = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", previous)).firstMatch
+    XCTAssertTrue(match.waitForExistence(timeout: 8))
+    match.tap()
+    XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 6))
+    let latest = app.buttons["Jump to latest"]
+    if latest.waitForExistence(timeout: 2) { latest.tap() }
+    try await assertAbove(app.scrollViews.staticTexts[arrival].firstMatch, app.textFields["Message"])
+    _ = try await server.request("logout", [:], token: token)
+  }
+
+  @MainActor func testSearchFromChat() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    field.tap()
+    field.typeText("Let me check the route")
+    app.navigationBars.buttons["Search this space"].tap()
+    let search = app.textFields["Search this space"]
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.typeText("enlarger")
+    let match = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'booked the enlarger'")).firstMatch
+    XCTAssertTrue(match.waitForExistence(timeout: 6))
+    match.tap()
+    XCTAssertTrue(app.navigationBars.buttons["# darkroom"].waitForExistence(timeout: 6))
+    let original = app.scrollViews.staticTexts["I booked the enlarger for Thursday. Bring your negatives."].firstMatch
+    try await assertAbove(original, field)
+    XCTAssertFalse(app.buttons["Send message"].exists)
+    app.navigationBars.buttons["# darkroom"].tap()
+    app.buttons["# general"].firstMatch.tap()
+    XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Let me check the route")
   }
 
   @MainActor func testDemoRoundTrip() async throws {

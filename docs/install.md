@@ -1,6 +1,8 @@
 # Install Corona
 
-If you have a group invitation, you can join in a browser. Only the person running the group’s server needs a server download.
+Open an invitation in your browser. Only the host needs a server download. To keep Corona running on Linux after logout, [install the systemd service](linux.md).
+
+To remove Corona and keep your data, follow [Uninstall Corona](uninstall.md).
 
 ## Open an existing group
 

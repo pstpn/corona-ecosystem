@@ -211,10 +211,46 @@ async function waitForMedia(page, count, video) {
     await a.waitForSelector('.rtc-tile.rtc-visible');
     await b.waitForSelector('.live-row');
     await b.click('.live-row');
+    // Simulate a denied mobile permission, followed by a device that can
+    // only satisfy the browser's default audio constraints.
+    await b.evaluate(() => {
+      const devices = navigator.mediaDevices;
+      const original = devices.getUserMedia.bind(devices);
+      window.attempts = [];
+      devices.getUserMedia = async (constraints) => {
+        window.attempts.push(constraints);
+        if (window.attempts.length === 1) throw new DOMException('Denied', 'NotAllowedError');
+        if (window.attempts.length === 2) throw new DOMException('Constraints', 'OverconstrainedError');
+        devices.getUserMedia = original;
+        return original(constraints);
+      };
+    });
+    await click(b, 'audio');
+    await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
+    assert.equal(await b.evaluate(() => window.attempts.length), 1);
     await click(b, 'audio');
     console.log('Audio and video received', JSON.stringify(await waitForMedia(b, 1, true)));
     console.log('Audio received', JSON.stringify(await waitForMedia(a, 1, false)));
+    assert.deepEqual(await b.evaluate(() => window.attempts[2]), { audio: true, video: false });
+    assert.equal(
+      await b.locator('.rtc-relay').textContent(),
+      process.env.RELAY ? 'TURN relay configured' : 'No TURN relay configured'
+    );
     await b.waitForSelector('.rtc-stack[data-total="2"]');
+    const negotiating = await b.evaluate(() => {
+      const peer = window.rtcPeers[0];
+      // ICE may finish before the secure media transport is ready.
+      Object.defineProperty(peer, 'connectionState', { value: 'connecting', configurable: true });
+      try {
+        peer.dispatchEvent(new Event('iceconnectionstatechange'));
+        return document.querySelector('.rtc-state').textContent;
+      } finally {
+        delete peer.connectionState;
+        peer.dispatchEvent(new Event('connectionstatechange'));
+      }
+    });
+    assert.equal(negotiating, 'Connecting…');
+    assert.equal(await b.locator('.rtc-state').textContent(), 'Connected · 2');
     const tiles = await b
       .locator('.rtc-tile')
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));

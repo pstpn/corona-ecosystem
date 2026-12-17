@@ -40,7 +40,11 @@ async function windowFor(engine, width) {
             '--enable-unsafe-swiftshader',
           ],
         }
-      : {}
+      : // The isolated TURN fixture only listens on 127.0.0.1. Firefox
+        // excludes that interface from ICE unless the test profile opts in.
+        engine === 'firefox' && process.env.RELAY
+        ? { firefoxUserPrefs: { 'media.peerconnection.ice.loopback': true } }
+        : {}
   );
   windows.push(browser);
   const page = await browser.newPage({ viewport: { width, height: 820 }, reducedMotion: 'reduce' });

@@ -1,39 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
- <key>CFBundleDisplayName</key><string>Corona</string>
- <key>CFBundleName</key><string>Corona</string>
- <key>CFBundleIconFile</key><string>Corona</string>
- <key>CFBundleIdentifier</key><string>org.pstpn.corona.host</string>
- <key>CFBundleVersion</key><string>7</string>
-<key>CFBundleDevelopmentRegion</key><string>en</string>
- <key>CFBundleShortVersionString</key><string>0.7.0</string>
- <key>CFBundleExecutable</key><string>Corona</string>
- <key>CFBundlePackageType</key><string>APPL</string>
- <key>NSHighResolutionCapable</key><true/>
- <key>LSMinimumSystemVersion</key><string>14.0</string>
- <key>NSLocalNetworkUsageDescription</key><string>Connect to another Mac or invite phones and Macs on your chosen network for messages, files and calls.</string>
- <key>CFBundleURLTypes</key>
- <array><dict>
-  <key>CFBundleURLName</key><string>org.pstpn.corona.invitation</string>
-  <key>CFBundleTypeRole</key><string>Viewer</string>
-  <key>CFBundleURLSchemes</key><array><string>corona</string></array>
- </dict></array>
- <key>UTExportedTypeDeclarations</key>
- <array><dict>
-  <key>UTTypeIdentifier</key><string>org.pstpn.corona.invitation</string>
-  <key>UTTypeDescription</key><string>Corona invitation</string>
-  <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
-  <key>UTTypeTagSpecification</key><dict>
-   <key>public.filename-extension</key><array><string>corona</string></array>
-   <key>public.mime-type</key><string>application/vnd.corona.invite</string>
-  </dict>
- </dict></array>
- <key>CFBundleDocumentTypes</key>
- <array><dict>
-   <key>CFBundleTypeName</key><string>Corona invitation</string>
-   <key>CFBundleTypeRole</key><string>Viewer</string>
-   <key>LSHandlerRank</key><string>Owner</string>
-   <key>LSItemContentTypes</key><array><string>org.pstpn.corona.invitation</string></array>
- </dict></array>
-</dict></plist>
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>Corona</string>
+  <key>CFBundleName</key>
+  <string>Corona</string>
+  <key>CFBundleIconFile</key>
+  <string>Corona</string>
+  <key>CFBundleIdentifier</key>
+  <string>org.pstpn.corona.host</string>
+  <key>CFBundleVersion</key>
+  <string>7</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.7.0</string>
+  <key>CFBundleExecutable</key>
+  <string>Corona</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Connect to another Mac or invite phones and Macs on your chosen network for messages, files and calls.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>org.pstpn.corona.invitation</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>corona</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>org.pstpn.corona.invitation</string>
+      <key>UTTypeDescription</key>
+      <string>Corona invitation</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.plain-text</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>corona</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/vnd.corona.invite</string>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Corona invitation</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>org.pstpn.corona.invitation</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

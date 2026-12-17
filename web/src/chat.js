@@ -3,6 +3,64 @@ const room = () => S.rooms.find((r) => r.id === S.rid);
 const chatPath = () => base() + '/rooms/' + S.rid;
 const draftKey = () => ['draft', S.user.id, S.sid, S.rid].join('.');
 const emojis = ['👍', '❤️', '🔥', '🙌', '😂', '✅'];
+
+// Keep the last message visible when the keyboard, reply or draft takes up more
+// room. Only follow the bottom if the reader was there before the resize.
+function watchConversation(log) {
+  const workspace = log.closest('.workspace');
+  const viewport = window.visualViewport;
+  const events = new AbortController();
+  const options = { signal: events.signal };
+  function fitKeyboard() {
+    // Safari can shrink just the visual viewport. Keep the controls in place
+    // through the blur between touching Send and receiving its click.
+    const editing =
+      workspace.contains(document.activeElement) &&
+      document.activeElement.matches('.composer textarea, #searchbar input');
+    const covered = viewport?.scale === 1 && viewport.height + 80 < document.documentElement.clientHeight;
+    const fit = covered && (editing || workspace.classList.contains('chat-keyboard'));
+    const changed = fit !== workspace.classList.contains('chat-keyboard');
+    workspace.classList.toggle('chat-keyboard', fit);
+    if (fit) {
+      workspace.style.setProperty('--chat-height', viewport.height + 'px');
+      workspace.style.setProperty('--chat-offset', viewport.offsetTop + 'px');
+    } else {
+      workspace.style.removeProperty('--chat-height');
+      workspace.style.removeProperty('--chat-offset');
+    }
+    if (changed) resizeComposer();
+  }
+  workspace.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (
+        event.target.closest('.send-btn, [data-action="cancel-reply"]') &&
+        document.activeElement.matches('.composer textarea')
+      ) {
+        event.preventDefault();
+      }
+    },
+    options
+  );
+  log.addEventListener(
+    'scroll',
+    () => {
+      if (log.scrollTop > -8) markRead();
+    },
+    options
+  );
+  viewport?.addEventListener('resize', fitKeyboard, options);
+  viewport?.addEventListener('scroll', fitKeyboard, options);
+  workspace.addEventListener('focusin', fitKeyboard, options);
+  workspace.addEventListener('focusout', fitKeyboard, options);
+  return () => {
+    events.abort();
+    workspace.classList.remove('chat-keyboard');
+    workspace.style.removeProperty('--chat-height');
+    workspace.style.removeProperty('--chat-offset');
+  };
+}
+
 function directList() {
   const list = S.spaces.filter((sp) => sp.peer);
   return (
@@ -111,7 +169,9 @@ function appendMessages(items) {
     showMessages();
     return;
   }
-  const closeToEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+  // The log grows upward from zero. Keep older messages stationary on arrival.
+  const offset = log.scrollTop;
+  const previousHeight = log.scrollHeight;
   let prev = day(last.created);
   for (const item of items) {
     const date = day(item.created);
@@ -121,12 +181,12 @@ function appendMessages(items) {
     prev = date;
     S.messages.push(item);
   }
-  if (closeToEnd) log.scrollTop = log.scrollHeight;
+  log.scrollTop = offset > -54 ? 0 : offset - (log.scrollHeight - previousHeight);
 }
 function showMessages(toBottom = false) {
   const el = $('#log');
   if (!el) return;
-  const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+  const offset = el.scrollTop;
   let prev = '';
   const html = S.messages
     .map((m) => {
@@ -137,7 +197,7 @@ function showMessages(toBottom = false) {
     })
     .join('');
   el.innerHTML = `<div class="scroll-content">${S.more ? button('older', tr('Earlier messages'), '', 'quiet') : ''}${html || blank(S.query ? 'search' : 'chat', S.query ? tr('No results') : tr('Start the conversation'), S.query ? tr('Try another phrase.') : tr('Everyone in this space can read this channel.'))}</div>`;
-  if (toBottom || fromBottom < 80) el.scrollTop = el.scrollHeight;
+  el.scrollTop = toBottom ? 0 : offset;
 }
 function resizeComposer() {
   const text = $('.composer textarea');
@@ -192,16 +252,13 @@ async function loadMessages(mode = 'latest') {
   if (!query.has('after')) S.more = data.more;
   const log = $('#log');
   if (!log) return;
-  const h = log.scrollHeight,
-    top = log.scrollTop;
   if (!query.has('after')) showMessages(mode === 'latest' || mode === 'sent');
-  if (mode === 'older') log.scrollTop = top + log.scrollHeight - h;
   if (
     !S.query &&
     mode !== 'older' &&
     S.messages.length &&
     document.visibilityState === 'visible' &&
-    log.scrollHeight - log.scrollTop - log.clientHeight < 100
+    log.scrollTop > -8
   )
     markRead();
   if (query.has('after') && data.more) await loadMessages('new');
@@ -349,7 +406,7 @@ async function sendMessage(form) {
   } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
   if (path === chatPath() && $('#log')) {
     const log = $('#log');
-    log.scrollTop = log.scrollHeight;
+    log.scrollTop = 0;
     markRead();
     if (
       !modal.open &&
@@ -408,7 +465,7 @@ const chatActions = {
     S.reply = S.messages.find((m) => m.id === id);
     closeModal();
     showReply();
-    $('.composer textarea').focus();
+    $('.composer textarea').focus({ preventScroll: true });
   },
   'cancel-reply': () => {
     S.reply = null;

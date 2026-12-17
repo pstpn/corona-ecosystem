@@ -14,10 +14,13 @@ cp ios/Corona/ru.lproj/Localizable.strings "$out/Resources/ru.lproj/"
 cp LICENSE "$out/Resources/license"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
-for arch in arm64 amd64;do
-  cpu="$arch"; if [[ "$arch" = amd64 ]]; then cpu=x86_64;fi
+sources=(mac/Host.swift mac/HostView.swift mac/HostVerification.swift ios/Corona/Glow.swift)
+for arch in arm64 amd64; do
+  cpu="$arch"
+  if [[ "$arch" = amd64 ]]; then cpu=x86_64; fi
   CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$temp/server-$arch" .
-  swiftc -parse-as-library -O -file-prefix-map "$PWD"=. -target "$cpu-apple-macosx14.0" mac/Host.swift ios/Corona/Glow.swift -o "$temp/host-$arch"
+  swiftc -parse-as-library -O -file-prefix-map "$PWD"=. -target "$cpu-apple-macosx14.0" \
+    "${sources[@]}" -o "$temp/host-$arch"
 done
 lipo -create "$temp/server-arm64" "$temp/server-amd64" -output "$out/MacOS/corona-server"
 lipo -create "$temp/host-arm64" "$temp/host-amd64" -output "$out/MacOS/Corona"

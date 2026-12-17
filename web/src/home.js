@@ -25,7 +25,7 @@ function landing() {
       <nav>${languageButton()}${S.info.demo ? `<span class="demo-label">${tr('Local demo')}</span>` : ''}${tool('guide', tr('Help'), 'info')}</nav>
     </header>
     <div class="front-copy">
-      <h1>${lang === 'ru' ? 'Свои люди.<br>Своя группа.' : 'Your people,<br>in one place.'}</h1>
+      <h1>${lang === 'ru' ? 'Свои люди<br>Своя группа' : 'Your people,<br>in one place'}</h1>
       <div class="inline">${mainCTA()}${S.info.demo ? '' : button('join', tr('Join with invite'), 'link', 'secondary')}</div>
     </div>
     <div class="front-apps">${Object.entries(products)
@@ -138,6 +138,7 @@ function settings() {
     tr('Account'),
     `<div class="account-id">${avatar(S.user, 54)}<div><b>${esc(S.user.name)}</b><small>@${esc(S.user.handle)}${here() ? '' : ' · ' + esc(location.host)}</small></div></div>
     <div class="picker">
+      ${S.canViewUsage ? button('server-usage', tr('Server usage'), 'usage', 'bare') : ''}
       ${isOwner() && S.space ? button('integrations', tr('Integrations'), 'connect', 'bare') : ''}
       ${button('language', lang === 'ru' ? 'English' : 'Русский', 'globe', 'bare')}
       ${button('rename', tr('Edit display name'), 'edit', 'bare')}

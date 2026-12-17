@@ -1,6 +1,6 @@
 # Contributing to Corona
 
-Start with the [architecture](docs/architecture.md) and [local build](docs/build.md). Use a temporary demo group to reproduce a problem.
+Use the [source map](docs/build.md#where-to-make-a-change) to find the code for a feature. The [architecture](docs/architecture.md) explains how the clients and server fit together. Reproduce problems in a temporary demo group.
 
 ## Report a problem
 
@@ -31,9 +31,13 @@ For [documentation and website changes](docs/publishing.md#website-and-guide), r
 | Search, docs and tooling | `bash scripts/lint.sh` also checks Rust, Python, shell scripts, workflow syntax, schema metadata and guide links |
 | Browser and media | `npm run test:browsers` runs the client, tour, offline guide and call fixtures |
 | Apple | `xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac`, then [build](ios/readme.md) |
-| Android | `cd android && ./gradlew :app:lintDebug :app:assembleDebug` |
+| Android | `cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` |
 
 The full lint script needs golangci-lint 2, Rust 1.89 with Clippy and rustfmt, Python 3.10 or later, Ruff, ShellCheck and actionlint. See [CI tool versions](scripts/ci-tools.sh). Heavy [comparative benchmarks](bench/readme.md) run separately.
+
+## Keep local files private
+
+Run `git status --short` and `git diff --cached` before committing. Keep personal Xcode signing teams, device profiles, runtime folders and test credentials on your machine. Add new iOS source files to the app target in the shared project.
 
 ## Open a pull request
 

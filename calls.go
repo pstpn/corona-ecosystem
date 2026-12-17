@@ -98,23 +98,32 @@ func readICE(raw string) ([]iceOption, error) {
 	return servers, nil
 }
 
+func (option iceOption) hasTURN() bool {
+	for _, address := range option.URLs {
+		if strings.HasPrefix(address, "turn:") || strings.HasPrefix(address, "turns:") {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *server) iceFor(uid int64) []iceOption {
 	list := append([]iceOption{}, s.ice...)
 	shared := os.Getenv("CORONA_TURN_SECRET")
-	if shared != "" {
-		for idx, server := range list {
-			for _, address := range server.URLs {
-				if strings.HasPrefix(address, "turn:") || strings.HasPrefix(address, "turns:") {
-					// Coturn's TURN REST authentication uses HMAC-SHA1 for expiring credentials.
-					name := fmt.Sprintf("%d:%d", time.Now().Add(8*time.Hour).Unix(), uid)
-					tag := hmac.New(sha1.New, []byte(shared))
-					tag.Write([]byte(name))
-					list[idx].Username = name
-					list[idx].Credential = base64.StdEncoding.EncodeToString(tag.Sum(nil))
-					break
-				}
-			}
+	if shared == "" {
+		return list
+	}
+
+	// Coturn's TURN REST authentication uses HMAC-SHA1 for expiring credentials.
+	for index, option := range list {
+		if !option.hasTURN() {
+			continue
 		}
+		name := fmt.Sprintf("%d:%d", time.Now().Add(8*time.Hour).Unix(), uid)
+		tag := hmac.New(sha1.New, []byte(shared))
+		tag.Write([]byte(name))
+		list[index].Username = name
+		list[index].Credential = base64.StdEncoding.EncodeToString(tag.Sum(nil))
 	}
 	return list
 }
@@ -339,6 +348,19 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		return nil, invalid("Unknown call operation.")
 	}
 	return obj{"ok": true}, nil
+}
+
+// Availability reflects configuration. Actual call routes come from WebRTC.
+func (s *server) hasRelay() bool {
+	if s.activeRelay() != nil {
+		return true
+	}
+	for _, entry := range s.ice {
+		if entry.hasTURN() {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) joinData(v *conversation, p *phone) obj {

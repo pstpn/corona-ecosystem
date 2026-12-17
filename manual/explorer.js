@@ -1,6 +1,16 @@
 function readOperations(schema) {
   return Object.entries(schema.paths).flatMap(([path, methods]) =>
-    Object.entries(methods).map(([m, op]) => ({ ...op, method: m.toUpperCase(), path }))
+    Object.entries(methods).map(([m, op]) => ({
+      ...op,
+      method: m.toUpperCase(),
+      path,
+      responses: Object.fromEntries(
+        Object.entries(op.responses).map(([code, response]) => [
+          code,
+          response.$ref ? schema.components.responses[response.$ref.split('/').pop()] : response,
+        ])
+      ),
+    }))
   );
 }
 function localized(op, key) {

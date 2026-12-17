@@ -6,7 +6,7 @@ const loopback = (hostname) => hostname === 'localhost' || hostname === '[::1]' 
 const here = () => loopback(location.hostname) && location.protocol === 'http:';
 const canBridge = () => here() && (S.info.localDesktop || S.info.localGuest);
 const localAPI = (action, body = {}) => {
-  if (!canBridge()) throw Error(tr('Open the invitation in Corona for Mac.'));
+  if (!canBridge()) throw Error(tr('Paste this invitation in a local Corona client.'));
   return post('/local/' + action, body);
 };
 const invitePath = /^[-_a-zA-Z0-9]{32}$/;
@@ -87,7 +87,11 @@ function account(mode, invite = '', spaceName = '') {
     passField(create) +
     `<input type="hidden" name="invite" value="${esc(invite)}">`;
   const subtitle =
-    !setup && invite && !create ? `<p class="entry-sub">${esc(group || tr('Your group'))}</p>` : '';
+    setup && S.info.setupCodeRequired
+      ? `<p class="entry-sub"><a class="setup-help" href="/docs#${lang}/host/first" target="_blank" rel="noopener noreferrer">${tr('Where is the setup code?')} ${icon('external', 15)}</a></p>`
+      : !setup && invite && !create
+        ? `<p class="entry-sub">${esc(group || tr('Your group'))}</p>`
+        : '';
   const ui = entry(
     top,
     subtitle +
@@ -194,7 +198,7 @@ async function routeInvite(data, f) {
         return;
       }
       if (!canBridge()) {
-        throw Error(tr('Paste this Wi-Fi invite into the Corona app on your Mac.'));
+        throw Error(tr('Paste this invitation in a local Corona client.'));
       }
       return await openRemote({ code }, active);
     }
@@ -433,7 +437,7 @@ function shareSettings() {
       if (!view.isConnected) return;
       view.innerHTML = data.active
         ? `<p>${tr('Local network on ·')} ${esc(data.active)}</p>${data.fixed ? '' : button('wifi-stop', tr('Stop local network'), 'close', 'secondary')}`
-        : `<p>${tr('Only this Mac can connect.')}</p>${choicePicker(data.choices)}${button('wifi-enable', tr('Start local network'), 'wifi', 'primary')}`;
+        : `<p>${tr('Only this computer can connect.')}</p>${choicePicker(data.choices)}${button('wifi-enable', tr('Start local network'), 'wifi', 'primary')}`;
     })
     .catch((err) => {
       view.textContent = err.message;
@@ -455,6 +459,51 @@ async function setSharing(on, inviting = false) {
     target.innerHTML = `<p role="alert">${esc(e.message)}</p>${button(inviting ? 'invite' : 'wifi-settings', tr('Try again'), 'retry', 'secondary')}`;
   }
 }
+
+// Compare the URL the phone will open with the one the browser copies.
+// URL parsing handles host case, IDNs, IPv6 and a redundant HTTPS port.
+function matchingInviteQR(result, link) {
+  if (!result.qrOrigin || !result.image) return false;
+  try {
+    const encoded = new URL(result.qrOrigin + '/join#' + result.invite);
+    return encoded.protocol === 'https:' && encoded.href === link;
+  } catch {
+    // A bad QR origin must not prevent sharing a valid text link.
+    return false;
+  }
+}
+
+function invitationLinks(result, origin, tunnel) {
+  if (origin) {
+    const link = new URL('/join#' + result.invite, origin).href;
+    const phoneLink = !tunnel && matchingInviteQR(result, link) ? link : '';
+    return { link, phoneLink };
+  }
+  // Older LAN hosts supply the pairing prefix separately from the ticket.
+  const fallback = result.image && S.nearby ? S.nearby + '#' + result.invite : '';
+  const nearby = result.nearby || fallback;
+  const link = result.mac || nearby;
+  if (!link.startsWith('corona://')) throw Error(tr('Wi-Fi sharing stopped. Reopen Invite.'));
+  return { link, phoneLink: result.image ? nearby : '' };
+}
+
+function invitationText({ local, tunnel, phone }) {
+  if (phone) {
+    return {
+      title: local ? tr('Scan in Corona') : tr('Scan to join'),
+      hint: local ? tr('Use the same Wi-Fi.') : tr('Scan with Corona or your phone camera. One use only.'),
+      swap: tr('Show link'),
+    };
+  }
+  return {
+    title: local ? tr('Another computer on this Wi-Fi') : tr('Share an invite link'),
+    hint: tunnel
+      ? tr('Open this link through the same SSH tunnel. The new member can read group history.')
+      : tr('One use · Shares group history'),
+    swap: local ? tr('Invite a phone') : tr('Show QR code'),
+  };
+}
+
 async function invite() {
   const sid = S.sid;
   show(
@@ -466,7 +515,8 @@ async function invite() {
   const view = $('.delivery', modal);
   const alive = () => view.isConnected && S.sid === sid;
   const tunnel = S.info.privateTunnel && loopback(location.hostname);
-  const local = !tunnel && !shareOrigin();
+  const origin = tunnel ? location.origin : shareOrigin();
+  const local = !origin;
   try {
     if (S.info.demo) {
       view.innerHTML = `<p>${tr('Invites work in your own space.')}</p>${button('close', tr('Got it'), 'check', 'primary')}`;
@@ -488,23 +538,17 @@ async function invite() {
           return;
         }
       } else if (!S.nearby) {
-        view.innerHTML = `<p>${tr('Ask the Mac owner to turn on Wi-Fi sharing.')}</p>`;
+        view.innerHTML = `<p>${tr('Ask the host to turn on Wi-Fi sharing.')}</p>`;
         return;
       }
     }
     if (local && !S.info.localDesktop && !S.info.localGuest && !S.nearby) {
-      view.innerHTML = `<p>${tr('Use Corona for Mac or a reachable HTTPS address to invite others.')}</p>`;
+      view.innerHTML = `<p>${tr('Use the local Corona app or a reachable HTTPS address to invite others.')}</p>`;
       return;
     }
     const result = await post(base() + '/invites');
     if (!alive()) return;
-    const full = result.nearby || (result.image && S.nearby ? S.nearby + '#' + result.invite : '');
-    const link = local
-      ? result.mac || full
-      : new URL('/join#' + result.invite, tunnel ? location.origin : shareOrigin()).href;
-    if (!link || (local && !link.startsWith('corona://')))
-      throw Error(tr('Wi-Fi sharing stopped. Reopen Invite.'));
-    const code = result.mac || full;
+    const { link, phoneLink } = invitationLinks(result, origin, tunnel);
     const previousMembers = new Set(S.members.map((m) => m.id));
     let verifying = false;
     view.checkAcceptance = async () => {
@@ -526,16 +570,17 @@ async function invite() {
       }
     };
     const render = (phone = false) => {
-      const target = phone ? full : link;
+      const target = phone ? phoneLink : link;
+      const { title, hint, swap: swapLabel } = invitationText({ local, tunnel, phone });
       view.innerHTML = `
        ${phone ? pairingCard(result.image) : `<div class="share-art">${icon(local ? 'computer' : 'link', 35)}</div>`}
-       <strong>${phone ? tr('Scan in Corona') : local ? tr('Another Mac on this Wi-Fi') : tr('Share an invite link')}</strong>
-       <p>${phone ? tr('Use the same Wi-Fi.') : tunnel ? tr('Open this link through the same SSH tunnel. The new member can read group history.') : tr('One use · Shares group history')}</p>
+       <strong>${title}</strong>
+       <p>${hint}</p>
        <div class="invite-commands">
         <button type="button" class="btn primary copy-invitation">${icon('copy', 18)}${tr('Copy invite')}</button>
-        ${!phone && local && code ? `<button type="button" class="save-invite" title="${tr('Save invite file')}" aria-label="${tr('Save invite file')}">${icon('download', 20)}</button>` : ''}
+        ${!phone && local ? `<button type="button" class="save-invite" title="${tr('Save invite file')}" aria-label="${tr('Save invite file')}">${icon('download', 20)}</button>` : ''}
        </div>
-       ${local && result.image ? `<button type="button" class="target-swap">${icon(phone ? 'computer' : 'qr', 18)}${phone ? tr('Invite a Mac') : tr('Invite a phone')}</button>` : ''}`;
+       ${phoneLink ? `<button type="button" class="target-swap">${icon(phone ? 'link' : 'qr', 18)}${swapLabel}</button>` : ''}`;
       const copyBtn = $('.copy-invitation', view);
       copyBtn.onclick = async () => {
         try {
@@ -554,7 +599,7 @@ async function invite() {
       const save = $('.save-invite', view);
       if (save)
         save.onclick = () => {
-          const url = URL.createObjectURL(new Blob([code + '\n'], { type: 'application/octet-stream' }));
+          const url = URL.createObjectURL(new Blob([link + '\n'], { type: 'application/octet-stream' }));
           const a = document.createElement('a');
           a.href = url;
           a.download = 'Invitation.corona';

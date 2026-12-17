@@ -1,6 +1,6 @@
 # Run a server
 
-Use SSH for a private test. For a public group, choose Docker Compose or a Linux service with an HTTPS proxy. To run Corona on the computer in front of you, use the [portable server](install.md).
+Use SSH for a private test. For a server that stays up after logout, follow the [Linux service guide](linux.md). It covers systemd with a domain, a public IP or a private SSH tunnel. The Docker Compose example below uses a domain. To run Corona on the computer in front of you, use the [portable server](install.md).
 
 ## Try a private server over SSH
 
@@ -33,11 +33,11 @@ ssh -N -L 127.0.0.1:17474:/home/you/corona-test/http.sock your-server
 
 Open [Corona](http://127.0.0.1:17474/start) on your computer. Enter the setup code from the first terminal and choose a password. The group is private to users with access to the tunnel. There is no public web port.
 
-Press **Ctrl+C** in each terminal to stop. Keep the `data` folder for the next run. For your first public deployment, continue below.
+Press **Ctrl+C** in each terminal to stop. Keep the `data` folder for the next run. For a persistent installation, follow the [Linux service guide](linux.md).
 
 ## Before going public
 
-- Choose a hostname such as `chat.example.org`. Replace it in every example with a domain you control.
+- For IP-only HTTPS, follow [Linux service](linux.md). For Compose, choose a hostname such as `chat.example.org`. Replace it in every example with a domain you control.
 - Set its DNS A record to your server’s public IPv4 address. Add an AAAA record only if the server accepts IPv6 traffic.
 - Allow incoming TCP connections on ports 80 and 443. Keep port 7474 private.
 
@@ -60,30 +60,18 @@ The check prints the server link next to **Connect**. The first run may need ano
 
 ## Install the Linux service
 
-[Download the Linux archive](install.md) for your processor. Extract it on a Linux host running systemd. In the extracted folder, run the following commands.
+The [Linux service guide](linux.md) starts from a fresh SSH session. It covers both processor architectures, checksum verification, manual installation, first sign-in and backups.
+
+If you already extracted and verified the ZIP, run these commands from its directory on a **new host** with systemd.
 
 ```sh
-sudo ./deploy/install.sh
-corona check
-sudo journalctl -u corona -n 20
+sudo ./deploy/install.sh &&
+systemctl is-enabled corona.service &&
+systemctl is-active corona.service &&
+/usr/local/bin/corona check
 ```
 
-The installer places the executable in `/usr/local/bin`, enables `corona.service` at boot and stores the group in `/var/lib/corona`. It stops if it finds an existing installation. To update, follow the [upgrade instructions](release.md).
-
-Configure HTTPS before inviting anyone. With Caddy installed on this host, add the following site to `/etc/caddy/Caddyfile` and reload Caddy.
-
-```caddy
-chat.example.org {
-    reverse_proxy 127.0.0.1:7474
-}
-```
-
-```sh
-sudo systemctl reload caddy
-corona check https://chat.example.org/readyz
-```
-
-The second check tests the public HTTPS address. Open the **Connect** link in a browser or paste the address into the app. To show that address in the service log at startup, set `CORONA_PUBLIC_URL=https://chat.example.org` in `/etc/corona/server.env` and restart Corona.
+The service starts at boot, stores data in `/var/lib/corona` and listens on `127.0.0.1:7474`. Configure [HTTPS with a domain or IP](linux.md) before sharing a link. The local check alone does not test external access.
 
 ## Use an existing proxy
 
@@ -97,13 +85,36 @@ docker compose -f compose.origin.yaml exec -T corona /corona check
 docker compose -f compose.origin.yaml logs --tail=20 corona
 ```
 
+## Find the setup code
+
+Only the first account needs a setup code. If you set `CORONA_SETUP_FILE`, read the code from that file. Otherwise run the command for your installation privately on the host.
+
+**Linux service.** Check `/usr/local/bin/corona -h`. If it lists `setup-code`, run `sudo /usr/local/bin/corona setup-code`. On builds without that command, read the journal for the current service run.
+
+```sh
+run=$(systemctl show -p InvocationID --value corona.service) &&
+test -n "$run" &&
+sudo journalctl -o cat --no-pager "_SYSTEMD_INVOCATION_ID=$run" \
+  --grep='^One-time setup code:' -n 1
+```
+
+**Docker Compose.** Run this in the deployment directory. For a custom Compose file, use the same `-f` options as at startup.
+
+```sh
+docker compose logs --no-log-prefix corona | grep '^One-time setup code:' | tail -1
+```
+
+**Foreground process.** Read the code in the terminal where Corona started. For a private user service, see [Linux service](linux.md).
+
+Copy only the value after `One-time setup code:`. Do not send it to other people. Restarting an unconfigured server replaces an automatically generated code.
+
 ## Create the first account
 
-1. Visit `https://chat.example.org/readyz`. You should see `ok`. If the browser warns about the certificate, check DNS and the proxy before continuing.
-2. Open `https://chat.example.org` and choose **Create a space**. Enter the private setup code from the latest server log. Restarting before setup generates a new code.
-3. Choose a username, password and group name. Select **Spaces → Invite** and send an invitation privately.
+1. Open the verified HTTPS address. Choose **Create a space** and enter the value in **Setup code**.
+2. Choose a username, password and group name. The first account owns this group.
+3. Choose **Spaces → Invite** and send an invitation privately. Returning members use the server address and their account credentials.
 
-The first account owns this group. A server operator can read the stored messages and uploads. Choose a host you trust.
+The operator can read stored content. Choose a host you trust.
 
 ## Operate the server
 
@@ -112,3 +123,5 @@ The first account owns this group. A server operator can read the stored message
 For direct HTTPS without a proxy, run the executable with `-listen :443 -cert CERT_FILE -key KEY_FILE` and a writable `-data` directory. The process needs permission to bind port 443 and read your certificate files.
 
 Keep [backups](sharing.md) of the entire data directory. If calls fail on restrictive networks, configure a [TURN relay](relay.md).
+
+To retire the host, follow the steps for your installation in [Uninstall Corona](uninstall.md).

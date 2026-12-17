@@ -221,16 +221,6 @@ body {
 .page-title h1 {
   letter-spacing: -0.04em;
 }
-.collection .page-title h1:after {
-  content: '';
-  display: inline-block;
-  width: 0.16em;
-  height: 0.16em;
-  vertical-align: baseline;
-  margin-left: 0.07em;
-  background: var(--tone);
-  border-radius: 50%;
-}
 .collection .page-title p {
   margin-top: 7px;
 }

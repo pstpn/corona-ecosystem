@@ -528,6 +528,188 @@ dialog > header h2 {
   font-size: 1.38rem;
   overflow-wrap: anywhere;
 }
+/* Server totals stay in one readable column on small screens. */
+dialog.usage-dialog {
+  width: min(590px, calc(100vw - 28px));
+  background: #131419;
+  font-variant-numeric: tabular-nums;
+}
+.usage-dialog > header {
+  background: #131419;
+  padding-bottom: 4px;
+}
+.usage-dialog > header h2 {
+  font-size: clamp(22px, 4vw, 29px);
+  letter-spacing: -0.04em;
+  font-weight: 560;
+}
+.usage-dialog .modal-body {
+  padding-top: 0;
+  padding-bottom: 14px;
+}
+.usage-top,
+.usage-footer,
+.usage-size > div,
+.usage-free > div,
+.usage-parts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.usage-top,
+.usage-footer {
+  color: var(--sub);
+  font-size: 0.82rem;
+}
+.usage-dialog .btn.bare {
+  font-size: 0.84rem;
+  color: #d5dff2;
+  gap: 5px;
+  padding: 6px;
+  min-height: 40px;
+}
+.usage-top .btn {
+  flex-shrink: 0;
+}
+.usage-report dl,
+.usage-report dd {
+  margin: 0;
+}
+.usage-report {
+  min-height: 180px;
+}
+.usage-report dt {
+  color: var(--sub);
+  font-size: 0.84rem;
+}
+.usage-report .usage-signals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 40%), 1fr));
+  column-gap: 28px;
+  margin: 15px 0 11px;
+}
+.usage-signals > div {
+  min-width: 0;
+  padding-bottom: 50px;
+  position: relative;
+}
+.usage-signals dd {
+  margin-top: 5px;
+  font-size: clamp(23px, 3.8vw, 33px);
+  font-weight: 490;
+  letter-spacing: -0.043em;
+  white-space: nowrap;
+  line-height: 1.32;
+}
+.usage-signals > div:first-child dd {
+  color: #aacfff;
+}
+.usage-signals > div:last-child dd {
+  color: #94e4ca;
+}
+.usage-signals svg {
+  width: 100%;
+  height: 43px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  border-bottom: 1px solid #ffffff19;
+}
+.usage-report .usage-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 14px;
+  padding: 20px 0;
+  margin-bottom: 19px;
+  border-block: 1px solid var(--border);
+}
+.usage-summary dd {
+  margin-top: 2px;
+  font-size: 1.26rem;
+  font-weight: 515;
+  letter-spacing: -0.03em;
+}
+.usage-relay {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.865rem;
+  color: #b7ccec;
+  margin-bottom: 20px;
+}
+.usage-relay:hover {
+  color: var(--paper);
+}
+.usage-size dd,
+.usage-report .usage-size dt {
+  color: var(--paper);
+  font-weight: 550;
+  font-size: 0.98rem;
+}
+.usage-bar {
+  height: 6px;
+  background: #d9add2;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 12px 0 11px;
+}
+.usage-bar i {
+  display: block;
+  height: 100%;
+  background: #a8c9fa;
+}
+.usage-parts,
+.usage-free {
+  font-size: 0.88rem;
+}
+.usage-parts > div:first-child dt {
+  color: #a8c9fa;
+}
+.usage-parts > div:last-child dt {
+  color: #d9add2;
+}
+.usage-parts > div,
+.usage-free > div {
+  padding-block: 3px;
+}
+.usage-footer {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 500px) {
+  .usage-dialog .modal-body {
+    padding-inline: 18px;
+  }
+  .usage-dialog > header {
+    padding-left: 18px;
+  }
+  .usage-report dt {
+    font-size: 0.78rem;
+  }
+  .usage-report .usage-signals {
+    column-gap: 14px;
+  }
+  .usage-summary dd {
+    font-size: 1.07rem;
+  }
+  .usage-report .usage-summary {
+    gap: 15px 10px;
+  }
+  .usage-top,
+  .usage-footer {
+    font-size: 0.76rem;
+  }
+}
+@media (max-width: 365px) {
+  .usage-report .usage-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .usage-report .usage-signals dd {
+    font-size: 20px;
+  }
+}
 .modal-body {
   padding: 4px 26px 26px;
   overflow-wrap: anywhere;

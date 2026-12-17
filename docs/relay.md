@@ -12,6 +12,33 @@ A TURN relay forwards the encrypted streams between participants. Corona’s bui
 
 Use the host’s reachable IPv4 address. Allow inbound TCP and UDP on port 3478, in addition to the HTTPS ports in [Deployment](server.md).
 
+### Linux service
+
+For the packaged systemd unit, replace `192.0.2.10` with your server’s public IPv4 address. Keep existing custom flags if you changed the unit. This creates a drop-in for a fresh relay setup. Check for an existing `relay.conf` before writing it.
+
+```sh
+sudo install -d /etc/systemd/system/corona.service.d &&
+printf '%s\n' '[Service]' 'ExecStart=' \
+  'ExecStart=/usr/local/bin/corona -listen 127.0.0.1:7474 -data /var/lib/corona -proxy -relay-ip 192.0.2.10' |
+  sudo tee /etc/systemd/system/corona.service.d/relay.conf >/dev/null
+```
+
+If UFW is active, allow `sudo ufw allow 3478/udp` and `sudo ufw allow 3478/tcp`. Check the provider firewall too. Restarting ends active calls.
+
+```sh
+sudo systemctl daemon-reload &&
+sudo systemctl restart corona.service
+systemctl show -p DropInPaths corona.service
+ss -ltnu 'sport = :3478'
+/usr/local/bin/corona check
+```
+
+Check that `DropInPaths` lists `relay.conf` and both TCP and UDP are listening. If the setting is missing, verify the path. With `systemctl edit`, only lines above the cut marker are saved. In nano, press Ctrl+O, Enter and Ctrl+X.
+
+Both people must leave and rejoin. The call details show the selected route. If a browser stays on the join screen, check site and device permissions for the microphone and camera. If both people are listed but the status stays on **Connecting**, check the relay.
+
+### Docker Compose
+
 ```sh
 export CORONA_DOMAIN=chat.example.org
 export CORONA_RELAY_IP=192.0.2.10
