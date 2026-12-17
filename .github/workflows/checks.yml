@@ -149,16 +149,18 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
-      - name: Build the previous version for an upgrade test
+      - name: Build the previous release and the last single-video client
         run: |
-          mkdir -p "$RUNNER_TEMP/previous"
-          git archive v0.7.0 | tar -xf - -C "$RUNNER_TEMP/previous"
-          cd "$RUNNER_TEMP/previous"
-          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-previous" .
+          for tag in v0.7.0 v0.6.0; do
+            mkdir -p "$RUNNER_TEMP/$tag"
+            git archive "$tag" | tar -xf - -C "$RUNNER_TEMP/$tag"
+            (cd "$RUNNER_TEMP/$tag" && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-$tag" .)
+          done
       - name: Check server, API, upgrades, offline guide and media
         env:
           RACE: '1'
-          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-previous
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.7.0
+          LEGACY_CALLS_BINARY: ${{ runner.temp }}/corona-v0.6.0
         run: bash scripts/check.sh --browsers
       - name: Verify the Pages build without publishing
         run: npm run pages:deploy -- --dry-run

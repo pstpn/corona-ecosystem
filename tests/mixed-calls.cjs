@@ -1,4 +1,4 @@
-// Load the previous release's actual call client against the current
+// Load the last single-video client (0.6.0) against the current
 // server. A single legacy participant must not downgrade modern links.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
@@ -100,7 +100,7 @@ async function test(origin, old, legacyServer) {
 }
 (async () => {
   try {
-    const previous = await start(process.env.PREVIOUS_CORONA_BINARY);
+    const previous = await start(process.env.LEGACY_CALLS_BINARY);
     const current = await start(process.env.CORONA_BINARY);
     browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL || undefined,
