@@ -11,11 +11,11 @@
   <key>CFBundleIdentifier</key>
   <string>org.pstpn.corona.host</string>
   <key>CFBundleVersion</key>
-  <string>7</string>
+  <string>8</string>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.7.0</string>
+  <string>0.8.0</string>
   <key>CFBundleExecutable</key>
   <string>Corona</string>
   <key>CFBundlePackageType</key>

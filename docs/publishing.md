@@ -30,14 +30,17 @@ Open the **Deploy Pages** job to follow the deployment. Then check the version o
 2. Run `node scripts/api.mjs`. Update [the release notes](release.md), their [Russian translation](ru/release.md) and the tag in both server guides.
 3. Commit, push to `main` and wait for **Checks**. From the same clean checkout on a Mac, create a draft.
 
+4. Run `cd android && ./gradlew :app:assembleRelease`, sign the APK with the release key outside Git, then return to the repository root. Add `apksigner` and `aapt` to `PATH`. Set the path to the signed APK.
+
 ```sh
+export CORONA_ANDROID_APK=/path/to/corona-android.apk
 npm run release:draft
 ```
 
-The draft includes the six portable servers, the universal Mac app, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all ten files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Replace the example tag with your draft’s tag.
+The draft includes the six portable servers, the universal Mac app, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all 11 files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Replace the example tag with your draft’s tag.
 
 ```sh
-gh release edit v0.7.0 --draft=false --latest
+gh release edit v0.8.0 --draft=false --latest
 ```
 
 The website points to versioned downloads. Publishing the release first keeps those links valid. For the default Mac signing behavior and the Developer ID path see [Mac app](build.md#mac-app).

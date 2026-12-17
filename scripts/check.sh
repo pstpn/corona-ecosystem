@@ -43,7 +43,7 @@ if [[ "${1:-}" = "--browsers" ]]; then
   node tests/site-web.cjs
   node tests/hosted.cjs
   node tests/private.cjs
-  if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then node tests/mixed-calls.cjs; fi
+  if [[ -n "${LEGACY_CALLS_BINARY:-}" ]]; then node tests/mixed-calls.cjs; fi
   node tests/find.cjs
   node tests/offline.cjs
   node tests/sound.cjs

@@ -486,8 +486,8 @@ function veil() {
     compact = light;
     const narrow = w < 600;
     // At least 51 intervals keep the final half-step inside the 1% bleed.
-    const steps = light ? (narrow ? 52 : 70) : narrow ? 62 : 106;
-    const count = light ? (narrow ? 27 : 49) : narrow ? 39 : 73;
+    const steps = light ? (narrow ? 52 : 60) : narrow ? 54 : 82;
+    const count = light ? (narrow ? 24 : 42) : narrow ? 34 : 62;
     const density = (narrow ? 40 : 74) / (count + 1);
     const frequency = narrow ? 6.2 : 10.6;
     dye = illumination(ctx, w, 0, ['#392a65', '#8caafe', '#fce0ff', '#dd77ac', '#ffb8ad']);
@@ -509,7 +509,8 @@ function veil() {
     threads = Array.from({ length: count + 1 }, (_, j) => {
       const n = j / count;
       return {
-        angle: PI * (n - 0.5),
+        bend: sin(PI * (n - 0.5)),
+        tangent: cos(PI * (n - 0.5)),
         sine: sin(n * 7),
         cosine: cos(n * 7),
         phase: n * 13,
@@ -563,12 +564,15 @@ function veil() {
       const brightness = (1 - 0.41 * layer) * 1.22;
       const lightPhase = t * 0.88 + layer * 2.15;
       for (const thread of threads) {
-        const { angle, sine, cosine } = thread;
+        const { bend, tangent, sine, cosine } = thread;
         ctx.beginPath();
         let last = 0;
         for (let i = 0; i < columns.length; i++) {
           const q = columns[i];
-          const py = Math.fround(q.middle + q.span * sin(angle + q.sine * cosine + q.cosine * sine));
+          // Twist stays below 0.07 radians. Expand around the cached thread angle.
+          const twist = q.sine * cosine + q.cosine * sine;
+          const offset = bend + twist * (tangent - 0.5 * twist * bend);
+          const py = Math.fround(q.middle + q.span * offset);
           if (i === 0) ctx.moveTo(0, py);
           else ctx.quadraticCurveTo(columns[i - 1].x, last, q.center, (last + py) * 0.5);
           last = py;
@@ -599,13 +603,13 @@ function veil() {
     ['Hold and drag to twist the ribbons', 'Нажмите и потяните, чтобы закрутить ленты'],
     {
       initialTime: 2,
-      follow: 17.5,
-      attack: 9,
-      release: 5.7,
+      follow: 23,
+      attack: 13,
+      release: 7,
       opaque: true,
       pixelLimit: 1100000,
       advance(view, dt, pulse) {
-        view.time += dt * (1.02 + 0.18 * view.pressure);
+        view.time += dt * (1.8 + 0.6 * view.pressure);
         view.trail = Math.min(2, view.trail + dt);
         view.echo = pulse * Math.exp(-view.trail * 1.85) * waveClamp(2 - view.trail * 1.2);
       },

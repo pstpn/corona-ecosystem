@@ -12,7 +12,7 @@
 | --- | --- |
 | Вступить в группу | [Откройте приглашение в браузере](docs/ru/start.md#вступить-по-приглашению). Свой сервер не нужен. |
 | Установить Corona на Mac | [Скачайте архив](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), распакуйте его и перенесите Corona в папку «Программы». [Требования к Mac](docs/ru/install.md#установить-приложение-на-mac) |
-| Войти с телефона | [Откройте ссылку на группу](docs/ru/install.md#открыть-corona-на-телефоне-или-планшете) в Safari или Chrome. Приложения для [iOS](ios/readme.md) и [Android](android/readme.md) можно собрать из исходного кода. |
+| Войти с телефона | [Откройте ссылку на группу](docs/ru/install.md#открыть-corona-на-телефоне-или-планшете) в Safari или Chrome. [Скачать APK для Android](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) · [Собрать для iOS](ios/readme.md) |
 | Проверить сервер в Linux | [Подключитесь по SSH](docs/ru/server.md#закрытый-тест-через-ssh). Достаточно готовой программы из архива. |
 | Оставить Corona работать после выхода из SSH | [Установите службу в Linux](docs/ru/linux.md). Настройте доступ [по домену](docs/ru/linux.md#https-для-домена), [по IP](docs/ru/linux.md#https-для-публичного-ip) или [только по SSH](docs/ru/linux.md#служба-с-доступом-по-ssh). |
 | Запустить в Docker | [Настройте Docker Compose с HTTPS](docs/ru/server.md#docker-compose-и-https). |

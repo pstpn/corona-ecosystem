@@ -105,7 +105,8 @@ function choosePackage(system = osName()) {
       section.innerHTML = `<h3>${say('iPhone, iPad and Android', 'iPhone, iPad и Android')}</h3>
       <p>${say('Open your invitation in Safari or Chrome, then add Corona to your Home Screen.', 'Откройте приглашение в Safari или Chrome и добавьте Corona на главный экран.')}</p>
       ${link('mobile', say('How to join on a phone', 'Как войти с телефона'))}
-      <p>${say('Build the native app from source', 'Исходный код приложений')}</p>
+      ${row('corona-android.apk', say('Download for Android', 'Скачать для Android'), 'Android 8+ · APK', true)}
+      <p>${say('Source code', 'Исходный код')}</p>
       <div class="sources"><a href="${homeRepo}/tree/main/ios">iOS ${svg('external')}</a><a href="${homeRepo}/tree/main/android">Android ${svg('external')}</a></div>`;
     else if (id === 'darwin')
       section.innerHTML = `${row('corona-mac.zip', say('Download for Mac', 'Скачать для Mac'), 'macOS 14+ · Apple silicon & Intel', true)}
