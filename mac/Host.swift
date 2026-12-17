@@ -60,12 +60,18 @@ func wiFiDevice() -> String {
   return ""
 }
 
+enum HostPane: String, CaseIterable {
+  case home = "host"
+  case join
+  case share
+}
+
 @MainActor final class Host: ObservableObject {
   static let shared = Host()
   let verification =
     CommandLine.arguments.contains("--verify")
     && ProcessInfo.processInfo.environment["CORONA_TEST_DIR"] != nil
-  @Published var pane = 0
+  @Published var pane = HostPane.home
   var data: URL {
     if verification {
       return URL(fileURLWithPath: ProcessInfo.processInfo.environment["CORONA_TEST_DIR"]!)
@@ -89,6 +95,16 @@ func wiFiDevice() -> String {
   @Published var packing = false
   private let shareDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(
     "Corona-" + UUID().uuidString, isDirectory: true)
+  private var lastSession = URLSession(configuration: .ephemeral)
+  private let control = UUID().uuidString
+  private var generation = 0
+  private var pendingRoute = ""
+  private var monitor: Task<Void, Never>?
+  @Published var guestURL = ""
+  @Published var lastServer: String = UserDefaults.standard.string(forKey: "lastServer") ?? ""
+
+  // MARK: - Share the app bundle
+
   func prepareArchive() async {
     guard package == nil, !packing else { return }
     packing = true
@@ -118,13 +134,9 @@ func wiFiDevice() -> String {
       NSWorkspace.shared.activateFileViewerSelecting([url])
     } catch { shareStatus = error.localizedDescription }
   }
-  private var lastSession = URLSession(configuration: .ephemeral)
-  private let control = UUID().uuidString
-  private var generation = 0
-  private var pendingRoute = ""
-  private var monitor: Task<Void, Never>?
-  @Published var guestURL = ""
-  @Published var lastServer: String = UserDefaults.standard.string(forKey: "lastServer") ?? ""
+
+  // MARK: - Saved servers and invitations
+
   func openSavedServer() {
     guard !verification, let parts = URLComponents(string: lastServer),
       parts.scheme == "https", parts.user == nil, parts.password == nil, parts.host != nil,
@@ -175,7 +187,7 @@ func wiFiDevice() -> String {
     }
     if saved != recent { recent = saved }
   }
-  func show(_ next: Int) {
+  func show(_ next: HostPane) {
     if connecting {
       generation += 1
       connecting = false
@@ -183,7 +195,7 @@ func wiFiDevice() -> String {
     message = ""
     failure = false
     shareStatus = ""
-    if next != 1 {
+    if next != .join {
       code = ""
       showLabel = false
     }
@@ -234,7 +246,7 @@ func wiFiDevice() -> String {
     if panel.runModal() == .OK, let url = panel.url { accept(url) }
   }
   func accept(_ url: URL) {
-    show(1)
+    show(.join)
     if url.isFileURL {
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -257,6 +269,9 @@ func wiFiDevice() -> String {
       say("Choose an invitation from Corona.", failed: true)
     }
   }
+
+  // MARK: - Local server requests
+
   func endpoint(_ route: String, body: [String: String]) async throws -> [String: Any] {
     guard online, let endpoint = URL(string: workspaceURL + "/api/v1/local/" + route),
       endpoint.host == "127.0.0.1"
@@ -308,7 +323,7 @@ func wiFiDevice() -> String {
           }
           NSWorkspace.shared.open(url)
         }
-        show(0)
+        show(.home)
         return
       }
       if raw.hasPrefix("http://") && !raw.contains("corona://") {
@@ -338,7 +353,7 @@ func wiFiDevice() -> String {
         guestURL = "http://127.0.0.1:" + String(port)
         connecting = false
         if !verification { NSWorkspace.shared.open(target) }
-        show(0)
+        show(.home)
       } catch {
         if generation == current {
           connecting = false
@@ -349,6 +364,9 @@ func wiFiDevice() -> String {
       }
     }
   }
+
+  // MARK: - Network sharing
+
   func poll() {
     monitor?.cancel()
     monitor = Task { [weak self] in
@@ -433,6 +451,9 @@ func wiFiDevice() -> String {
     failure = failed
     message = text
   }
+
+  // MARK: - Server lifecycle
+
   func open(_ route: String = "", demo: Bool = false) {
     guard !verification else { return }
     if let url = URL(string: (demo ? demoURL : workspaceURL) + route) {
@@ -572,6 +593,9 @@ func wiFiDevice() -> String {
     sample = nil
     demoReady = false
   }
+
+  // MARK: - Backups
+
   func backup() {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.zip]
@@ -599,458 +623,5 @@ func wiFiDevice() -> String {
         userInfo: [NSLocalizedDescriptionKey: "The archive could not be saved."])
     }
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-  }
-  func verify() async {
-    let path = ProcessInfo.processInfo.environment["CORONA_TEST_DIR"]!
-    do {
-      for (i, name) in ["host", "join", "share"].enumerated() {
-        pane = i
-        if i == 2 { await prepareArchive() }
-        try await Task.sleep(nanoseconds: 850_000_000)
-        if let view = NSApplication.shared.windows.first(where: { $0.title == "Corona" })?
-          .contentView,
-          let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-        {
-          view.cacheDisplay(in: view.bounds, to: rep)
-          try rep.representation(using: .png, properties: [:])?.write(
-            to: URL(fileURLWithPath: path + "/" + name + ".png"))
-        }
-      }
-      pane = 0
-      start(openAfterLaunch: false)
-      for _ in 0..<120 {
-        if online { break }
-        try await Task.sleep(nanoseconds: 50_000_000)
-      }
-      guard online else { throw URLError(.cannotConnectToHost) }
-      let (response, _) = try await URLSession.shared.data(
-        from: URL(string: workspaceURL + "/api/v1/status")!)
-      guard String(decoding: response, as: UTF8.self).contains("Corona") else {
-        throw URLError(.badServerResponse)
-      }
-      start(demo: true, openAfterLaunch: false)
-      for _ in 0..<120 {
-        if demoReady { break }
-        try await Task.sleep(nanoseconds: 50_000_000)
-      }
-      guard demoReady else { throw URLError(.cannotConnectToHost) }
-      let (demo, _) = try await URLSession.shared.data(
-        from: URL(string: demoURL + "/api/v1/status")!)
-      guard String(decoding: demo, as: UTF8.self).contains("\"demo\":true") else {
-        throw URLError(.badServerResponse)
-      }
-      let network = URLSession(configuration: .ephemeral)
-      func request(_ origin: String, _ route: String, _ data: [String: String]? = nil) async throws
-        -> [String: Any]
-      {
-        var req = URLRequest(url: URL(string: origin + "/api/v1/" + route)!)
-        if let data {
-          req.httpMethod = "POST"
-          req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-          req.httpBody = try JSONSerialization.data(withJSONObject: data)
-        }
-        let (bytes, status) = try await network.data(for: req)
-        guard (status as? HTTPURLResponse)?.statusCode == 200,
-          let result = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
-        else { throw URLError(.badServerResponse) }
-        return result
-      }
-      _ = try await request(demoURL, "demo", [:])
-      let owner = try await request(demoURL, "me")
-      let invite = try await request(demoURL, "spaces/1/invites", [:])
-      guard let prefix = owner["nearby"] as? String, let ticket = invite["invite"] as? String else {
-        throw URLError(.badServerResponse)
-      }
-      guard let compact = invite["mac"] as? String else {
-        throw LocalIssue("Missing compact invite")
-      }
-      let file = URL(fileURLWithPath: path + "/sample.corona")
-      try compact.write(to: file, atomically: true, encoding: .utf8)
-      accept(file)
-      guard input == compact else { throw LocalIssue("File read failed") }
-      accept(URL(string: compact)!)
-      guard input == compact else { throw LocalIssue("URL did not reach Join") }
-      let old = try await endpoint("connect", body: ["code": prefix + "#" + ticket])
-      guard (old["url"] as? String)?.hasSuffix("/join#" + ticket) == true else {
-        throw LocalIssue("Legacy invite failed")
-      }
-      join()
-      for _ in 0..<120 {
-        if !guestURL.isEmpty { break }
-        try await Task.sleep(nanoseconds: 50_000_000)
-      }
-      guard !guestURL.isEmpty else { throw LocalIssue("Couldn’t open guest view. " + message) }
-      _ = try await request(
-        guestURL, "register",
-        [
-          "name": "Private test", "handle": "guest", "password": UUID().uuidString,
-          "invite": ticket,
-        ])
-      let lookup = try await request(guestURL, "spaces/1/search", ["query": "moonrise"])
-      guard let hits = lookup["results"] as? [[String: Any]], !hits.isEmpty else {
-        throw URLError(.badServerResponse)
-      }
-      _ = try await request(guestURL, "me")
-      refreshRecents()
-      guard let remembered = recent.first else { throw LocalIssue("Missing recent host") }
-      let repeated = try await endpoint("connect", body: ["id": remembered.id])
-      guard (repeated["url"] as? String) == guestURL + "/" else {
-        throw LocalIssue("Wrong returning guest")
-      }
-      _ = try await request(guestURL, "logout", [:])
-      _ = try await endpoint("forget", body: ["id": remembered.id])
-      let status = try await endpoint("sharing", body: ["action": "status"])
-      guard status["active"] as? String == "" else {
-        throw LocalIssue("Unexpected network exposure")
-      }
-      guard let package else { throw CocoaError(.fileReadNoSuchFile) }
-      try package.save(to: URL(fileURLWithPath: path + "/Share.zip"))
-      quit()
-      try archive(URL(fileURLWithPath: path + "/backup.zip"))
-      print(
-        "Host, both invitation formats, link and file handlers, reconnect, search, backup and app-only export passed"
-      )
-      exit(0)
-    } catch {
-      quit()
-      print("Host check:", error.localizedDescription)
-      exit(1)
-    }
-  }
-}
-@MainActor final class Lifetime: NSObject, NSApplicationDelegate {
-  func applicationWillTerminate(_ notification: Notification) { Host.shared.quit() }
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    !Host.shared.online && !Host.shared.starting && !Host.shared.demoReady
-  }
-}
-private struct ActionStyle: ButtonStyle {
-  var primary = false
-  @Environment(\.isEnabled) private var enabled
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(
-      0.82
-    )
-    .foregroundStyle(enabled ? (primary ? Color.black : Color.white) : Color.quiet)
-    .frame(maxWidth: .infinity, minHeight: 48)
-    .background(
-      primary && enabled
-        ? Color.coronaPearl : Color.white.opacity(configuration.isPressed ? 0.12 : 0.065),
-      in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(
-        .white.opacity(primary ? 0 : 0.13))
-    )
-    .opacity(configuration.isPressed && primary ? 0.84 : 1)
-    .animation(configuration.isPressed ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
-    .contentShape(Rectangle())
-  }
-}
-struct HostView: View {
-  @ObservedObject var host: Host
-  @Environment(\.accessibilityReduceMotion) var reduced
-  @Environment(\.scenePhase) var phase
-  @FocusState var focus: Bool
-  var home: Bool { host.pane == 0 }
-  var joining: Bool { host.pane == 1 }
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        if !home {
-          Button(action: { host.show(0) }) {
-            Label(localCopy("Back"), systemImage: "chevron.left").font(.system(size: 13, weight: .medium))
-          }.buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-        } else {
-          HStack(spacing: 7) {
-            CoronaMark().frame(width: 19, height: 19)
-            Text("Corona " + host.appVersion)
-          }.font(.system(size: 12, weight: .medium))
-        }
-        Spacer()
-        if home {
-          Button(action: { host.show(2) }) {
-            Image(systemName: "square.and.arrow.up").frame(width: 36, height: 36).contentShape(
-              Rectangle())
-          }.buttonStyle(.plain).help(localCopy("Share the Mac app")).accessibilityLabel(localCopy("Share app"))
-        }
-        Menu {
-          if !host.lastServer.isEmpty { Button(localCopy("Forget server")) { host.forgetServer() } }
-          if !host.wifiActive { Button(localCopy("Start local network")) { host.startNetwork() } }
-          if host.pane != 1 { Button(localCopy("Join a space…")) { host.show(1) } }
-          Button(localCopy("Open invite file…")) { host.chooseFile() }
-          Button(localCopy("Share Mac app…")) { host.show(2) }
-          Divider()
-          if host.online {
-            if host.hasAccount {
-              Button(localCopy("Integrations")) { host.start(route: "/integrations") }
-              Button(localCopy("Invite people…")) { host.start(route: "/invite") }
-              if !host.wifiActive { Button(localCopy("Wi-Fi sharing…")) { host.start(route: "/wifi") } }
-            }
-            if host.wifiActive { Button(localCopy("Stop Wi-Fi sharing")) { host.stopSharing() } }
-            Button(localCopy("Stop Corona")) { host.stop() }
-          }
-          Button(localCopy("Try the demo")) { host.start(demo: true) }
-          Divider()
-          Button(localCopy("Back up…")) { host.backup() }.disabled(
-            host.starting
-              || !FileManager.default.fileExists(
-                atPath: host.data.appendingPathComponent("corona.db").path)
-          )
-          Button(localCopy("Show data folder")) { NSWorkspace.shared.open(host.data) }.disabled(
-            !FileManager.default.fileExists(atPath: host.data.path))
-          Divider()
-          Button(localCopy("Quit Corona")) { NSApplication.shared.terminate(nil) }
-        } label: {
-          Image(systemName: "ellipsis.circle").frame(width: 36, height: 36)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
-          localCopy("More options"))
-      }.foregroundStyle(Color.quiet).font(.system(size: 17, weight: .medium)).frame(height: 38)
-      Spacer(minLength: 0)
-      Glow().frame(height: home ? (host.wifiActive ? 140 : 165) : 164).accessibilityHidden(true)
-        .allowsHitTesting(false)
-        .hueRotation(.degrees(home ? 0 : joining ? -65 : -112))
-        .animation(reduced ? nil : .easeInOut(duration: 0.45), value: host.pane)
-      Text(home ? "Corona" : joining ? localCopy("Join a space") : localCopy("Share the app"))
-        .font(.system(size: home ? 40 : 32, weight: .medium)).tracking(-1.6).padding(
-          .top, home ? 0 : 10)
-      Spacer().frame(height: home ? 17 : 24)
-      Group {
-        if home { opening }
-        if joining { invitation }
-        if host.pane == 2 { sharing }
-      }.id(host.pane).transition(reduced ? .identity : .opacity)
-        .animation(reduced ? nil : .easeOut(duration: 0.18), value: host.pane)
-      if !host.message.isEmpty && host.pane != 2 {
-        Text(localCopy(host.message)).font(.system(size: 13, weight: .medium)).foregroundStyle(
-          host.failure ? Color(red: 1, green: 0.69, blue: 0.6) : Color.quiet
-        )
-        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).lineLimit(3)
-        .padding(.top, 13).accessibilityLabel(localCopy(host.message))
-      }
-      Spacer(minLength: 10)
-    }
-    .padding(.horizontal, 38).padding(.top, 14).padding(.bottom, 19)
-    .frame(width: 448, height: 566)
-    .background(Color(red: 0.063, green: 0.067, blue: 0.086)).tint(.coronaPearl).preferredColorScheme(
-      .dark
-    )
-    .onChange(of: host.pane) { _, next in focus = next == 1 }
-    .onChange(of: phase) { _, new in
-      if new == .active {
-        host.refreshRecents()
-        Task { await host.loadStatus() }
-      }
-    }
-    .onOpenURL { url in
-      NSApp.activate()
-      host.accept(url)
-    }
-    .onPasteCommand(of: [.plainText]) { _ in
-      guard host.pane != 2, let value = NSPasteboard.general.string(forType: .string) else {
-        return
-      }
-      let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard
-        host.pane == 1 || raw.contains("corona://") || raw.contains("corona\u{5c}://")
-          || raw.contains("/join#")
-      else { return }
-      if host.pane != 1 { host.show(1) }
-      host.changeCode(raw)
-    }
-    .task {
-      host.refreshRecents()
-      if host.verification { await host.verify() }
-    }
-  }
-  var latest: RecentMac? { host.hasAccount ? nil : host.recent.first }
-  @ViewBuilder var opening: some View {
-    VStack(spacing: 10) {
-      if host.wifiActive {
-        HStack(spacing: 8) {
-          Circle().fill(Color.mint).frame(width: 7, height: 7)
-          Text(localCopy("Local network on")).fontWeight(.medium)
-          Spacer()
-          Button(localCopy("Stop")) { host.stopSharing() }.buttonStyle(.plain).foregroundStyle(Color.quiet)
-            .accessibilityLabel(localCopy("Stop local network"))
-        }.font(.system(size: 13)).foregroundStyle(Color.mint).padding(.horizontal, 7).frame(
-          height: 26
-        )
-        .help(host.activeAddress)
-      }
-      Button(action: {
-        if host.lastServer.isEmpty { host.start() } else { host.openSavedServer() }
-      }) {
-        Label(
-          host.starting
-            ? localCopy("Opening…")
-            : (host.lastServer.isEmpty
-              ? localCopy("Open Corona") : (URL(string: host.lastServer)?.host ?? localCopy("Open last server"))),
-          systemImage: host.lastServer.isEmpty ? "arrow.up.right" : "globe")
-      }.buttonStyle(ActionStyle(primary: true)).disabled(host.changingNetwork || host.starting || host.connecting)
-      Button(action: { host.show(1) }) {
-        Label(localCopy("Join or sign in"), systemImage: "link")
-      }.buttonStyle(ActionStyle()).disabled(host.changingNetwork || host.starting || host.connecting)
-      if !host.lastServer.isEmpty {
-        Button(action: { host.start() }) {
-          Label(localCopy("Open on this Mac"), systemImage: "desktopcomputer")
-        }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).frame(minHeight: 30)
-      }
-      Button(action: { host.startNetwork() }) {
-        if host.changingNetwork {
-          HStack {
-            ProgressView().controlSize(.small)
-            Text(host.wifiActive ? localCopy("Stopping…") : localCopy("Starting…"))
-          }
-        } else if host.wifiActive {
-          Label(localCopy("Invite someone"), systemImage: "person.badge.plus")
-        } else {
-          Label(localCopy("Start local network"), systemImage: "wifi")
-        }
-      }.buttonStyle(.plain).font(.system(size: 14, weight: .medium))
-        .frame(minHeight: 34).foregroundStyle(host.wifiActive ? Color.mint : Color.quiet)
-        .disabled(host.changingNetwork || host.starting || host.connecting)
-      if !host.recent.isEmpty {
-        Menu {
-          ForEach(host.recent) { item in
-            Button(item.name) { host.join(saved: item) }
-          }
-          Divider()
-          Menu(localCopy("Forget")) {
-            ForEach(host.recent) { item in Button(item.name) { host.forget(item) } }
-          }
-        } label: {
-          Label(host.connecting ? localCopy("Connecting…") : localCopy("Recent spaces"), systemImage: "clock")
-            .font(.system(size: 13, weight: .medium))
-        }.menuStyle(.borderlessButton).fixedSize().foregroundStyle(Color.quiet).disabled(
-          host.connecting
-        ).padding(.top, 5)
-      }
-    }
-  }
-  @ViewBuilder var invitation: some View {
-    VStack(spacing: 11) {
-      HStack(spacing: 10) {
-        Image(systemName: "link").foregroundStyle(host.input.isEmpty ? Color.quiet : Color.mint)
-        if !host.showLabel {
-          TextField(
-            localCopy("HTTPS address or invite"), text: Binding(get: { host.code }, set: { host.changeCode($0) })
-          ).textFieldStyle(.plain).focused($focus).onSubmit { host.join() }
-            .font(.system(size: 14))
-          Button(localCopy("Paste")) { host.paste() }.buttonStyle(.plain).fontWeight(.semibold)
-            .foregroundStyle(Color.coronaPearl)
-        } else {
-          Text(host.inviteLabel).font(.system(size: 14, weight: .medium)).lineLimit(1)
-          Spacer()
-          Button {
-            host.changeCode("")
-            focus = true
-          } label: {
-            Image(systemName: "xmark.circle.fill").foregroundStyle(Color.quiet).frame(
-              width: 30, height: 38)
-          }
-          .buttonStyle(.plain).accessibilityLabel(localCopy("Clear invitation"))
-        }
-      }.padding(.horizontal, 16).frame(height: 50)
-        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(
-          RoundedRectangle(cornerRadius: 15).strokeBorder(
-            focus ? Color.coronaPearl.opacity(0.65) : Color.white.opacity(0.19)))
-      Button(action: {
-        if host.replaceInvite {
-          host.changeCode("")
-          focus = true
-        } else {
-          host.join()
-        }
-      }) {
-        HStack {
-          Text(
-            host.connecting
-              ? localCopy("Connecting…")
-              : host.replaceInvite
-                ? localCopy("Change invite") : host.failure ? localCopy("Try again") : localCopy("Continue"))
-          if host.connecting {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: "arrow.right")
-          }
-        }
-      }.buttonStyle(ActionStyle(primary: true)).disabled(host.connecting || host.input.isEmpty)
-        .keyboardShortcut(.defaultAction)
-      Button {
-        host.chooseFile()
-      } label: {
-        Label(localCopy("Open invite file"), systemImage: "doc").font(.system(size: 13, weight: .medium))
-          .frame(height: 27)
-      }
-      .buttonStyle(.plain).foregroundStyle(Color.quiet).disabled(host.connecting)
-    }
-  }
-  @ViewBuilder var sharing: some View {
-    VStack(spacing: 11) {
-      if let archive = host.package {
-        ShareLink(
-          item: archive,
-          preview: SharePreview(
-            localCopy("Corona for Mac"), image: Image(nsImage: NSApplication.shared.applicationIconImage))
-        ) {
-          Label(localCopy("Share app…"), systemImage: "square.and.arrow.up")
-        }.buttonStyle(ActionStyle(primary: true))
-        Button(action: { host.exportApp() }) {
-          Label(localCopy("Save ZIP"), systemImage: "arrow.down.to.line")
-        }.buttonStyle(ActionStyle())
-        Text(host.shareStatus.isEmpty ? localCopy("App only ·") + " " + archive.size : host.shareStatus)
-          .font(.callout).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
-      } else if host.packing {
-        ProgressView().frame(height: 100)
-      } else {
-        Text(host.shareStatus).foregroundStyle(Color.quiet)
-        Button(localCopy("Try again")) { Task { await host.prepareArchive() } }.buttonStyle(ActionStyle())
-      }
-    }.task { if !host.verification { await host.prepareArchive() } }
-  }
-}
-struct CoronaMenu: View {
-  @Environment(\.openWindow) var openWindow
-  @ObservedObject var host: Host
-  var body: some View {
-    Button(localCopy("Show Corona")) {
-      openWindow(id: "host")
-      NSApp.activate()
-    }
-    if host.wifiActive {
-      Button(localCopy("Invite someone")) { host.startNetwork() }
-      Button(localCopy("Stop local network")) { host.stopSharing() }
-    } else {
-      Button(localCopy("Start local network")) { host.startNetwork() }
-    }
-    if !host.lastServer.isEmpty { Button(localCopy("Open last server")) { host.openSavedServer() } }
-    if host.online { Button(localCopy("Open workspace")) { host.start() } }
-    Divider()
-    Button(localCopy("Quit Corona")) { NSApplication.shared.terminate(nil) }
-  }
-}
-@main struct CoronaHost: App {
-  @NSApplicationDelegateAdaptor(Lifetime.self) var lifetime
-  @StateObject private var host = Host.shared
-  var body: some Scene {
-    Window("Corona", id: "host") {
-      HostView(host: host)
-    }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
-      .commands {
-        CommandGroup(after: .newItem) {
-          Button(localCopy("Open invitation…")) { host.chooseFile() }.keyboardShortcut("o")
-          Button(localCopy("Join a space…")) { host.show(1) }.keyboardShortcut("j")
-        }
-      }
-    MenuBarExtra(
-      "Corona", systemImage: "sun.max",
-      isInserted: Binding(
-        get: { (host.online || host.demoReady) && !host.verification }, set: { _ in })
-    ) {
-      CoronaMenu(host: host)
-    }
   }
 }
