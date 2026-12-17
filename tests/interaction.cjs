@@ -71,6 +71,75 @@ const engine = process.env.BROWSER || 'chromium';
       await page.click('[data-nav=chat]');
       await page.waitForSelector('#log .words');
       const composer = page.locator('.composer textarea');
+      const log = page.locator('#log');
+      const settle = () =>
+        page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const distance = () =>
+        log.evaluate(
+          (box) => box.lastElementChild.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom
+        );
+      const fullSize = page.viewportSize();
+      await log.evaluate((box) => {
+        box.scrollTop = 0;
+      });
+      await settle();
+      await composer.fill('Tripod\nCamera\nBatteries\nLenses\nFilters');
+      await settle();
+      assert(Math.abs(await distance()) < 2, 'The last row stays above a growing draft');
+      await page.setViewportSize({ width: w, height: 515 });
+      await settle();
+      assert(Math.abs(await distance()) < 2, 'The last row stays above a shorter viewport');
+      if (w < 600) {
+        // On iPhone the keyboard can pan the visual viewport and shrink
+        // innerHeight while the page still lays out at its full height.
+        await page.evaluate(() => {
+          Object.defineProperty(window, 'innerHeight', { configurable: true, value: 287 });
+          Object.defineProperties(visualViewport, {
+            height: { configurable: true, value: 287 },
+            offsetTop: { configurable: true, value: 101 },
+          });
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await settle();
+        const area = await log.boundingBox();
+        const input = await composer.boundingBox();
+        assert(area.height >= 100 && area.y >= 100, 'The keyboard leaves room to read');
+        assert(area.y + area.height <= input.y && input.y + input.height <= 389, 'Input fits above keyboard');
+        assert(Math.abs(await distance()) < 2, 'Keyboard keeps the last row in view');
+        await page.evaluate(() => {
+          delete window.innerHeight;
+          delete visualViewport.height;
+          delete visualViewport.offsetTop;
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await settle();
+      }
+      await log.evaluate((box) => {
+        box.scrollTop = -box.scrollHeight;
+      });
+      await settle();
+      await composer.fill('Short draft');
+      await settle();
+      assert((await distance()) > 90, 'Editing a draft keeps the position in older messages');
+      const firstRow = log.locator('.message').first();
+      const beforeDelivery = await firstRow.boundingBox();
+      const arrival = 'New photo selection ' + w;
+      const response = await page.request.post(base + '/api/v1/spaces/1/rooms/1/messages', {
+        data: { text: arrival },
+      });
+      assert.equal(response.status(), 200);
+      await log.getByText(arrival, { exact: true }).waitFor({ state: 'attached' });
+      await settle();
+      assert(
+        Math.abs((await firstRow.boundingBox()).y - beforeDelivery.y) < 2,
+        'Delivery preserves reading position'
+      );
+      await composer.fill('');
+      await page.setViewportSize(fullSize);
+      await log.evaluate((box) => {
+        box.scrollTop = 0;
+      });
+      await settle();
       const message = page
         .locator('#log .message')
         .filter({ has: page.locator('.words') })

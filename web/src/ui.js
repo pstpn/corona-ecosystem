@@ -7,6 +7,7 @@ const esc = (value) =>
     (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
   );
 const paths = {
+  usage: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.5.7c0 2-2.8 2.2-2.8 4.1M12 17v.2"/>',
   connect: '<path d="M7 3v5m5-5v5M5 8h9v2a4.5 4.5 0 0 1-9 0zm4.5 6.5V17a4 4 0 0 0 8 0v-3m-2-2h4v2h-4z"/>',
   spaces:
@@ -160,7 +161,10 @@ function helpLink(chapter, position = 'modal') {
   const rail = position === 'rail';
   return `<a class="${rail ? 'rail-help' : 'tool topic-link'}" href="/docs#${lang}/${chapter}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title)}" title="${esc(title)}">${icon('help', 19)}${rail ? '<span class="rail-text">' + tr('Help') + '</span><kbd>?</kbd>' : ''}</a>`;
 }
+let disposeDialog;
 function show(title, html, style = '', chapter = '') {
+  disposeDialog?.();
+  disposeDialog = null;
   clearPlacement();
   modal.className = style;
   if ($('#toast', modal)) document.body.append($('#toast', modal));
@@ -170,6 +174,8 @@ function show(title, html, style = '', chapter = '') {
   if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
 }
 function closeModal() {
+  disposeDialog?.();
+  disposeDialog = null;
   const owner = popoverOwner;
   clearPlacement();
   if ($('#toast', modal)) document.body.append($('#toast', modal));

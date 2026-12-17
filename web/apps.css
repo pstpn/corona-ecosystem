@@ -599,13 +599,15 @@
   overflow-anchor: none;
   overscroll-behavior: contain;
   display: flex;
-  flex-direction: column;
+  /* The one child stays anchored to the composer as the keyboard moves.
+     Its messages retain chronological DOM and reading order. */
+  flex-direction: column-reverse;
 }
 #log:focus-visible {
   outline-offset: -3px;
 }
 .scroll-content {
-  margin-top: auto;
+  flex: none;
   padding: 16px clamp(18px, 2.4vw, 49px) 8px;
 }
 .scroll-content > .btn {
@@ -774,6 +776,31 @@
   line-height: 22px;
   min-height: 44px;
   padding: 11px 6px;
+}
+.workspace.chat-keyboard {
+  position: fixed;
+  inset: var(--chat-offset) 0 auto;
+  height: var(--chat-height);
+}
+@media (max-width: 999px) {
+  .workspace.chat-keyboard {
+    padding-bottom: 0;
+  }
+  .workspace.chat-keyboard .top {
+    display: none;
+  }
+  .chat-keyboard .chat-head {
+    min-height: 46px;
+  }
+  .chat-keyboard .composer-wrap {
+    padding-block: 4px 8px;
+  }
+  .chat-keyboard .composer textarea {
+    min-height: 22px;
+    max-height: 66px;
+    margin-block: 11px;
+    padding-block: 0;
+  }
 }
 .send-btn {
   align-self: end;

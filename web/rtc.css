@@ -682,6 +682,11 @@
   font-variant-numeric: tabular-nums;
   margin: 0;
 }
+.rtc .rtc-relay {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--dim);
+}
 .rtc .rtc-details [data-rtc='retry'] {
   background: var(--ice);
   color: #110d1f;

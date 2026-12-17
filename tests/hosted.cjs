@@ -17,14 +17,14 @@ const cert = path.join(dir, 'test.crt'),
   key = path.join(dir, 'test.key');
 let proc, browser, addr, origin;
 const errors = [];
-async function launch(folder) {
+async function launch(folder, publicAddress = origin) {
   proc = spawn(
     binary,
     [
       '-listen',
       addr,
       '-public-url',
-      origin,
+      publicAddress,
       '-cert',
       cert,
       '-key',
@@ -48,7 +48,7 @@ async function launch(folder) {
     });
     proc.stdout.on('data', (data) => {
       output += data;
-      if (output.includes('Connect: ' + origin + '/')) {
+      if (output.includes('Connect: ' + publicAddress + '/')) {
         clearTimeout(deadline);
         if (output.includes(setup)) reject(Error('Unexpected setup disclosure'));
         else resolve();
@@ -144,6 +144,8 @@ async function signup(page, name, link) {
   await page.goto(link || origin);
   if (!link) await action(page, 'setup');
   await page.waitForSelector('form[data-form=register]');
+  assert.equal(await page.locator('.setup-help').count(), link ? 0 : 1);
+  if (!link) assert.equal(await page.getAttribute('.setup-help', 'href'), '/docs#en/host/first');
   for (const [key, value] of Object.entries({
     name,
     password: randomBytes(20).toString('hex'),
@@ -299,6 +301,20 @@ async function main() {
     await post(a, '/preview', { invite: link.split('#')[1] }, 404);
   }
   console.log('HTTPS, setup file, connection link, secure cookies and two single-use invitations passed');
+  await action(a, 'settings');
+  await action(a, 'server-usage');
+  await a.waitForSelector('.usage-report[aria-busy=false] .usage-summary');
+  const usage = await post(a, '/server/usage');
+  assert.equal(usage.accounts, 3);
+  assert.equal(usage.relayConfigured, true);
+  assert.equal(usage.spaces, 1);
+  assert.equal(await a.locator('.usage-relay').innerText(), 'TURN relay configured');
+  await a.keyboard.press('Escape');
+  await action(b, 'settings');
+  assert.equal(await b.locator('[data-action=server-usage]').count(), 0);
+  await b.keyboard.press('Escape');
+  await post(b, '/server/usage', undefined, 403);
+  console.log('Only the first account can open server usage');
   await Promise.all([a, b].map((p) => p.click('[data-nav=chat]')));
   await a.fill('.composer textarea', 'Bring two lanterns');
   await a.press('.composer textarea', 'Enter');
@@ -336,10 +352,23 @@ async function main() {
   await stop();
   fs.cpSync(path.join(dir, 'state'), path.join(dir, 'backup'), { recursive: true });
   for (const folder of ['state', 'backup']) {
-    await launch(folder);
+    // The operator may enter a mixed-case name and an explicit HTTPS port.
+    // Only the spelling of the URL changes when the browser normalizes it.
+    await launch(folder, folder === 'backup' ? 'https://Photos.example.org:443' : origin);
     await Promise.all([a, b].map((page) => page.goto(origin + '/spaces')));
     await a.waitForSelector('.space-cover');
     await inspect(a, b);
+    if (folder === 'backup') {
+      await action(a, 'invite');
+      await a.waitForSelector('.copy-invitation');
+      const swap = a.getByRole('button', { name: 'Show QR code' });
+      assert(await swap.isVisible(), 'QR and copied link must accept equivalent HTTPS origins');
+      await swap.click();
+      await a.waitForSelector('.delivery .qr');
+      await a.click('.copy-invitation');
+      assert(await a.evaluate(() => window.clip.startsWith('https://photos.example.org/join#')));
+      await a.keyboard.press('Escape');
+    }
     await Promise.all([a, b].map((p) => p.goto('about:blank')));
     await stop();
   }

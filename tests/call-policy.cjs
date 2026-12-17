@@ -3,6 +3,22 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const scope = vm.createContext({});
 vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
+
+for (const [connectionState, iceConnectionState, ready] of [
+  ['connecting', 'connected', false],
+  ['new', 'completed', false],
+  ['failed', 'completed', false],
+  ['closed', 'connected', false],
+  ['connected', 'failed', false],
+  ['connected', 'disconnected', false],
+  ['connected', 'completed', true],
+  [undefined, 'connected', true],
+  [undefined, 'completed', true],
+  [undefined, 'checking', false],
+]) {
+  assert.equal(scope.coronaTransportConnected({ connectionState, iceConnectionState }), ready);
+}
+
 const state = { tier: 0 };
 const apply = (metric, count = 1) => {
   for (let i = 0; i < count; i++)

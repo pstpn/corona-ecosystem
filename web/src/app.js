@@ -52,6 +52,7 @@ function network(online) {
 async function loadIdentity() {
   const data = await api('/me');
   S.user = data.user;
+  S.canViewUsage = data.serverUsage === true;
   S.spaces = data.spaces;
   S.nearby = data.nearby || '';
 }
@@ -229,7 +230,10 @@ async function refreshSpace() {
   const shown = $('.event-detail', modal);
   if (modal.open && shown) eventDetail(Number(shown.dataset.event));
 }
+let stopWatchingChat;
 function renderScreen() {
+  stopWatchingChat?.();
+  stopWatchingChat = null;
   const panel = $('#panel');
   if (!panel) return;
   const prev = $('.orbit', panel);
@@ -256,10 +260,7 @@ function renderScreen() {
   if (S.app === 'drive') renderFiles();
   if (S.app === 'events') renderEvents();
   if (S.app === 'chat') {
-    const log = $('#log');
-    log.onscroll = () => {
-      if (log.scrollHeight - log.scrollTop - log.clientHeight < 60) markRead();
-    };
+    stopWatchingChat = watchConversation($('#log'));
     resizeComposer();
     applyPause();
   }
@@ -286,6 +287,8 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   ++historyTurn;
   closeModal();
   if (app === 'home' || !S.user) {
+    stopWatchingChat?.();
+    stopWatchingChat = null;
     orbit?.destroy();
     orbit = null;
     S.app = 'home';
@@ -585,6 +588,7 @@ const actions = {
   switch: switcher,
   'switch-to': (id) => go(S.app, id),
   settings,
+  'server-usage': serverUsage,
   members: manage,
   invite,
   'invite-register': (id) => account('register', id),

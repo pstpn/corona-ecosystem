@@ -170,6 +170,16 @@
   font-size: 0.95rem;
   line-height: 1.55;
 }
+.setup-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+.setup-help:hover {
+  text-decoration: underline;
+}
 .name-field {
   position: relative;
 }
