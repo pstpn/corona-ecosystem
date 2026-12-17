@@ -241,5 +241,5 @@ jobs:
             android/**/*.gradle.kts
             android/gradle.properties
             android/gradle/wrapper/gradle-wrapper.properties
-      - run: ./gradlew --no-daemon --build-cache :app:lintDebug :app:assembleDebug
+      - run: ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
         working-directory: android
