@@ -1,6 +1,6 @@
 # Get started
 
-If someone invited you, open their link in a browser. To see how Corona works before joining a group, [try the tour](https://ecorona.space/#tour/en/chat). The tour uses a fictional photo club called Afterglow.
+Have an invitation? Start with step 1 below. To explore before joining, [try the photo club demo](https://ecorona.space/#tour/en/chat).
 
 ## Join a group
 
@@ -24,7 +24,9 @@ Select **Explore the demo** at [127.0.0.1:7474](http://127.0.0.1:7474). Anyone o
 
 ## Create a group
 
-For a group you can reach from other networks, [set up a server](server.md). To keep a group on this computer, use the [Mac app or portable server](install.md). Choose **Create a space**, create your account and name the group.
+1. Choose where the group will live. For one computer, use the [Mac app or portable server](install.md). For access from other networks, [set up a server](server.md).
+2. Open Corona, choose **Create a space** and enter the setup code if prompted.
+3. Create your account and name the group. When the server is reachable from another device, select **Spaces → Invite**.
 
 ## Find your way around
 

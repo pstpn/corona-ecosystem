@@ -28,7 +28,11 @@ On a shared computer, select **Sign out** before you leave.
 
 ## Server usage
 
-The first account on a self-hosted server can open **Account → Server usage** in the web app. Creating a second space does not grant this access. The panel refreshes every five seconds while visible. Its graphs keep up to two minutes of samples in the tab.
+1. Open your server in a browser. On a phone, use Safari or Chrome. The native apps show call statistics only.
+2. Sign in with the first account created on the server. Owning another space does not grant server access.
+3. Choose **Account → Server usage**. You can also append `/settings` to the server address to open Account directly.
+
+The dashboard refreshes every five seconds. Graphs show up to two minutes of samples collected while the panel is open.
 
 - **Connected users** counts each account with a live update connection once. It does not count browser tabs, saved sessions or requests.
 - **Process CPU** uses one core as 100%. Linux reports resident memory. When a system counter is unavailable, the panel labels the Go heap separately or omits the counter.

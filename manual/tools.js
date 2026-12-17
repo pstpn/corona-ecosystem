@@ -150,15 +150,16 @@ function headingActions(key, lang) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     e.stopPropagation();
+    const route = link.hash.split('/').slice(1).join('/');
     if (!/^(api|trace)\//.test(key)) {
       history.replaceState(null, '', link.hash);
-      lastGuide = key;
+      lastGuide = route;
       one('#guide-mode').href = link.hash;
-      alternateChapter(key);
+      alternateChapter(route);
     }
     const view = one('.sequence')?.dataset.view;
     const fragment =
-      key.startsWith('trace/') && ['timeline', 'details'].includes(view) ? key + '/' + view : key;
+      key.startsWith('trace/') && ['timeline', 'details'].includes(view) ? key + '/' + view : route;
     clipboard(permalink(fragment || key), link);
   };
   box.append(link);

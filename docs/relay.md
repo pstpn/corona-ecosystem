@@ -1,6 +1,6 @@
 # Call setup
 
-Start with two devices on different networks. Open **Calls** and select the channel name during a call. **Call details** shows whether each connection is direct or uses TURN.
+During a call, tap the channel name and open **Call details** to see the route, delay and loss. The server administrator configures TURN.
 
 ## When to use a relay
 
@@ -12,9 +12,11 @@ A TURN relay forwards the encrypted streams between participants. Corona’s bui
 
 Use the host’s reachable IPv4 address. Allow inbound TCP and UDP on port 3478, in addition to the HTTPS ports in [Deployment](server.md).
 
+When running the executable yourself, set `-relay-ip`. Add `-relay-only` to require TURN. Nearby starts its own relay unless you pass `-no-nearby-relay`.
+
 ### Linux service
 
-For the packaged systemd unit, replace `192.0.2.10` with your server’s public IPv4 address. Keep existing custom flags if you changed the unit. This creates a drop-in for a fresh relay setup. Check for an existing `relay.conf` before writing it.
+1. For the packaged systemd unit, replace `192.0.2.10` with your server’s public IPv4 address. Keep existing custom flags if you changed the unit. This creates a drop-in for a fresh relay setup. Check for an existing `relay.conf` before writing it.
 
 ```sh
 sudo install -d /etc/systemd/system/corona.service.d &&
@@ -23,7 +25,7 @@ printf '%s\n' '[Service]' 'ExecStart=' \
   sudo tee /etc/systemd/system/corona.service.d/relay.conf >/dev/null
 ```
 
-If UFW is active, allow `sudo ufw allow 3478/udp` and `sudo ufw allow 3478/tcp`. Check the provider firewall too. Restarting ends active calls.
+2. If UFW is active, allow `sudo ufw allow 3478/udp` and `sudo ufw allow 3478/tcp`. Check the provider firewall too. Restarting ends active calls.
 
 ```sh
 sudo systemctl daemon-reload &&
@@ -33,11 +35,13 @@ ss -ltnu 'sport = :3478'
 /usr/local/bin/corona check
 ```
 
-Check that `DropInPaths` lists `relay.conf` and both TCP and UDP are listening. If the setting is missing, verify the path. With `systemctl edit`, only lines above the cut marker are saved. In nano, press Ctrl+O, Enter and Ctrl+X.
+3. Check that `DropInPaths` lists `relay.conf` and both TCP and UDP are listening. If the setting is missing, verify the path. With `systemctl edit`, only lines above the cut marker are saved. In nano, press Ctrl+O, Enter and Ctrl+X.
 
-Both people must leave and rejoin. The call details show the selected route. If a browser stays on the join screen, check site and device permissions for the microphone and camera. If both people are listed but the status stays on **Connecting**, check the relay.
+4. Both people must leave and rejoin. The call details show the selected route. If a browser stays on the join screen, check site and device permissions for the microphone and camera. If both people are listed but the status stays on **Connecting**, check the relay.
 
 ### Docker Compose
+
+1. Open the directory containing `compose.yaml`. Substitute your domain and public IPv4 address. Recreating the service interrupts active calls.
 
 ```sh
 export CORONA_DOMAIN=chat.example.org
@@ -45,9 +49,8 @@ export CORONA_RELAY_IP=192.0.2.10
 docker compose -f compose.yaml -f compose.relay.yaml up -d --build --wait
 ```
 
-For the standalone executable, pass `-relay-ip`. Add `-relay-only` to require the relay. Nearby starts a relay automatically unless you pass `-no-nearby-relay`.
-
-Rejoin from both devices. In relay-only mode, check that **Via TURN** appears for the other participant.
+2. Check that the services are running with `docker compose -f compose.yaml -f compose.relay.yaml ps`.
+3. Rejoin the call on both devices. Tap the channel name to see **Direct link** or **Via TURN**. A working direct connection can stay direct.
 
 ## Use external TURN
 
