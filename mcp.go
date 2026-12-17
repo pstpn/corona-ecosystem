@@ -38,61 +38,96 @@ type toolSpec struct {
 	Annotations obj    `json:"annotations"`
 }
 
-func connectorTools() []toolSpec {
-	limit := obj{"type": "integer", "minimum": 1, "maximum": 30}
-	tool := func(name, description string, props obj, required ...string) toolSpec {
-		schema := obj{"type": "object", "properties": props, "additionalProperties": false}
-		if len(required) > 0 {
-			schema["required"] = required
-		}
-		return toolSpec{name, description, schema, obj{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}}
+const (
+	defaultToolLimit = 15
+	maxToolLimit     = 30
+	maxToolQuery     = 180
+)
+
+func readOnlyTool(name, description string, properties obj, required ...string) toolSpec {
+	schema := obj{"type": "object", "properties": properties, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
 	}
-	return []toolSpec{
-		tool("corona_channels", "List the channels of the connected space.", obj{}),
-		tool("corona_messages", "Read recent messages in one channel, newest first.", obj{"room": obj{"type": "integer", "minimum": 1}, "limit": limit}, "room"),
-		tool("corona_events", "List current and upcoming events in chronological order. Times are Unix milliseconds.", obj{"limit": limit}),
-		tool("corona_files", "List recently shared file names, types and sizes.", obj{"limit": limit}),
-		tool("corona_search", "Find messages, files, people, channels and events. Related matches are optional.", obj{"query": obj{"type": "string", "minLength": 1, "maxLength": 180}, "kind": obj{"type": "string", "enum": []string{"all", "message", "file", "event", "person", "channel"}}, "related": obj{"type": "boolean"}}, "query"),
+	return toolSpec{
+		Name:        name,
+		Description: description,
+		Input:       schema,
+		Annotations: obj{
+			"readOnlyHint":    true,
+			"destructiveHint": false,
+			"idempotentHint":  true,
+			"openWorldHint":   false,
+		},
 	}
 }
 
-func (q toolRequest) validate() (a toolParams, err error) {
-	for _, spec := range connectorTools() {
-		if q.Name != spec.Name {
-			continue
-		}
-		err = invalid("Invalid tool arguments.")
-		raw := q.Arguments
-		if len(raw) == 0 {
-			raw = []byte("{}")
-		}
-		var keys map[string]json.RawMessage
-		if json.Unmarshal(raw, &keys) != nil || keys == nil || json.Unmarshal(raw, &a) != nil {
-			return
-		}
-		for k, v := range keys {
-			if spec.Input["properties"].(obj)[k] == nil || string(v) == "null" {
-				return
-			}
-		}
-		if _, ok := keys["limit"]; !ok {
-			a.Limit = 15
-		}
-		if a.Limit < 1 || a.Limit > 30 || (q.Name == "corona_messages" && a.Room < 1) {
-			return
-		}
-		if q.Name == "corona_search" {
-			a.Query = strings.TrimSpace(a.Query)
-			if _, ok := keys["kind"]; !ok {
-				a.Kind = "all"
-			}
-			if _, ok := recordKind[a.Kind]; !ok || !valid(a.Query, 180) {
-				return
-			}
-		}
-		return a, nil
+func connectorTools() []toolSpec {
+	limit := obj{"type": "integer", "minimum": 1, "maximum": maxToolLimit}
+	messages := obj{
+		"room":  obj{"type": "integer", "minimum": 1},
+		"limit": limit,
 	}
-	return a, invalid("Unknown tool.")
+	search := obj{
+		"query":   obj{"type": "string", "minLength": 1, "maxLength": maxToolQuery},
+		"kind":    obj{"type": "string", "enum": []string{"all", "message", "file", "event", "person", "channel"}},
+		"related": obj{"type": "boolean"},
+	}
+	return []toolSpec{
+		readOnlyTool("corona_channels", "List the channels of the connected space.", obj{}),
+		readOnlyTool("corona_messages", "Read recent messages in one channel, newest first.", messages, "room"),
+		readOnlyTool("corona_events", "List current and upcoming events in chronological order. Times are Unix milliseconds.", obj{"limit": limit}),
+		readOnlyTool("corona_files", "List recently shared file names, types and sizes.", obj{"limit": limit}),
+		readOnlyTool("corona_search", "Find messages, files, people, channels and events. Related matches are optional.", search, "query"),
+	}
+}
+
+func (q toolRequest) validate() (toolParams, error) {
+	for _, spec := range connectorTools() {
+		if q.Name == spec.Name {
+			return spec.parseArguments(q.Arguments)
+		}
+	}
+	return toolParams{}, invalid("Unknown tool.")
+}
+
+func (spec toolSpec) parseArguments(raw json.RawMessage) (toolParams, error) {
+	if len(raw) == 0 {
+		raw = []byte("{}")
+	}
+	// Check the property names as received. Decoding only into a Go struct
+	// would accept unknown fields, case variations, and null instead of a value.
+	bad := invalid("Invalid tool arguments.")
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return toolParams{}, bad
+	}
+	allowed := spec.Input["properties"].(obj)
+	for name, value := range fields {
+		if allowed[name] == nil || string(value) == "null" {
+			return toolParams{}, bad
+		}
+	}
+
+	args := toolParams{Limit: defaultToolLimit}
+	if json.Unmarshal(raw, &args) != nil || args.Limit < 1 || args.Limit > maxToolLimit {
+		return toolParams{}, bad
+	}
+	switch spec.Name {
+	case "corona_messages":
+		if args.Room < 1 {
+			return toolParams{}, bad
+		}
+	case "corona_search":
+		args.Query = strings.TrimSpace(args.Query)
+		if _, provided := fields["kind"]; !provided {
+			args.Kind = "all"
+		}
+		if _, ok := recordKind[args.Kind]; !ok || !valid(args.Query, maxToolQuery) {
+			return toolParams{}, bad
+		}
+	}
+	return args, nil
 }
 
 func (s *server) connector(c request) error {
