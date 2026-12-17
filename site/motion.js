@@ -14,9 +14,8 @@ function kineticSurface(node, draw, label, motion) {
     approach: 0,
     origin: 0.5,
   };
-  const canvas = one('canvas', node);
-  const ctx = canvas.getContext('2d', { alpha: !opaque });
-  if (!ctx) return () => {};
+  let canvas = one('canvas', node);
+  let ctx, accelerated;
   let frame = 0,
     last = 0,
     seen = false,
@@ -34,10 +33,47 @@ function kineticSurface(node, draw, label, motion) {
   function request() {
     if (!frame && ready()) frame = requestAnimationFrame(tick);
   }
+  function useCanvas() {
+    accelerated = null;
+    ctx = canvas.getContext('2d', { alpha: !opaque });
+    measured = false;
+  }
+  function prepare() {
+    // Keep shader compilation off the initial page load. A separate canvas
+    // lets the original take over if setup fails or the GPU is reclaimed.
+    if (motion.accelerate && !reduce.matches) {
+      const surface = canvas.cloneNode(false);
+      try {
+        accelerated = motion.accelerate(surface);
+      } catch {
+        accelerated = null;
+      }
+      if (accelerated) {
+        const fallback = canvas;
+        canvas.replaceWith(surface);
+        canvas = surface;
+        surface.addEventListener(
+          'webglcontextlost',
+          () => {
+            surface.replaceWith(fallback);
+            canvas = fallback;
+            useCanvas();
+            last = 0;
+            request();
+          },
+          { once: true }
+        );
+        return;
+      }
+    }
+    useCanvas();
+  }
   function size() {
     view.width = node.clientWidth;
     view.height = node.clientHeight;
     if (!view.width || !view.height) return false;
+    if (!ctx && !accelerated) prepare();
+    if (!ctx && !accelerated) return false;
     const limit = view.compact ? pixelLimit * 0.62 : pixelLimit;
     const scale = Math.min(
       view.compact ? 1.35 : 2.1,
@@ -50,7 +86,7 @@ function kineticSurface(node, draw, label, motion) {
       canvas.width = width;
       canvas.height = height;
     }
-    ctx.setTransform(width / view.width, 0, 0, height / view.height, 0, 0);
+    ctx?.setTransform(width / view.width, 0, 0, height / view.height, 0, 0);
     measured = true;
     return true;
   }
@@ -75,8 +111,11 @@ function kineticSurface(node, draw, label, motion) {
       view.echo = 0;
     } else motion.advance(view, dt, pulse);
     const before = performance.now();
-    if (!opaque) ctx.clearRect(0, 0, view.width, view.height);
-    draw(ctx, view, now, freeze);
+    if (accelerated) accelerated(view);
+    else {
+      if (!opaque) ctx.clearRect(0, 0, view.width, view.height);
+      draw(ctx, view, now, freeze);
+    }
     if (freeze) return;
     // Keep velocity and interactivity under load. Reduce geometry and
     // pixel count only after sustained pressure, never on a single late frame.
@@ -475,6 +514,123 @@ function ribbon() {
   };
 }
 
+// Upload a column profile for each fold. Instances trace its individual
+// threads, soft bands and rims in one additive pass per layer.
+function ribbonRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    depth: false,
+    antialias: false,
+    powerPreference: 'low-power',
+    failIfMajorPerformanceCaveat: true,
+  });
+  if (!gl) return null;
+  const program = gl.createProgram();
+  function attach(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, '#version 300 es\nprecision highp float;\n' + source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  attach(
+    gl.VERTEX_SHADER,
+    `
+    uniform vec4 folds[96];
+    uniform ivec2 grid;
+    uniform vec4 light;
+    uniform vec2 size;
+    out vec3 tint;
+    out float distancePx;
+    flat out float radius;
+    vec3 dye(float u) {
+      vec3 a = vec3(57,42,101), b = vec3(140,170,254), c = vec3(252,224,255);
+      vec3 d = vec3(221,119,172), e = vec3(255,184,173);
+      float x = u * 4.;
+      return (x < 1. ? mix(a,b,x) : x < 2. ? mix(b,c,x-1.) :
+        x < 3. ? mix(c,d,x-2.) : mix(d,e,x-3.)) / 255.;
+    }
+    void main() {
+      int steps = grid.x, count = grid.y;
+      // Evaluate the same quadratic segments as the 2D version at half steps.
+      float x = float(gl_VertexID / 2) * .5;
+      float u = x / float(steps);
+      int i = int(x + .5);
+      float f = x + .5 - float(i);
+      vec4 a = folds[max(0, i-1)], b = folds[i], c = folds[min(steps, i+1)];
+      vec4 q = .5 * mix(mix(a,b,f), mix(b,c,f), f) + .5 * b;
+      vec4 delta = mix(b-a, c-b, f);
+      int id = gl_InstanceID;
+      int extra = id - count - 1;
+      bool rim = extra >= 0 && extra < 2;
+      bool glow = extra >= 2;
+      float n = rim ? float(extra) : float(glow ? (extra-2)*6 : id) / float(count);
+      vec2 axis = vec2(cos(n*7.), sin(n*7.));
+      float angle = 3.14159265*(n-.5) + dot(q.zw, axis);
+      float y = q.x + q.y * sin(angle);
+      float slope = delta.x + delta.y*sin(angle) + q.y*cos(angle)*dot(delta.zw,axis);
+      float scale = length(vec2(1., slope * float(steps) / size.x));
+      float side = (gl_VertexID % 2 == 0) ? -1. : 1.;
+      radius = (glow ? size.y*.026 : rim ? .415 : .75) * light.w;
+      distancePx = side * (radius + .5);
+      float offset = distancePx * scale / light.w;
+      gl_Position = vec4(u*2.-1., 1.-2.*(y+offset)/size.y, 0., 1.);
+      float spark = .5 + .5*cos(n*13.+light.y);
+      float strength = .045 + .083*pow(abs(2.*n-1.),4.) + .149*pow(spark,6.);
+      tint = dye(u) * (rim ? .44 : glow ? .044*light.z : strength*light.x*light.z);
+    }
+  `
+  );
+  attach(
+    gl.FRAGMENT_SHADER,
+    `
+    in vec3 tint;
+    in float distancePx;
+    flat in float radius;
+    out vec4 color;
+    void main() {
+      float coverage = clamp(radius + .5 - abs(distancePx), 0., min(1., 2.*radius));
+      color = vec4(tint * coverage, 1.);
+    }
+  `
+  );
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  gl.useProgram(program);
+  gl.clearColor(9 / 255, 9 / 255, 14 / 255, 1);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  const folds = gl.getUniformLocation(program, 'folds[0]');
+  const grid = gl.getUniformLocation(program, 'grid');
+  const light = gl.getUniformLocation(program, 'light');
+  const size = gl.getUniformLocation(program, 'size');
+  const profile = new Float32Array(96 * 4);
+  return (view, columns, threads, brightness, phase, first) => {
+    const count = threads.length - 1;
+    const steps = columns.length - 1;
+    if (first) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(size, view.width, view.height);
+      gl.uniform2i(grid, steps, count);
+    }
+    let i = 0;
+    for (const q of columns) {
+      profile[i++] = q.middle;
+      profile[i++] = q.span;
+      profile[i++] = q.sine;
+      profile[i++] = q.cosine;
+    }
+    gl.uniform4fv(folds, profile, 0, i);
+    gl.uniform4f(light, brightness, phase, threads[0].density, canvas.height / view.height);
+    const instances = threads.length + 2 + Math.floor(count / 6) + 1;
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4 * steps + 2, instances);
+  };
+}
+
 // The two layers share the same blue-to-rose dye. Only their folds move.
 function veil() {
   const { sin, cos, PI } = Math;
@@ -490,7 +646,7 @@ function veil() {
     const count = light ? (narrow ? 24 : 42) : narrow ? 34 : 62;
     const density = (narrow ? 40 : 74) / (count + 1);
     const frequency = narrow ? 6.2 : 10.6;
-    dye = illumination(ctx, w, 0, ['#392a65', '#8caafe', '#fce0ff', '#dd77ac', '#ffb8ad']);
+    dye = ctx && illumination(ctx, w, 0, ['#392a65', '#8caafe', '#fce0ff', '#dd77ac', '#ffb8ad']);
     columns = Array.from({ length: steps + 1 }, (_, i) => {
       const u = i / steps;
       const x = Math.fround((w * i) / steps);
@@ -522,13 +678,16 @@ function veil() {
     });
   }
 
-  function paint(ctx, view) {
+  function paint(ctx, view, renderLayer) {
     const { width: w, height: h, time: t, pressure, approach, x, y, echo, trail, origin } = view;
-    if (w !== width || h !== height || compact !== view.compact) layout(ctx, w, h, view.compact);
-    ctx.fillStyle = '#09090e';
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = dye;
+    if (w !== width || h !== height || compact !== view.compact || (ctx && !dye))
+      layout(ctx, w, h, view.compact);
+    if (ctx) {
+      ctx.fillStyle = '#09090e';
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = dye;
+    }
     const weight = pressure + 0.17 * approach;
 
     for (let layer = 1; layer >= 0; layer--) {
@@ -563,6 +722,10 @@ function veil() {
 
       const brightness = (1 - 0.41 * layer) * 1.22;
       const lightPhase = t * 0.88 + layer * 2.15;
+      if (renderLayer) {
+        renderLayer(view, columns, threads, brightness, lightPhase, layer === 1);
+        continue;
+      }
       for (const thread of threads) {
         const { bend, tangent, sine, cosine } = thread;
         ctx.beginPath();
@@ -593,13 +756,15 @@ function veil() {
         }
       }
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    if (ctx) {
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
   }
 
   kineticSurface(
     one('.sunrise'),
-    paint,
+    (ctx, view) => paint(ctx, view),
     ['Hold and drag to twist the ribbons', 'Нажмите и потяните, чтобы закрутить ленты'],
     {
       initialTime: 2,
@@ -607,6 +772,10 @@ function veil() {
       attack: 13,
       release: 7,
       opaque: true,
+      accelerate(canvas) {
+        const layer = ribbonRenderer(canvas);
+        return layer && ((view) => paint(null, view, layer));
+      },
       pixelLimit: 1100000,
       advance(view, dt, pulse) {
         view.time += dt * (1.8 + 0.6 * view.pressure);
