@@ -1,24 +1,26 @@
 # Run Corona as a Linux service
 
-With systemd, Corona stays up after logout and starts at boot. Use HTTPS for a group or a private SSH tunnel for yourself. For Docker Compose, see [Run a server](server.md).
+Choose a public address for a group or a private SSH tunnel for yourself. For Docker, see [Run a server](server.md).
 
-To stop hosting or remove an existing service, see [Uninstall Corona](uninstall.md).
+[Remove a service and keep its data](uninstall.md)
 
 ## Connect and check the host
 
-On your computer, replace `your-server` with an SSH alias or `user@server-address`.
+1. On your computer, replace `your-server` with an SSH alias or `user@server-address`.
 
 ```sh
 ssh your-server
 ```
 
-Continue **on the server** as a user with sudo access. This guide covers Ubuntu and Debian with systemd on `amd64` (x86-64) and `arm64` (AArch64).
+2. On the server, check systemd and the processor type, then install the tools below. These commands are for Ubuntu or Debian with sudo access.
 
 ```sh
 systemctl --version
 dpkg --print-architecture
 sudo apt-get update && sudo apt-get install -y ca-certificates curl unzip dnsutils
 ```
+
+3. Continue if you see `amd64` or `arm64`. Keep this SSH session open.
 
 ## Download and verify Corona
 
@@ -37,15 +39,11 @@ cd "$pkg" &&
 ./corona version
 ```
 
-Look for the ZIP name followed by `OK` and the version `0.8.0`. If a command fails, stop here. On another distribution, install the equivalent tools and set `pkg=corona-linux-amd64` or `pkg=corona-linux-arm64` in place of the `dpkg` line.
-
-**SSH only?** Skip to **Private service over SSH**. The steps below set up a group on the internet.
+Continue only after the checksum reports `OK` and Corona prints `0.8.0`. Keep the terminal in this directory.
 
 ## Choose a public address
 
-**IP only.** Replace `192.0.2.10` with the server’s fixed public IPv4 address. Skip DNS and continue at **Configure the group address**.
-
-Use HTTP only on the private side of the proxy or inside the SSH tunnel. Plain HTTP on a public IP exposes passwords and messages. The service uses secure session cookies. Browsers require a secure context for the camera, microphone and screen sharing.
+Use a fixed public IPv4 address. Replace `192.0.2.10` in the examples with your own IP. You can skip DNS. Use HTTPS for sign-in and calls.
 
 ### With a domain
 
@@ -61,7 +59,7 @@ Check that the A record and the server’s own lookup return the intended IP. If
 
 ## Configure the group address
 
-For either address, allow inbound TCP ports 80 and 443 in the hosting provider’s firewall and on the server. Keep 7474 private. If another proxy already handles web traffic, keep it and follow **Use an existing proxy** in [Run a server](server.md).
+1. For either address, allow inbound TCP ports 80 and 443 in the hosting provider’s firewall and on the server. Keep 7474 private. If another proxy already handles web traffic, keep it and follow **Use an existing proxy** in [Run a server](server.md).
 
 On Ubuntu, check [UFW](https://documentation.ubuntu.com/server/how-to/security/firewalls/) if installed.
 
@@ -69,28 +67,28 @@ On Ubuntu, check [UFW](https://documentation.ubuntu.com/server/how-to/security/f
 sudo ufw status verbose
 ```
 
-Only if UFW is active and the web ports are blocked, add the following rules. Leave the SSH rule in place. You do not need to enable or reset UFW.
+2. Only if UFW is active and the web ports are blocked, add the following rules. Leave the SSH rule in place. You do not need to enable or reset UFW.
 
 ```sh
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 ```
 
-For a fresh install, check for a listener on port 7474 and an existing unit. If either exists, identify it before continuing. For an existing Corona deployment, use **Back up and upgrade** below.
+3. For a fresh install, check for a listener on port 7474 and an existing unit. If either exists, identify it before continuing. For an existing Corona deployment, use **Back up and upgrade** below.
 
 ```sh
 ss -ltn 'sport = :7474'
 systemctl list-unit-files corona.service
 ```
 
-Create the settings directory and open the service’s environment file.
+4. Create the settings directory and open the service’s environment file.
 
 ```sh
 sudo install -d -m 0755 /etc/corona &&
 sudoedit /etc/corona/server.env
 ```
 
-Save one HTTPS address without a path. For IP access use `CORONA_PUBLIC_URL=https://192.0.2.10` with your own IP. For a domain use your hostname.
+5. Save a single HTTPS address without a path. Replace the example hostname or IP with your own. For IP-only access, use `CORONA_PUBLIC_URL=https://192.0.2.10` with your IP.
 
 ```env
 CORONA_PUBLIC_URL=https://chat.example.org
@@ -100,9 +98,7 @@ This optional setting fixes the address used in invitations. Otherwise the web a
 
 ## Install the daemon
 
-Run **one** installation method in the extracted folder. The supplied unit uses a temporary service identity, keeps data in `/var/lib/corona` and restarts on failure. It listens on `127.0.0.1:7474` with `-proxy` for HTTPS sessions.
-
-The **packaged installer** checks for an existing installation, installs the binary and unit, enables startup at boot and waits for readiness.
+For a new host, run the installer in the extracted folder. It installs the service, enables startup at boot and checks readiness. The service listens on `127.0.0.1:7474` and stores data in `/var/lib/corona`. For manual installation, skip this command.
 
 ```sh
 sudo ./deploy/install.sh
@@ -233,15 +229,17 @@ The expected link is `https://192.0.2.10/` with your IP. Verify it from another 
 
 ## Setup code and first account
 
-Anyone can see **Create a space** on a fresh server. Only someone with the private setup code can register the first account. If you set `CORONA_SETUP_FILE`, use the value in that file.
-
-Check `/usr/local/bin/corona -h`. If it lists `setup-code`, run the command below on the host.
+1. **On the server**, get the setup code for the first account. If you set `CORONA_SETUP_FILE`, use that file instead. Existing users can sign in directly.
 
 ```sh
 sudo /usr/local/bin/corona setup-code
 ```
 
-On older builds, including the **v0.7.0** archive, use the current service journal instead. Copy only the value after `One-time setup code:`.
+2. **In the browser**, open the verified HTTPS address. Choose **Create a space**, enter the code and create the first account. Keep the code private.
+3. **Invite your group** from [Spaces](spaces.md). Send each person their own link. The first account can also open **Account → Server usage**.
+4. **Test a call** from a second network. If it stays on Connecting, check [TURN](relay.md).
+
+**Only for 0.7.0 and older.** If `setup-code` is missing, use the current service log and copy only the value after `One-time setup code:`.
 
 ```sh
 run=$(systemctl show -p InvocationID --value corona.service) &&
@@ -249,10 +247,6 @@ test -n "$run" &&
 sudo journalctl -o cat --no-pager "_SYSTEMD_INVOCATION_ID=$run" \
   --grep='^One-time setup code:' -n 1
 ```
-
-Open the HTTPS link, choose **Create a space**, enter the code and create your account. Restarting before registration replaces a generated code. Once an owner exists, sign in with that account. Never post the code or unredacted logs.
-
-New accounts now require an invitation. Every signed-in user can create a separate space and invite people to it. Only the owner can invite people to your space. See [Spaces](spaces.md) and [Call setup](relay.md).
 
 ## Manage the service
 
@@ -276,7 +270,13 @@ Changes to the unit file require `sudo systemctl daemon-reload` followed by a re
 
 ## Back up and upgrade
 
-Save the printed path. This backup stops Corona briefly. If it fails, run `sudo systemctl start corona.service` and resolve the error before upgrading.
+1. **Check the installed version.** If it matches the verified download, stop here. Otherwise read the [release notes](release.md) and wait for calls to finish.
+
+```sh
+/usr/local/bin/corona version
+```
+
+2. **Back up the service.** Save the printed directory name. If the backup fails, restart the old service with `sudo systemctl start corona.service` and fix the error before continuing.
 
 ```sh
 backup=$(sudo mktemp -d /var/backups/corona.XXXXXXXX) &&
@@ -288,9 +288,9 @@ sudo tar -tzf "$backup/state.tar.gz" | grep -Fx './corona.db' &&
 sudo systemctl start corona.service
 ```
 
-Keep a private copy off the server, including `/etc/corona/server.env` and your proxy configuration. With [DynamicUser](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html), `/var/lib/corona` can be a symlink. The command above archives the files inside.
+Keep a private copy of the backup, your proxy configuration, and any `server.env` or `corona.service.d` overrides off the server.
 
-Repeat **Download and verify Corona** with the target release tag. Read the [release notes](release.md) and check for unit changes. For a binary-only update, run this from the new extracted folder.
+3. **Replace only the executable.** In the folder from the download step, run these commands if the release requires no unit changes. Keep your service and TURN settings.
 
 ```sh
 ./corona version &&
@@ -299,7 +299,14 @@ sudo install -m 0755 ./corona /usr/local/bin/corona &&
 sudo systemctl start corona.service
 ```
 
-Repeat both readiness checks. Sign in and open a saved file. If you need to roll back, stop the service, preserve the current data separately and restore the previous executable with its [matching backup](sharing.md) into an empty data directory. Keep the original permissions.
+4. **Verify the upgrade.** Wait for the service to start, then check the version and local listener.
+
+```sh
+/usr/local/bin/corona version &&
+/usr/local/bin/corona check
+```
+
+Open `/readyz` at your public HTTPS address. Expect `ok`. Sign in and open a saved file. To roll back, stop the service, preserve its current data separately and restore the old executable with its [matching backup](sharing.md) into an empty data directory. Keep the original permissions.
 
 ## Private service over SSH
 

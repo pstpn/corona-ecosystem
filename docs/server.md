@@ -1,62 +1,66 @@
 # Run a server
 
-Use SSH for a private test. For a server that stays up after logout, follow the [Linux service guide](linux.md). It covers systemd with a domain, a public IP or a private SSH tunnel. The Docker Compose example below uses a domain. To run Corona on the computer in front of you, use the [portable server](install.md).
+To invite people over the internet, choose Linux or Docker. For a private test, use SSH.
 
 ## Try a private server over SSH
 
-Sign in to a Linux host. The example uses an x86-64 server and a new folder. For Arm, replace `amd64` with `arm64` throughout.
+1. Sign in to a Linux host. The example uses an x86-64 server and a new folder. For Arm, replace `amd64` with `arm64` throughout.
 
 ```sh
 ssh your-server
 ```
 
+2. On the server, download and verify the archive.
+
 ```sh
-mkdir -m 700 ~/corona-test
-cd ~/corona-test
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-linux-amd64.zip
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/sha256sums.txt
+mkdir -m 700 ~/corona-test &&
+cd ~/corona-test &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-linux-amd64.zip &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/sha256sums.txt &&
 sha256sum --check --ignore-missing sha256sums.txt
 ```
 
-Check for `corona-linux-amd64.zip: OK` before extracting. Run the server as your own user.
+3. Check for `corona-linux-amd64.zip: OK` before extracting. Run the server as your own user.
 
 ```sh
-unzip -q corona-linux-amd64.zip
+unzip -q corona-linux-amd64.zip &&
 ./corona-linux-amd64/corona -listen "unix:$PWD/http.sock" -data ./data
 ```
 
-Keep the terminal open. Corona prints a setup code and an SSH forwarding argument. In a **second terminal on your computer**, use that argument and your own SSH host.
+4. Keep the terminal open. Corona prints a setup code and an SSH forwarding argument. In a **second terminal on your computer**, use that argument and your own SSH host.
 
 ```sh
 ssh -N -L 127.0.0.1:17474:/home/you/corona-test/http.sock your-server
 ```
 
-Open [Corona](http://127.0.0.1:17474/start) on your computer. Enter the setup code from the first terminal and choose a password. The group is private to users with access to the tunnel. There is no public web port.
+5. Open [Corona](http://127.0.0.1:17474/start) on your computer. Enter the setup code from the first terminal and choose a password. The group is private to users with access to the tunnel. There is no public web port.
 
 Press **Ctrl+C** in each terminal to stop. Keep the `data` folder for the next run. For a persistent installation, follow the [Linux service guide](linux.md).
 
 ## Before going public
 
-- For IP-only HTTPS, follow [Linux service](linux.md). For Compose, choose a hostname such as `chat.example.org`. Replace it in every example with a domain you control.
-- Set its DNS A record to your server’s public IPv4 address. Add an AAAA record only if the server accepts IPv6 traffic.
-- Allow incoming TCP connections on ports 80 and 443. Keep port 7474 private.
+1. Choose a domain you control. Replace `chat.example.org` in the commands with that name. For an IP without a domain, follow the [Linux service guide](linux.md).
+2. Point its DNS A record to your server’s public IPv4 address. Add AAAA only if the server accepts IPv6 traffic.
+3. Allow inbound TCP ports 80 and 443. Keep port 7474 private.
+4. On the host, install Git and [Docker Engine with Compose](https://docs.docker.com/engine/install/). For a new installation, prepare the project once.
 
-The examples use [Caddy](https://caddyserver.com/docs/automatic-https) to obtain and renew the TLS certificate. The public website runs on a separate host. Your group’s messages and files stay on your server.
+```sh
+git clone --branch v0.8.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git &&
+cd corona-ecosystem &&
+printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
+```
 
 ## Docker Compose with HTTPS
 
-Install Git and [Docker Engine with Compose](https://docs.docker.com/engine/install/) on the server. In a new directory, run the following commands. The first run compiles Corona from the release source.
+1. From the project directory, start Corona and [Caddy](https://caddyserver.com/docs/automatic-https). The first run builds the server.
 
 ```sh
-git clone --branch v0.8.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git
-cd corona-ecosystem
-printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
-docker compose up -d --build --wait
+docker compose up -d --build --wait &&
 docker compose exec -T corona /corona check
-docker compose logs --tail=20 corona
 ```
 
-The check prints the server link next to **Connect**. The first run may need another minute for Caddy to obtain its certificate. Only Caddy can reach Corona on the private Compose network. Keep the `workspace` volume and the project directory name when updating. Skip to **Create the first account**.
+2. Open the HTTPS address next to **Connect**. Allow a minute for Caddy to obtain the certificate.
+3. Get the setup code and create the first account. Keep the `workspace` volume and project directory name for upgrades.
 
 ## Install the Linux service
 
@@ -75,38 +79,29 @@ The service starts at boot, stores data in `/var/lib/corona` and listens on `127
 
 ## Use an existing proxy
 
-If you already terminate HTTPS on this host, forward the whole site to `127.0.0.1:7474`. Preserve the Host header, allow streaming responses and accept request bodies up to 64 MiB.
+1. If you already terminate HTTPS on this host, forward the whole site to `127.0.0.1:7474`. Preserve the Host header, allow streaming responses and accept request bodies up to 64 MiB.
 
-For Compose, use these commands **instead of** the default Compose startup, after creating `.env`. The systemd service already listens on loopback.
+2. From the project directory prepared above, start only Corona. Keep your existing HTTPS proxy.
 
 ```sh
-docker compose -f compose.origin.yaml up -d --build --wait
+docker compose -f compose.origin.yaml up -d --build --wait &&
 docker compose -f compose.origin.yaml exec -T corona /corona check
-docker compose -f compose.origin.yaml logs --tail=20 corona
 ```
+
+3. Open your public HTTPS address and check that Corona loads before creating the first account.
 
 ## Find the setup code
 
-Only the first account needs a setup code. If you set `CORONA_SETUP_FILE`, read the code from that file. Otherwise run the command for your installation privately on the host.
+For a Linux service, use `sudo /usr/local/bin/corona setup-code`. For a foreground process, read the code in its terminal. If you set `CORONA_SETUP_FILE`, open that file.
 
-**Linux service.** Check `/usr/local/bin/corona -h`. If it lists `setup-code`, run `sudo /usr/local/bin/corona setup-code`. On builds without that command, read the journal for the current service run.
-
-```sh
-run=$(systemctl show -p InvocationID --value corona.service) &&
-test -n "$run" &&
-sudo journalctl -o cat --no-pager "_SYSTEMD_INVOCATION_ID=$run" \
-  --grep='^One-time setup code:' -n 1
-```
-
-**Docker Compose.** Run this in the deployment directory. For a custom Compose file, use the same `-f` options as at startup.
+1. For Docker, open the project directory.
+2. Run the command below. With your own proxy, include `-f compose.origin.yaml` after `docker compose`.
 
 ```sh
 docker compose logs --no-log-prefix corona | grep '^One-time setup code:' | tail -1
 ```
 
-**Foreground process.** Read the code in the terminal where Corona started. For a private user service, see [Linux service](linux.md).
-
-Copy only the value after `One-time setup code:`. Do not send it to other people. Restarting an unconfigured server replaces an automatically generated code.
+3. Copy only the value after `One-time setup code:`. Keep it private. A restart replaces the generated code until the first account exists.
 
 ## Create the first account
 

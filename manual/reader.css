@@ -684,6 +684,77 @@ article blockquote {
 .chapter-lead > p + p {
   margin-top: 0.6em;
 }
+.guide-paths {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 18px 0 24px;
+  font-size: 15px;
+}
+.guide-paths.picking {
+  display: block;
+  margin-top: 32px;
+}
+.guide-paths a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.guide-paths .glyph {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.path-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 0 32px;
+  margin: 16px 0;
+}
+.path-list a {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--ink);
+  justify-content: space-between;
+}
+.path-list .glyph,
+.path-list a:hover {
+  color: var(--accent);
+}
+.guided .chapter-lead {
+  display: block;
+  min-height: 0;
+  padding: 0 0 10px;
+}
+.guided .chapter-lead > :not(h1),
+.choosing .chapter-lead .interactive-link {
+  display: none;
+}
+.guided .chapter-lead h1:lang(ru),
+.guided .chapter-lead h1 {
+  font-size: clamp(26px, 3vw, 36px);
+}
+.method-switch {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 15px;
+}
+.heading-row [data-step]::before {
+  display: block;
+  margin-bottom: 5px;
+  content: 'Step ' attr(data-step);
+  color: var(--accent);
+  font: 520 14px/1.5 var(--sans);
+  letter-spacing: 0;
+}
+.heading-row [data-step]:lang(ru)::before {
+  content: 'Шаг ' attr(data-step);
+}
 .chapter-lead h1:lang(ru) {
   font-size: clamp(39px, 3.8vw, 56px);
 }
@@ -1138,6 +1209,13 @@ dialog::backdrop {
   }
 }
 @media print {
+  .guide-paths,
+  .method-switch {
+    display: none;
+  }
+  article.choosing > section[hidden] {
+    display: block !important;
+  }
   header,
   #large,
   #chapters,

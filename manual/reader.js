@@ -209,7 +209,6 @@ for (const a of all('article')) {
   }
   const jumpTargets = {
     host: ['linux', 'Install a Linux service', 'Установить службу в Linux'],
-    linux: ['linux/ip', 'HTTPS without a domain', 'HTTPS без домена'],
     structure: ['trace/message', 'Trace a message', 'Путь сообщения'],
     index: ['trace/search', 'Run a search', 'Проверить поиск'],
     relay: ['trace/call', 'Trace a call', 'Схема звонка'],
@@ -251,6 +250,117 @@ function menuState(open) {
 }
 let activeResult = -1,
   previousFocus;
+
+// Paths select existing sections, so commands, search results and old links share one source.
+const guidePaths = {
+  install: [
+    ['browser', 'Join in a browser', 'Войти через браузер', 'browser'],
+    ['mobile', 'Phone or tablet', 'Телефон или планшет', 'mobile'],
+    ['mac', 'Mac app', 'Приложение для Mac', 'mac'],
+    ['portable', 'Run on this computer', 'Запустить на своём компьютере', 'portable'],
+    ['verify', 'Check a download', 'Проверить скачанный файл', 'verify'],
+    ['host', 'Host a group online', 'Разместить группу на сервере', '#host'],
+  ],
+  host: [
+    ['domain', 'Linux with a domain', 'Linux с доменом', '#linux/overview/domain'],
+    ['ip', 'Linux with a public IP', 'Linux без домена', '#linux/overview/ip'],
+    ['compose', 'Docker Compose with Caddy', 'Docker Compose с Caddy', 'prepare compose first owner'],
+    ['proxy', 'Docker behind my proxy', 'Docker со своим прокси', 'prepare proxy first owner'],
+    ['private', 'Test over SSH', 'Проверить через SSH', 'private'],
+    ['ssh', 'Keep a private SSH service running', 'Оставить доступ только по SSH', '#linux/overview/ssh'],
+    ['upgrade', 'Update a Linux service', 'Обновить службу в Linux', '#linux/overview/upgrade'],
+    ['usage', 'Check server usage', 'Посмотреть нагрузку на сервер', '#account/usage'],
+    ['operations', 'Maintain a server', 'Обслуживание сервера', 'operations'],
+  ],
+  linux: [
+    ['domain', 'Set up a domain', 'Настроить домен', 'connect download dns config systemd check https first'],
+    [
+      'ip',
+      'Use a public IP only',
+      'Использовать только IP',
+      'connect download address config systemd check ip caddy certificate first',
+    ],
+    ['ssh', 'Private access over SSH', 'Доступ только по SSH', 'connect download private linger tunnel'],
+    ['upgrade', 'Update an existing service', 'Обновить службу', 'connect download upgrade'],
+    ['manage', 'Start, stop or restart', 'Запустить или остановить', 'manage'],
+    ['trouble', 'Troubleshoot a connection', 'Проверить подключение', 'troubleshoot'],
+  ],
+  relay: [
+    ['service', 'Linux service', 'Служба в Linux', 'relay systemd'],
+    ['docker', 'Docker Compose', 'Docker Compose', 'relay compose'],
+    ['external', 'External TURN server', 'Внешний сервер TURN', 'external'],
+    ['quality', 'Check route and video quality', 'Маршрут и качество видео', 'routes budgets adapt'],
+  ],
+};
+
+function showPath(article, jump, path) {
+  const slug = article.dataset.slug;
+  const options = guidePaths[slug];
+  if (!options) return '';
+  const manual = slug === 'linux' && ['domain-manual', 'ip-manual'].includes(path);
+  const routeId = manual ? path.slice(0, -7) : path;
+  const selected = options.find(([id, , , steps]) => id === routeId && !steps.startsWith('#'));
+  const steps = selected?.[3].split(' ');
+  if (manual) steps[steps.indexOf('systemd')] = 'manual';
+  const focused = steps && (jump === 'overview' || steps.includes(jump));
+  const picking = !jump;
+  const lead = one('.chapter-lead', article);
+  article.classList.toggle('guided', !!focused);
+  article.classList.toggle('choosing', picking);
+  if (slug === 'linux') {
+    const env = one('[data-jump="config"] code.language-env', article);
+    const address = focused && routeId === 'ip' ? '192.0.2.10' : 'chat.example.org';
+    colorCode(env, 'CORONA_PUBLIC_URL=https://' + address, 'env');
+  }
+  if (slug === 'host') {
+    const logs = one('[data-jump="first"] pre code', article);
+    const compose =
+      focused && routeId === 'proxy' ? 'docker compose -f compose.origin.yaml' : 'docker compose';
+    colorCode(logs, logs.textContent.replace(/^docker compose(?: -f compose\.origin\.yaml)?/, compose));
+  }
+  let box = one('.guide-paths', article);
+  if (!box) {
+    box = tag('div', 'guide-paths');
+    lead.after(box);
+  }
+  box.replaceChildren();
+  box.classList.toggle('picking', picking);
+  if (picking) {
+    box.append(tag('h2', '', choose('What do you need?', 'Что вы хотите сделать?')));
+    const list = tag('div', 'path-list');
+    for (const [id, en, ru, route] of options) {
+      const target = route.startsWith('#') ? route.slice(1) : slug + '/overview/' + id;
+      const item = localLink(choose(en, ru), target);
+      item.append(symbol('arrow'));
+      list.append(item);
+    }
+    box.append(list, localLink(choose('Read the full chapter', 'Читать раздел целиком'), slug + '/overview'));
+  } else {
+    const back = localLink(choose('All options', 'Все варианты'), slug);
+    back.prepend(symbol('back'));
+    box.append(back);
+    if (focused) box.append(tag('strong', '', choose(selected[1], selected[2])));
+  }
+  for (const section of all(':scope > section:not(.chapter-lead)', article)) {
+    const key = section.dataset.jump;
+    section.hidden = picking || (focused && !steps.includes(key));
+    const h = one('h2,h3', section);
+    const hash = one('.heading-tools .hash', section);
+    hash.href = '#' + language + '/' + slug + '/' + key + (focused ? '/' + path : '');
+    one('.method-switch', section)?.remove();
+    if (slug === 'linux' && focused && !section.hidden && ['systemd', 'manual'].includes(key)) {
+      const alternative = manual ? 'systemd/' + routeId : 'manual/' + routeId + '-manual';
+      const label = manual
+        ? choose('Use the installer instead', 'Использовать установщик')
+        : choose('Install manually instead', 'Установить вручную');
+      one('.heading-row', section).after(localLink(label, 'linux/' + alternative, 'method-switch'));
+    }
+    if (focused && steps.length > 1 && !section.hidden) h.dataset.step = steps.indexOf(key) + 1;
+    else delete h.dataset.step;
+  }
+  return focused ? '/' + path : '';
+}
+
 function reset() {
   activeResult = -1;
   input.setAttribute('aria-expanded', 'false');
@@ -325,7 +435,8 @@ function display() {
     legacy ? el.dataset.jump === legacy : el.dataset.legacy === jump || el.dataset.jump === jump
   );
   const old = normalized?.dataset.jump;
-  if (mode === 'guide') lastGuide = activeArticle.dataset.slug + (old ? '/' + old : '');
+  const suffix = mode === 'guide' ? showPath(activeArticle, old, subview) : '';
+  if (mode === 'guide') lastGuide = activeArticle.dataset.slug + (old ? '/' + old : '') + suffix;
   if (mode === 'trace') lastTrace = 'trace/' + (traceNames.find(([id]) => id === jump)?.[0] || 'message');
   if (mode === 'api')
     lastApi = 'api/' + (operations.find((op) => op.operationId === jump)?.operationId || 'sendMessage');
@@ -360,11 +471,13 @@ function display() {
   const index = one('#toc');
   index.replaceChildren();
   for (const s of all('section', activeArticle)) {
+    if (suffix && s.hidden) continue;
     const h = one('h2,h3', s);
     if (!h) continue;
     const a = document.createElement('a');
-    a.href = '#' + language + '/' + current + '/' + s.dataset.jump;
-    a.textContent = h.textContent;
+    a.href = '#' + language + '/' + current + '/' + s.dataset.jump + suffix;
+    a.dataset.jump = s.dataset.jump;
+    a.textContent = (h.dataset.step ? h.dataset.step + '. ' : '') + h.textContent;
     if (h.tagName === 'H3') a.classList.add('level-three');
     index.append(a);
   }
@@ -445,7 +558,7 @@ function display() {
     else renderApi(page, lastApi.split('/')[1]);
     return;
   }
-  if (selected) {
+  if (selected && old !== 'overview') {
     selected.tabIndex = -1;
     selected.focus({ preventScroll: true });
     selected.scrollIntoView({ block: 'start' });
@@ -456,14 +569,13 @@ let marking = false;
 function highlight() {
   marking = false;
   if (!activeArticle) return;
-  let current = all('section', activeArticle)
-    .filter((s) => one('h2,h3', s) && s.getBoundingClientRect().top <= 155)
-    .at(-1);
+  const visible = all('section:not([hidden])', activeArticle);
+  let current = visible.filter((s) => one('h2,h3', s) && s.getBoundingClientRect().top <= 155).at(-1);
   const toc = all('#toc a');
   if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0)
-    current = all('section', activeArticle).at(-1);
+    current = visible.at(-1);
   toc.forEach((a, i) => {
-    if (current ? a.hash.endsWith('/' + current.dataset.jump) : i === 0)
+    if (current ? a.dataset.jump === current.dataset.jump : i === 0)
       a.setAttribute('aria-current', 'location');
     else a.removeAttribute('aria-current');
   });
