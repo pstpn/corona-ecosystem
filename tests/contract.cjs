@@ -13,6 +13,13 @@ for (const [url, methods] of Object.entries(spec.paths)) {
   for (const [method, op] of Object.entries(methods)) {
     assert(!operations.has(op.operationId), 'Duplicate operation');
     assert(fs.existsSync(op['x-source']), op['x-source']);
+    for (const item of Object.values(op.responses)) {
+      if (item.$ref) {
+        assert(item.$ref.startsWith('#/components/responses/'));
+        const definition = spec.components.responses[item.$ref.split('/').pop()];
+        assert(definition?.description && definition.content['application/json'].schema);
+      }
+    }
     operations.set(op.operationId, { ...op, url, method: method.toUpperCase() });
   }
 }
@@ -99,7 +106,9 @@ function checkLocalExamples() {
       const res = await fetch(url, { headers, method: op.method, body: JSON.stringify(body ?? example(op)) });
       assert.equal(res.status, expected, key);
       const data = await res.json();
-      check(data, op.responses[String(expected)].content['application/json'].schema, key);
+      const response = op.responses[String(expected)];
+      const resolved = response.$ref ? spec.components.responses[response.$ref.split('/').pop()] : response;
+      check(data, resolved.content['application/json'].schema, key);
       if (expected === 200) completed.add(key);
       return data;
     }
