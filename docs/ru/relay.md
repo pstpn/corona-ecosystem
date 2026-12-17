@@ -12,6 +12,33 @@ WebRTC пытается соединить участников напрямую
 
 Укажите IPv4-адрес, доступный с устройств участников. Кроме портов из [инструкции по установке](server.md), откройте входящие подключения к порту 3478 по TCP и UDP.
 
+### Служба в Linux
+
+В примере для штатной службы systemd замените `192.0.2.10` на публичный IPv4-адрес сервера. Если меняли параметры запуска, сохраните их. Перед первой настройкой проверьте, что файла `relay.conf` ещё нет.
+
+```sh
+sudo install -d /etc/systemd/system/corona.service.d &&
+printf '%s\n' '[Service]' 'ExecStart=' \
+  'ExecStart=/usr/local/bin/corona -listen 127.0.0.1:7474 -data /var/lib/corona -proxy -relay-ip 192.0.2.10' |
+  sudo tee /etc/systemd/system/corona.service.d/relay.conf >/dev/null
+```
+
+Если UFW активен, выполните `sudo ufw allow 3478/udp` и `sudo ufw allow 3478/tcp`. Проверьте правила у провайдера. Перезапуск прервёт текущие звонки.
+
+```sh
+sudo systemctl daemon-reload &&
+sudo systemctl restart corona.service
+systemctl show -p DropInPaths corona.service
+ss -ltnu 'sport = :3478'
+/usr/local/bin/corona check
+```
+
+В `DropInPaths` должен появиться `relay.conf`, а в выводе `ss` — строки TCP и UDP. Если настройки не применились, проверьте путь. Команда `systemctl edit` сохраняет только текст выше разделителя. В nano нажмите Ctrl+O, Enter и Ctrl+X.
+
+Попросите всех выйти из звонка и подключиться заново. В разделе **О звонке** виден маршрут. Если вы остались на экране входа, проверьте доступ к микрофону и камере в браузере и настройках устройства. Если участники видны, но статус остаётся **Подключение**, проверьте ретранслятор.
+
+### Docker Compose
+
 ```sh
 export CORONA_DOMAIN=chat.example.org
 export CORONA_RELAY_IP=192.0.2.10

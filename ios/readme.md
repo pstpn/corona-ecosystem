@@ -19,10 +19,48 @@ If you used a different local port, paste the address printed by the server.
 
 Keep provisioning profiles, developer credentials and exported archives outside the repository. See [Apple’s membership comparison](https://developer.apple.com/support/compare-memberships/) for device testing and distribution.
 
+## Chat
+
+Swipe right to reply and tap a quote to visit the original message. Switching channels keeps the text and quote in memory. Signing out clears all drafts.
+
+[Chat](Corona/Chat.swift) tracks the visible messages. [MessageComposer](Corona/MessageComposer.swift) owns draft state and retries. [Hub](Corona/Hub.swift) handles sign-in, membership, history and live updates.
+
 ## Calls
 
 In **Calls**, choose **Listen only** to join without using the microphone or camera. Keep the app in the foreground during the call. WebKit loads `Corona/call.html`. Native code handles the server credentials and forwards signaling requests.
 
 ## Development
 
-Run `node scripts/room.mjs` from the repository root after changing the shared call screen. The project is checked in. If you add or move source files, regenerate it with `xcodegen generate` from this directory. The UI tests use an isolated simulator and a local demo on port 7480.
+Run `node scripts/room.mjs` from the repository root after changing the shared call screen. The project is checked in. If you add or move source files, regenerate it with `xcodegen generate` from this directory. Keep signing settings local when regenerating the project.
+
+## Test in Simulator
+
+From the repository root, build a disposable demo server. Leave it running while you test.
+
+```sh
+mkdir -p build
+go build -o build/corona .
+./build/corona -demo -listen 127.0.0.1:7480
+```
+
+In a second terminal, choose a simulator available on your Mac.
+
+```sh
+xcodebuild -project ios/Corona.xcodeproj -scheme Corona \
+  -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
+  -parallel-testing-enabled NO -only-testing:CoronaUITests/CoronaUITests test
+```
+
+The edited-invitation test needs its own fresh server. In a separate terminal, run `./build/corona -listen 127.0.0.1:7481 -data "$(mktemp -d)"`. It creates two test accounts. Never point it at personal data.
+
+```sh
+TEST_RUNNER_CORONA_TEST_INVITATIONS=1 xcodebuild \
+  -project ios/Corona.xcodeproj -scheme Corona \
+  -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
+  -parallel-testing-enabled NO \
+  -only-testing:CoronaUITests/PhoneInviteTests/testEditedInvitationJoinsTheSelectedSpace test
+```
+
+Stop the test servers with **Ctrl+C**. Remove the disposable invitation directory when you finish. The separate QR test skips unless you supply a loopback-only `PhoneInvite.png` fixture.
+
+[Uninstall the app](../docs/uninstall.md#iphone-ipad-and-android)

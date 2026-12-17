@@ -162,9 +162,8 @@ for (const d of all('dialog')) {
 }
 let profile = { windows: 'local', linux: 'service', darwin: 'mac', mobile: 'mac' }[osName()];
 let copyTimer;
-function install(id, focus = false) {
-  profile = id;
-  const methods = {
+function installMethods() {
+  return {
     mac: {
       name: 'Mac',
       intro: say(
@@ -195,18 +194,23 @@ function install(id, focus = false) {
     },
     service: {
       name: 'Linux',
-      shell: 'Linux',
+      shell: 'Linux · systemd',
       intro: say(
-        'Extract the Linux archive. Open a terminal in the folder that contains the corona executable.',
-        'Распакуйте архив для Linux. Откройте в терминале папку, где лежит файл corona.'
+        'For a new server, verify and extract the Linux ZIP. Run these commands from the extracted folder to start Corona at boot.',
+        'Проверьте и распакуйте архив на сервере. Для первой установки и автозапуска выполните команды из папки с программой.'
       ),
-      command: './corona -listen 127.0.0.1:7474 -data ./data',
+      command: [
+        'sudo ./deploy/install.sh',
+        'systemctl is-enabled corona.service',
+        'systemctl is-active corona.service',
+        '/usr/local/bin/corona check',
+      ].join(' &&\n'),
       steps: say(
-        'Open http://127.0.0.1:7474 on this computer. For a remote server, follow the SSH or HTTPS instructions.',
-        'Откройте http://127.0.0.1:7474 на этом компьютере. Для подключения к удалённому серверу используйте SSH или HTTPS.'
+        'The check tests the local service. Set up HTTPS on your domain or public IP before inviting others.',
+        'Проверка покажет локальный адрес. Перед отправкой приглашений настройте HTTPS для домена или публичного IP.'
       ),
-      route: 'host/private',
-      link: say('Connect over SSH or HTTPS', 'Подключение по SSH или HTTPS'),
+      route: 'linux',
+      link: say('Full systemd guide', 'Инструкция по systemd'),
     },
     compose: {
       name: 'Docker',
@@ -215,10 +219,14 @@ function install(id, focus = false) {
         'Point a domain at your server. Open TCP ports 80 and 443 and replace the example hostname.',
         'Направьте домен на сервер, откройте TCP-порты 80 и 443 и замените адрес из примера своим.'
       ),
-      command:
-        'git clone --branch v@VERSION@ --depth 1 ' +
-        homeRepo +
-        ".git\ncd corona-ecosystem\nprintf '%s\\n' 'CORONA_DOMAIN=chat.example.org' > .env\ndocker compose up -d --build --wait\ndocker compose exec -T corona /corona check\ndocker compose logs --tail=20 corona",
+      command: [
+        'git clone --branch v@VERSION@ --depth 1 ' + homeRepo + '.git',
+        'cd corona-ecosystem',
+        "printf '%s\\n' 'CORONA_DOMAIN=chat.example.org' > .env",
+        'docker compose up -d --build --wait',
+        'docker compose exec -T corona /corona check',
+        'docker compose logs --tail=20 corona',
+      ].join('\n'),
       steps: say(
         'Open the HTTPS link printed next to Connect. Use the private setup code from the log to create the first account.',
         'Откройте ссылку из строки Connect. Чтобы создать первый аккаунт, введите код из журнала. Не отправляйте его другим людям.'
@@ -227,17 +235,9 @@ function install(id, focus = false) {
       link: say('Deployment guide', 'Инструкция для Docker'),
     },
   };
-  const method = methods[id];
-  const bar = one('#install-tabs');
-  tabs(
-    bar,
-    Object.entries(methods).map(([k, v]) => [k, v.name]),
-    id,
-    'instructions',
-    (v) => install(v, true)
-  );
-  bar.setAttribute('aria-label', say('Installation method', 'Способ установки'));
-  if (focus) one('#instructions-' + id).focus({ preventScroll: true });
+}
+
+function installIntro(id, method) {
   const heading = one('#method');
   heading.textContent = method.intro;
   if (id !== 'compose') {
@@ -257,6 +257,9 @@ function install(id, focus = false) {
       };
     heading.append(source);
   }
+}
+
+function installCommand(method) {
   one('#instructions .terminal').hidden = !method.command;
   const code = one('#command');
   code.replaceChildren();
@@ -267,9 +270,30 @@ function install(id, focus = false) {
     if (args.length) code.append(' ' + args.join(' '));
   }
   one('#shell-name').textContent = method.shell || '';
+}
+
+function install(id, focus = false) {
+  profile = id;
+  const methods = installMethods();
+  const method = methods[id];
+  const bar = one('#install-tabs');
+  tabs(
+    bar,
+    Object.entries(methods).map(([key, option]) => [key, option.name]),
+    id,
+    'instructions',
+    (v) => install(v, true)
+  );
+  bar.setAttribute('aria-label', say('Installation method', 'Способ установки'));
+  if (focus) one('#instructions-' + id).focus({ preventScroll: true });
+
+  installIntro(id, method);
+  installCommand(method);
   const note = one('#install-note');
   note.textContent = method.steps + ' ';
   note.append(el('a', { href: guideURL(method.route) }, method.link));
+  if (id === 'service')
+    note.append(' · ', el('a', { href: guideURL('linux/private') }, say('SSH only', 'Только по SSH')));
   resetCopy();
   if (focus && !reduce.matches)
     one('#instructions').animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 165 });

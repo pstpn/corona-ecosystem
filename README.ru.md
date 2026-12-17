@@ -12,9 +12,12 @@
 | --- | --- |
 | Вступить в группу | [Откройте приглашение в браузере](docs/ru/start.md#вступить-по-приглашению). Свой сервер не нужен. |
 | Установить Corona на Mac | [Скачайте архив](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), распакуйте его и перенесите Corona в папку «Программы». [Требования к Mac](docs/ru/install.md#установить-приложение-на-mac) |
-| Войти с телефона | [Откройте ссылку на группу](docs/ru/install.md#открыть-corona-на-телефоне-или-планшете) в Safari или Chrome. |
+| Войти с телефона | [Откройте ссылку на группу](docs/ru/install.md#открыть-corona-на-телефоне-или-планшете) в Safari или Chrome. Приложения для [iOS](ios/readme.md) и [Android](android/readme.md) можно собрать из исходного кода. |
 | Проверить сервер в Linux | [Подключитесь по SSH](docs/ru/server.md#закрытый-тест-через-ssh). Достаточно готовой программы из архива. |
-| Запустить сервер для группы | [Используйте Docker Compose с HTTPS](docs/ru/server.md#docker-compose-и-https) или [установите службу в Linux](docs/ru/server.md#установка-службы-в-linux). |
+| Оставить Corona работать после выхода из SSH | [Установите службу в Linux](docs/ru/linux.md). Настройте доступ [по домену](docs/ru/linux.md#https-для-домена), [по IP](docs/ru/linux.md#https-для-публичного-ip) или [только по SSH](docs/ru/linux.md#служба-с-доступом-по-ssh). |
+| Запустить в Docker | [Настройте Docker Compose с HTTPS](docs/ru/server.md#docker-compose-и-https). |
+
+[Резервная копия](docs/ru/sharing.md#резервная-копия-сервера) · [Удаление Corona](docs/ru/uninstall.md)
 
 ## Попробовать на компьютере
 
@@ -39,10 +42,11 @@
 Понадобится Go 1.26 или новее. При сборке Go включит в программу файлы веб-приложения, руководство и поисковый модуль. Выполните команды в корне репозитория.
 
 ```sh
-go build -trimpath -o corona .
+mkdir -p build
+go build -trimpath -o build/corona .
 go test ./...
 ```
 
-[Архитектура](docs/ru/architecture.md) · [Примеры API](https://ecorona.space/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](CONTRIBUTING.md) · [Публикация](docs/ru/publishing.md)
+[Где менять код](docs/ru/build.md#где-менять-код) · [Архитектура](docs/ru/architecture.md) · [Примеры API](https://ecorona.space/#ru/api/sendMessage) · [Интеграции](docs/ru/integrations.md) · [Сборка и тесты](docs/ru/build.md) · [Участие в проекте](CONTRIBUTING.md) · [Публикация](docs/ru/publishing.md)
 
 [Что нового](docs/ru/release.md) · [Справка для чтения без интернета](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Сторонние лицензии](docs/notice.txt)

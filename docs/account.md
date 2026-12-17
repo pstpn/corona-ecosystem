@@ -25,3 +25,14 @@ For a nearby personal server, choose **Connect another device** if available. Se
 Choose **Change password**. Enter your current password and a new one of at least ten characters. Changing your password signs out your other devices and revokes [integrations](integrations.md) created by your account.
 
 On a shared computer, select **Sign out** before you leave.
+
+## Server usage
+
+The first account on a self-hosted server can open **Account → Server usage** in the web app. Creating a second space does not grant this access. The panel refreshes every five seconds while visible. Its graphs keep up to two minutes of samples in the tab.
+
+- **Connected users** counts each account with a live update connection once. It does not count browser tabs, saved sessions or requests.
+- **Process CPU** uses one core as 100%. Linux reports resident memory. When a system counter is unavailable, the panel labels the Go heap separately or omits the counter.
+- **Stored data** includes SQLite, its side files and uploaded file sizes. **Available on disk** covers the filesystem. Backups and logs are separate.
+- **TURN relay configured** shows the server configuration. See [Call setup](relay.md) to check a particular call.
+
+Counts cover the entire server. The panel shows no member names, filenames or message content.

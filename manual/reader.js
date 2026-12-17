@@ -44,6 +44,13 @@ function diagrams() {
   const dark = document.documentElement.classList.contains('dark');
   for (const img of all('article img[data-dark]')) {
     img.dataset.light ??= img.src;
+    if (dark && !img.dataset.dark && img.dataset.palette) {
+      // Only ASCII color codes change, so leave the original UTF-8 bytes intact.
+      const palette = JSON.parse(img.dataset.palette);
+      const prefix = 'data:image/svg+xml;base64,';
+      const svg = atob(img.dataset.light.slice(prefix.length));
+      img.dataset.dark = prefix + btoa(svg.replace(/#[a-fA-F0-9]{6}/g, (color) => palette[color]));
+    }
     img.src = dark ? img.dataset.dark : img.dataset.light;
   }
 }
@@ -65,7 +72,9 @@ const symbols = {
   index: 'M3 5q9-5 18 0v14q-9 5-18 0ZM3 5q9 5 18 0M3 12q9 5 18 0',
   start: 'M4 10l8-7 8 7v10h-6v-6h-4v6H4z',
   install: 'M12 3v12m-5-5 5 5 5-5M4 15v4h16v-4',
+  uninstall: 'M4 4h16v16H4zM8 12h8',
   host: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h1M7 17h1',
+  linux: 'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
   structure: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
   connect: 'M9 4v5m6-5v5M6 9h12v2a6 6 0 0 1-12 0zM12 17v4',
   calls: 'M5 3h4l2 5-3 2q2 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 20 4 14 3 5a2 2 0 0 1 2-2Z',
@@ -199,6 +208,8 @@ for (const a of all('article')) {
     lead.append(cta);
   }
   const jumpTargets = {
+    host: ['linux', 'Install a Linux service', 'Установить службу в Linux'],
+    linux: ['linux/ip', 'HTTPS without a domain', 'HTTPS без домена'],
     structure: ['trace/message', 'Trace a message', 'Путь сообщения'],
     index: ['trace/search', 'Run a search', 'Проверить поиск'],
     relay: ['trace/call', 'Trace a call', 'Схема звонка'],

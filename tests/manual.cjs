@@ -70,6 +70,18 @@ const play = require('playwright');
       };
       await page.goto(url + '#en/start');
       await page.locator('article[lang=en][data-slug=start]').waitFor();
+      for (const language of ['en', 'ru']) {
+        const image = page.locator('article[lang=' + language + '][data-slug=structure] img[data-dark]');
+        const prefix = 'docs/architecture' + (language === 'ru' ? '.ru' : '');
+        for (const theme of ['light', 'dark']) {
+          const actual = await image.getAttribute('data-' + theme);
+          const svg = fs.readFileSync(prefix + (theme === 'dark' ? '.dark' : '') + '.svg');
+          assert(
+            actual === 'data:image/svg+xml;base64,' + svg.toString('base64'),
+            language + ' ' + theme + ' drawing changed'
+          );
+        }
+      }
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(300);
       await shot('start');
@@ -81,11 +93,42 @@ const play = require('playwright');
         }),
         'Clear space between art and introduction'
       );
-      assert.equal(await page.locator('article').count(), 36);
+      assert.equal(await page.locator('article').count(), 40);
       for (const language of ['en', 'ru']) {
         const install = page.locator('article[lang=' + language + '][data-slug=install]');
+        const uninstall = page.locator('article[lang=' + language + '][data-slug=uninstall]');
+        assert.equal(await install.locator('a[href="#' + language + '/uninstall"]').count(), 1);
+        for (const [section, example] of [
+          ['mac', 'Application Support/Corona'],
+          ['portable', 'runtime'],
+          ['systemd', 'systemctl disable --now corona.service'],
+          ['ssh', 'systemctl --user disable --now corona-ssh.service'],
+          ['compose', 'docker compose down'],
+          ['erase', 'systemctl clean --what=state corona.service'],
+        ]) {
+          const block = uninstall.locator('section[data-jump="' + section + '"]');
+          assert((await block.textContent()).includes(example), 'Uninstall ' + section + ' in ' + language);
+        }
+        const commands = await uninstall.locator('pre').allTextContents();
+        assert(
+          !commands.join('\n').match(/(?:volume rm|down -v|clean --what=state|rm -rf)/),
+          'Data erasure stays out of copyable command blocks'
+        );
         assert.equal(await install.locator('section[data-jump=mac]').count(), 1);
         assert.equal(await install.locator('a[href$="corona-mac.zip"]').count(), 1);
+        const linux = page.locator('article[lang=' + language + '][data-slug=linux]');
+        for (const [section, example] of [
+          ['download', 'sha256sum --check --ignore-missing'],
+          ['manual', 'sudo systemctl enable --now corona.service'],
+          ['caddy', 'sha512sum --check --ignore-missing'],
+          ['certificate', 'profile shortlived'],
+          ['private', 'unix:%t/corona-ssh/http.sock'],
+          ['linger', 'systemctl --user enable --now corona-ssh.service'],
+          ['tunnel', 'ExitOnForwardFailure=yes'],
+        ]) {
+          const block = linux.locator('section[data-jump="' + section + '"]');
+          assert((await block.textContent()).includes(example), section + ' in ' + language);
+        }
         assert(
           (await page.locator('article[lang=' + language + '][data-slug=host]').textContent()).includes(
             'sudo ./deploy/install.sh'

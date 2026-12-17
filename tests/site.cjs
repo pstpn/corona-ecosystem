@@ -250,7 +250,16 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         for (const mode of ['local', 'compose', 'service']) {
           await page.click('#instructions-' + mode);
           const command = await page.textContent('#command');
-          if (mode === 'service') assert.equal(command, './corona -listen 127.0.0.1:7474 -data ./data');
+          if (mode === 'service') {
+            assert.equal(
+              command,
+              'sudo ./deploy/install.sh &&\nsystemctl is-enabled corona.service &&\nsystemctl is-active corona.service &&\n/usr/local/bin/corona check'
+            );
+            const links = await page
+              .locator('#install-note a')
+              .evaluateAll((nodes) => nodes.map((a) => a.hash));
+            assert.deepEqual(links, ['#' + l + '/linux', '#' + l + '/linux/private']);
+          }
           if (mode === 'compose') assert(command.includes('docker compose up -d --build --wait'));
           if (mode === 'local') assert.equal(command, '.\\start.bat');
           await page.click('#copy-command');

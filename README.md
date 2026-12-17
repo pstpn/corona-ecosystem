@@ -12,9 +12,12 @@ Group chat, shared files, events and calls on your own server. Corona is free an
 | --- | --- |
 | Join an existing group | [Open the invitation in a browser](docs/start.md#join-a-group). You don’t need a server. |
 | Install the Mac app | [Download corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), unzip it and move Corona to Applications. [Mac requirements](docs/install.md#install-the-mac-app) |
-| Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. |
+| Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. Native builds for [iOS](ios/readme.md) and [Android](android/readme.md) are available from source. |
 | Try a private Linux server | [Connect over SSH](docs/server.md#try-a-private-server-over-ssh) with the prebuilt binary. |
-| Run a server for my group | [Use Docker Compose with HTTPS](docs/server.md#docker-compose-with-https) or [install the Linux service](docs/server.md#install-the-linux-service). |
+| Keep Corona running after logout | [Install a Linux service](docs/linux.md) with a [domain](docs/linux.md#https-with-a-domain), [public IP](docs/linux.md#https-with-a-public-ip) or [SSH only](docs/linux.md#private-service-over-ssh). |
+| Run with Docker | [Use Docker Compose with HTTPS](docs/server.md#docker-compose-with-https). |
+
+[Back up a server](docs/sharing.md#back-up-the-server) · [Uninstall Corona](docs/uninstall.md)
 
 ## Try a local demo
 
@@ -39,10 +42,11 @@ The [space owner](docs/spaces.md) controls invitations. New members can read the
 Go 1.26 or later embeds the web client, guide and search engine in the server executable. Run these commands from the repository root.
 
 ```sh
-go build -trimpath -o corona .
+mkdir -p build
+go build -trimpath -o build/corona .
 go test ./...
 ```
 
-[Architecture](docs/architecture.md) · [API explorer](https://ecorona.space/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/publishing.md)
+[Source map](docs/build.md#where-to-make-a-change) · [Architecture](docs/architecture.md) · [API explorer](https://ecorona.space/#en/api/sendMessage) · [Integrations](docs/integrations.md) · [Build and test](docs/build.md) · [Contributing](CONTRIBUTING.md) · [Publishing](docs/publishing.md)
 
 [Release notes](docs/release.md) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-guide.html) · [Apache-2.0](LICENSE) · [Third-party notices](docs/notice.txt)
