@@ -151,7 +151,7 @@ jobs:
       - run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
       - name: Build the previous release and the last single-video client
         run: |
-          for tag in v0.7.0 v0.6.0; do
+          for tag in v0.8.0 v0.6.0; do
             mkdir -p "$RUNNER_TEMP/$tag"
             git archive "$tag" | tar -xf - -C "$RUNNER_TEMP/$tag"
             (cd "$RUNNER_TEMP/$tag" && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-$tag" .)
@@ -159,7 +159,7 @@ jobs:
       - name: Check server, API, upgrades, offline guide and media
         env:
           RACE: '1'
-          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.7.0
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.8.0
           LEGACY_CALLS_BINARY: ${{ runner.temp }}/corona-v0.6.0
         run: bash scripts/check.sh --browsers
       - name: Verify the Pages build without publishing

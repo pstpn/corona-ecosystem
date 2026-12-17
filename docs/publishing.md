@@ -40,7 +40,7 @@ npm run release:draft
 The draft includes the six portable servers, the universal Mac app, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all 11 files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Replace the example tag with your draft’s tag.
 
 ```sh
-gh release edit v0.8.0 --draft=false --latest
+gh release edit v0.9.0 --draft=false --latest
 ```
 
 The website points to versioned downloads. Publishing the release first keeps those links valid. For the default Mac signing behavior and the Developer ID path see [Mac app](build.md#mac-app).
