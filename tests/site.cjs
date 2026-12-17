@@ -139,6 +139,9 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
           }
         }
         assert.equal(links.size, 7);
+        await page.click('#binaries-mobile');
+        assert.match(await page.getAttribute('#binaries .package', 'href'), /\/corona-android\.apk$/);
+        await fit('mobile downloads');
         await shot('download-' + l);
         await page.keyboard.press('Escape');
         await page.click('.hero a[href="#tour"]');

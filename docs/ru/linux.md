@@ -27,7 +27,7 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl unzip dnsuti
 ```sh
 work=$(mktemp -d "$HOME/corona.XXXXXXXX") &&
 cd "$work" &&
-base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0 &&
+base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0 &&
 pkg="corona-linux-$(dpkg --print-architecture)" &&
 curl -fSLO "$base/$pkg.zip" &&
 curl -fSLO "$base/sha256sums.txt" &&
@@ -37,7 +37,7 @@ cd "$pkg" &&
 ./corona version
 ```
 
-Проверьте, что напротив имени архива появилось `OK`, а затем программа вывела `0.7.0`. Если команда завершилась с ошибкой, остановитесь. В других дистрибутивах установите аналогичные пакеты, а строку с `dpkg` замените на `pkg=corona-linux-amd64` или `pkg=corona-linux-arm64`.
+Проверьте, что напротив имени архива появилось `OK`, а затем программа вывела `0.8.0`. Если команда завершилась с ошибкой, остановитесь. В других дистрибутивах установите аналогичные пакеты, а строку с `dpkg` замените на `pkg=corona-linux-amd64` или `pkg=corona-linux-arm64`.
 
 **Нужен только SSH?** Перейдите к разделу **Служба с доступом по SSH**. Следующие шаги предназначены для группы с доступом через интернет.
 

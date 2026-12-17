@@ -29,7 +29,8 @@ const repository = git('remote', 'get-url', 'origin').match(
 const head = git('rev-parse', 'HEAD');
 const version = git('show', head + ':main.go').match(/const version = "(\d+\.\d+\.\d+)"/)[1];
 const tag = 'v' + version;
-const packages = ['corona-mac.zip', 'corona-guide.html', 'openapi.json', 'sha256sums.txt'];
+const android = 'corona-android.apk';
+const packages = [android, 'corona-mac.zip', 'corona-guide.html', 'openapi.json', 'sha256sums.txt'];
 for (const name of ['darwin', 'linux', 'windows']) {
   for (const arch of ['amd64', 'arm64']) packages.push('corona-' + name + '-' + arch + '.zip');
 }
@@ -75,7 +76,26 @@ function draft() {
     path.join(out, 'Corona.app'),
     path.join(out, 'corona-mac.zip')
   );
-  build('python3', 'scripts/packages.py', out, '--mac');
+  const apk = process.env.CORONA_ANDROID_APK;
+  assert(dry || apk, 'Set CORONA_ANDROID_APK to the signed release APK.');
+  if (apk) {
+    const file = path.join(out, android);
+    fs.copyFileSync(apk, file);
+    const signer = run('apksigner', ['verify', '--print-certs', file]);
+    assert(
+      signer.includes(
+        'Signer #1 certificate SHA-256 digest: 7b20292faf6357d5e935956b5c073efe53fd1248da5848dfc7c53c9b315e12f9'
+      ),
+      'Unexpected Android signing key.'
+    );
+    const manifest = run('aapt', ['dump', 'badging', file]);
+    const code = read(path.join(source, 'android/app/build.gradle.kts')).match(/versionCode = (\d+)/)[1];
+    assert(
+      manifest.startsWith(`package: name='org.pstpn.corona' versionCode='${code}' versionName='${version}'`)
+    );
+    assert(!manifest.includes('application-debuggable'));
+  }
+  build('python3', 'scripts/packages.py', out, '--mac', ...(apk ? ['--android'] : []));
   const notes = path.join(temp, 'notes.md');
   const sections = ['', 'ru/'].map((dir) => {
     const md = read(path.join(source, 'docs', dir, 'release.md'));
@@ -110,7 +130,7 @@ function draft() {
     notes,
     ...files
   );
-  console.log('Review the ten downloads and notes at ' + result);
+  console.log('Review the downloads and notes at ' + result);
 }
 
 function pages() {

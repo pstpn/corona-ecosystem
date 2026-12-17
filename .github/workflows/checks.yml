@@ -152,7 +152,7 @@ jobs:
       - name: Build the previous version for an upgrade test
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
-          git archive v0.6.0 | tar -xf - -C "$RUNNER_TEMP/previous"
+          git archive v0.7.0 | tar -xf - -C "$RUNNER_TEMP/previous"
           cd "$RUNNER_TEMP/previous"
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-previous" .
       - name: Check server, API, upgrades, offline guide and media

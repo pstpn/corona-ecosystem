@@ -22,7 +22,7 @@
 
 Перейдите по ссылке в Safari или Chrome. Через меню браузера можно добавить значок Corona на главный экран. Для звонков разрешите доступ к микрофону и камере, когда браузер попросит.
 
-В репозитории есть исходный код приложений для [iOS](https://github.com/pstpn/corona-ecosystem/tree/main/ios) и [Android](https://github.com/pstpn/corona-ecosystem/tree/main/android). Готовых установочных файлов для телефонов в этом выпуске нет.
+На Android 8 и новее скачайте [corona-android.apk](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) и откройте файл на телефоне. На iPhone и iPad используйте Safari или [соберите приложение в Xcode](https://github.com/pstpn/corona-ecosystem/tree/main/ios).
 
 ## Запустить сервер из архива
 

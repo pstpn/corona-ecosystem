@@ -17,7 +17,7 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.7.0"
+const version = "0.8.0"
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
 

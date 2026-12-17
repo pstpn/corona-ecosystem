@@ -13,8 +13,8 @@ ssh your-server
 ```sh
 mkdir -m 700 ~/corona-test
 cd ~/corona-test
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0/corona-linux-amd64.zip
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0/sha256sums.txt
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-linux-amd64.zip
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/sha256sums.txt
 sha256sum --check --ignore-missing sha256sums.txt
 ```
 
@@ -48,7 +48,7 @@ The examples use [Caddy](https://caddyserver.com/docs/automatic-https) to obtain
 Install Git and [Docker Engine with Compose](https://docs.docker.com/engine/install/) on the server. In a new directory, run the following commands. The first run compiles Corona from the release source.
 
 ```sh
-git clone --branch v0.7.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git
+git clone --branch v0.8.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git
 cd corona-ecosystem
 printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
 docker compose up -d --build --wait

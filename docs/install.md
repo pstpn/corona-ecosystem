@@ -22,7 +22,7 @@ The Mac app saves local groups in `~/Library/Application Support/Corona/Server`.
 
 Open the invitation in Safari or Chrome. You can add the site to your Home Screen from the browser menu. To join a call, allow microphone or camera access when prompted.
 
-The native [iOS](https://github.com/pstpn/corona-ecosystem/tree/main/ios) and [Android](https://github.com/pstpn/corona-ecosystem/tree/main/android) projects are available as source. The release includes no mobile installer.
+On Android 8 or later, download [corona-android.apk](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) and open the file on your phone. On iPhone and iPad, use Safari or [build the app in Xcode](https://github.com/pstpn/corona-ecosystem/tree/main/ios).
 
 ## Run the portable server
 

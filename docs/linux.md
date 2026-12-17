@@ -27,7 +27,7 @@ Stay in the same shell. These commands download the matching ZIP, verify its SHA
 ```sh
 work=$(mktemp -d "$HOME/corona.XXXXXXXX") &&
 cd "$work" &&
-base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.7.0 &&
+base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0 &&
 pkg="corona-linux-$(dpkg --print-architecture)" &&
 curl -fSLO "$base/$pkg.zip" &&
 curl -fSLO "$base/sha256sums.txt" &&
@@ -37,7 +37,7 @@ cd "$pkg" &&
 ./corona version
 ```
 
-Look for the ZIP name followed by `OK` and the version `0.7.0`. If a command fails, stop here. On another distribution, install the equivalent tools and set `pkg=corona-linux-amd64` or `pkg=corona-linux-arm64` in place of the `dpkg` line.
+Look for the ZIP name followed by `OK` and the version `0.8.0`. If a command fails, stop here. On another distribution, install the equivalent tools and set `pkg=corona-linux-amd64` or `pkg=corona-linux-arm64` in place of the `dpkg` line.
 
 **SSH only?** Skip to **Private service over SSH**. The steps below set up a group on the internet.
 

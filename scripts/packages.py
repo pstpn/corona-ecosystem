@@ -81,9 +81,12 @@ def main():
     parser.add_argument(
         "--mac", action="store_true", help="Also require the universal Mac app archive"
     )
+    parser.add_argument("--android", action="store_true", help="Include the verified Android APK")
     args = parser.parse_args()
     version = re.search(r'const version = "([\d.]+)"', (ROOT / "main.go").read_text())[1]
     files = {GUIDE, SPEC}
+    if args.android:
+        files.add("corona-android.apk")
     for system in ("darwin", "linux", "windows"):
         files.update(f"corona-{system}-{arch}.zip" for arch in ("amd64", "arm64"))
     if args.mac:

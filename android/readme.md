@@ -1,5 +1,7 @@
 # Corona for Android
 
+[Download the signed APK](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) for Android 8 or later.
+
 To join from a browser, open your invitation in Chrome. The native app supports Android 8 or later. To build it, use JDK 17, Android SDK 37 and the included Gradle wrapper.
 
 ## Build and install
