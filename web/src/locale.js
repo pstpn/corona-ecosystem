@@ -277,6 +277,8 @@ const translations = {
   'This browser does not support WebRTC.': 'Браузер не поддерживает WebRTC.',
   'This browser does not support alerts.': 'Браузер не поддерживает уведомления.',
   'This call has six people already.': 'В звонке уже шесть человек. Подключитесь, когда освободится место.',
+  'This call already has six connected devices.':
+    'К звонку уже подключены шесть устройств. Дождитесь свободного места.',
   'This channel already exists.': 'Канал с таким названием уже есть.',
   'This connection will stop working.': 'Подключение перестанет работать.',
   'This conversation is paused.': 'Чат приостановлен.',
@@ -609,5 +611,6 @@ const translations = {
   'shared in Drive and #': 'на диске и в канале #',
   '· Owner': '· Владелец',
   '· You': '· Вы',
+  'Your other device': 'Ваше другое устройство',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

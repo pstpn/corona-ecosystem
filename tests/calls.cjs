@@ -546,6 +546,41 @@ async function waitForMedia(page, count, video) {
       );
       console.log('Rapid rejoin while the previous hangup was in flight passed');
     }
+    // A second sign-in for the same account can join here or start a separate call.
+    const second = await browser.newPage({ serviceWorkers: 'block', locale: 'en-US' });
+    second.setDefaultTimeout(10500);
+    second.on('pageerror', (error) => errors.push(error.message));
+    try {
+      const { id } = await rpc(a, api + '/spaces/1/rooms', { name: 'studio' });
+      await rpc(second, api + '/login', { handle: 'Ada', password: 'a local test password' });
+      await b.click('[data-action=video]');
+      await b.waitForSelector('.rtc-tile.rtc-visible');
+      await second.goto(origin + '/calls?space=1');
+      await second.click('.live-row');
+      await click(second, 'video');
+      for (const device of [b, second]) {
+        await device.waitForSelector('.rtc-stage[data-total="2"]');
+        await device.locator('.rtc-label b').getByText('Your other device').waitFor();
+        await device.waitForFunction(() =>
+          [...document.querySelectorAll('.rtc-visible video')].some((el) => !el.muted && el.videoWidth > 0)
+        );
+      }
+      await click(second, 'leave');
+      await b.waitForSelector('.rtc-stage[data-total="1"]');
+      await second.selectOption('#target-room', String(id));
+      await second.click('[data-action=audio]');
+      await second.waitForSelector('.rtc-stage[data-total="1"]');
+      const { calls } = await (await second.request.get(api + '/calls')).json();
+      assert.equal(calls.length, 2);
+      assert(calls.some((room) => room.room === id));
+      assert.equal(calls[0].peers[0].user, calls[1].peers[0].user);
+      await click(second, 'leave');
+      assert(await b.locator('.rtc-visible video').isVisible());
+      await click(b, 'leave');
+      console.log('Same account on two devices, independent video, separate calls and hangup passed');
+    } finally {
+      await second.close();
+    }
     assert.deepEqual(errors, []);
     console.log(
       'Three participants, camera changes, mic, synthetic screen share, minimize, leave and track cleanup passed'

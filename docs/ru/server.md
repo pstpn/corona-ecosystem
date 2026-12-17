@@ -15,8 +15,8 @@ ssh your-server
 ```sh
 mkdir -m 700 ~/corona-test &&
 cd ~/corona-test &&
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-linux-amd64.zip &&
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/sha256sums.txt &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/corona-linux-amd64.zip &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/sha256sums.txt &&
 sha256sum --check --ignore-missing sha256sums.txt
 ```
 
@@ -45,7 +45,7 @@ ssh -N -L 127.0.0.1:17474:/home/you/corona-test/http.sock your-server
 4. Установите на сервер Git и [Docker Engine с Compose](https://docs.docker.com/engine/install/). При первой установке подготовьте папку проекта.
 
 ```sh
-git clone --branch v0.8.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git &&
+git clone --branch v0.9.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git &&
 cd corona-ecosystem &&
 printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
 ```

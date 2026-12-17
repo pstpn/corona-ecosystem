@@ -218,7 +218,7 @@ function coronaRoom(host, options) {
             name = document.createElement('b'),
             route = document.createElement('span'),
             metrics = document.createElement('small');
-          name.textContent = info.name;
+          name.textContent = participantName(info);
           route.textContent = peer.failed
             ? tr('Not connected')
             : stats.route === 'TURN'
@@ -546,6 +546,11 @@ function coronaRoom(host, options) {
       connectTile(shared, local, local ? screen : peer?.display, true);
     } else removeTile('screen:' + info.id);
   }
+  function participantName(info) {
+    if (info.id === session.peer) return info.name + ' ' + tr('· You');
+    const self = peers.find((item) => item.id === session.peer);
+    return self && self.user === info.user ? tr('Your other device') : info.name;
+  }
   function streamTile(info, local, display) {
     const key = (display ? 'screen:' : '') + info.id;
     if (tiles.has(key)) return tiles.get(key);
@@ -564,7 +569,7 @@ function coronaRoom(host, options) {
       .toUpperCase();
     view.querySelector('.rtc-portrait span').textContent = letters;
     view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
-    const who = local ? info.name + ' ' + tr('· You') : info.name;
+    const who = participantName(info);
     view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
     tiles.set(key, view);

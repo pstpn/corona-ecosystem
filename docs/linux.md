@@ -29,7 +29,7 @@ Stay in the same shell. These commands download the matching ZIP, verify its SHA
 ```sh
 work=$(mktemp -d "$HOME/corona.XXXXXXXX") &&
 cd "$work" &&
-base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0 &&
+base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0 &&
 pkg="corona-linux-$(dpkg --print-architecture)" &&
 curl -fSLO "$base/$pkg.zip" &&
 curl -fSLO "$base/sha256sums.txt" &&
@@ -39,7 +39,7 @@ cd "$pkg" &&
 ./corona version
 ```
 
-Continue only after the checksum reports `OK` and Corona prints `0.8.0`. Keep the terminal in this directory.
+Continue only after the checksum reports `OK` and Corona prints `0.9.0`. Keep the terminal in this directory.
 
 ## Choose a public address
 

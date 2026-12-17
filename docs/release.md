@@ -1,13 +1,14 @@
-# Corona 0.8.0
+# Corona 0.9.0
 
-Swipe right to reply on iPhone and Android. Tap a quote to jump to the original message. Each channel keeps its own draft in memory until you sign out or quit the app.
+Join a call from your phone and computer at the same time, or use the same account in two different channels. Hanging up on one device keeps the other connected.
 
 ## What changed
 
-- **Chat** keeps the last message above the iPhone keyboard as you type a longer reply or rotate the phone.
-- **[Invitations](sharing.md)** now include a QR code you can scan from the browser. If you already joined, sign in with your existing account.
-- **[Calls](calls.md)** try to resume playback when you return to the app. If a call stalls, you can check whether the host has configured a TURN relay.
-- **[Server](server.md)** administrators can see server usage. Run `corona setup-code` on the host to get the code for the first account.
+- **[Calls](calls.md)** support up to six connected devices per channel. Retrying the same join keeps your place without taking another one.
+- **[Server usage](account.md)** explains how connections are counted. One account on two devices uses two places in a call.
+- **[Setup guides](install.md)** show numbered steps for your device or hosting method, with separate paths for a domain, public IP, SSH tunnel and service upgrades.
+
+Upgrade the server first. Existing 0.8.0 clients can then join simultaneously. Updated clients label a second connection as **Your other device**.
 
 ## Upgrade an existing server
 
@@ -21,6 +22,6 @@ For Docker Compose, keep the same project directory, `.env` and volumes. Check o
 
 ## Downloads
 
-[Mac and servers](https://github.com/pstpn/corona-ecosystem/releases/tag/v0.8.0) · [Android APK](https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-android.apk) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/download/v0.8.0/corona-guide.html)
+[Mac and servers](https://github.com/pstpn/corona-ecosystem/releases/tag/v0.9.0) · [Android APK](https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/corona-android.apk) · [Offline guide](https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/corona-guide.html)
 
-On iPhone and iPad, open the invitation in Safari or [build the app in Xcode](https://github.com/pstpn/corona-ecosystem/tree/v0.8.0/ios).
+On iPhone and iPad, open the invitation in Safari or [build the app in Xcode](https://github.com/pstpn/corona-ecosystem/tree/v0.9.0/ios).

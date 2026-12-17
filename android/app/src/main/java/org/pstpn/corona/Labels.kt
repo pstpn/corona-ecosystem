@@ -430,6 +430,7 @@ private val russianLabels = mapOf(
     "This affects everyone in the space." to "Изменение коснётся всей группы.",
     "This browser does not support WebRTC." to "Браузер не поддерживает WebRTC.",
     "This browser does not support alerts." to "Браузер не поддерживает уведомления.",
+    "This call already has six connected devices." to "К звонку уже подключены шесть устройств. Дождитесь свободного места.",
     "This call has six people already." to "В звонке уже шесть человек. Подключитесь, когда освободится место.",
     "This channel already exists." to "Канал с таким названием уже есть.",
     "This connection will stop working." to "Подключение перестанет работать.",

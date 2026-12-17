@@ -1077,6 +1077,8 @@ const translations = {
   'This browser does not support WebRTC.': 'Браузер не поддерживает WebRTC.',
   'This browser does not support alerts.': 'Браузер не поддерживает уведомления.',
   'This call has six people already.': 'В звонке уже шесть человек. Подключитесь, когда освободится место.',
+  'This call already has six connected devices.':
+    'К звонку уже подключены шесть устройств. Дождитесь свободного места.',
   'This channel already exists.': 'Канал с таким названием уже есть.',
   'This connection will stop working.': 'Подключение перестанет работать.',
   'This conversation is paused.': 'Чат приостановлен.',
@@ -1409,6 +1411,7 @@ const translations = {
   'shared in Drive and #': 'на диске и в канале #',
   '· Owner': '· Владелец',
   '· You': '· Вы',
+  'Your other device': 'Ваше другое устройство',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);
 
@@ -2035,7 +2038,7 @@ function coronaRoom(host, options) {
             name = document.createElement('b'),
             route = document.createElement('span'),
             metrics = document.createElement('small');
-          name.textContent = info.name;
+          name.textContent = participantName(info);
           route.textContent = peer.failed
             ? tr('Not connected')
             : stats.route === 'TURN'
@@ -2363,6 +2366,11 @@ function coronaRoom(host, options) {
       connectTile(shared, local, local ? screen : peer?.display, true);
     } else removeTile('screen:' + info.id);
   }
+  function participantName(info) {
+    if (info.id === session.peer) return info.name + ' ' + tr('· You');
+    const self = peers.find((item) => item.id === session.peer);
+    return self && self.user === info.user ? tr('Your other device') : info.name;
+  }
   function streamTile(info, local, display) {
     const key = (display ? 'screen:' : '') + info.id;
     if (tiles.has(key)) return tiles.get(key);
@@ -2381,7 +2389,7 @@ function coronaRoom(host, options) {
       .toUpperCase();
     view.querySelector('.rtc-portrait span').textContent = letters;
     view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
-    const who = local ? info.name + ' ' + tr('· You') : info.name;
+    const who = participantName(info);
     view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
     tiles.set(key, view);
