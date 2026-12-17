@@ -23,7 +23,7 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
       window.addEventListener('error', () => {
         window.renderFailed = true;
       });
-      // The transparent signal clears its frame and Veil paints an opaque base.
+      // The signal clears its frame. The footer clears in WebGL or fills a 2D background.
       for (const method of ['clearRect', 'fillRect']) {
         const draw = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (x, y, w, h) {
@@ -32,6 +32,37 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
         };
       }
       const target = WebGL2RenderingContext.prototype;
+      const clear = target.clear;
+      target.clear = function (mask) {
+        if (this.canvas.closest('.sunrise')) this.canvas.ticks = (this.canvas.ticks || 0) + 1;
+        return clear.call(this, mask);
+      };
+      const strip = target.drawArraysInstanced;
+      target.drawArraysInstanced = function (...args) {
+        const result = strip.apply(this, args);
+        const canvas = this.canvas;
+        if (canvas.closest('.sunrise') && !canvas.colors) {
+          const pixels = new Uint8Array(this.drawingBufferHeight * 4);
+          canvas.colors = [0.25, 0.75].map((u, side) => {
+            this.readPixels(
+              Math.floor(u * this.drawingBufferWidth),
+              0,
+              1,
+              pixels.length / 4,
+              this.RGBA,
+              this.UNSIGNED_BYTE,
+              pixels
+            );
+            let peak = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              const blue = pixels[i + 2] - pixels[i];
+              peak = Math.max(peak, side ? -blue : blue);
+            }
+            return peak;
+          });
+        }
+        return result;
+      };
       const render = target.drawArrays;
       target.drawArrays = function (...args) {
         const result = render.apply(this, args);
@@ -194,6 +225,26 @@ const site = pathToFileURL(path.resolve(process.env.SITE || 'build/site', 'index
       }
     });
     assert.equal(drawn, 16, 'Every high-refresh frame should advance the footer');
+    const footer = page.locator('.sunrise canvas');
+    const gpu = await footer.evaluate((canvas) => {
+      const gl = canvas.getContext('webgl2');
+      if (!gl) return null;
+      const loss = gl.getExtension('WEBGL_lose_context');
+      loss?.loseContext();
+      return { colors: canvas.colors, lost: !!loss };
+    });
+    if (gpu) {
+      assert(
+        gpu.colors?.every((peak) => peak > 9),
+        'GPU ribbons must retain both tints'
+      );
+      if (gpu.lost) {
+        await page.waitForFunction(() => {
+          const canvas = document.querySelector('.sunrise canvas');
+          return canvas.getContext('2d') && canvas.ticks >= 2;
+        });
+      }
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(320);
     await page.mouse.move(150, 205);
