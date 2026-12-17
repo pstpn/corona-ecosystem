@@ -11,6 +11,7 @@
 "All unused links for this space will stop working." = "Все неиспользованные ссылки для входа в группу перестанут работать.";
 "Allow Corona in System Settings → Privacy & Security → Local Network." = "Разрешите Corona доступ к локальной сети в разделе «Системные настройки → Конфиденциальность и безопасность → Локальная сеть».";
 "Allow notifications in your browser settings first." = "Сначала разрешите уведомления в браузере.";
+"Already joined? Sign in with your existing account. Otherwise, ask for a new invitation." = "Уже в группе? Войдите в свой аккаунт. Если ещё не вступили, попросите новое приглашение.";
 "Announce in #" = "Опубликовать в #";
 "Anyone who joins can read this space’s history. Each link works once and expires in seven days." = "Новым участникам доступна история группы. Приглашение действует семь дней и только один раз.";
 "Anyone with this link can read the group calendar for one year." = "В течение года любой, у кого есть ссылка, сможет читать календарь группы.";
@@ -133,6 +134,7 @@
 "Edit" = "Изменить";
 "Edit message" = "Изменить сообщение";
 "Edit space" = "Изменить группу";
+"Edited" = "Изменено";
 "Empty response." = "Пустой ответ.";
 "Enable site storage to save language." = "Разрешите хранение данных сайта для смены языка.";
 "Ends" = "Окончание";
@@ -199,6 +201,7 @@
 "Join the group" = "Вступить в группу";
 "Join this space to open the link." = "Сначала вступите в группу.";
 "Join with invitation" = "Войти по приглашению";
+"Jump to latest" = "К последним сообщениям";
 "Just you two. The host can access stored content." = "Здесь только вы вдвоём. Администратор сервера имеет доступ к данным.";
 "Keep this backup private. Saving it stops Wi-Fi sharing and active calls." = "Храните копию в надёжном месте. При сохранении выключится доступ по Wi-Fi и прервутся звонки.";
 "Leave" = "Выйти";
@@ -299,7 +302,7 @@
 "Remove message" = "Удалить сообщение";
 "Remove this message?" = "Удалить сообщение?";
 "Reply" = "Ответить";
-"Reply to" = "Ответ";
+"Reply to" = "Ответ на сообщение от";
 "Restart Corona." = "Перезапустите Corona.";
 "Restart the command-line host without Nearby." = "Перезапустите сервер из терминала без параметра -nearby.";
 "Resume conversation" = "Возобновить чат";
@@ -350,12 +353,14 @@
 "Show" = "Показать";
 "Show Corona" = "Показать Corona";
 "Show data folder" = "Показать папку данных";
+"Show original message" = "К исходному сообщению";
 "Sign in" = "Войти";
 "Sign in again to continue." = "Войдите снова.";
 "Sign in first." = "Сначала войдите в аккаунт.";
 "Sign in on the server that sent this invitation." = "Войдите на сервер, с которого отправлено приглашение.";
 "Sign in to continue." = "Войдите, чтобы продолжить.";
 "Sign out" = "Выйти";
+"Signed in. Ask the owner for a new invitation to join this space." = "Вы вошли в аккаунт. Чтобы вступить в эту группу, попросите владельца прислать новое приглашение.";
 "Signed updates appear in the selected channel for one year." = "Подписанные уведомления будут приходить в выбранный канал в течение года.";
 "Someone planned an event." = "В группе новое событие.";
 "Someone shared a file." = "В группе новый файл.";
@@ -461,7 +466,7 @@
 "Your group will see it here and in the general channel." = "Участники увидят файл здесь и в общем канале.";
 "Your name" = "Ваше имя";
 "Your passphrase already changed. Sign in again." = "Пароль уже изменён. Войдите заново.";
-"Your people,\nin one place." = "Свои люди.\nСвоя группа.";
+"Your people,\nin one place" = "Свои люди\nСвоя группа";
 "Your spaces" = "Ваши группы";
 "You’ll need another invitation to get back in. Your messages and files will stay here." = "Для возвращения понадобится новое приглашение. Сообщения и файлы останутся здесь.";
 "ms on the server." = "мс на сервере.";

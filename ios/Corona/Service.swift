@@ -1,11 +1,17 @@
 import Foundation
 import Security
-import SwiftUI
 
 struct AppIssue: LocalizedError {
   let errorDescription: String?
-  init(_ text: String) { errorDescription = localCopy(text) }
+  let status: Int?
+  init(_ text: String, status: Int? = nil) {
+    errorDescription = localCopy(text)
+    self.status = status
+  }
 }
+
+// MARK: - API responses
+
 struct Health: Decodable {
   let name, version: String
   let localTest: String?
@@ -28,12 +34,14 @@ struct Me: Decodable {
   let spaces: [Space]
 }
 struct Space: Codable, Identifiable, Hashable {
-  let id, owner, color, count, unread: Int
+  let id, owner, color, count: Int
+  var unread: Int
   let peer, paused, pausedByMe: Int?
   let name, about: String
 }
 struct Room: Decodable, Identifiable {
-  let id, unread, latest: Int
+  let id, latest: Int
+  var unread: Int
   let name: String
 }
 struct SharedFile: Decodable, Identifiable {
@@ -55,9 +63,9 @@ struct RSVP: Decodable {
   let status: String
 }
 struct SpaceContents: Decodable {
-  let space: Space
+  var space: Space
   let members: [Member]
-  let rooms: [Room]
+  var rooms: [Room]
   let files: [SharedFile]
   let events: [Gathering]
   let responses: [RSVP]
@@ -70,21 +78,41 @@ struct Post: Decodable, Identifiable {
   let id, user: Int
   let name, text: String
   let created: Double
-  let file, event: Int?
+  let edited: Double?
+  let file, event, reply: Int?
   let replyText, replyName: String?
   let reactions: [Reaction]
 }
+
 struct Page: Decodable {
   let messages: [Post]
   let more: Bool
 }
 struct NewID: Decodable { let id: Int }
+struct InvitationPreview {
+  let code: String
+  let spaceID: Int
+}
+
+enum MessageTarget: Equatable {
+  case searchResult(Int)
+  case quote(Int)
+
+  var id: Int {
+    switch self {
+    case .searchResult(let id), .quote(let id): return id
+    }
+  }
+}
+
 struct Ticket: Decodable { let invite: String }
 struct Problem: Decodable { let error: String }
 struct Change: Decodable {
   let kind: String
   let space, room: Int?
 }
+
+// MARK: - Session storage
 
 enum Credential {
   #if DEBUG && targetEnvironment(simulator)
@@ -117,6 +145,8 @@ enum Credential {
     }
   }
 }
+
+// MARK: - Pinned local connections and HTTP requests
 
 final class RedirectGuard: NSObject, URLSessionTaskDelegate {
   let identity: String
@@ -212,6 +242,17 @@ struct Service {
     guard let origin = url.string else { throw AppIssue(localCopy("Check the server address.")) }
     return (origin, invite)
   }
+  func previewInvitation(_ code: String) async throws -> InvitationPreview? {
+    guard !code.isEmpty else { return nil }
+    do {
+      let space: NewID = try await fetch("/preview", "POST", ["invite": code])
+      return InvitationPreview(code: code, spaceID: space.id)
+    } catch let issue as AppIssue where issue.status == 404 {
+      // A consumed link can still identify the server for returning members.
+      return nil
+    }
+  }
+
   func request(_ path: String, _ method: String = "GET") throws -> URLRequest {
     guard let url = URL(string: endpoint + "/api/v1" + path) else {
       throw AppIssue(localCopy("Invalid address."))
@@ -241,7 +282,7 @@ struct Service {
       if http.statusCode == 401 && !token.isEmpty { throw URLError(.userAuthenticationRequired) }
       throw AppIssue(
         (try? JSONDecoder().decode(Problem.self, from: data))?.error
-          ?? localCopy("The server could not complete this request."))
+          ?? localCopy("The server could not complete this request."), status: http.statusCode)
     }
     return data
   }
@@ -252,241 +293,5 @@ struct Service {
   }
   func send(_ path: String, _ json: [String: Any] = [:], method: String = "POST") async throws {
     _ = try await raw(path, method, json: json)
-  }
-}
-
-@MainActor final class Hub: ObservableObject {
-  @Published var session = Credential.get()
-  @Published var groups: [Space] = []
-  @Published var group: SpaceContents?
-  @Published var room = 0
-  @Published var messages: [Post] = []
-  @Published var calls: [LiveRoom] = []
-  @Published var call: CallDestination?
-  @Published var find = false
-  @Published var locate: Int?
-  @Published var earlier = false
-  @Published var tab = 0
-  @Published var error: String?
-  @Published var online = true
-  @Published var sheet: Sheet?
-  @Published var reply: Post?
-  @Published var shareURL: URL?
-  @Published var busy = false
-  var revision = 0
-  var chatRevision = 0
-  private var lastGroupSync = Date.distantPast
-  var needsGroupSync: Bool { !online || group == nil || Date().timeIntervalSince(lastGroupSync) > 30 }
-  var api: Service { Service(origin: session?.origin ?? "", token: session?.token ?? "") }
-  var base: String { "/spaces/\(group?.space.id ?? 0)" }
-  var channel: String { "\(base)/rooms/\(room)" }
-  var me: Int { session?.user.id ?? 0 }
-  var owner: Bool { group?.space.owner == me }
-  var direct: Bool { (group?.space.peer ?? 0) > 0 }
-  var paused: Bool { group?.space.paused == 1 }
-  var person: Member? { session?.user }
-  var current: Room? { group?.rooms.first { $0.id == room } }
-  var key: String { "selected-\(api.origin)-\(me)" }
-
-  func report(_ e: Error) {
-    if e is CancellationError || (e as? URLError)?.code == .cancelled { return }
-    if (e as? URLError)?.code == .userAuthenticationRequired {
-      forget()
-      error = localCopy("Sign in again to continue.")
-      return
-    }
-    error = e.localizedDescription
-  }
-  func run(_ body: @escaping @MainActor () async throws -> Void) {
-    Task { do { try await body() } catch { report(error) } }
-  }
-  func signIn(_ origin: String, path: String, fields: [String: String]) async throws {
-    let access: SessionInfo = try await Service(origin: origin).fetch(path, "POST", fields)
-    let saved = Session(origin: origin, token: access.token, user: access.user)
-    try Credential.put(saved)
-    session = saved
-  }
-  func forget() {
-    revision += 1
-    chatRevision += 1
-    Credential.clear()
-    group = nil
-    groups = []
-    messages = []
-    room = 0
-    tab = 0
-    reply = nil
-    sheet = nil
-    online = true
-    session = nil
-    calls = []
-    call = nil
-    find = false
-    locate = nil
-  }
-  func logout() {
-    let client = api
-    forget()
-    Task { try? await client.send("/logout") }
-  }
-  func reload(_ selected: Int? = nil) async throws {
-    revision += 1
-    let ticket = revision
-    let result: Me = try await api.fetch("/me")
-    guard revision == ticket, session != nil else { return }
-    groups = result.spaces
-    let preferred = selected ?? group?.space.id ?? UserDefaults.standard.integer(forKey: key)
-    guard let target = groups.first(where: { $0.id == preferred }) ?? groups.first else {
-      group = nil
-      calls = []
-      call = nil
-      find = false
-      room = 0
-      messages = []
-      tab = 0
-      sheet = nil
-      return
-    }
-    let snapshot: SpaceContents = try await api.fetch("/spaces/\(target.id)")
-    guard revision == ticket else { return }
-    if group?.space.id != target.id {
-      messages = []
-      room = 0
-      reply = nil
-      earlier = false
-      sheet = nil
-    }
-    group = snapshot
-    lastGroupSync = Date()
-    if paused { call = nil }
-    async let callsUpdated: Void = getCalls()
-    UserDefaults.standard.set(target.id, forKey: key)
-    if !snapshot.rooms.contains(where: { $0.id == room }) { room = snapshot.rooms.first?.id ?? 0 }
-    if tab == 1 { try await refreshChat() }
-    await callsUpdated
-  }
-  func openDirect(_ uid: Int) async throws {
-    let target: NewID = try await api.fetch(base + "/direct", "POST", ["user": uid])
-    sheet = nil
-    try await reload(target.id)
-    if let room = group?.rooms.first, group?.space.id == target.id { showRoom(room.id) }
-  }
-  func showRoom(_ id: Int) {
-    if room != id {
-      messages = []
-      earlier = false
-      reply = nil
-    }
-    room = id
-    if tab == 1 {
-      run { try await self.refreshChat() }
-    } else {
-      tab = 1
-    }
-  }
-  func refreshChat(older: Bool = false, incremental: Bool = false) async throws {
-    if room == 0 { return }
-    chatRevision += 1
-    let ticket = chatRevision
-    let endpoint = channel
-    var suffix = ""
-    if older, let first = messages.first { suffix = "?before=\(first.id)" }
-    if incremental, let last = messages.last { suffix = "?after=\(last.id)" }
-    let page: Page = try await api.fetch(endpoint + "/messages" + suffix)
-    guard endpoint == channel, chatRevision == ticket else { return }
-    if older {
-      messages = page.messages + messages
-      earlier = page.more
-    } else if incremental && !suffix.isEmpty {
-      let existing = Set(messages.map(\.id))
-      messages.append(contentsOf: page.messages.filter { !existing.contains($0.id) })
-      if page.more { try await refreshChat(incremental: true) }
-    } else if page.more, let first = page.messages.first,
-      messages.contains(where: { $0.id == first.id })
-    {
-      messages = messages.prefix(while: { $0.id < first.id }) + page.messages
-    } else {
-      messages = page.messages
-      earlier = page.more
-    }
-  }
-
-  func readThrough(_ id: Int, in roomID: Int) async {
-    guard tab == 1, room == roomID, id == messages.last?.id else { return }
-    try? await api.send(channel + "/read", ["last": id])
-  }
-  func stream() async {
-    guard session != nil else { return }
-    let client = api
-    var backoff: Double = 2
-    while !Task.isCancelled && session?.token == client.token {
-      do {
-        try await reload()
-        var req = try client.request("/watch")
-        req.timeoutInterval = 70
-        let (bytes, response) = try await client.network.bytes(for: req)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-          throw AppIssue(localCopy("Server not available."))
-        }
-        online = true
-        backoff = 2
-        for try await line in bytes.lines {
-          if Task.isCancelled || session?.token != client.token { return }
-          guard line.hasPrefix("data: "), let data = String(line.dropFirst(6)).data(using: .utf8),
-            let event = try? JSONDecoder().decode(Change.self, from: data)
-          else { continue }
-          if event.kind == "ready" { continue }
-          if event.kind == "call" {
-            await getCalls()
-            continue
-          }
-          if event.kind == "message" && tab == 1 && event.space == group?.space.id
-            && event.room == room
-          {
-            try await refreshChat(incremental: true)
-          } else {
-            try await reload()
-          }
-        }
-      } catch {
-        if Task.isCancelled { return }
-        if (error as? URLError)?.code == .userAuthenticationRequired {
-          report(error)
-          return
-        }
-        online = false
-      }
-      try? await Task.sleep(for: .seconds(backoff))
-      backoff = min(backoff * 1.7, 25)
-    }
-  }
-  func upload(_ url: URL, to roomID: Int) async throws {
-    let scope = url.startAccessingSecurityScopedResource()
-    defer { if scope { url.stopAccessingSecurityScopedResource() } }
-    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-    guard size <= 67_108_864 else { throw AppIssue(localCopy("Choose a file up to 64 MB.")) }
-    let name =
-      url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file"
-    let path = base + "/files?name=" + name + "&room=\(roomID)"
-    let data = try await Task.detached { try Data(contentsOf: url, options: .mappedIfSafe) }.value
-    _ = try await api.raw(path, "POST", bytes: data)
-    try await reload()
-  }
-  func download(_ path: String, name: String) async throws {
-    let req = try api.request(path)
-    let (source, response) = try await api.network.download(for: req)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw AppIssue(localCopy("Could not download this item."))
-    }
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let safe = URL(fileURLWithPath: name).lastPathComponent
-    guard !["", ".", "..", "/"].contains(safe) else { throw AppIssue("Check the file name.") }
-    let target = folder.appendingPathComponent(safe)
-    try FileManager.default.moveItem(at: source, to: target)
-    try FileManager.default.setAttributes(
-      [.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
-    sheet = .share(target)
   }
 }
