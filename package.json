@@ -5,7 +5,7 @@
     "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "scripts": {
-    "lint": "node scripts/lint.mjs && stylelint \"{web,manual,site}/*.css\" && npm run format:check",
+    "lint": "node scripts/lint.mjs && stylelint \"{web,manual,site,desktop}/*.css\" && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "bash scripts/check.sh",

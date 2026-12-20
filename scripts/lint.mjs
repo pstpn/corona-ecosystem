@@ -10,10 +10,19 @@ const scripts = (dir) =>
     .filter((file) => file.endsWith('.js'))
     .map((file) => dir + '/' + file);
 const entries = {
+  launcher: ['web/src/light.js', 'desktop/home.js'],
+  share: ['desktop/share.js'],
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
     ([, file]) => 'web/' + file
   ),
-  mobile: ['web/src/locale.js', 'web/src/light.js', 'web/src/motion.js', 'web/src/rtc.js', 'mobile/entry.js'],
+  mobile: [
+    'web/src/locale.js',
+    'web/src/light.js',
+    'web/src/motion.js',
+    'web/src/meeting.js',
+    'web/src/rtc.js',
+    'mobile/entry.js',
+  ],
   site: [
     'web/src/sound.js',
     'web/src/light.js',
@@ -30,7 +39,7 @@ const entries = {
   ),
 };
 const used = new Set(Object.values(entries).flat());
-for (const folder of ['web/src', 'site', 'manual', 'mobile']) {
+for (const folder of ['web/src', 'site', 'manual', 'mobile', 'desktop']) {
   for (const name of scripts(folder)) {
     if (!used.has(name)) throw new Error('Unreferenced browser script: ' + name);
   }
@@ -39,6 +48,8 @@ const results = await lint.lintFiles([
   '*.mjs',
   'scripts/*.{cjs,mjs}',
   'tests/*.cjs',
+  'desktop/*.{cjs,mjs}',
+  'desktop/test/*.cjs',
   'bench/*.{cjs,js}',
   'web/sw.js',
 ]);

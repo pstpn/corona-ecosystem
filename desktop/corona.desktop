@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Corona Desktop
+Comment=Chat, calls, shared files and events
+Comment[ru]=Чаты, звонки, общие файлы и события
+Exec=corona-desktop
+Icon=corona
+Terminal=false
+Categories=Network;InstantMessaging;VideoConference;
+StartupNotify=true

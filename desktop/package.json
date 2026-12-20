@@ -1,0 +1,17 @@
+{
+  "name": "corona-desktop",
+  "productName": "Corona Desktop",
+  "version": "0.9.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node package.mjs --dev && electron .",
+    "test": "node --test test/*.test.cjs",
+    "package": "node package.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "@electron/packager": "20.3.1"
+  }
+}
