@@ -31,6 +31,7 @@ var chapters = []struct{ slug, file, en, ru string }{
 	{"linux", "linux", "Linux service", "Служба в Linux"},
 	{"data", "sharing", "Invitations and backups", "Приглашения и резервные копии"},
 	{"relay", "relay", "Call setup", "Настройка звонков"},
+	{"notifications", "notifications", "Push notifications", "Push-уведомления"},
 	{"structure", "architecture", "Architecture", "Архитектура"},
 	{"index", "index", "Search index", "Поисковый индекс"},
 	{"protocol", "protocol", "HTTP API", "HTTP API"},

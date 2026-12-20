@@ -65,7 +65,7 @@ async function run() {
       assert.equal(await page.locator('h1:visible').count(), 1);
       if (isGuide) {
         const articles = page.locator('article[lang="' + lang + '"]');
-        assert.equal(await articles.count(), 20);
+        assert.equal(await articles.count(), 21);
         for (const slug of await articles.evaluateAll((nodes) => nodes.map((n) => n.dataset.slug))) {
           await page.goto(host + route + '#' + lang + '/' + slug);
           await page.waitForSelector('article[data-slug="' + slug + '"]:visible');

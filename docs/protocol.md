@@ -58,14 +58,24 @@ Reuse `device` only when retrying the same join. The same session, channel and d
 
 Set `splitVideo: true` at join if the client supports separate displays. When both peers advertise it, negotiate audio, camera and screen in that order. Otherwise use audio and one video track.
 
+With `screenDetail: true` on both peers, a viewer can request a sharper presentation for its own connection. Send `signal` with `data.screenDetail` set to `full` on expand or `grid` on return. The sender decides the resolution within its existing budget.
+
 | Action | Send with the peer and key |
 | --- | --- |
 | `poll` | Roster `version` and highest processed sequence `after`, starting at zero |
-| `signal` | Destination `to` and `data` containing `description`, `candidate` or `restart` |
+| `signal` | Destination `to` and `data` containing `description`, `candidate`, `restart` or `screenDetail` |
 | `media` | Boolean `mic`, `camera` and `screen` flags |
+| `contacts` | Get members who can be invited |
+| `ring` | Target member ID in `user` |
+| `hand` | Boolean `raised` |
+| `route` | Boolean `preferRelay`. Advertise `switchRoute` when joining. |
 | `leave` | No additional fields |
 
 Poll continuously. A poll waits up to 12 seconds. HTTP 410 ends the session. Stop all capture tracks on leave.
+
+A `ring` update on the account stream means the client should refresh `GET /calls`. Only the recipient sees `incoming`. Submit its ID as `invite` with `join` or `decline` on that room. An expired answer returns 410. Use `dismiss` with a missed call ID to remove it. Decline and dismiss do not require a peer.
+
+`GET /notifications` lists the configured providers. Register each installation with `POST /notifications`. Use `DELETE /notifications` with its `device` identifier to revoke delivery. See [Push notifications](notifications.md).
 
 ## Pair a local device
 

@@ -18,6 +18,12 @@ Corona is designed for small groups that trust their server operator. The operat
 
 The web client caches its interface and the public guide for offline use. It never writes group API responses to the service worker cache. Sign out on shared devices to clear local drafts and end your session.
 
+## Optional notification services
+
+Notifications are opt-in. The server stores push subscriptions with the signed-in session. Keep the database, backups, VAPID keys, APNs signing key and Firebase service account private. Transport providers can see delivery metadata. APNs and FCM receive routing IDs and a generic event type. Web Push encrypts the payload. No provider receives chat text, caller names, invitation URLs or session cookies from Corona.
+
+A call notification is a short-lived invitation. Clients recheck the signed-in roster or submit its ID when answering. The server checks group membership and rejects stale invitations. To stop delivery, disable notifications on the device or sign out.
+
 ## Revoke access
 
 An owner can revoke unused invitations and remove members. A password change invalidates the account’s other sessions and issued integrations. Revoke a leaked calendar link or connector in **Account → Integrations**. For a leaked GitHub webhook secret, recreate the connection and update the webhook on GitHub.

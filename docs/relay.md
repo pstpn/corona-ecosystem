@@ -71,6 +71,8 @@ Each sender has a separate connection to every other participant. Six people cre
 
 Corona requests a combined video limit of 2.3 Mbit/s per sender in automatic mode or 950 kbit/s in Data saver. On a connection carrying both tracks, the screen gets 75% of the video budget and the camera gets 25%. Audio and transport overhead are extra. Browsers can apply their own encoder limits.
 
+In rooms of four to six, compatible clients target 540p for each of two or more side-by-side screens. Expanding one asks that presenter for 720p on your connection. The other screen stays small.
+
 ## Check quality changes
 
 A sender checks each camera or screen link once per second at full quality and every two seconds at reduced quality. It uses packet loss for both speech and video, delay, estimated outgoing bandwidth and encoder load. If the browser supports sender priorities, audio gets priority over video.

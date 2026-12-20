@@ -12,6 +12,7 @@ Group chat, shared files, events and calls on your own server. Corona is free an
 | --- | --- |
 | Join an existing group | [Open the invitation in a browser](docs/start.md#join-a-group). You don’t need a server. |
 | Install the Mac app | [Download corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), unzip it and move Corona to Applications. [Mac requirements](docs/install.md#install-the-mac-app) |
+| Run Corona Desktop | [Build the desktop client](desktop/readme.md) for macOS, Windows or Linux. It can connect to your server or run a local workspace. |
 | Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. [Download the Android APK](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) · [Build for iOS](ios/readme.md) |
 | Try a private Linux server | [Connect over SSH](docs/server.md#try-a-private-server-over-ssh) with the prebuilt binary. |
 | Keep Corona running after logout | [Install a Linux service](docs/linux.md) with a [domain](docs/linux.md#https-with-a-domain), [public IP](docs/linux.md#https-with-a-public-ip) or [SSH only](docs/linux.md#private-service-over-ssh). |
@@ -34,6 +35,8 @@ For a group you can return to on this computer, run `./start.sh` or `start.bat`.
 ## Inside a group
 
 Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. Compare two shared screens while you can still see the presenters. [Search](docs/search.md) opens a result in its original channel.
+
+Call one person directly or invite someone to a live channel. Everyone else can join quietly. [Set up optional push delivery](docs/notifications.md) for phones and browsers.
 
 The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](SECURITY.md) before choosing a host.
 

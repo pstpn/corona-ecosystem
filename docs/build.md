@@ -22,6 +22,8 @@ Follow a feature from its entry point to its data. For example, sending a messag
 | iOS | [Session](../ios/Corona/Hub.swift) · [History](../ios/Corona/Chat.swift) · [Composer and drafts](../ios/Corona/MessageComposer.swift) |
 | Android | [Navigation](../android/app/src/main/java/org/pstpn/corona/Workspace.kt) · [History](../android/app/src/main/java/org/pstpn/corona/ChatHistory.kt) · [Drafts](../android/app/src/main/java/org/pstpn/corona/MessageDraft.kt) |
 | Mac | [Window and menus](../mac/HostView.swift) · [Local server](../mac/Host.swift) · [Launcher checks](../mac/HostVerification.swift) |
+| Desktop | [Launcher and packaging](../desktop/readme.md) · [Permissions](../desktop/main.cjs) |
+| Notifications | [Call invitations](../ring.go) · [Delivery](../notifications.go) · [Configuration](notifications.md) |
 | Calls | [Signaling](../calls.go) · [Media](../web/src/rtc.js) · [Native bridge](../mobile/entry.js) · [TURN](../relay.go) |
 | Search and integrations | [Rust index](../search/lib.rs) · [Ranking](../search.go) · [Optional vectors](../vectors.go) · [MCP](../mcp.go) |
 | Website and guide | [Homepage](../site/index.html) · [Product tour](../site/product.js) · [Chapter list](../internal/guide/render.go) · [Section IDs](../manual/tools.js) |

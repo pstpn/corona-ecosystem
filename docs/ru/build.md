@@ -22,6 +22,8 @@ go build -trimpath -o build/corona .
 | iOS | [Сеанс](../../ios/Corona/Hub.swift) · [Переписка](../../ios/Corona/Chat.swift) · [Поле ввода и черновики](../../ios/Corona/MessageComposer.swift) |
 | Android | [Навигация](../../android/app/src/main/java/org/pstpn/corona/Workspace.kt) · [История сообщений](../../android/app/src/main/java/org/pstpn/corona/ChatHistory.kt) · [Черновики](../../android/app/src/main/java/org/pstpn/corona/MessageDraft.kt) |
 | Mac | [Окно и меню](../../mac/HostView.swift) · [Локальный сервер](../../mac/Host.swift) · [Проверки приложения](../../mac/HostVerification.swift) |
+| Corona Desktop | [Запуск и сборка](../../desktop/readme.ru.md) · [Разрешения](../../desktop/main.cjs) |
+| Уведомления | [Приглашения в звонок](../../ring.go) · [Доставка](../../notifications.go) · [Настройка](notifications.md) |
 | Звонки | [Установка соединения](../../calls.go) · [Звук и видео](../../web/src/rtc.js) · [Связь с мобильным приложением](../../mobile/entry.js) · [TURN](../../relay.go) |
 | Поиск и интеграции | [Индекс на Rust](../../search/lib.rs) · [Ранжирование](../../search.go) · [Векторный поиск](../../vectors.go) · [MCP](../../mcp.go) |
 | Сайт и справка | [Главная страница](../../site/index.html) · [Демонстрация](../../site/product.js) · [Список глав](../../internal/guide/render.go) · [Ссылки на разделы](../../manual/tools.js) |

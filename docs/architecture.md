@@ -40,6 +40,8 @@ Live event subscriptions, call participants, negotiation messages and temporary 
 
 The server checks access to the channel and relays session descriptions and ICE candidates. Devices exchange encrypted media directly or through a [TURN relay](relay.md). In a six-person call, each participant connects to the other five. The built-in relay forwards packets within the same call. Each modern connection reserves separate tracks for audio, camera and screen. Showing a window leaves the camera running.
 
+The server keeps active calls, pending invitations and recent missed calls in memory. A targeted update tells the recipient to refresh the authorized roster. Optional [push delivery](notifications.md) runs outside the media path and stores device subscriptions in `push_devices`. Signing out removes them from that session.
+
 ## Integrations
 
 GitHub sends signed webhook deliveries to one channel. Calendar clients fetch an iCalendar feed. The local `corona mcp` process reads requests over standard input and forwards allowed queries to the server. Each [integration](integrations.md) has its own revocable grant.

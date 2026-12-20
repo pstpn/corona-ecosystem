@@ -25,6 +25,21 @@ For an emulator test, start a temporary server on the development machine, then 
 ./corona -demo -listen 127.0.0.1:7480
 ```
 
+## Optional call notifications
+
+The default build uses in-app ringing. For Firebase Cloud Messaging, register `org.pstpn.corona` in your project and create the ignored file `app/src/push/res/values/firebase.xml` with the Android client settings. Keep the server’s service account out of the app.
+
+```xml
+<resources>
+  <string name="google_app_id" translatable="false">APP_ID</string>
+  <string name="gcm_defaultSenderId" translatable="false">PROJECT_NUMBER</string>
+  <string name="project_id" translatable="false">PROJECT_ID</string>
+  <string name="google_api_key" translatable="false">ANDROID_CLIENT_API_KEY</string>
+</resources>
+```
+
+Build with `./gradlew -PcoronaPush=true :app:assembleDebug`. [Set up FCM](../docs/notifications.md#android) for the same project. Enable **Notifications** and **Incoming calls** in the account screen. The registration callback supplies the [installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids). On Android 12 or later, the notification uses the system call style. Earlier versions get answer and decline actions.
+
 ## Chat
 
 Swipe right to reply, tap a quote to see the original, or use search in the channel header. Each channel keeps its own draft in memory. Signing out clears drafts.
