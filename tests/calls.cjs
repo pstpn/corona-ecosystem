@@ -510,6 +510,18 @@ async function waitForMedia(page, count, video) {
           null,
           { timeout: 20000 }
         );
+        const controls = await p.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
+          nodes.map((button) => {
+            const rect = button.getBoundingClientRect();
+            return { y: Math.round(rect.top + rect.height / 2), width: rect.width, height: rect.height };
+          })
+        );
+        assert(
+          controls.every(({ width, height }) => width >= 44 && height >= 44),
+          'Call controls need touch-sized targets'
+        );
+        if (controls.length <= 6)
+          assert.equal(new Set(controls.map((c) => c.y)).size, 1, 'Keep hang up on the same row');
       }
       // The grid needs two smaller slides. Enlarging one must leave the
       // other alone, without replacing the call or losing the camera strip.

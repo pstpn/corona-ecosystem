@@ -935,10 +935,13 @@
     width: clamp(58px, 16vw, 68px);
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 359px) {
   .rtc .rtc-bottom {
-    flex-wrap: wrap;
+    column-gap: 4px;
     row-gap: 6px;
+  }
+  .rtc .rtc-bottom [data-rtc='leave'] {
+    width: 52px;
   }
 }
 @media (max-height: 530px) {
