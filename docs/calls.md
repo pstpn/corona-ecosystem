@@ -24,7 +24,7 @@ Use **Raise hand** to signal that you want to speak. Select it again to lower yo
 
 With the call in focus, press **M** for the microphone, **V** for video or **H** for your hand. Hold **Space** while muted to speak until you release it. These shortcuts leave text fields alone.
 
-In a browser or Corona Desktop, choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). **Return to call** opens the grid again.
+Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). **Return to call** opens the grid again.
 
 ## Share your screen
 
@@ -38,8 +38,10 @@ In a browser or Corona Desktop, choose **Minimize call** to use [Chat](chat.md) 
 Open **Call settings** with the sliders at the top.
 
 1. **Audio** shows the input level, microphone or headset, and any output and processing options your device supports. Changing devices keeps you muted.
-2. **Camera** selects an input and offers **Data saver**. **Mirror my preview** changes only your own view. It starts off.
+2. **Camera** selects an input and offers **Data saver**. On phones, the front camera preview is mirrored and the rear camera preview is not. **Mirror my preview** changes only your own view.
 3. **Connection** shows the path to each person. **Direct link** sends media between devices. The server still sets up the call. **Via TURN** means a relay forwards the encrypted stream.
+
+Echo cancellation keeps your speaker from feeding the other person’s voice back to them. On iPhone the system manages this processing.
 
 ## If video breaks up
 

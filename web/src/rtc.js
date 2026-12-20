@@ -142,6 +142,101 @@ function coronaCapturePlan(links, saving, presenting) {
   };
 }
 
+// Share the curve geometry between everyone in a call. A quiet tile doesn't
+// need a separate animation loop; voice volume drives its CSS envelope.
+function voiceSilk(host) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const visible = new Set();
+  const circle = Array.from({ length: 96 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 96;
+    return [Math.cos(a), Math.sin(a), Math.sin(2 * a), Math.cos(2 * a), Math.cos(5 * a), Math.sin(5 * a)];
+  });
+  const image = document.createElement('canvas');
+  image.width = image.height = 352;
+  const ctx = image.getContext('2d');
+  let frame = 0,
+    last = -Infinity,
+    collapsed = false;
+  function paint(time) {
+    frame = 0;
+    if (!ctx || collapsed || document.hidden || !visible.size || !host.isConnected) return;
+    const still = reduced.matches;
+    if (still || time - last >= 1000 / 24 - 1) {
+      last = time;
+      const t = still ? 0 : time / 1000;
+      ctx.clearRect(0, 0, 352, 352);
+      ctx.strokeStyle = 'rgba(186,193,253,.24)';
+      ctx.lineWidth = 1.13;
+      for (let i = 0; i < 24; i++) {
+        const q = i / 24,
+          a = t + q * 3,
+          b = q * 5 - t;
+        const s = Math.sin(a) * 22,
+          c = Math.cos(a) * 22,
+          u = Math.sin(b) * 13,
+          v = Math.cos(b) * 13;
+        ctx.beginPath();
+        for (const [x, y, s2, c2, c5, s5] of circle) {
+          const radius = 119 + q * 12 + s2 * c + c2 * s + c5 * v - s5 * u;
+          ctx.lineTo(176 + x * radius, 176 + y * radius);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+      for (const canvas of visible) {
+        const copy = canvas.getContext('2d');
+        if (!copy) continue;
+        copy.globalCompositeOperation = 'copy';
+        copy.drawImage(image, 0, 0);
+      }
+    }
+    if (!still) frame = requestAnimationFrame(paint);
+  }
+  function refresh() {
+    cancelAnimationFrame(frame);
+    last = -Infinity;
+    paint(performance.now());
+  }
+  const watcher = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && entry.target.isConnected) visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+    refresh();
+  });
+  document.addEventListener('visibilitychange', refresh);
+  reduced.addEventListener('change', refresh);
+  return {
+    add(avatar) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 352;
+      canvas.className = 'rtc-voice';
+      canvas.setAttribute('aria-hidden', 'true');
+      avatar.append(canvas);
+      watcher.observe(canvas);
+    },
+    remove(view) {
+      const canvas = view.querySelector('.rtc-voice');
+      if (canvas) {
+        watcher.unobserve(canvas);
+        visible.delete(canvas);
+      }
+    },
+    collapse(value) {
+      collapsed = value;
+      refresh();
+    },
+    destroy() {
+      collapsed = true;
+      cancelAnimationFrame(frame);
+      watcher.disconnect();
+      visible.clear();
+      reduced.removeEventListener('change', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    },
+  };
+}
+
 function coronaRoom(host, options) {
   const { request, name, onClose, native = false } = options;
   const $ = (selector) => host.querySelector(selector);
@@ -169,7 +264,7 @@ function coronaRoom(host, options) {
   const control = (id, title) =>
     `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id)}</button>`;
   host.innerHTML = `    <div class="rtc-top"><div><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-label="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span></span></button></div>
-      <div class="rtc-tools"><time></time>${control('settings', tr('Call settings'))}${native ? '' : control('shrink', tr('Minimize call'))}${control('close', tr('Close call'))}</div>
+      <div class="rtc-tools"><time></time>${control('settings', tr('Call settings'))}${control('shrink', tr('Minimize call'))}${control('close', tr('Close call'))}</div>
     </div>
     <aside class="rtc-details" aria-label="${tr('Call settings')}" hidden>
       <header><b>${tr('Call settings')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
@@ -210,6 +305,7 @@ function coronaRoom(host, options) {
       <button class="rtc-listen" data-rtc="listen">${tr('Listen only')}</button>
       <button type="button" data-rtc="preview">${tr('Check camera and mic')}</button>
     </div>
+    <button class="rtc-cancel-share" type="button" data-rtc="cancel-share" hidden>${tr('Cancel screen sharing')}</button>
     <div class="rtc-sharing" role="status" hidden>${tr('You are sharing your screen')}</div>
     <div class="rtc-notice" role="status" hidden></div>
     <div class="rtc-bottom" hidden>
@@ -220,7 +316,7 @@ function coronaRoom(host, options) {
     </div><aside class="rtc-people" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-contacts"></div></aside>`;
   const button = (id) => $('[data-rtc="' + id + '"]');
   if (native && button('display')) button('display').hidden = true;
-  if (!native) button('shrink').hidden = true;
+  button('shrink').hidden = true;
   $('.rtc-top strong').textContent = name;
   $('.rtc-lobby p').textContent = tr('Change your microphone or camera at any time.');
   const device = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
@@ -321,33 +417,55 @@ function coronaRoom(host, options) {
     ['echoCancellation', tr('Echo cancellation')],
     ['autoGainControl', tr('Auto gain')],
   ]) {
-    if (!capabilities[key]) continue;
+    if (!capabilities[key] || (key === 'echoCancellation' && options.systemEcho)) continue;
     const label = document.createElement('label'),
       toggle = document.createElement('input');
     label.className = 'rtc-row';
     toggle.type = 'checkbox';
+    toggle.dataset.processing = key;
     toggle.checked = true;
     toggle.onchange = async () => {
       const next = toggle.checked;
       toggle.disabled = true;
       try {
         const track = audio;
-        if (live(track)) await track.applyConstraints({ ...track.getConstraints(), [key]: next });
+        if (live(track)) {
+          await track.applyConstraints({ ...track.getConstraints(), [key]: { exact: next } });
+          const actual = track.getSettings()[key];
+          if (typeof actual === 'boolean' && actual !== next) throw Error('Unsupported setting');
+        }
         audioConstraints[key] = next;
       } catch {
         toggle.checked = !next;
-        tell(tr('Check the input device.'));
+        tell(tr('This device controls audio processing.'));
       } finally {
         toggle.disabled = false;
       }
     };
-    label.append(title, toggle);
+    if (key === 'echoCancellation') {
+      const copy = document.createElement('span'),
+        tip = document.createElement('small');
+      tip.textContent = tr('Reduces the sound your speaker sends back to others.');
+      copy.append(title, tip);
+      label.append(copy, toggle);
+    } else label.append(title, toggle);
     preferenceContainer.append(label);
   }
   const inputMeter = $('.rtc-meter'),
     inputReading = $('.rtc-reading b');
   const mirrorChoice = $('.rtc-mirror-choice');
+  const mirrorPreference = new Map();
+  function syncMirror(track) {
+    const actual = track?.getSettings?.().facingMode || facing;
+    mirrorChoice.checked =
+      mirrorPreference.get(actual) ??
+      (actual === 'user' && (native || matchMedia('(pointer:coarse)').matches));
+    host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
+    tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
+  }
+  syncMirror();
   mirrorChoice.onchange = () => {
+    mirrorPreference.set(camera?.getSettings?.().facingMode || facing, mirrorChoice.checked);
     host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
     tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
   };
@@ -381,7 +499,10 @@ function coronaRoom(host, options) {
     }
     selected[kind] = id;
     if (kind === 'audio') audio = next;
-    else camera = next;
+    else {
+      camera = next;
+      syncMirror(camera);
+    }
     track.onended = null;
     track.stop();
     await publish();
@@ -390,7 +511,7 @@ function coronaRoom(host, options) {
     const changed = [];
     try {
       for (const peer of connections.values()) {
-        const media = tiles.get(peer.id)?.querySelector('video');
+        const media = peer.playback;
         if (!media?.setSinkId) continue;
         await media.setSinkId(id);
         changed.push(media);
@@ -494,6 +615,13 @@ function coronaRoom(host, options) {
     }
     if (generation !== deviceVersion || panel.hidden) return;
     parent.replaceChildren(...slots);
+    for (const toggle of preferenceContainer.querySelectorAll('input')) {
+      const key = toggle.dataset.processing;
+      const actual = audio?.getSettings?.()[key];
+      const choices = audio?.getCapabilities?.()[key];
+      toggle.checked = typeof actual === 'boolean' ? actual : audioConstraints[key];
+      toggle.disabled = Array.isArray(choices) && (!choices.includes(true) || !choices.includes(false));
+    }
     showLevel(null);
     $('.rtc-footnote').hidden = !!live(camera);
     $('.rtc-reading span').textContent = live(audio) ? tr('Input level') : tr('Microphone is off');
@@ -734,6 +862,8 @@ function coronaRoom(host, options) {
   }
   function resumePlayback() {
     if (analyzerContext?.state !== 'running') analyzerContext?.resume().catch(() => {});
+    for (const { playback } of connections.values())
+      if (playback?.srcObject && playback.paused) play(playback);
     for (const view of tiles.values()) {
       const el = view.querySelector('video');
       if (el.srcObject && el.paused) play(el);
@@ -840,6 +970,7 @@ function coronaRoom(host, options) {
     const restore = featured === view;
     const hadFocus = view.contains(document.activeElement);
     view.querySelector('video').srcObject = null;
+    silk.remove(view);
     view.remove();
     tiles.delete(key);
     if (restore) showTile(null);
@@ -887,19 +1018,7 @@ function coronaRoom(host, options) {
     const self = peers.find((item) => item.id === session.peer);
     return self && self.user === info.user ? tr('Your other device') : info.name;
   }
-  // Draw the filaments once. Only the envelope responds to the voice meter.
-  const voiceRing =
-    '<svg class="rtc-voice" aria-hidden="true" viewBox="-80 -80 160 160" fill="none" stroke="currentColor">' +
-    Array.from(
-      { length: 12 },
-      (_, i) =>
-        '<path transform="rotate(' +
-        i * 4 +
-        ')" stroke-width="' +
-        (i === 5 ? 1.1 : 0.55) +
-        '" d="M-59 0C-66-34-27-68 5-59S70-38 60-2 35 65-3 59-53 40-59 0Z"/>'
-    ).join('') +
-    '</svg>';
+  const silk = voiceSilk(host);
   function streamTile(info, local, display) {
     const key = (display ? 'screen:' : '') + info.id;
     if (tiles.has(key)) return tiles.get(key);
@@ -914,14 +1033,9 @@ function coronaRoom(host, options) {
     indicator.setAttribute('aria-label', tr('Hand raised'));
     indicator.innerHTML = glyph('hand');
     view.append(indicator);
-    view.querySelector('video').muted = local || display;
-    if (!local && !display && selected.output)
-      view
-        .querySelector('video')
-        .setSinkId?.(selected.output)
-        .catch(() => {
-          selected.output = '';
-        });
+    // Only the dedicated audio element may play sound.
+    view.querySelector('video').muted = true;
+    view.dataset.local = String(local);
     const letters = info.name
       .trim()
       .split(/\s+/)
@@ -931,7 +1045,7 @@ function coronaRoom(host, options) {
       .toUpperCase();
     const avatar = view.querySelector('.rtc-portrait span');
     avatar.textContent = letters;
-    if (!display) avatar.insertAdjacentHTML('beforeend', voiceRing);
+    if (!display) silk.add(avatar);
     view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][info.user % 6]));
     const who = participantName(info);
     view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
@@ -947,8 +1061,8 @@ function coronaRoom(host, options) {
     const source = local ? video.srcObject?.getVideoTracks()[0] : video.srcObject;
     if (input !== source) {
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
-      if (input) play(video);
-    } else if (input && video.paused && (enabled || !video.muted)) play(video);
+      if (input && video.srcObject.getVideoTracks().length) play(video);
+    } else if (input && video.paused && enabled) play(video);
     const track = video.srcObject?.getVideoTracks()[0];
     const visible = enabled && track?.readyState === 'live' && !track.muted;
     view.classList.toggle('rtc-visible', !!visible);
@@ -965,6 +1079,11 @@ function coronaRoom(host, options) {
       peer.pc.onconnectionstatechange =
       peer.pc.oniceconnectionstatechange =
         null;
+    if (peer.playback) {
+      peer.playback.pause();
+      peer.playback.srcObject = null;
+      peer.playback.remove();
+    }
     peer.pc.close();
     connections.delete(peer.id);
     removeTile('screen:' + peer.id);
@@ -1009,11 +1128,36 @@ function coronaRoom(host, options) {
     pc.ontrack = ({ track, transceiver }) => {
       const role = slot(peer, transceiver);
       if (!role || peer.closed) return;
+      // A reserved video transceiver may have no frames until the camera
+      // starts. Never let the video element gate audio-only playback.
+      if (role === 'audio') {
+        const output = peer.playback ?? document.createElement('audio');
+        if (!peer.playback) {
+          peer.playback = output;
+          output.autoplay = true;
+          host.append(output);
+          if (selected.output)
+            output.setSinkId?.(selected.output).catch(() => {
+              selected.output = '';
+            });
+        }
+        if (output.srcObject?.getAudioTracks()[0] !== track) output.srcObject = new MediaStream([track]);
+        const resume = () => {
+          if (peer.closed || destroyed || output.srcObject?.getAudioTracks()[0] !== track) return;
+          if (track.readyState === 'ended') {
+            output.srcObject = null;
+            dropMeter(other.id);
+          } else if (!track.muted) play(output);
+        };
+        track.onunmute = track.onended = resume;
+        meter(other.id, track);
+        resume();
+        return;
+      }
       const stream = role === 'display' ? peer.display : peer.remote;
       for (const old of stream.getTracks())
         if (old.kind === track.kind && old !== track) stream.removeTrack(old);
       if (!stream.getTracks().includes(track)) stream.addTrack(track);
-      if (role === 'audio') meter(other.id, track);
       const sync = () => {
         const info = peers.find((x) => x.id === peer.id);
         if (info && !destroyed && !peer.closed) tile(info);
@@ -1093,6 +1237,7 @@ function coronaRoom(host, options) {
           peer.transport = ice;
           ice.addEventListener('selectedcandidatepairchange', peer.refreshRoute);
         }
+        if (peer.playback?.srcObject && peer.playback.paused) play(peer.playback);
         if (!peer.route) linkMetrics(peer).catch(() => {});
         if (
           !Array.from(connections.values()).some((p) => p.failed) &&
@@ -1465,6 +1610,8 @@ function coronaRoom(host, options) {
     if (invite) options.invite = invite;
     if (active || joining || destroyed) return;
     joining = true;
+    $('.rtc-lobby').hidden = true;
+    host.setAttribute('aria-busy', 'true');
     meeting.endPreview();
     lobby?.destroy();
     lobby = null;
@@ -1491,6 +1638,7 @@ function coronaRoom(host, options) {
         }
         audio = own(input.getAudioTracks()[0]);
         camera = own(input.getVideoTracks()[0]);
+        syncMirror(camera);
         try {
           audio.contentHint = 'speech';
         } catch {}
@@ -1513,7 +1661,7 @@ function coronaRoom(host, options) {
       $('.rtc-relay').textContent = hasRelay() ? tr('TURN relay configured') : tr('No TURN relay configured');
       trigger.disabled = false;
       $('.rtc-lobby').hidden = true;
-      if (!native) button('shrink').hidden = false;
+      button('shrink').hidden = !options.minimize;
       showDetails(false);
       $('.rtc-why').textContent = session.relayOnly
         ? tr('Relay required')
@@ -1545,11 +1693,13 @@ function coronaRoom(host, options) {
     } catch (error) {
       clearCapture();
       if (destroyed) return;
+      $('.rtc-lobby').hidden = false;
       $('.rtc-state').textContent = tr('Not connected');
       $('.rtc-lobby p').textContent = errorText(error, mode);
       if (active) leave(tr('Call ended.'));
     } finally {
       joining = false;
+      host.removeAttribute('aria-busy');
       if (!destroyed && !active) showRing();
     }
   }
@@ -1574,6 +1724,7 @@ function coronaRoom(host, options) {
     lobby?.destroy();
     active = false;
     meeting.destroy();
+    silk.destroy();
     layout?.disconnect();
     hidden.abort();
     clearInterval(clock);
@@ -1595,6 +1746,10 @@ function coronaRoom(host, options) {
     onClose(reason);
   }
   async function action(id) {
+    if (id === 'cancel-share') {
+      options.screenSource?.stop();
+      return;
+    }
     if (id === 'preview' && !active && !joining) return meeting.preview();
     if (['listen', 'audio'].includes(id)) {
       await join(id);
@@ -1617,6 +1772,7 @@ function coronaRoom(host, options) {
     }
     if (id === 'shrink' && active) {
       showDetails(false);
+      meeting.hideContacts();
       options.minimize?.();
       return;
     }
@@ -1642,9 +1798,10 @@ function coronaRoom(host, options) {
         camera.stop();
         camera = null;
       } else camera = await capture('video');
+      syncMirror(camera);
     }
     if (id === 'flip') {
-      facing = facing === 'user' ? 'environment' : 'user';
+      facing = (camera?.getSettings?.().facingMode || facing) === 'user' ? 'environment' : 'user';
       if (camera) {
         camera.onended = null;
         camera.stop();
@@ -1652,6 +1809,7 @@ function coronaRoom(host, options) {
       }
       selected.video = '';
       camera = await capture('video');
+      syncMirror(camera);
     }
     if (id === 'display') {
       if (screen) {
@@ -1660,7 +1818,16 @@ function coronaRoom(host, options) {
         screen.stop();
         screen = null;
       } else if (options.screenSource) {
-        const track = await options.screenSource.start();
+        const pending = options.screenSource.start();
+        const stop = button('cancel-share');
+        stop.hidden = false;
+        let track;
+        try {
+          track = await pending;
+        } finally {
+          stop.hidden = true;
+        }
+
         if (!track) return;
         screen = own(track);
         if (screen) screen.contentHint = 'detail';
@@ -1702,7 +1869,8 @@ function coronaRoom(host, options) {
           : videoConstraints(),
       }),
     explain: (error) => errorText(error, 'video'),
-    startPreview: () => {
+    startPreview: (track) => {
+      syncMirror(track);
       lobby?.destroy();
       lobby = null;
     },
@@ -1765,6 +1933,7 @@ function coronaRoom(host, options) {
     leave,
     join,
     resume: resumeCall,
+    collapse: (value) => silk.collapse(value),
     get active() {
       return active;
     },

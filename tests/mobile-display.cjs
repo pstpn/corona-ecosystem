@@ -60,6 +60,24 @@ async function exercise(engine, origin) {
         configurable: true,
         value: { messageHandlers: { corona: handler } },
       });
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getSupportedConstraints: () => ({ echoCancellation: true }),
+          enumerateDevices: async () => [],
+          getUserMedia: async ({ video, audio }) => {
+            if (audio || !video) throw Error('No audio access in this scenario');
+            const image = document.createElement('canvas');
+            const stream = image.captureStream(10);
+            const [track] = stream.getVideoTracks();
+            Object.defineProperty(track, 'getSettings', {
+              value: () => ({ facingMode: video.facingMode.ideal }),
+            });
+            image.getContext('2d').fillRect(0, 0, 50, 50);
+            return stream;
+          },
+        },
+      });
     });
     await page.goto(origin);
     await page.evaluate(() => window.ready('Screen test', 'listen', '', true));
@@ -80,11 +98,20 @@ async function exercise(engine, origin) {
       await page.waitForFunction((value) => window.displayTest.last > value, old);
       return page.evaluate(() => window.displayTest.last);
     };
+    const send = (token) => page.evaluate(([id, body]) => window.screenFrame(id, body), [token, frame]);
     const cancel = await start();
     await page.evaluate((token) => window.screenEnded(token, false), cancel);
+    await page.waitForSelector('[data-rtc=display]:enabled');
+    assert.equal(await display.getAttribute('aria-busy'), null);
+    const abandoned = await start();
+    await page.click('[data-rtc=cancel-share]');
+    await page.waitForSelector('[data-rtc=display]:enabled');
+    assert.equal(await send(abandoned), false);
+    const missing = await start();
+    await page.waitForSelector('[data-rtc=display]:enabled', { timeout: 19000 });
+    assert.equal(await send(missing), false);
     assert.equal(await display.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
-    const send = (token) => page.evaluate(([id, body]) => window.screenFrame(id, body), [token, frame]);
     const first = await start();
     assert.equal(await send(cancel), false);
     assert(await send(first));
@@ -95,7 +122,7 @@ async function exercise(engine, origin) {
     assert.equal(await page.evaluate(() => window.displayTest.media.some((m) => m.mic || m.camera)), false);
     await display.click();
     await page.waitForFunction(
-      () => window.displayTest.stops === 1 && !window.displayTest.media.at(-1)?.screen
+      () => window.displayTest.stops === 3 && !window.displayTest.media.at(-1)?.screen
     );
     assert.equal(await send(first), false);
     const second = await start();
@@ -103,6 +130,22 @@ async function exercise(engine, origin) {
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
     await page.evaluate((token) => window.screenEnded(token, false), second);
     await page.waitForFunction(() => !window.displayTest.media.at(-1)?.screen);
+    // The local preview follows the lens. Mirroring never changes outgoing pixels.
+    await page.click('[data-rtc=camera]');
+    await page.waitForSelector('.rtc-mirror[data-local=true]');
+    await page.click('[data-rtc=flip]');
+    await page.waitForSelector('.rtc-mirror', { state: 'detached' });
+    await page.click('[data-rtc=flip]');
+    await page.waitForSelector('.rtc-mirror[data-local=true]');
+    await page.click('[data-rtc=settings]');
+    assert.equal(await page.locator('[data-processing=echoCancellation]').count(), 0);
+    await page.click('[data-pane=video]');
+    await page.uncheck('.rtc-mirror-choice');
+    await page.click('[data-rtc=dismiss]');
+    await page.click('[data-rtc=flip]');
+    await page.click('[data-rtc=flip]');
+    await page.waitForSelector('[data-rtc=flip]:enabled');
+    assert.equal(await page.locator('.rtc-mirror').count(), 0);
     const final = await start();
     assert(await send(final));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);

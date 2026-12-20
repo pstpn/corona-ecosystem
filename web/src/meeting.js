@@ -41,7 +41,7 @@ function meetingControls(host, room) {
         return;
       }
       previewStream = stream;
-      room.startPreview();
+      room.startPreview(stream.getVideoTracks()[0]);
       preview.hidden = false;
       orb.hidden = true;
       const video = preview.querySelector('video');

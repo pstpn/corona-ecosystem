@@ -389,6 +389,7 @@ private val russianLabels = mapOf(
     "Resume this conversation first." to "Сначала возобновите чат.",
     "Resume this conversation to call." to "Сначала возобновите чат.",
     "Retry" to "Повторить",
+    "Return to call" to "К звонку",
     "Revoke an integration first." to "Сначала отключите одну из интеграций.",
     "Revoke unused invites" to "Отозвать приглашения",
     "Ring" to "Позвонить",

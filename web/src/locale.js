@@ -392,6 +392,7 @@ const translations = {
   'Only your contact will ring.': 'Вызов получит только ваш собеседник.',
   'This microphone uses automatic gain.': 'Этот микрофон регулирует усиление автоматически.',
   Close: 'Закрыть',
+  'Return to call': 'К звонку',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',
@@ -587,7 +588,6 @@ const translations = {
   Repository: 'Репозиторий',
   'Response saved': 'Ответ сохранён',
   Return: 'Вернуться',
-  'Return to call': 'К звонку',
   'Return to grid': 'К сетке',
   Revoke: 'Отозвать',
   'Revoke access': 'Отозвать доступ',
@@ -728,5 +728,9 @@ const translations = {
   'Mirror my preview': 'Отразить своё видео',
   dB: 'дБ',
   'You are sharing your screen': 'Вы показываете экран',
+  'Cancel screen sharing': 'Отменить показ',
+  'This device controls audio processing.': 'Устройство управляет обработкой звука.',
+  'Reduces the sound your speaker sends back to others.':
+    'Чтобы собеседник не слышал свой голос из вашего динамика.',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

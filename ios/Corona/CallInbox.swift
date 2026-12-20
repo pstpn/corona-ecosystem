@@ -19,7 +19,11 @@ extension LiveRoom {
 }
 
 extension Hub {
-  func selectCall(_ room: LiveRoom, mode: String = "", answering: Bool = false) {
+  func selectCall(_ room: LiveRoom, mode: String = "audio", answering: Bool = false) {
+    if call != nil {
+      minimized = false
+      return
+    }
     guard call == nil, session != nil else { return }
     let invite = answering ? room.incoming?.id : nil
     if answering && invite == nil { return }

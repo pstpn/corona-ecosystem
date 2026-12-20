@@ -9,6 +9,7 @@ function createDisplaySource() {
     const source = current;
     if (!source || token !== source.token) return;
     current = null;
+    clearTimeout(source.timeout);
     source.canvas.width = source.canvas.height = 0;
     if (source.track) {
       source.track.stop();
@@ -33,6 +34,7 @@ function createDisplaySource() {
     const context = canvas.getContext('2d', { alpha: false });
     context.drawImage(image, 0, 0);
     if (!source.track) {
+      clearTimeout(source.timeout);
       const [track] = canvas.captureStream(12).getVideoTracks();
       if (!track) return false;
       source.track = track;
@@ -48,7 +50,14 @@ function createDisplaySource() {
       if (current) return Promise.resolve(null);
       const token = ++nextToken;
       return new Promise((resolve, reject) => {
-        current = { token, resolve, reject, canvas: document.createElement('canvas') };
+        // Some system pickers disappear without firing their dismissal callback.
+        // Settle pending UI and stop native work even if no frame ever arrives.
+        const timeout = setTimeout(() => {
+          if (current?.token !== token || current.track) return;
+          end(token);
+          bridge({ action: 'screenStop', token }).catch(() => {});
+        }, 15000);
+        current = { token, resolve, reject, timeout, canvas: document.createElement('canvas') };
         bridge({ action: 'screenStart', token })
           .then((accepted) => {
             if (!accepted) end(token, true);

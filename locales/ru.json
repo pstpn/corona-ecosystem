@@ -329,7 +329,8 @@
     "Anyone in the channel can join. Invite someone to ring them.": "В канал входят без звонка. Чтобы позвать человека, пригласите его в разговор.",
     "Only your contact will ring.": "Вызов получит только ваш собеседник.",
     "This microphone uses automatic gain.": "Этот микрофон регулирует усиление автоматически.",
-    "Close": "Закрыть"
+    "Close": "Закрыть",
+    "Return to call": "К звонку"
   },
   "web": {
     "No TURN relay. Ask the host to enable it for calls across networks.": "Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.",
@@ -520,7 +521,6 @@
     "Repository": "Репозиторий",
     "Response saved": "Ответ сохранён",
     "Return": "Вернуться",
-    "Return to call": "К звонку",
     "Return to grid": "К сетке",
     "Revoke": "Отозвать",
     "Revoke access": "Отозвать доступ",
@@ -652,7 +652,10 @@
     "Input gain": "Усиление микрофона",
     "Mirror my preview": "Отразить своё видео",
     "dB": "дБ",
-    "You are sharing your screen": "Вы показываете экран"
+    "You are sharing your screen": "Вы показываете экран",
+    "Cancel screen sharing": "Отменить показ",
+    "This device controls audio processing.": "Устройство управляет обработкой звука.",
+    "Reduces the sound your speaker sends back to others.": "Чтобы собеседник не слышал свой голос из вашего динамика."
   },
   "native": {
     "Already joined? Sign in with your existing account. Otherwise, ask for a new invitation.": "Уже в группе? Войдите в свой аккаунт. Если ещё не вступили, попросите новое приглашение.",

@@ -82,8 +82,12 @@ async function test(origin, old, legacyServer) {
     await sender.click('[data-rtc=camera]');
     assert.deepEqual(errors, []);
     for (const p of [guest, viewer]) {
-      await p.click('.live-row');
-      await p.click('[data-rtc=listen]');
+      // Only the room script changes for the guest. The surrounding server
+      // page determines whether Join has an intermediate device screen.
+      if (legacyServer) {
+        await p.click('.live-row');
+        await p.click('[data-rtc=listen]');
+      } else await p.click('[data-action=listen]');
       await p.waitForSelector('.rtc-visible video');
     }
     await sender.click('[data-rtc=display]');

@@ -29,7 +29,7 @@ struct CallDestination: Identifiable {
   let name: String
   let endpoint: String
   let transport: Service
-  var mode: String = ""
+  var mode: String = "audio"
   var invite: String?
 }
 extension Hub {
@@ -57,6 +57,10 @@ extension Hub {
     alerts?.updateSystemCall(roster)
   }
   func openCall(_ room: Room, mode: String = "audio") {
+    if call != nil {
+      minimized = false
+      return
+    }
     if paused {
       error = localCopy("Resume the conversation to start a call.")
       return
@@ -149,7 +153,7 @@ struct PhoneCalls: View {
               HStack {
                 VStack(alignment: .leading) {
                   Text(live.label).bold()
-                  Text(live.peers.map(\.name).joined(separator: ", ")).font(.caption)
+                  Text(live.peers.map(\.name).joined(separator: ", ")).font(.subheadline)
                     .foregroundStyle(Color.quiet)
                 }
                 Spacer()
@@ -172,8 +176,9 @@ struct PhoneCalls: View {
 }
 struct RoomPage: UIViewRepresentable {
   let route: CallDestination
+  @Binding var minimized: Bool
   let exit: () -> Void
-  func makeCoordinator() -> Coordinator { Coordinator(route: route, exit: exit) }
+  func makeCoordinator() -> Coordinator { Coordinator(route: route, minimize: { minimized = true }, exit: exit) }
   func makeUIView(context: Context) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.allowsInlineMediaPlayback = true
@@ -194,7 +199,14 @@ struct RoomPage: UIViewRepresentable {
     }
     return view
   }
-  func updateUIView(_ uiView: WKWebView, context: Context) {}
+  func updateUIView(_ uiView: WKWebView, context: Context) {
+    if context.coordinator.hidden != minimized {
+      context.coordinator.hidden = minimized
+      uiView.isUserInteractionEnabled = !minimized
+      uiView.accessibilityElementsHidden = minimized
+      uiView.evaluateJavaScript(minimized ? "window.collapseCall?.()" : "window.resumeCall?.()")
+    }
+  }
   static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
     coordinator.close()
     webView.configuration.userContentController.removeScriptMessageHandler(forName: "corona")
@@ -205,11 +217,14 @@ struct RoomPage: UIViewRepresentable {
   final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     let route: CallDestination
     let exit: () -> Void
+    let minimize: () -> Void
+    var hidden = false
     var leave: [String: Any]?
     private var display: CallDisplay?
     var ended = false
-    init(route: CallDestination, exit: @escaping () -> Void) {
+    init(route: CallDestination, minimize: @escaping () -> Void, exit: @escaping () -> Void) {
       self.route = route
+      self.minimize = minimize
       self.exit = exit
     }
     func webView(
@@ -243,7 +258,26 @@ struct RoomPage: UIViewRepresentable {
         decisionHandler(.deny)
         return
       }
-      decisionHandler(.prompt)
+      // Only the bundled top frame can ask. Let the OS obtain consent for
+      // each device instead of a second permission prompt for a synthetic host.
+      let kinds: [AVMediaType]
+      switch type {
+      case .microphone: kinds = [.audio]
+      case .camera: kinds = [.video]
+      case .cameraAndMicrophone: kinds = [.audio, .video]
+      @unknown default:
+        decisionHandler(.deny)
+        return
+      }
+      Task { @MainActor [weak self] in
+        for kind in kinds {
+          guard self?.ended == false, await AVCaptureDevice.requestAccess(for: kind) else {
+            decisionHandler(.deny)
+            return
+          }
+        }
+        decisionHandler(self?.ended == false ? .grant : .deny)
+      }
     }
     // WebKit can throttle timers while a call is audible in the background.
     // The native session renews only an existing peer. It never rejoins for the user.
@@ -383,6 +417,12 @@ struct RoomPage: UIViewRepresentable {
       if action == "close" {
         close()
         exit()
+        return
+      }
+      if action == "minimize" {
+        if leave != nil { minimize() }
+        view.callAsyncJavaScript(
+          "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
         return
       }
       if action == "screenStart" || action == "screenStop" {

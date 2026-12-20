@@ -46,6 +46,8 @@ function ready(name, mode = '', invite = '', canShare = false) {
   instance = coronaRoom(document.querySelector('.rtc'), {
     name,
     native: true,
+    systemEcho: !!window.webkit?.messageHandlers?.corona,
+    minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
     screenSource: nativeDisplay,
     audioDevices: (selected, gain) => bridge({ action: 'audioDevices', selected, gain }),
@@ -53,7 +55,11 @@ function ready(name, mode = '', invite = '', canShare = false) {
   });
 }
 window.endCall = () => instance?.leave();
-window.resumeCall = () => instance?.resume();
+window.resumeCall = () => {
+  instance?.collapse(false);
+  instance?.resume();
+};
+window.collapseCall = () => instance?.collapse(true);
 function fitRoom() {
   const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
   if (!height) return;

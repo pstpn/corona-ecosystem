@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
@@ -69,19 +71,62 @@ class MainActivity : ComponentActivity() {
                             )
                             TextButton(onClick = hub::logout) { Text(localCopy("Sign out")) }
                         }
-                    } else if (hub.callTarget != null) CallSurface(hub, hub.callTarget!!)
-                    else {
-                        val tone = hub.tab.accent
-                        MaterialTheme(
-                            colorScheme =
-                                scheme.copy(
-                                    primary = tone,
-                                    secondary = tone,
-                                    secondaryContainer = tone.copy(alpha = .16f),
-                                    onSecondaryContainer = tone,
-                                )
-                        ) {
-                            Workspace(hub)
+                    } else if (!hub.spacesReady && hub.callTarget == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Pearl)
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
+                            if (hub.callTarget == null || hub.minimized) {
+                                Column {
+                                    if (hub.minimized)
+                                        TextButton(
+                                            onClick = { hub.minimized = false },
+                                            modifier =
+                                                Modifier.fillMaxWidth()
+                                                    .statusBarsPadding()
+                                                    .heightIn(min = 48.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.Phone, null, tint = Jade)
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(localCopy("Return to call"), color = Jade)
+                                        }
+                                    Box(Modifier.weight(1f)) {
+                                        val tone = hub.tab.accent
+                                        MaterialTheme(
+                                            colorScheme =
+                                                scheme.copy(
+                                                    primary = tone,
+                                                    secondary = tone,
+                                                    secondaryContainer = tone.copy(alpha = .16f),
+                                                    onSecondaryContainer = tone,
+                                                )
+                                        ) {
+                                            Workspace(hub)
+                                        }
+                                    }
+                                }
+                            }
+                            hub.callTarget?.let { route ->
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .then(
+                                            if (hub.minimized) Modifier.clearAndSetSemantics {}
+                                            else Modifier
+                                        )
+                                        .layout { measurable, constraints ->
+                                            val content = measurable.measure(constraints)
+                                            layout(content.width, content.height) {
+                                                content.place(
+                                                    if (hub.minimized) content.width else 0,
+                                                    0,
+                                                )
+                                            }
+                                        }
+                                ) {
+                                    CallSurface(hub, route)
+                                }
+                            }
                         }
                     }
                 }

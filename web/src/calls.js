@@ -310,7 +310,7 @@ const callActions = {
     const item = missedCalls[index];
     if (!item) return;
     if (S.sid !== item.space) await go('calls', item.space, item.room);
-    if (S.sid === item.space) openCall(item.room);
+    if (S.sid === item.space) openCall(item.room, 'audio');
   },
   'event-call': (id) => openCall(id),
   audio: () => openCall(0, 'audio'),
@@ -321,7 +321,7 @@ const callActions = {
       await loadIdentity();
       await go('calls', active.space, id);
     }
-    openCall(id);
+    if (active && S.sid === active.space) openCall(id, 'audio');
   },
   'call-ignore': (id) => {
     const found = activeCalls.find((a) => a.room === id);

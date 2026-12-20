@@ -232,7 +232,6 @@ async function waitForMedia(page, count, video) {
     await click(a, 'camera');
     await a.waitForSelector('.rtc-tile.rtc-visible');
     await b.waitForSelector('.live-row');
-    await b.click('.live-row');
     // Simulate a denied mobile permission, followed by a device that can
     // only satisfy the browser's default audio constraints.
     await b.evaluate(() => {
@@ -247,7 +246,7 @@ async function waitForMedia(page, count, video) {
         return original(constraints);
       };
     });
-    await click(b, 'audio');
+    await b.click('.live-row');
     await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
     assert.equal(await b.evaluate(() => window.attempts.length), 1);
     await click(b, 'audio');
@@ -403,8 +402,7 @@ async function waitForMedia(page, count, video) {
     assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
     console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
     assert.equal(await a.evaluate(() => window.testCapture.getTracks()[0].readyState), 'ended');
-    await c.click('.live-row');
-    await click(c, 'listen');
+    await c.click('[data-action=listen]');
     await waitForMedia(c, 2, false);
     await a.waitForSelector('.rtc-stage[data-total="3"]');
     await shot(a, 'call-grid');
@@ -489,7 +487,7 @@ async function waitForMedia(page, count, video) {
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) {
         await p.click('.live-row');
-        await click(p, 'audio');
+        await p.waitForSelector('[data-rtc=leave]:visible');
       }
       for (const p of pages) {
         await p.waitForFunction(
@@ -620,13 +618,15 @@ async function waitForMedia(page, count, video) {
       await b.waitForSelector('.rtc-tile.rtc-visible');
       await second.goto(origin + '/calls?space=1');
       await second.click('.live-row');
-      await click(second, 'audio');
+      await second.waitForSelector('[data-rtc=leave]:visible');
       await click(second, 'camera');
       for (const device of [b, second]) {
         await device.waitForSelector('.rtc-stage[data-total="2"]');
         await device.locator('.rtc-label b').getByText('Your other device').waitFor();
         await device.waitForFunction(() =>
-          [...document.querySelectorAll('.rtc-visible video')].some((el) => !el.muted && el.videoWidth > 0)
+          [...document.querySelectorAll('.rtc-visible[data-local="false"] video')].some(
+            (el) => el.muted && el.videoWidth > 0
+          )
         );
       }
       await click(second, 'leave');

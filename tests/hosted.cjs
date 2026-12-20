@@ -213,11 +213,10 @@ async function conference([a, b, c]) {
   await action(a, 'audio');
   await a.click('[data-rtc=camera]');
   await b.click('.live-row');
-  await b.click('[data-rtc=audio]');
+  await b.waitForSelector('[data-rtc=leave]:visible');
   await b.click('[data-rtc=camera]');
   for (const p of [a, b]) await p.click('[data-rtc=display]');
-  await c.click('.live-row');
-  await c.click('[data-rtc=listen]');
+  await c.click('[data-action=listen]');
   await c.waitForFunction(
     async () => {
       let decoded = 0;

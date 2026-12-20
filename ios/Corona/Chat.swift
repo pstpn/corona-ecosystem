@@ -80,7 +80,7 @@ private struct MessageHistory: View {
       GeometryReader { viewport in
         let latest = h.messages.last?.id ?? 0
         let active =
-          phase == .active && h.tab == 1 && h.call == nil && h.sheet == nil && !h.find && !h.switching
+          phase == .active && h.tab == 1 && (h.call == nil || h.minimized) && h.sheet == nil && !h.find && !h.switching
           && h.locate == nil && h.historyEnd == nil && h.online
         // The composer owns a separate row. Compare both edges in the clipped
         // viewport, including while search and the keyboard are dismissing.

@@ -135,7 +135,21 @@ test('one continuous in-app ringtone stops on answer, including a late download'
     signal;
   const wav = fs.readFileSync('web/assets/tones/dialogue.wav');
   assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
-  assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 4.48);
+  assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 4.1);
+  // Both channels must wrap without a click or an abrupt loudness step.
+  const stride = wav.readUInt16LE(32);
+  assert.equal(stride, 4);
+  for (const start of [44, 46]) {
+    const last = wav.length - stride + start - 44;
+    assert(Math.abs(wav.readInt16LE(last) - wav.readInt16LE(start)) < 100);
+    const energy = (offset) => {
+      let sum = 0;
+      for (let f = 0; f < 1200; f++) sum += wav.readInt16LE(offset + f * stride) ** 2;
+      return sum;
+    };
+    const difference = 10 * Math.log10(energy(start) / energy(last - 1199 * stride));
+    assert(Math.abs(difference) < 1.5);
+  }
   context.AudioContext = context.window.AudioContext = class {
     resume() {
       return Promise.resolve();

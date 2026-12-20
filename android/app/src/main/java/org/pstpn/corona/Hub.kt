@@ -32,7 +32,19 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     var missed by mutableStateOf(listOf<Obj>())
     private var rosterRevision = 0
-    var callTarget by mutableStateOf<CallTarget?>(null)
+    var spacesReady by mutableStateOf(false)
+        private set
+
+    var minimized by mutableStateOf(false)
+    private var currentCall by mutableStateOf<CallTarget?>(null)
+    var callTarget: CallTarget?
+        get() = currentCall
+        set(value) {
+            // A second tap restores the current call without replacing its WebView.
+            if (value == null || currentCall == null) currentCall = value
+            minimized = false
+        }
+
     var searching by mutableStateOf(false)
     var me by mutableStateOf(Obj())
     var spaces by mutableStateOf(listOf<Obj>())
@@ -153,6 +165,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         stop()
         revision++
         pendingSpace = null
+        spacesReady = false
         history.clear()
         lastRead.clear()
         rosterRevision++
@@ -279,6 +292,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         val id = pendingSpace ?: space.id.takeIf { it != 0L } ?: local.getLong(key, 0)
         val new = spaces.firstOrNull { it.id == id } ?: spaces.firstOrNull()
         if (new == null) {
+            spacesReady = true
             callTarget = null
             calls = emptyList()
             missed = emptyList()
@@ -296,8 +310,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (new.id != space.id) screen = ""
         pendingSpace = null
         snapshot = update
+        spacesReady = true
         lastGroupSync = android.os.SystemClock.elapsedRealtime()
-        if (paused) callTarget = null
+        if (paused && callTarget?.path?.startsWith("$path/") == true) callTarget = null
         local.edit { putLong(key, new.id) }
         if (rooms.none { it.id == rid }) {
             val remembered = local.getLong("$key/room/" + new.id, 0)

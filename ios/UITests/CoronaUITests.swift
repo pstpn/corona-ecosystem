@@ -157,6 +157,7 @@ final class CoronaUITests: XCTestCase {
     }
     XCTAssertTrue(control("Звук").waitForExistence(timeout: 6))
     XCTAssertTrue(app.staticTexts["Микрофон выключен"].waitForExistence(timeout: 5))
+    XCTAssertFalse(control("Подавление эха").exists)
     capture("Audio-ru")
     control("Камера").tap()
     XCTAssertTrue(control("Экономия трафика").waitForExistence(timeout: 4))
@@ -164,8 +165,20 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
     control("Закрыть").tap()
     XCTAssertTrue(control("Включить камеру").exists)
+    XCTAssertTrue(control("Пригласить в звонок").exists)
+    control("Свернуть звонок").tap()
+    let resume = app.buttons["К звонку"].firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    app.tabBars.buttons["Чат"].tap()
+    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
+    capture("Minimized")
+    XCTAssertTrue(resume.isHittable)
+    resume.tap()
+    XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(leave.waitForExistence(timeout: 6))
+    XCTAssertTrue(control("Включить микрофон").exists)
     leave.tap()
-    XCTAssertTrue(listen.waitForExistence(timeout: 6))
+    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
   }
 
   @MainActor func testPhotoOpensInChatAndDrive() throws {

@@ -32,7 +32,7 @@ data class CallTarget(
     val path: String,
     val name: String,
     val service: Service,
-    val mode: String = "",
+    val mode: String = "audio",
     val invite: String = "",
 )
 
@@ -168,6 +168,10 @@ private class Signals(val hub: Hub, val route: CallTarget) {
         view?.evaluateJavascript("window.resumeCall?.()", null)
     }
 
+    fun back() {
+        if (leave == null) finish() else hub.minimized = true
+    }
+
     private fun finish() {
         close()
         if (hub.callTarget === route) hub.callTarget = null
@@ -239,6 +243,7 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                     "hand",
                     "route",
                     "audioDevices",
+                    "minimize",
                 )
         )
             return
@@ -246,6 +251,11 @@ private class Signals(val hub: Hub, val route: CallTarget) {
             if (ended.get()) return@launch
             if (action == "close") {
                 finish()
+                return@launch
+            }
+            if (action == "minimize") {
+                if (leave != null && hub.callTarget === route) hub.minimized = true
+                view?.evaluateJavascript("complete($id,{data:true})", null)
                 return@launch
             }
             if (action == "poll") lastPoll = SystemClock.elapsedRealtime()
@@ -330,7 +340,11 @@ fun CallSurface(hub: Hub, d: CallTarget) {
             permission?.let { authorize(ctx, it, null) }
             permission = null
         }
-    BackHandler { hub.callTarget = null }
+    BackHandler(enabled = !hub.minimized) { bridge.back() }
+    LaunchedEffect(hub.minimized) {
+        if (hub.minimized) bridge.view?.evaluateJavascript("window.collapseCall?.()", null)
+        else bridge.resume()
+    }
     LifecycleResumeEffect(bridge) {
         bridge.resume()
         onPauseOrDispose {}

@@ -1,5 +1,5 @@
 // An independent desktop guest signs in through a loopback-only Nearby bridge.
-// The host publishes a synthetic stream. Guests never request capture devices.
+// The host publishes a synthetic stream. The guest denies capture and can listen.
 const browsers = require('playwright');
 const { spawn } = require('node:child_process'),
   { once } = require('node:events');
@@ -103,6 +103,9 @@ const post = async (p, url, data = {}) => {
     assert.equal((await spec.json()).openapi, '3.1.0');
     await b.addInitScript(() => {
       window.sessions = [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('Denied', 'NotAllowedError');
+      };
       if (!window.RTCPeerConnection) return;
       const native = window.RTCPeerConnection;
       window.RTCPeerConnection = class extends native {
@@ -172,6 +175,7 @@ const post = async (p, url, data = {}) => {
     const stable = await join.evaluate((el) => el.isConnected);
     await b.mouse.up();
     assert(stable, 'The camera update replaced a pressed Join button');
+    await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
     await b.click('[data-rtc=listen]');
     await b.waitForSelector('.rtc-state.is-online', { timeout: 22000 });
     let inbound = [];

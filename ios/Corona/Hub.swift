@@ -20,7 +20,11 @@ import SwiftUI
   @Published var messages: [Post] = []
   @Published var calls: [LiveRoom] = []
   @Published var serverRings: Bool?
-  @Published var call: CallDestination?
+  @Published var call: CallDestination? {
+    didSet { if call == nil { minimized = false } }
+  }
+  @Published var minimized = false
+  @Published private(set) var resolvedSpaces = false
   @Published var incoming: LiveRoom?
   @Published var missed: [MissedCall] = []
   @Published var switching = false
@@ -124,6 +128,7 @@ import SwiftUI
   }
 
   func forget() {
+    resolvedSpaces = false
     thumbnails.clear()
     photo = nil
     alerts?.reset()
@@ -166,16 +171,23 @@ import SwiftUI
     if let selected { pendingSpace = selected }
     revision += 1
     let ticket = revision
+    // On cold launch request the last space alongside the membership list.
+    // Never publish that result until the list and the session still match.
+    let preferred = pendingSpace ?? group?.space.id ?? UserDefaults.standard.integer(forKey: key)
+    let client = api
+    let restoring = group == nil && preferred > 0 && !resolvedSpaces
+    async let previous: SpaceContents? =
+      restoring ? client.fetch("/spaces/\(preferred)") : nil
     // The picker already has the list. Fetch just the selected space, whose
     // endpoint performs a fresh membership check before returning any data.
     let quickSwitch = fromPicker && groups.contains { $0.id == selected }
     if !quickSwitch {
       let result: Me = try await api.fetch("/me")
-      guard revision == ticket, session != nil else { return }
+      guard revision == ticket, session?.token == client.token else { return }
       groups = result.spaces
     }
-    let preferred = pendingSpace ?? group?.space.id ?? UserDefaults.standard.integer(forKey: key)
     guard let target = groups.first(where: { $0.id == preferred }) ?? groups.first else {
+      resolvedSpaces = true
       pendingSpace = nil
       group = nil
       photo = nil
@@ -194,12 +206,16 @@ import SwiftUI
     }
     let snapshot: SpaceContents
     do {
-      snapshot = try await api.fetch("/spaces/\(target.id)")
+      if restoring && target.id == preferred, let saved = try await previous {
+        snapshot = saved
+      } else {
+        snapshot = try await client.fetch("/spaces/\(target.id)")
+      }
     } catch {
       if revision == ticket { pendingSpace = nil }
       throw error
     }
-    guard revision == ticket else { return }
+    guard revision == ticket, session?.token == client.token else { return }
     pendingSpace = nil
     if group?.space.id != target.id {
       thumbnails.clear()
@@ -211,6 +227,7 @@ import SwiftUI
       sheet = nil
     }
     group = snapshot
+    resolvedSpaces = true
     lastGroupSync = Date()
     if paused && call?.endpoint.hasPrefix(base + "/") == true { call = nil }
     UserDefaults.standard.set(target.id, forKey: key)
