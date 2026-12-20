@@ -7,16 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0119DE32811EF37C22463650 /* SpacePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6173A175796ED6170EDB2F /* SpacePicker.swift */; };
 		063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0231DE14A3DEC2186873B232 /* Conversations.swift */; };
 		0A5CFB3B8BE0FBB3D5353C82 /* Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1351CC2F197233B0273647E2 /* Tools.swift */; };
 		121DE2E93632D78E2C05C26E /* CoronaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */; };
 		1B3BC6D9D29D4A47465008CE /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = B092BBCFBB8EB51446966AE0 /* Service.swift */; };
+		23F109DD971F870F9C903CE9 /* CallInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 611E753FB0D683763F6BD1BE /* CallInbox.swift */; };
 		36A3D3556F83972B930FA109 /* call.html in Resources */ = {isa = PBXBuildFile; fileRef = 3CC938B6098D9A299635874F /* call.html */; };
 		41388DE94E218E22C6018425 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */; };
 		4720D904A2DB6DF2ACEB7A22 /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 776D365B039621F6BF81717C /* SignIn.swift */; };
 		4A2304753D79CA9E0F313D96 /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 996A61CB370CFDC34DFFA2C6 /* Scanner.swift */; };
 		4EC65CECF6A1C4A9182C33D4 /* Hub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A8AFA1C77009BE1665D75C0 /* Hub.swift */; };
 		5035CB206B165F7409510C84 /* Panel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83463DEA45B67D3840C9DC8B /* Panel.swift */; };
+		5C742BDD01DE0D63A30FB99D /* PhoneAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DEAF3F0AE67D26B771D99C1 /* PhoneAlerts.swift */; };
 		9CB11BDC5EDD0AAD7012C694 /* PhoneInviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */; };
 		A4EC76ED61B37C7BB92E0359 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 2712021803AF58101466A33E /* Localizable.strings */; };
 		B482945A77B34607D393DF29 /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9615FD05954D762CD3087A03 /* Chat.swift */; };
@@ -45,17 +48,20 @@
 		36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoronaApp.swift; sourceTree = "<group>"; };
 		3A8AFA1C77009BE1665D75C0 /* Hub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hub.swift; sourceTree = "<group>"; };
 		3CC938B6098D9A299635874F /* call.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = call.html; sourceTree = "<group>"; };
+		611E753FB0D683763F6BD1BE /* CallInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallInbox.swift; sourceTree = "<group>"; };
 		6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneInviteTests.swift; sourceTree = "<group>"; };
 		6D26B0D39827A950BE561E24 /* CoronaUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoronaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		776D365B039621F6BF81717C /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
 		793CE47C6EB982DFC4298994 /* Corona.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Corona.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7BF545E9A2D9993B2CEE670B /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
+		7DEAF3F0AE67D26B771D99C1 /* PhoneAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAlerts.swift; sourceTree = "<group>"; };
 		7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoronaUITests.swift; sourceTree = "<group>"; };
 		83463DEA45B67D3840C9DC8B /* Panel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel.swift; sourceTree = "<group>"; };
 		8880B990E27A13296E7A1F5C /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		9615FD05954D762CD3087A03 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
 		996A61CB370CFDC34DFFA2C6 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		B092BBCFBB8EB51446966AE0 /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
+		EF6173A175796ED6170EDB2F /* SpacePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpacePicker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -64,6 +70,7 @@
 			children = (
 				0949A25A0A9E85EFF2C39AB1 /* Assets.xcassets */,
 				3CC938B6098D9A299635874F /* call.html */,
+				611E753FB0D683763F6BD1BE /* CallInbox.swift */,
 				9615FD05954D762CD3087A03 /* Chat.swift */,
 				0231DE14A3DEC2186873B232 /* Conversations.swift */,
 				36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */,
@@ -72,10 +79,12 @@
 				2712021803AF58101466A33E /* Localizable.strings */,
 				7BF545E9A2D9993B2CEE670B /* MessageComposer.swift */,
 				83463DEA45B67D3840C9DC8B /* Panel.swift */,
+				7DEAF3F0AE67D26B771D99C1 /* PhoneAlerts.swift */,
 				996A61CB370CFDC34DFFA2C6 /* Scanner.swift */,
 				8880B990E27A13296E7A1F5C /* Search.swift */,
 				B092BBCFBB8EB51446966AE0 /* Service.swift */,
 				776D365B039621F6BF81717C /* SignIn.swift */,
+				EF6173A175796ED6170EDB2F /* SpacePicker.swift */,
 				1351CC2F197233B0273647E2 /* Tools.swift */,
 			);
 			path = Corona;
@@ -213,6 +222,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				23F109DD971F870F9C903CE9 /* CallInbox.swift in Sources */,
 				B482945A77B34607D393DF29 /* Chat.swift in Sources */,
 				063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */,
 				C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */,
@@ -220,10 +230,12 @@
 				4EC65CECF6A1C4A9182C33D4 /* Hub.swift in Sources */,
 				E15B6A59CF4DE85BB2ABB230 /* MessageComposer.swift in Sources */,
 				5035CB206B165F7409510C84 /* Panel.swift in Sources */,
+				5C742BDD01DE0D63A30FB99D /* PhoneAlerts.swift in Sources */,
 				4A2304753D79CA9E0F313D96 /* Scanner.swift in Sources */,
 				DFA217E5B1DF456387EB5124 /* Search.swift in Sources */,
 				1B3BC6D9D29D4A47465008CE /* Service.swift in Sources */,
 				4720D904A2DB6DF2ACEB7A22 /* SignIn.swift in Sources */,
+				0119DE32811EF37C22463650 /* SpacePicker.swift in Sources */,
 				0A5CFB3B8BE0FBB3D5353C82 /* Tools.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

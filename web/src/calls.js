@@ -5,6 +5,7 @@ let liveRoom = null,
   openChannel = 0,
   liveSpace = 0,
   activeCalls = [],
+  missedCalls = [],
   ignoreCalls = new Set(),
   callsVersion = 0;
 function roomName(r) {
@@ -20,10 +21,14 @@ function callsScreen() {
       ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
      </select></label>
      <div class="inline">${button('audio', tr('Audio call'), 'calls', 'primary')}${button('video', tr('Video call'), 'video')}</div>
+     <div class="call-options">
+       <button type="button" data-action="listen" class="call-check">${tr('Listen only')}</button>
+       <button type="button" data-action="call-check" class="call-check">${tr('Check camera and mic')}</button>
+     </div>
     </div>
    </div>
    <div class="calls-body">
-    <section><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div></section>
+    <section><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div><div id="missed-list"></div></section>
     <section><div class="section-title"><h2>${tr('Upcoming')}</h2>${tool('new-event', tr('Plan an event'), 'plus')}</div>
       ${
         S.events
@@ -124,12 +129,32 @@ async function refreshCalls() {
   const result = await api('/calls');
   if (space !== S.sid || seq !== callsVersion) return;
   activeCalls = result.calls;
+  missedCalls = result.missed || [];
+  presentIncoming(activeCalls, result.now || Date.now());
   displayCalls();
 }
 function displayCalls() {
   const list = $('#call-list'),
     bar = $('#callbar');
   const show = activeCalls;
+  const missed = $('#missed-list');
+  if (missed) {
+    missed.innerHTML = missedCalls.length
+      ? `<h3>${tr('Missed calls')}</h3>` +
+        missedCalls
+          .map(
+            (item, i) => `
+      <div class="missed-row">
+        <button type="button" class="live-row" data-action="call-back" data-id="${i}">
+          ${icon('calls', 18)}
+          <span class="grow trim"><b>${esc(item.name)}</b><small class="trim">${esc(item.label)} · ${clock(item.at)}</small></span>
+          <strong>${tr('Call back')}</strong>
+        </button>${tool('missed-dismiss', tr('Dismiss call'), 'close', i)}
+      </div>`
+          )
+          .join('')
+      : '';
+  }
   if (list) {
     list.innerHTML = show.length
       ? show
@@ -144,7 +169,9 @@ function displayCalls() {
   const badge = $('[data-nav="calls"]');
   if (badge) badge.classList.toggle('on-air', show.length > 0);
   if (!bar) return;
-  const call = show.find((a) => !ignoreCalls.has(a.id) && !a.peers.some((p) => p.user === S.user.id));
+  const call = show.find(
+    (a) => !a.incoming && !ignoreCalls.has(a.id) && !a.peers.some((p) => p.user === S.user.id)
+  );
   if (!call || liveRoom || S.app === 'calls') {
     bar.hidden = true;
     return;
@@ -153,7 +180,7 @@ function displayCalls() {
   bar.hidden = false;
   bar.innerHTML = `${icon('calls', 17)}<span class="trim">${esc(call.peers[0]?.name)} · ${esc(current)}</span>${button('call-join', tr('Join'), '', 'quiet', call.room)}${tool('call-ignore', tr('Dismiss call'), 'close', call.room)}`;
 }
-function openCall(id, mode) {
+function openCall(id, mode, invite = '') {
   if (liveWindow) {
     liveWindow.showModal();
     $('#return-call')?.remove();
@@ -165,6 +192,7 @@ function openCall(id, mode) {
   }
   const r = S.rooms.find((v) => v.id === (id || Number($('#target-room')?.value) || S.rid));
   if (!r) return;
+  clearCallAlerts();
   closeModal();
   openChannel = r.id;
   liveSpace = S.sid;
@@ -220,6 +248,7 @@ function openCall(id, mode) {
   };
   liveRoom = coronaRoom($('.rtc', liveWindow), {
     name: roomName(r),
+    invite,
     request,
     minimize,
     onLeave: (body) => {
@@ -241,11 +270,29 @@ function openCall(id, mode) {
     },
   });
   displayCalls();
-  if (mode) liveRoom.join(mode);
+  if (mode === 'check') liveWindow.querySelector('[data-rtc=preview]').click();
+  else if (mode) liveRoom.join(mode);
 }
 const callActions = {
+  'call-check': () => openCall(0, 'check'),
+  'missed-dismiss': async (index) => {
+    const item = missedCalls[index];
+    if (!item) return;
+    await post('/spaces/' + item.space + '/rooms/' + item.room + '/call', {
+      action: 'dismiss',
+      invite: item.id,
+    });
+    await refreshCalls();
+  },
+  'call-back': async (index) => {
+    const item = missedCalls[index];
+    if (!item) return;
+    if (S.sid !== item.space) await go('calls', item.space, item.room);
+    if (S.sid === item.space) openCall(item.room);
+  },
   'event-call': (id) => openCall(id),
   audio: () => openCall(0, 'audio'),
+  listen: () => openCall(0, 'listen'),
   video: () => openCall(0, 'video'),
   'call-join': async (id) => {
     const active = activeCalls.find((a) => a.room === id);

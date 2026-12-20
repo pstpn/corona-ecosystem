@@ -71,6 +71,7 @@ struct Panel: View {
   @ViewBuilder var content: some View {
     switch route {
     case .account:
+      AlertSettings()
       Section(localCopy("Server")) {
         Text(h.api.endpoint).textSelection(.enabled)
         Text("@" + (h.person?.handle ?? ""))

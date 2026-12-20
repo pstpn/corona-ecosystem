@@ -75,31 +75,10 @@ struct Spaces: View {
     }.background(Color.coal)
       .refreshable { do { try await h.reload() } catch { h.report(error) } }
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }.disabled(
-            h.group == nil)
-        }
-        ToolbarItem(placement: .principal) { Brand().fixedSize() }
+        ToolbarItem(placement: .topBarLeading) { SpaceButton() }
         ToolbarItemGroup(placement: .topBarTrailing) {
-          Menu {
-            ForEach(h.groups) { g in
-              Button {
-                guard g.id != h.group?.space.id else { return }
-                h.run { try await h.reload(g.id) }
-              } label: {
-                if g.id == h.group?.space.id {
-                  Label(g.name, systemImage: "checkmark")
-                } else {
-                  Text(g.name + (g.unread > 0 ? " (\(g.unread))" : ""))
-                }
-              }
-            }
-            Divider()
-            Button(localCopy("Create space"), systemImage: "plus") { h.sheet = .space }
-            Button(localCopy("Join space"), systemImage: "link") { h.sheet = .join }
-          } label: {
-            Label(localCopy("Switch space"), systemImage: "arrow.triangle.swap")
-          }
+          Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }
+            .disabled(h.group == nil)
           Button {
             h.sheet = .account
           } label: {
@@ -221,8 +200,11 @@ struct Drive: View {
     }.background(Color.coal).navigationTitle(localCopy("Drive"))
       .scrollDismissesKeyboard(.interactively)
       .toolbar {
-        Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
-          h.group == nil || h.busy)
+        ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload).disabled(
+            h.group == nil || h.busy)
+        }
       }
       .refreshable { try? await h.reload() }
       .confirmationDialog(
@@ -327,7 +309,10 @@ struct Events: View {
       }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
     }.background(Color.coal).navigationTitle(localCopy("Events"))
       .toolbar {
-        Button(localCopy("Plan event"), systemImage: "plus") { h.sheet = .plan }.disabled(h.group == nil)
+        ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(localCopy("Plan event"), systemImage: "plus") { h.sheet = .plan }.disabled(h.group == nil)
+        }
       }
       .refreshable { try? await h.reload() }
   }

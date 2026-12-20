@@ -6,7 +6,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -126,38 +125,58 @@ private fun WorkspaceHeader(hub: Hub) {
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).heightIn(min = 60.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when (tab) {
-            Destination.Spaces -> Brand()
-            Destination.Chat ->
-                TextButton(
-                    onClick = { hub.panel("rooms") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (hub.space.id == 0L) {
+            Brand()
+            Spacer(Modifier.weight(1f))
+        } else {
+            if (tab == Destination.Spaces) {
+                Brand()
+                Spacer(Modifier.width(10.dp))
+            }
+            TextButton(
+                onClick = { hub.panel("spaces") },
+                modifier =
+                    Modifier.weight(1f).semantics {
+                        contentDescription = localCopy("Switch space")
+                    },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val chat = tab == Destination.Chat && !hub.direct
+                    val showSpace =
+                        tab == Destination.Spaces || tab == Destination.Chat && hub.direct
+                    Column(Modifier.weight(1f, fill = false)) {
                         Text(
-                            if (hub.direct) hub.space.name
-                            else "# " + (hub.room?.name ?: tab.title),
-                            modifier = Modifier.weight(1f, fill = false),
+                            when {
+                                showSpace -> hub.space.name
+                                chat -> "# " + (hub.room?.name ?: tab.title)
+                                else -> tab.title
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 18.sp,
+                            color = Snow,
+                            fontSize = if (showSpace) 16.sp else 20.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        Icon(Icons.Outlined.ArrowDropDown, null)
+                        if (!showSpace)
+                            Text(
+                                hub.space.name,
+                                color = Quiet,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                     }
+                    Icon(Icons.Outlined.ArrowDropDown, null)
                 }
-            else -> Text(tab.title, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        if (tab != Destination.Chat) Spacer(Modifier.weight(1f))
         if (hub.space.id != 0L && (tab == Destination.Spaces || tab == Destination.Chat)) {
             IconButton(onClick = { hub.searching = true }) {
                 Icon(Icons.Outlined.Search, localCopy("Search this space"))
             }
         }
         if (tab == Destination.Spaces) {
-            IconButton(onClick = { hub.panel("spaces") }) {
-                Icon(Icons.AutoMirrored.Outlined.List, localCopy("Switch space"))
-            }
             IconButton(onClick = { hub.panel("account") }) {
                 Box(Modifier.semantics { contentDescription = localCopy("Account") }) {
                     Face(hub.me.name, hub.me.id)

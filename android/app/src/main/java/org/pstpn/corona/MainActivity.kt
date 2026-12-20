@@ -1,5 +1,6 @@
 package org.pstpn.corona
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.*
 import androidx.activity.compose.*
@@ -13,21 +14,35 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
+    private val session by viewModels<Hub>()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        session.alerts.tap(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) session.alerts.tap(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(0),
             navigationBarStyle = SystemBarStyle.dark(0),
         )
         setContent {
             MaterialTheme(colorScheme = scheme) {
-                val hub: Hub = viewModel()
+                val hub = session
+                var active by remember { mutableStateOf(false) }
                 LifecycleResumeEffect(hub) {
+                    active = true
+                    PhoneNotifications.foreground = true
                     hub.begin()
-                    onPauseOrDispose { hub.stop() }
+                    onPauseOrDispose {
+                        active = false
+                        PhoneNotifications.foreground = false
+                        hub.stop()
+                    }
                 }
                 Surface(Modifier.fillMaxSize(), color = Coal) {
                     if (hub.service == null) SignIn(hub)
@@ -69,6 +84,9 @@ class MainActivity : ComponentActivity() {
                             Workspace(hub)
                         }
                     }
+                }
+                if (active && hub.callTarget == null) {
+                    hub.alerts.incoming?.let { IncomingCall(hub, it) }
                 }
                 if (hub.problem.isNotEmpty()) {
                     AlertDialog(

@@ -32,7 +32,7 @@ const audioStats = async (page) =>
 async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
-  assert(seconds >= 3 && seconds <= 60);
+  assert(Number.isInteger(seconds) && seconds >= 3 && seconds <= 600);
   const counters = () =>
     viewer.evaluate(async () => {
       const streams = [];
@@ -61,8 +61,27 @@ async function measureShares(viewer, participants) {
     });
   await viewer.waitForTimeout(1400);
   const start = await counters();
-  await viewer.waitForTimeout(seconds * 1000);
-  const end = await counters();
+  // A start/end sample alone can hide a stalled or replaced stream. Long runs
+  // also cover idle timeouts and the two-minute regression reported on mobile.
+  let end = start;
+  let audio = await audioStats(viewer);
+  for (let elapsed = 0; elapsed < seconds; elapsed += 10) {
+    await viewer.waitForTimeout(Math.min(10, seconds - elapsed) * 1000);
+    const sample = await counters();
+    assert.equal(sample.length, 4);
+    for (const track of sample) {
+      const old = end.find((other) => other.id === track.id);
+      assert(old && track.frames > old.frames, track.role + ' stopped decoding');
+    }
+    const next = await audioStats(viewer);
+    assert.equal(next.length, participants - 1);
+    for (const [i, streams] of next.entries()) {
+      const bytes = (list) => list.find(([kind]) => kind === 'audio')?.[1] || 0;
+      assert(bytes(streams) > bytes(audio[i]), 'inbound audio stopped');
+    }
+    end = sample;
+    audio = next;
+  }
   assert.equal(end.length, 4);
   const rows = end.map((to) => {
     const from = start.find((ref) => ref.id === to.id);
@@ -492,7 +511,31 @@ async function waitForMedia(page, count, video) {
           { timeout: 20000 }
         );
       }
+      // The grid needs two smaller slides. Enlarging one must leave the
+      // other alone, without replacing the call or losing the camera strip.
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
       await measureShares(c, 6);
+      await c.locator('.rtc-screens .rtc-focus').first().click();
+      await c.waitForFunction(
+        () =>
+          document.querySelector('.rtc-featured video')?.videoHeight >= 720 &&
+          document.querySelector('.rtc-screens .rtc-tile:not(.rtc-featured) video')?.videoHeight <= 540,
+        null,
+        { timeout: 16000 }
+      );
+      await c.keyboard.press('Escape');
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
+      console.log('Selected screen restored 720p independently and returned to the grid');
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
       await Promise.all([a, b].map((p) => click(p, 'display')));

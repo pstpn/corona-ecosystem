@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The ordinary self-hosted build has no Google runtime dependencies.
+val withPush = providers.gradleProperty("coronaPush").orNull == "true"
+
 android {
     namespace = "org.pstpn.corona"
     compileSdk = 37
@@ -21,9 +24,19 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets.getByName("main") {
+        kotlin.directories.add(if (withPush) "src/push/kotlin" else "src/local/kotlin")
+        if (withPush) res.directories.add("src/push/res")
+    }
+    if (withPush) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant).manifest.srcFile("src/push/AndroidManifest.xml")
+        }
+    }
 }
 
 dependencies {
+    if (withPush) implementation("com.google.firebase:firebase-messaging:26.0.3")
     testImplementation("junit:junit:4.13.2")
 
     implementation("androidx.activity:activity-compose:1.13.0")

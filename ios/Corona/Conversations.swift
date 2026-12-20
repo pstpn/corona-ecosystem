@@ -15,24 +15,43 @@ struct LiveRoom: Decodable, Identifiable {
   let room, space: Int
   let label: String
   let peers: [Person]
+  let incoming: CallOffer?
 }
-struct Roster: Decodable { let calls: [LiveRoom] }
+struct Roster: Decodable {
+  let calls: [LiveRoom]
+  let missed: [MissedCall]?
+  let now: Double?
+}
 struct CallDestination: Identifiable {
   let id: Int
   let name: String
   let endpoint: String
   let transport: Service
   var mode: String = ""
+  var invite: String?
 }
 extension Hub {
   func getCalls() async {
-    guard group != nil else {
+    // A lock-screen answer can arrive before the first space finishes loading.
+    guard session != nil else {
       calls = []
       return
     }
-    let route = base
-    guard let roster: Roster = try? await api.fetch("/calls"), route == base else { return }
+    callRevision += 1
+    let revision = callRevision
+    let client = api
+    guard let roster: Roster = try? await client.fetch("/calls"), revision == callRevision,
+      session?.token == client.token
+    else { return }
     calls = roster.calls
+    missed = roster.missed ?? []
+    let now = roster.now ?? Date().timeIntervalSince1970 * 1000
+    let next = call == nil && alerts?.ringing != false ? calls.first(where: { ($0.incoming?.expires ?? 0) > now }) : nil
+    if incoming?.incoming?.id != next?.incoming?.id {
+      incoming = next
+      alerts?.ring(next, now: now)
+    }
+    alerts?.updateSystemCall(roster)
   }
   func openCall(_ room: Room, mode: String = "") {
     if paused {
@@ -40,6 +59,8 @@ extension Hub {
       return
     }
     let title = direct ? group?.space.name ?? room.name : "#" + room.name
+    incoming = nil
+    alerts?.silence()
     call = CallDestination(
       id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api, mode: mode)
   }
@@ -111,14 +132,15 @@ struct PhoneCalls: View {
               Text(localCopy("Listen only")).frame(maxWidth: .infinity, minHeight: 44)
             }.foregroundStyle(Color.quiet)
           }.disabled(h.paused)
+          Button(localCopy("Check camera and mic"), systemImage: "waveform") { h.openCall(room, mode: "check") }.font(
+            .subheadline
+          ).frame(minHeight: 44).disabled(h.paused)
           Divider()
           Text(localCopy("Live now")).font(.title2.weight(.semibold))
           if h.calls.isEmpty { Text(localCopy("No active calls")).foregroundStyle(Color.quiet) }
           ForEach(h.calls) { live in
             Button {
-              h.call = CallDestination(
-                id: live.room, name: live.label,
-                endpoint: "/spaces/\(live.space)/rooms/\(live.room)/call", transport: h.api)
+              h.selectCall(live)
             } label: {
               HStack {
                 VStack(alignment: .leading) {
@@ -131,12 +153,15 @@ struct PhoneCalls: View {
               }.frame(minHeight: 48)
             }
           }
+          RecentCalls()
           ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
         } else {
           Text(localCopy("Join a space to start calling.")).foregroundStyle(Color.quiet)
         }
       }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle(localCopy("Calls")).task { await h.getCalls() }.refreshable {
+    }.background(Color.coal).navigationTitle(localCopy("Calls")).toolbar {
+      ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+    }.task { await h.getCalls() }.refreshable {
       await h.getCalls()
     }
   }
@@ -194,7 +219,8 @@ struct RoomPage: UIViewRepresentable {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
       view.callAsyncJavaScript(
-        "ready(title, mode)", arguments: ["title": route.name, "mode": route.mode],
+        "ready(title, mode, invite)",
+        arguments: ["title": route.name, "mode": route.mode, "invite": route.invite ?? ""],
         in: nil, in: .page, completionHandler: nil
       )
     }
@@ -234,7 +260,9 @@ struct RoomPage: UIViewRepresentable {
         exit()
         return
       }
-      guard ["join", "signal", "media", "poll", "leave"].contains(action) else { return }
+      guard ["join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring"].contains(action) else {
+        return
+      }
       Task { [weak view] in
         var answer: [String: Any]
         do {
@@ -252,7 +280,9 @@ struct RoomPage: UIViewRepresentable {
           if action == "leave" { leave = nil }
           answer = ["data": payload]
         } catch {
-          answer = ["error": error.localizedDescription, "code": (error is AppIssue ? 410 : 0)]
+          let status =
+            (error as? AppIssue)?.status ?? ((error as? URLError)?.code == .userAuthenticationRequired ? 401 : 0)
+          answer = ["error": error.localizedDescription, "code": status]
         }
         guard !ended else { return }
         view?.callAsyncJavaScript(

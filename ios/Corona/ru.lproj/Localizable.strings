@@ -10,9 +10,13 @@
 "All members of this space can read the channel." = "Канал виден всей группе.";
 "All unused links for this space will stop working." = "Все неиспользованные ссылки для входа в группу перестанут работать.";
 "Allow Corona in System Settings → Privacy & Security → Local Network." = "Разрешите Corona доступ к локальной сети в разделе «Системные настройки → Конфиденциальность и безопасность → Локальная сеть».";
+"Allow notifications in Settings to continue." = "Разрешите уведомления в настройках устройства.";
 "Allow notifications in your browser settings first." = "Сначала разрешите уведомления в браузере.";
+"Already in the call or recently invited." = "Уже в звонке или недавно получил приглашение.";
 "Already joined? Sign in with your existing account. Otherwise, ask for a new invitation." = "Уже в группе? Войдите в свой аккаунт. Если ещё не вступили, попросите новое приглашение.";
 "Announce in #" = "Опубликовать в #";
+"Answer" = "Ответить";
+"Answer with video" = "Ответить с видео";
 "Anyone who joins can read this space’s history. Each link works once and expires in seven days." = "Новым участникам доступна история группы. Приглашение действует семь дней и только один раз.";
 "Anyone with this link can read the group calendar for one year." = "В течение года любой, у кого есть ссылка, сможет читать календарь группы.";
 "App only ·" = "Только приложение ·";
@@ -28,9 +32,11 @@
 "Back up…" = "Сделать копию…";
 "Backup saved." = "Резервная копия сохранена.";
 "Call" = "Позвонить";
+"Call back" = "Перезвонить";
 "Call channel" = "Канал звонка";
 "Call ended." = "Звонок завершён.";
 "Calls" = "Звонки";
+"Calls ring while Corona is open." = "Вызовы поступают, пока Corona открыта.";
 "Camera unavailable. Paste the connection code instead." = "Камера недоступна. Вставьте код подключения.";
 "Cancel" = "Отмена";
 "Cancel event" = "Отменить событие";
@@ -47,6 +53,7 @@
 "Channel name" = "Название канала";
 "Channels" = "Каналы";
 "Chat" = "Чат";
+"Check camera and mic" = "Проверить камеру и микрофон";
 "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically." = "Проверьте доступ к серверу. Для входа по Wi-Fi подключитесь к той же сети. Corona повторит попытку.";
 "Check the event title, place and description." = "Проверьте название, место и описание встречи.";
 "Check the fields and try again." = "Проверьте данные и попробуйте ещё раз.";
@@ -71,6 +78,7 @@
 "Choose an end after the start." = "Время окончания должно быть позже начала.";
 "Choose an invitation from Corona." = "Выберите приглашение Corona.";
 "Choose another handle." = "Этот логин занят.";
+"Choose another member." = "Выберите другого участника.";
 "Clear" = "Очистить";
 "Clear invitation" = "Удалить приглашение";
 "Close an old connection or restart Corona, then try again." = "Закройте одно из подключений или перезапустите Corona и попробуйте снова.";
@@ -98,6 +106,7 @@
 "Could not open a local window. Try again." = "Не удалось открыть группу в новом окне. Попробуйте ещё раз.";
 "Could not open this invitation." = "Не удалось открыть приглашение.";
 "Could not prepare the app." = "Не удалось подготовить приложение.";
+"Could not save notification settings. Try again." = "Не удалось сохранить настройки уведомлений. Попробуйте ещё раз.";
 "Could not save your session in Keychain." = "Не удалось сохранить сеанс в связке ключей.";
 "Couldn’t connect. Check Wi-Fi and try again." = "Не удалось подключиться. Проверьте Wi-Fi.";
 "Couldn’t forget this Mac. Try again." = "Не удалось забыть этот Mac. Повторите попытку.";
@@ -115,6 +124,7 @@
 "Create space" = "Создать группу";
 "Create the first account on the host computer." = "Создайте первый аккаунт на компьютере, где запущен сервер.";
 "Current" = "Текущий";
+"Decline" = "Отклонить";
 "Delete" = "Удалить";
 "Delete file" = "Удалить файл";
 "Delete message?" = "Удалить сообщение?";
@@ -126,6 +136,8 @@
 "Details" = "Подробности";
 "Device unavailable. Choose another way to join." = "Устройство недоступно. Выберите другой способ входа.";
 "Direct conversation" = "Личный чат";
+"Direct messages" = "Личные сообщения";
+"Dismiss call" = "Скрыть звонок";
 "Display name" = "Ваше имя";
 "Done" = "Готово";
 "Drive" = "Диск";
@@ -156,6 +168,7 @@
 "Export space" = "Скачать группу";
 "File" = "Файл";
 "Find a file" = "Найти файл";
+"Find a space or person" = "Найти группу или человека";
 "Finish the call to change language." = "Завершите звонок, чтобы сменить язык.";
 "Forget" = "Забыть";
 "Forget server" = "Забыть сервер";
@@ -170,12 +183,15 @@
 "Hide keyboard" = "Скрыть клавиатуру";
 "I already have an account" = "Уже есть аккаунт";
 "In GitHub, add a webhook with these values and application/json." = "Добавьте вебхук в GitHub. Выберите формат application/json и вставьте эти данные.";
+"Incoming call" = "Входящий звонок";
+"Incoming calls" = "Входящие звонки";
 "Index capacity reached. Older items may be missing." = "Достигнут лимит индекса. Старые записи могут отсутствовать.";
 "Integrations" = "Интеграции";
 "Invalid GitHub payload." = "Не удалось прочитать данные от GitHub.";
 "Invalid Nearby code." = "Неверный код Wi-Fi.";
 "Invalid address." = "Неверный адрес.";
 "Invalid negotiation data." = "Не удалось согласовать параметры звонка. Подключитесь заново.";
+"Invalid notification subscription." = "Проверьте настройки уведомлений.";
 "Invalid response." = "Неверный ответ.";
 "Invalid signaling cursor." = "Не удалось обновить состояние звонка. Подключитесь заново.";
 "Invalid tool arguments." = "Проверьте параметры запроса.";
@@ -225,12 +241,15 @@
 "Message was removed." = "Сообщение удалено.";
 "Messages and files will stay in this space." = "Сообщения и файлы останутся в группе.";
 "Messages, files, people, channels and events in this space." = "Сообщения, файлы, люди, каналы и события группы.";
+"Missed calls" = "Пропущенные звонки";
 "Missing delivery ID." = "В уведомлении нет идентификатора доставки.";
 "Missing device ID." = "Не удалось определить устройство. Подключитесь заново.";
 "Missing negotiation data." = "Не получены параметры звонка. Подключитесь заново.";
 "More options" = "Другие действия";
+"Mute incoming calls" = "Выключить звук звонков";
 "Name your first space." = "Введите название первой группы.";
 "Nearby ·" = "Wi-Fi ·";
+"New activity in Corona" = "Новая активность в Corona";
 "New channel" = "Новый канал";
 "New event" = "Событие";
 "New members can read this space’s history. Each link works once and expires in seven days." = "Новым участникам доступна история группы. Приглашение действует семь дней и только один раз.";
@@ -243,8 +262,12 @@
 "No files yet." = "Пока нет файлов.";
 "No matches" = "Ничего не найдено";
 "No matching files." = "Файлы не найдены.";
+"No matching spaces or people" = "Нет подходящих групп или людей";
 "No upcoming events" = "Нет предстоящих событий";
 "Nothing planned here yet." = "Планов пока нет.";
+"Notifications" = "Уведомления";
+"Notifications while open" = "Пока приложение открыто";
+"Off" = "Выкл.";
 "One space, read only. The token expires in 90 days." = "Одна группа, только чтение. Токен действует 90 дней.";
 "Only a space owner can invite someone." = "Приглашать может только владелец группы.";
 "Only this Mac can connect." = "Подключиться можно только с этого Mac.";
@@ -285,6 +308,8 @@
 "Preparing demo…" = "Подготовка демо…";
 "Preparing invitation…" = "Готовим приглашение…";
 "Press ⌘V to paste." = "Нажмите ⌘V для вставки.";
+"Push notifications are unavailable on this server." = "На сервере не настроены push-уведомления.";
+"Push notifications enabled" = "Уведомления включены";
 "Quit Corona" = "Выйти из Corona";
 "Quit any other copy of Corona and try again." = "Закройте другую копию Corona и повторите попытку.";
 "Quit any other copy of Corona, then try again." = "Закройте другую копию Corona и повторите попытку.";
@@ -309,8 +334,11 @@
 "Resume the conversation to start a call." = "Сначала возобновите чат.";
 "Resume this conversation first." = "Сначала возобновите чат.";
 "Resume this conversation to call." = "Сначала возобновите чат.";
+"Retry" = "Повторить";
 "Revoke an integration first." = "Сначала отключите одну из интеграций.";
 "Revoke unused invites" = "Отозвать приглашения";
+"Ring" = "Позвонить";
+"Route switching is unavailable." = "Нельзя изменить маршрут.";
 "Save" = "Сохранить";
 "Save ZIP" = "Сохранить ZIP";
 "Save calendar file" = "Сохранить календарь";
@@ -424,6 +452,7 @@
 "This sample group resets when the demo server stops." = "Данные демо исчезнут после остановки сервера.";
 "This signs out other devices and revokes your integrations." = "Сессии на других устройствах завершатся, а интеграции отключатся.";
 "Title" = "Название";
+"Too many notification devices." = "Слишком много устройств для уведомлений.";
 "Try a different name." = "Попробуйте другое название.";
 "Try a sample group. Changes disappear when the demo server stops." = "Данные демо исчезнут после остановки сервера.";
 "Try again" = "Повторить";
@@ -436,6 +465,7 @@
 "Unknown call operation." = "Сервер не поддерживает это действие во время звонка.";
 "Unknown result type." = "Выберите тип результатов из списка.";
 "Unknown tool." = "Такой команды нет.";
+"Unmute incoming calls" = "Включить звук звонков";
 "Upcoming" = "Предстоящие";
 "Upload" = "Загрузить";
 "Upload files up to 64 MB each." = "Файлы до 64 МБ каждый.";

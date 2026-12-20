@@ -16,6 +16,7 @@ CGO_ENABLED=0 go build -trimpath -o build/corona .
 export CORONA_BINARY="$PWD/build/corona"
 node tests/call-policy.cjs
 node tests/usage.cjs
+node tests/notifications.cjs
 node tests/contract.cjs
 node tests/latency.cjs
 if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then
@@ -48,6 +49,7 @@ if [[ "${1:-}" = "--browsers" ]]; then
   node tests/offline.cjs
   node tests/sound.cjs
   FULL_CALL=1 node tests/calls.cjs
+  node tests/call-features.cjs
   RELAY=1 node tests/calls.cjs
   RELAY=1 TCP_ONLY=1 node tests/calls.cjs
   GUEST=webkit node tests/guest.cjs

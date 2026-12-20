@@ -1,0 +1,165 @@
+// Exercise a worker with no browser subscription or external traffic.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { randomUUID } = require('node:crypto');
+
+function worker(windows = []) {
+  const handlers = {},
+    notifications = [],
+    opened = [];
+  const self = {
+    addEventListener(type, cb) {
+      handlers[type] = cb;
+    },
+    clients: { matchAll: async () => windows, openWindow: (path) => opened.push(path) },
+    registration: { showNotification: async (title, options) => notifications.push({ title, options }) },
+  };
+  vm.runInNewContext(fs.readFileSync('web/sw.js', 'utf8'), { self, URL });
+  const send = async (type, options) => {
+    let pending;
+    handlers[type]({ ...options, waitUntil: (promise) => (pending = promise) });
+    await pending;
+  };
+  return {
+    notifications,
+    opened,
+    push: (data) => send('push', { data: { json: () => data } }),
+    click: (data) => send('notificationclick', { notification: { close() {}, data } }),
+  };
+}
+
+const invite = {
+  kind: 'ring',
+  id: randomUUID(),
+  space: '3',
+  room: '9',
+  expires: String(Date.now() + 35000),
+  body: 'Incoming call',
+};
+
+test('only fresh call offers with valid destinations appear', async () => {
+  const w = worker();
+  for (const item of [
+    null,
+    {},
+    { ...invite, expires: 'invalid' },
+    { ...invite, expires: '0' },
+    { ...invite, kind: 'call' },
+    { ...invite, room: '-3' },
+    { ...invite, id: '' },
+    { ...invite, space: '../' },
+  ]) {
+    await w.push(item);
+  }
+  assert.equal(w.notifications.length, 0);
+  await w.push(invite);
+  const { options } = w.notifications[0];
+  assert.equal(options.tag, 'corona-ring-' + invite.id);
+  assert.deepEqual(Object.keys(options.data).sort(), ['kind', 'room', 'space']);
+  await w.click(options.data);
+  assert.deepEqual(w.opened, ['/calls?space=3&room=9']);
+  await w.click({ ...options.data, kind: 'other' });
+  assert.equal(w.opened.length, 1);
+});
+
+test('a focused workspace suppresses duplicate activity and opens notices without enabling media', async () => {
+  const messages = [];
+  let focused = false;
+  const w = worker([
+    {
+      url: 'https://chat.example.org/chat',
+      focused: true,
+      postMessage: (m) => messages.push(m),
+      focus: () => (focused = true),
+    },
+  ]);
+  await w.push({ ...invite, kind: 'message' });
+  assert.equal(w.notifications.length, 0);
+  await w.push(invite);
+  await w.click(w.notifications[0].options.data);
+  assert.equal(focused, true);
+  assert.equal(messages[0].type, 'open-alert');
+  assert.equal(messages[0].kind, 'ring');
+  assert.equal(w.opened.length, 0);
+});
+
+test('a help window cannot hide a background workspace notification', async () => {
+  const w = worker([{ url: 'https://chat.example.org/docs', focused: true }]);
+  for (const [kind, target] of [
+    ['files', 'drive'],
+    ['message', 'chat'],
+    ['events', 'events'],
+  ]) {
+    await w.push({ ...invite, kind });
+    await w.click(w.notifications.at(-1).options.data);
+    assert.equal(w.opened.at(-1), '/' + target + '?space=3&room=9');
+  }
+});
+
+function client() {
+  const stored = new Map([['alerts:2', 'on']]);
+  const sent = [];
+  const context = vm.createContext({
+    S: { user: { id: 2 }, info: {} },
+    window: { isSecureContext: true, Notification: {}, addEventListener() {} },
+    navigator: { serviceWorker: { addEventListener() {} } },
+    Notification: { permission: 'granted' },
+    saved: stored,
+    crypto: { randomUUID },
+    lang: 'en',
+    atob,
+    post: async (path, body) => sent.push({ path, body }),
+  });
+  vm.runInContext(fs.readFileSync('web/src/alerts.js', 'utf8'), context);
+  return { context, sent, stored };
+}
+
+test('rotated Web Push keys replace only the local subscription and keep call opt-out', async () => {
+  const { context, sent, stored } = client();
+  let revoked = false;
+  stored.set('ring:2', 'off');
+  context.api = async () => ({ web: Buffer.from([4, 248, 255]).toString('base64url') });
+  const pushManager = {
+    getSubscription: async () => ({
+      options: { applicationServerKey: new Uint8Array([0]).buffer },
+      unsubscribe: async () => {
+        revoked = true;
+      },
+    }),
+    subscribe: async (options) => {
+      assert(revoked);
+      assert.deepEqual([...options.applicationServerKey], [4, 248, 255]);
+      assert(options.userVisibleOnly);
+      return { toJSON: () => ({ endpoint: 'https://web.push.apple.com/sample' }) };
+    },
+  };
+  await context.syncPush({ pushManager });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, '/notifications');
+  assert.equal(sent[0].body.platform, 'web');
+  assert.equal(sent[0].body.calls, false);
+  assert.equal(sent[0].body.messages, true);
+  assert.equal(sent[0].body.device, stored.get('notification-device'));
+});
+
+test('a late registration cannot attach to another account or start without server keys', async () => {
+  const { context, sent } = client();
+  let requested = false;
+  const pushManager = {
+    getSubscription: async () => null,
+    subscribe: async () => {
+      requested = true;
+      context.S.user = { id: 3 };
+      return { toJSON: () => ({}) };
+    },
+  };
+  context.api = async () => ({ web: '' });
+  await context.syncPush({ pushManager });
+  assert.equal(requested, false);
+  context.api = async () => ({ web: 'BA' });
+  await context.syncPush({ pushManager });
+  assert(requested);
+  assert.equal(sent.length, 0);
+});

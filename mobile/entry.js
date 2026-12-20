@@ -28,13 +28,16 @@ function bridge(body) {
   });
 }
 let requested = false;
-function ready(name, mode = '') {
+function ready(name, mode = '', invite = '') {
   if (instance) {
     const label = document.querySelector('.rtc-top strong');
     if (label) label.textContent = name;
-    if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+    if (!requested && mode === 'check') {
       requested = true;
-      instance.join(mode);
+      document.querySelector('[data-rtc="preview"]').click();
+    } else if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+      requested = true;
+      instance.join(mode, invite);
     }
     return;
   }

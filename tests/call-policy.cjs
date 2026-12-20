@@ -87,6 +87,15 @@ assert(stats.limited);
 console.log('Call policy, quality recovery and route counters passed.');
 
 for (let links = 1; links <= 5; links++) {
+  for (const sharing of [false, true]) {
+    for (const saving of [false, true]) {
+      const target = scope.coronaCapturePlan(links, saving, sharing);
+      const budget = scope.coronaVideoPlan(links, saving ? 2 : 0, sharing, true, saving);
+      assert.equal(target.height.ideal, budget.video.height);
+      assert.equal(target.frameRate.ideal, budget.video.fps);
+      assert.equal(target.width.ideal / target.height.ideal, 16 / 9);
+    }
+  }
   for (const tier of [0, 1, 2]) {
     const plan = scope.coronaVideoPlan(links, tier, true, true, false);
     assert.equal(plan.video.bitrate + plan.display.bitrate, plan.total);

@@ -20,6 +20,21 @@ import SwiftUI
   @Published var messages: [Post] = []
   @Published var calls: [LiveRoom] = []
   @Published var call: CallDestination?
+  @Published var incoming: LiveRoom?
+  @Published var missed: [MissedCall] = []
+  @Published var switching = false
+  weak var alerts: PhoneAlerts?
+  var callRevision = 0
+  private var pickerNext: Sheet?
+  private var savedRooms: [Int: Int] = [:]
+  func leavePicker(for next: Sheet) {
+    pickerNext = next
+    switching = false
+  }
+  func finishPicker() {
+    if let next = pickerNext, session != nil, call == nil { sheet = next }
+    pickerNext = nil
+  }
   @Published var find = false
   @Published var locate: MessageTarget?
   @Published var earlier = false
@@ -103,6 +118,13 @@ import SwiftUI
   }
 
   func forget() {
+    alerts?.reset()
+    callRevision += 1
+    switching = false
+    pickerNext = nil
+    savedRooms.removeAll()
+    incoming = nil
+    missed = []
     revision += 1
     chatRevision += 1
     pendingSpace = nil
@@ -143,6 +165,9 @@ import SwiftUI
       pendingSpace = nil
       group = nil
       calls = []
+      missed = []
+      incoming = nil
+      alerts?.silence()
       call = nil
       find = false
       room = 0
@@ -155,6 +180,7 @@ import SwiftUI
     guard revision == ticket else { return }
     pendingSpace = nil
     if group?.space.id != target.id {
+      if let previous = group?.space.id, room != 0 { savedRooms[previous] = room }
       messages = []
       room = 0
       earlier = false
@@ -162,10 +188,12 @@ import SwiftUI
     }
     group = snapshot
     lastGroupSync = Date()
-    if paused { call = nil }
+    if paused && call?.endpoint.hasPrefix(base + "/") == true { call = nil }
     async let callsUpdated: Void = getCalls()
     UserDefaults.standard.set(target.id, forKey: key)
-    if !snapshot.rooms.contains(where: { $0.id == room }) { room = snapshot.rooms.first?.id ?? 0 }
+    if !snapshot.rooms.contains(where: { $0.id == room }) {
+      room = snapshot.rooms.first(where: { $0.id == savedRooms[target.id] })?.id ?? snapshot.rooms.first?.id ?? 0
+    }
     if tab == 1 { try await refreshChat() }
     await callsUpdated
   }
@@ -306,9 +334,12 @@ import SwiftUI
             let event = try? JSONDecoder().decode(Change.self, from: data)
           else { continue }
           if event.kind == "ready" { continue }
-          if event.kind == "call" {
+          if event.kind == "call" || event.kind == "ring" {
             await getCalls()
             continue
+          }
+          if event.actor != me && ["message", "events", "files"].contains(event.kind) {
+            alerts?.activity(event)
           }
           if event.kind == "message" && tab == 1 && event.space == group?.space.id
             && event.room == room

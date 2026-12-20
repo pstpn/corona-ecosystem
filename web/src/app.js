@@ -37,6 +37,11 @@ function adoptSpace(data) {
   freshUntil = performance.now() + 30000;
 }
 function disconnect() {
+  clearCallAlerts();
+  callsVersion++;
+  activeCalls = [];
+  missedCalls = [];
+  ignoreCalls.clear();
   freshUntil = 0;
   liveRoom?.leave();
   clearTimeout(refreshTimer);
@@ -56,49 +61,6 @@ async function loadIdentity() {
   S.spaces = data.spaces;
   S.nearby = data.nearby || '';
 }
-const alertKey = () => 'alerts:' + S.user?.id;
-function canAlert() {
-  return window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator;
-}
-function alertOn() {
-  return canAlert() && Notification.permission === 'granted' && saved.get(alertKey()) === 'on';
-}
-async function toggleAlerts() {
-  if (alertOn()) {
-    saved.set(alertKey(), null);
-    settings();
-    return;
-  }
-  if (!canAlert()) {
-    notify(tr('This browser does not support alerts.'));
-    return;
-  }
-  if ((await Notification.requestPermission()) !== 'granted') {
-    notify(tr('Allow notifications in your browser settings first.'));
-    return;
-  }
-  saved.set(alertKey(), 'on');
-  settings();
-  notify(tr('Alerts enabled while Corona is open.'));
-}
-async function signal(update) {
-  if (!document.hidden || !alertOn() || !update.room || !update.actor || update.actor === S.user.id) return;
-  const registration = await navigator.serviceWorker.getRegistration();
-  if (!registration?.active) return;
-  const text = {
-    message: tr('You have a new message.'),
-    events: tr('Someone planned an event.'),
-    files: tr('Someone shared a file.'),
-    call: tr('Someone started a call.'),
-  }[update.kind];
-  if (!text) return;
-  await registration.showNotification('Corona', {
-    body: text,
-    icon: '/assets/app-192.png',
-    tag: 'corona-' + update.space + '-' + update.room,
-    data: { space: update.space, room: update.room },
-  });
-}
 function listen() {
   if (stream || !S.user) return;
   let connected = false;
@@ -112,6 +74,7 @@ function listen() {
     network(true);
     if (update.kind === 'ready') {
       if (connected) reconnect();
+      else refreshCalls().catch(report);
       connected = true;
       return;
     }
@@ -134,9 +97,7 @@ function listen() {
       }
       return;
     }
-    if (update.kind === 'call') {
-      if (update.actor && update.actor !== S.user?.id && !activeCalls.some((c) => c.room === update.room))
-        signal(update).catch(() => {});
+    if (update.kind === 'call' || update.kind === 'ring') {
       refreshCalls().catch(report);
       return;
     }
@@ -184,6 +145,7 @@ function updateOtherSpaces() {
 async function reconnect() {
   try {
     await loadIdentity();
+    refreshCalls().catch(report);
     if (!S.spaces.some((g) => g.id === S.sid) && S.app !== 'home') {
       closeModal();
       await go('spaces', 0, 0, true);
@@ -287,6 +249,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   ++historyTurn;
   closeModal();
   if (app === 'home' || !S.user) {
+    clearCallAlerts();
     stopWatchingChat?.();
     stopWatchingChat = null;
     orbit?.destroy();
@@ -400,6 +363,11 @@ async function enter() {
   S.invite = '';
   await loadIdentity();
   saved.set('browser-account', String(S.user.id));
+  if (alertOn() && !window.coronaDesktop)
+    navigator.serviceWorker
+      .getRegistration()
+      .then(syncPush)
+      .catch(() => {});
   await go(target?.app || 'spaces', target?.sid || 0, target?.rid || 0, true, target?.detail);
   if (target?.panel === 'settings') settings();
   if (target?.panel === 'search' && S.space) openLens();
@@ -527,7 +495,10 @@ async function start() {
       }
     await route();
     if ('serviceWorker' in navigator && window.isSecureContext)
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then(syncPush)
+        .catch(() => {});
   } catch (err) {
     if ($('.landing') || $('#panel')) {
       report(err);
@@ -585,8 +556,10 @@ const actions = {
     await enter();
   },
   alerts: toggleAlerts,
+  'ring-sound': toggleRinging,
   switch: switcher,
-  'switch-to': (id) => go(S.app, id),
+  'switch-server': () => window.coronaDesktop?.switchServer(),
+  'switch-to': (id) => go(S.spaces.find((space) => space.id === id)?.peer ? 'chat' : S.app, id),
   settings,
   'server-usage': serverUsage,
   members: manage,
@@ -673,6 +646,9 @@ const actions = {
   logout: async () => {
     await post('/logout');
     disconnect();
+    saved.set(alertKey(), null);
+    if (window.coronaDesktop) await window.coronaDesktop.alerts(false).catch(() => {});
+    await forgetPush();
     saved.set('browser-account', null);
     try {
       Object.keys(localStorage)
@@ -864,6 +840,11 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || liveWindow?.open) return;
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k' && S.user && !modal.open) {
+    e.preventDefault();
+    switcher();
+    return;
+  }
   if (
     e.key === '?' &&
     !e.ctrlKey &&

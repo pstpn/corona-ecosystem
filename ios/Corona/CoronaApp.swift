@@ -27,6 +27,7 @@ struct Avatar: View {
 
 @main
 struct CoronaApp: App {
+  @UIApplicationDelegateAdaptor(PhoneAlerts.self) private var alerts
   @StateObject private var hub = Hub()
   @Environment(\.scenePhase) private var phase
   var body: some Scene {
@@ -54,8 +55,11 @@ struct CoronaApp: App {
         }
       }
       .environmentObject(hub)
+      .environmentObject(alerts)
       .tint(.coronaPearl).preferredColorScheme(.dark)
       .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
+        alerts.attach(hub)
+        if phase != .active { alerts.stopChime() }
         if phase == .active { await hub.stream() }
       }
       .alert(
@@ -170,18 +174,25 @@ struct Products: View {
     }
     .overlay(alignment: .top) {
       if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()) }
+      if h.sheet == nil && !h.switching && !h.find { CallBanner() }
+    }
+    .sheet(isPresented: $h.switching, onDismiss: h.finishPicker) {
+      SpacePicker().overlay(alignment: .top) { CallBanner() }.environmentObject(h)
     }
     .fullScreenCover(item: $h.call) { route in
       RoomPage(route: route, exit: { h.call = nil })
         .background(Color.coal)
-        .onDisappear { h.run { await h.getCalls() } }
+        .onDisappear {
+          h.alerts?.ended()
+          h.run { await h.getCalls() }
+        }
     }
-    .sheet(isPresented: $h.find) { FindInSpace().environmentObject(h) }
+    .sheet(isPresented: $h.find) { FindInSpace().overlay(alignment: .top) { CallBanner() }.environmentObject(h) }
     .sheet(item: $h.sheet) { route in
       if case .share(let url) = route {
         Share(url: url)
       } else {
-        Panel(route: route).environmentObject(h)
+        Panel(route: route).overlay(alignment: .top) { CallBanner() }.environmentObject(h)
       }
     }
   }

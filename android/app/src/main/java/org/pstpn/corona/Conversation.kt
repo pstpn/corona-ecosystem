@@ -31,6 +31,7 @@ data class CallTarget(
     val name: String,
     val service: Service,
     val mode: String = "",
+    val invite: String = "",
 )
 
 @Composable
@@ -109,6 +110,13 @@ fun Calls(hub: Hub) {
             ) {
                 Text(localCopy("Listen only"), color = Quiet)
             }
+            TextButton(
+                onClick = { current?.let { hub.call(it, "check") } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = enabled,
+            ) {
+                Text(localCopy("Check camera and mic"))
+            }
         }
         item {
             HorizontalDivider(Modifier.padding(vertical = 9.dp))
@@ -133,6 +141,11 @@ fun Calls(hub: Hub) {
                 Text(localCopy("Join"), color = Iris)
             }
         }
+        if (hub.missed.isNotEmpty())
+            item {
+                Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge)
+            }
+        items(hub.missed) { call -> MissedCallRow(hub, call) }
         items(hub.events.filter { it.end > System.currentTimeMillis() }.take(2)) {
             EventRow(hub, it)
         }
@@ -163,7 +176,22 @@ private class Signals(val hub: Hub, val route: CallTarget) {
         val id = packet.optInt("id")
         val params = packet.optJSONObject("body") ?: return
         val action = params.text("action")
-        if (action !in setOf("join", "signal", "media", "poll", "leave", "close")) return
+        if (
+            action !in
+                setOf(
+                    "join",
+                    "signal",
+                    "media",
+                    "poll",
+                    "leave",
+                    "close",
+                    "ring",
+                    "contacts",
+                    "hand",
+                    "route",
+                )
+        )
+            return
         hub.viewModelScope.launch {
             if (action == "close") {
                 hub.callTarget = null
@@ -293,6 +321,8 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                                             JSONObject.quote(d.name) +
                                             "," +
                                             JSONObject.quote(d.mode) +
+                                            "," +
+                                            JSONObject.quote(d.invite) +
                                             ")",
                                         null,
                                     )

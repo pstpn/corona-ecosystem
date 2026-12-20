@@ -61,6 +61,36 @@ final class PhoneInviteTests: XCTestCase {
     let me = try await server.request("me", token: ownerKey)
     let spaces = try XCTUnwrap(me["spaces"] as? [[String: Any]])
     XCTAssertTrue(spaces.contains { $0["id"] as? Int == id })
+    let openChat = app.buttons["Open chat"]
+    XCTAssertTrue(openChat.waitForExistence(timeout: 5))
+    openChat.tap()
+    XCTAssertTrue(app.textFields["Message"].waitForExistence(timeout: 6))
+    // A cold launch must restore the same account and its authorized call stream.
+    app.terminate()
+    app.launchArguments += ["--resume-fixture"]
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 8))
+
+    // Ring from the other space without taking the user away from Cycling.
+    let path = "spaces/1/rooms/1/call"
+    let caller = try await server.request(path, ["action": "join", "device": "fixture"], token: guestKey)
+    let peer = try XCTUnwrap(caller["peer"] as? String)
+    let key = try XCTUnwrap(caller["key"] as? String)
+    let decline = app.buttons["Decline"]
+    XCTAssertFalse(decline.waitForExistence(timeout: 2), "Joining a group should stay quiet")
+    _ = try await server.request(path, ["action": "ring", "peer": peer, "key": key, "user": 1], token: guestKey)
+    XCTAssertTrue(decline.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Answer"].exists)
+    let ringing = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    ringing.name = "Incoming invitation"
+    ringing.lifetime = .keepAlways
+    add(ringing)
+    decline.tap()
+    XCTAssertTrue(decline.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["Cycling"].exists)
+    let poll = try await server.request(path, ["action": "poll", "peer": peer, "key": key], token: guestKey)
+    XCTAssertEqual(poll["outgoing"] as? String, "declined")
+    _ = try await server.request(path, ["action": "leave", "peer": peer, "key": key], token: guestKey)
   }
 
   func testScanAndJoin() throws {

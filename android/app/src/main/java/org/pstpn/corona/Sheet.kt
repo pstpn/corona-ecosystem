@@ -93,13 +93,31 @@ fun Sheet(hub: Hub) {
             if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (sheet) {
                 "spaces" -> {
-                    for (g in hub.spaces) {
+                    var query by remember { mutableStateOf("") }
+                    Field(localCopy("Find a space or person"), query, { query = it })
+                    val matching =
+                        hub.spaces.filter { it.name.contains(query.trim(), ignoreCase = true) }
+                    val channels =
+                        if (hub.tab == Destination.Chat && !hub.direct)
+                            hub.rooms.filter {
+                                it.name.contains(query.trim().removePrefix("#"), ignoreCase = true)
+                            }
+                        else emptyList()
+                    if (channels.isNotEmpty()) {
+                        Text(localCopy("Channels"), color = Quiet)
+                        for (room in channels) Channel(hub, room, selected = room.id == hub.rid)
+                    }
+                    if (matching.isEmpty() && channels.isEmpty())
+                        Text(localCopy("No matching spaces or people"), color = Quiet)
+                    if (matching.isNotEmpty()) Text(localCopy("Spaces"), color = Quiet)
+                    for (g in matching.sortedBy { it.optLong("peer") > 0 }) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable {
                                     submit {
                                         hub.close()
                                         hub.reload(g.id)
+                                        if (hub.direct) hub.openTab(Destination.Chat)
                                     }
                                 }
                                 .heightIn(min = 55.dp),
@@ -107,10 +125,27 @@ fun Sheet(hub: Hub) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Face(g.name, g.id)
-                            Text(g.name, Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(g.name)
+                                if (g.optLong("peer") > 0)
+                                    Text(
+                                        localCopy("Direct conversation"),
+                                        color = Quiet,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                            }
                             if (g.optInt("unread") > 0)
                                 Badge { Text(g.optInt("unread").toString()) }
                             if (g.id == space.id) Text(localCopy("Current"), color = Pearl)
+                        }
+                    }
+                    if (hub.tab == Destination.Chat) {
+                        if (!hub.direct)
+                            TextButton(onClick = { hub.panel("channel") }) {
+                                Text(localCopy("New channel"))
+                            }
+                        TextButton(onClick = { hub.panel("members") }) {
+                            Text(localCopy("Members"))
                         }
                     }
                     Primary(localCopy("Create space")) { hub.panel("space") }
@@ -131,6 +166,7 @@ fun Sheet(hub: Hub) {
                 }
                 "account" -> {
                     Text("@" + hub.me.text("handle") + " · " + client.endpoint, color = Quiet)
+                    NotificationSettings(hub)
                     Field(localCopy("Display name"), name, { name = it })
                     Primary(localCopy("Save name"), name.isNotBlank()) {
                         submit {

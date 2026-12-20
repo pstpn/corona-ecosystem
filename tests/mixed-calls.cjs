@@ -27,6 +27,8 @@ async function test(origin, old, legacyServer) {
     [0, 1, 2].map(() => browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce' }))
   );
   const [sender, viewer, guest] = pages;
+  const errors = [];
+  for (const p of pages) p.on('pageerror', (error) => errors.push(error.message));
   try {
     await rpc(sender, origin, '/demo');
     for (const [page, name] of [
@@ -46,7 +48,14 @@ async function test(origin, old, legacyServer) {
       for (const filename of ['/src/rtc.js', '/rtc.css']) {
         const response = await p.request.get((legacyServer ? old.current : old.previous) + filename);
         assert(response.ok());
-        await p.route(origin + filename, (r) => r.fulfill({ response }));
+        // The old HTML has just one call script. Load the complete current
+        // room in that slot, in the same order used by the native bundles.
+        if (legacyServer && filename === '/src/rtc.js') {
+          const controls = await p.request.get(old.current + '/src/meeting.js');
+          assert(controls.ok());
+          const body = (await controls.text()) + '\n' + (await response.text());
+          await p.route(origin + filename, (r) => r.fulfill({ contentType: 'text/javascript', body }));
+        } else await p.route(origin + filename, (r) => r.fulfill({ response }));
       }
     await sender.addInitScript(() => {
       navigator.mediaDevices.getDisplayMedia = async () => {
@@ -70,6 +79,7 @@ async function test(origin, old, legacyServer) {
       await p.goto(origin + '/calls?space=1');
     }
     await sender.click('[data-action=video]');
+    assert.deepEqual(errors, []);
     for (const p of [guest, viewer]) {
       await p.click('.live-row');
       await p.click('[data-rtc=listen]');
@@ -89,6 +99,7 @@ async function test(origin, old, legacyServer) {
       await p.waitForSelector('.rtc-visible video');
     }
     for (const p of pages) await p.click('[data-rtc=leave]');
+    assert.deepEqual(errors, []);
     console.log(
       legacyServer
         ? 'Old server fallback and automatic camera return passed'

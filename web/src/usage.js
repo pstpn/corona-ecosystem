@@ -70,6 +70,15 @@ function renderUsage(panel, data, samples) {
        ${row('Spaces', format.format(data.spaces))}
        ${row('Active calls', format.format(data.calls))}
        ${row('In calls', format.format(data.participants))}
+       ${
+         data.pushConfigured
+           ? [
+               row('Push requests accepted', format.format(data.pushAccepted)),
+               row('Push errors', format.format(data.pushFailed)),
+               row('Push queue overflows', format.format(data.pushDropped)),
+             ].join('')
+           : ''
+       }
        ${row('Messages', format.format(data.messages))}
        ${row('Files', format.format(data.files))}
        ${row('Events', format.format(data.events))}

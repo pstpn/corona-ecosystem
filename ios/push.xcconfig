@@ -1,0 +1,4 @@
+// Use this file only for a Corona target provisioned for push notifications.
+INFOPLIST_FILE = $(SRCROOT)/push.plist
+CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/push.entitlements
+CORONA_APS_ENVIRONMENT = development

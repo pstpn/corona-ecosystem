@@ -178,7 +178,10 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(message.exists || message.waitForExistence(timeout: 6), file: file, line: line)
     XCTAssertTrue(control.exists || control.waitForExistence(timeout: 6), file: file, line: line)
     for _ in 0..<12 {
-      if message.isHittable && message.frame.maxY < control.frame.minY { return }
+      let rect = message.frame
+      // On rotation the keyboard and accessibility frames settle separately.
+      // Ask for a hit point only after the row is back inside the viewport.
+      if rect.height > 0 && rect.minY >= 0 && rect.maxY < control.frame.minY && message.isHittable { return }
       try await Task.sleep(for: .milliseconds(100))
     }
     XCTFail("Expected visible message \(message.frame) above \(control.frame)", file: file, line: line)
@@ -216,6 +219,41 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Hide keyboard"].waitForExistence(timeout: 5))
     app.buttons["Hide keyboard"].tap()
     capture("Sent")
+  }
+
+  @MainActor func testSpacePickerFromCalls() async throws {
+    let app = openChat()
+    for tab in ["Spaces", "Events"] {
+      app.tabBars.buttons[tab].tap()
+      let trigger = app.navigationBars.buttons["Switch space"]
+      XCTAssertTrue(trigger.waitForExistence(timeout: 4), tab)
+      trigger.tap()
+      let done = app.buttons["spacePickerDone"]
+      XCTAssertTrue(done.waitForExistence(timeout: 4), tab)
+      done.tap()
+    }
+    app.tabBars.buttons["Calls"].tap()
+    let picker = app.navigationBars.buttons["Switch space"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 5))
+    picker.tap()
+    let search = app.searchFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Weekend")
+    let weekend = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend club")).firstMatch
+    XCTAssertTrue(weekend.waitForExistence(timeout: 5))
+    capture("Picker")
+    weekend.tap()
+    XCTAssertTrue(
+      app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", "Weekend club")).firstMatch
+        .waitForExistence(timeout: 6))
+    XCTAssertTrue(app.tabBars.buttons["Calls"].isSelected)
+    app.tabBars.buttons["Drive"].tap()
+    picker.tap()
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Afterglow")).firstMatch.tap()
+    XCTAssertTrue(
+      app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", "Afterglow")).firstMatch.waitForExistence(
+        timeout: 6))
   }
 
   @MainActor func testReplyAndChannelDrafts() async throws {

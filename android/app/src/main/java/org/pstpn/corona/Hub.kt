@@ -25,7 +25,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     val client
         get() = service ?: error(localCopy("Sign in first."))
 
+    internal val alerts = CallInbox(app, this)
     var calls by mutableStateOf(listOf<Obj>())
+    var missed by mutableStateOf(listOf<Obj>())
+    private var rosterRevision = 0
     var callTarget by mutableStateOf<CallTarget?>(null)
     var searching by mutableStateOf(false)
     var me by mutableStateOf(Obj())
@@ -149,6 +152,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         pendingSpace = null
         history.clear()
         lastRead.clear()
+        rosterRevision++
+        alerts.reset()
+        missed = emptyList()
         vault.clear()
         calls = emptyList()
         callTarget = null
@@ -185,18 +191,19 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun getCalls() {
-        if (space.id == 0L) {
-            calls = emptyList()
-            return
-        }
-        val route = path
-        val result = runCatching { client.api("/calls").list("calls") }.getOrNull() ?: return
-        if (route == path) calls = result
+        val current = service ?: return
+        val stamp = ++rosterRevision
+        val result = runCatching { current.api("/calls") }.getOrNull() ?: return
+        if (current !== service || stamp != rosterRevision) return
+        calls = result.list("calls")
+        missed = result.list("missed")
+        alerts.offer(calls, result.optLong("now", System.currentTimeMillis()))
     }
 
     fun begin() {
         if (service == null || watch?.isActive == true) return
         val current = client
+        alerts.sync()
         watch = viewModelScope.launch {
             var backoff = 1800L
             while (isActive && current === service) {
@@ -216,7 +223,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                 if (!line.startsWith("data: ")) continue
                                 val evt = Obj(line.substring(6))
                                 withContext(Dispatchers.Main) {
-                                    if (evt.text("kind") == "call") getCalls()
+                                    if (current !== service) return@withContext
+                                    alerts.activity(evt)
+                                    if (evt.text("kind") in setOf("call", "ring")) getCalls()
                                     else if (
                                         evt.text("kind") == "message" &&
                                             evt.optLong("space") == space.id &&
@@ -267,6 +276,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (new == null) {
             callTarget = null
             calls = emptyList()
+            missed = emptyList()
+            alerts.offer(emptyList(), 0)
             searching = false
             snapshot = Obj()
             history.selectRoom(0)
@@ -283,7 +294,12 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         lastGroupSync = android.os.SystemClock.elapsedRealtime()
         if (paused) callTarget = null
         local.edit { putLong(key, new.id) }
-        if (rooms.none { it.id == rid }) history.selectRoom(rooms.firstOrNull()?.id ?: 0)
+        if (rooms.none { it.id == rid }) {
+            val remembered = local.getLong("$key/room/" + new.id, 0)
+            history.selectRoom(
+                rooms.firstOrNull { it.id == remembered }?.id ?: rooms.firstOrNull()?.id ?: 0
+            )
+        }
         coroutineScope {
             launch { getCalls() }
             if (tab == Destination.Chat) refresh()
@@ -302,6 +318,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openRoom(id: Long, message: Long? = null) {
+        if (rooms.none { it.id == id }) return
+        local.edit { putLong("$key/room/" + space.id, id) }
         history.selectRoom(id)
         history.target = message?.let { MessageTarget(it, MessageSource.Search) }
         screen = ""

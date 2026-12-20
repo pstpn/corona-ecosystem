@@ -1,0 +1,467 @@
+import AVFoundation
+import CallKit
+import PushKit
+import SwiftUI
+import UserNotifications
+
+private struct PushOptions: Decodable {
+  let apns: Bool
+}
+
+struct AlertSettings: View {
+  @EnvironmentObject private var alerts: PhoneAlerts
+  var body: some View {
+    Section {
+      Toggle(localCopy("Incoming calls"), isOn: Binding(get: { alerts.ringing }, set: { alerts.setRinging($0) }))
+      Toggle(localCopy("Notifications"), isOn: Binding(get: { alerts.enabled }, set: { alerts.setEnabled($0) }))
+        .disabled(alerts.changing)
+    } footer: {
+      Text(alerts.status)
+    }
+  }
+}
+
+// Incoming activity never carries a session credential. Refresh the authorized
+// roster before answering, including after a cold launch from the lock screen.
+@MainActor
+final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @preconcurrency PKPushRegistryDelegate,
+  @preconcurrency CXProviderDelegate,
+  UNUserNotificationCenterDelegate
+{
+  private weak var hub: Hub?
+  private let defaults = UserDefaults.standard
+  private let center = UNUserNotificationCenter.current()
+  private var device: String { defaults.string(forKey: "alert.device") ?? "" }
+  private var builtForPush: Bool {
+    (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("voip") == true
+  }
+  @Published private(set) var enabled = UserDefaults.standard.bool(forKey: "alert.enabled")
+  @Published private(set) var ringing = !UserDefaults.standard.bool(forKey: "alert.silent")
+  @Published private(set) var changing = false
+  @Published private(set) var status = localCopy("Calls ring while Corona is open.")
+  private var registry: PKPushRegistry?
+  private var pendingRoute: [String: String]?
+  private var systemID: UUID?
+  private var answering: UUID?
+  private var pendingDecline: UUID?
+  private var restoringAfterUnlock = false
+  private var systemTimeout: Task<Void, Never>?
+  private var timeout: Task<Void, Never>?
+  private var tokens = [String: String]()
+  private var synced = Set<String>()
+  private var checking = false
+  private var chime: CallChime?
+  private lazy var provider: CXProvider = {
+    let config = CXProviderConfiguration()
+    config.supportsVideo = true
+    config.maximumCallGroups = 1
+    config.maximumCallsPerCallGroup = 1
+    config.supportedHandleTypes = [.generic]
+    config.includesCallsInRecents = false
+    let value = CXProvider(configuration: config)
+    value.setDelegate(self, queue: .main)
+    return value
+  }()
+
+  func application(
+    _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    center.delegate = self
+    restoringAfterUnlock = !application.isProtectedDataAvailable
+    if enabled && builtForPush { subscribe() }
+    return true
+  }
+  func attach(_ hub: Hub) {
+    self.hub = hub
+    hub.alerts = self
+    if hub.session == nil && restoringAfterUnlock && UIApplication.shared.isProtectedDataAvailable
+      && !Credential.fixture
+    {
+      restoringAfterUnlock = false
+      hub.session = Credential.get()
+    }
+    guard hub.session != nil else { return }
+    restoringAfterUnlock = false
+    if enabled { subscribe() }
+    if let pendingRoute {
+      self.pendingRoute = nil
+      navigate(pendingRoute)
+    }
+    if let answering { answer(answering) }
+    if let pendingDecline { decline(pendingDecline) }
+  }
+  func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+    if let hub, restoringAfterUnlock { attach(hub) }
+  }
+  func setRinging(_ value: Bool) {
+    ringing = value
+    defaults.set(!value, forKey: "alert.silent")
+    if !value {
+      hub?.incoming = nil
+      silence()
+      ended()
+    }
+    synced.removeAll()
+    if enabled { subscribe() }
+  }
+  func setEnabled(_ value: Bool) {
+    guard !changing, let hub, hub.session != nil else { return }
+    changing = true
+    let client = hub.api
+    Task {
+      defer { changing = false }
+      if !value {
+        if builtForPush && !device.isEmpty {
+          do { try await client.send("/notifications", ["device": device], method: "DELETE") } catch let error
+            as AppIssue where error.status == 404
+          {} catch {
+            status = localCopy("Could not save notification settings. Try again.")
+            return
+          }
+        }
+        reset()
+        return
+      }
+      let allowed = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+      guard client.token == hub.session?.token else { return }
+      guard allowed else {
+        status = localCopy("Allow notifications in Settings to continue.")
+        return
+      }
+      if device.isEmpty { defaults.set(UUID().uuidString, forKey: "alert.device") }
+      enabled = true
+      defaults.set(true, forKey: "alert.enabled")
+      subscribe()
+    }
+  }
+  private func subscribe() {
+    guard enabled else { return }
+    guard builtForPush else {
+      status = localCopy("Notifications while open")
+      return
+    }
+    UIApplication.shared.registerForRemoteNotifications()
+    if registry == nil {
+      let r = PKPushRegistry(queue: .main)
+      r.delegate = self
+      registry = r
+    }
+    registry?.desiredPushTypes = ringing ? [.voIP] : []
+    if !ringing {
+      tokens.removeValue(forKey: "voip")
+      synced.remove("voip")
+    }
+    register()
+  }
+  private func register() {
+    guard let hub, hub.session != nil, enabled, builtForPush, !device.isEmpty, !checking else { return }
+    let client = hub.api
+    guard client.origin.hasPrefix("https://") else {
+      status = localCopy("Notifications while open")
+      return
+    }
+    checking = true
+    Task {
+      defer { checking = false }
+      do {
+        let opts: PushOptions = try await client.fetch("/notifications")
+        guard opts.apns else {
+          status = localCopy("Notifications while open")
+          return
+        }
+        while let key = tokens.keys.first(where: { !synced.contains($0) }), let token = tokens[key] {
+          guard enabled, hub.session?.token == client.token else { return }
+          try await client.send(
+            "/notifications",
+            [
+              "device": device, "platform": key, "token": token,
+              "language": Locale.preferredLanguages.first?.hasPrefix("ru") == true ? "ru" : "en", "messages": true,
+              "calls": ringing,
+            ])
+          if tokens[key] == token { synced.insert(key) }
+        }
+        if synced.contains("apns") && (!ringing || synced.contains("voip")) {
+          status = localCopy("Push notifications enabled")
+        }
+      } catch {
+        status = localCopy("Notifications while open")
+      }
+    }
+  }
+  private func receivedToken(_ token: Data, kind: String) {
+    tokens[kind] = token.map { String(format: "%02x", $0) }.joined()
+    synced.remove(kind)
+    register()
+  }
+  func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    receivedToken(token, kind: "apns")
+  }
+  func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    status = localCopy("Notifications while open")
+  }
+  func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
+    if type == .voIP && enabled && ringing { receivedToken(credentials.token, kind: "voip") }
+  }
+  func reset() {
+    silence()
+    ended()
+    enabled = false
+    defaults.removeObject(forKey: "alert.device")
+    defaults.removeObject(forKey: "alert.enabled")
+    registry?.desiredPushTypes = []
+    registry = nil
+    tokens.removeAll()
+    synced.removeAll()
+    pendingRoute = nil
+    pendingDecline = nil
+    restoringAfterUnlock = false
+    center.removeAllDeliveredNotifications()
+    center.removeAllPendingNotificationRequests()
+    status = localCopy("Calls ring while Corona is open.")
+  }
+  func activity(_ event: Change) {
+    guard enabled, hub?.call == nil, let room = event.room, let space = event.space,
+      !synced.contains("apns"), event.actor != nil
+    else { return }
+    if hub?.tab == 1 && hub?.room == room && event.kind == "message" { return }
+    let notice = UNMutableNotificationContent()
+    notice.title = "Corona"
+    notice.body = localCopy("New activity in Corona")
+    notice.sound = .default
+    notice.userInfo = ["corona": ["kind": event.kind, "space": String(space), "room": String(room), "device": device]]
+    center.add(UNNotificationRequest(identifier: "activity-\(room)", content: notice, trigger: nil)) { _ in }
+  }
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler finish: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    let data = notification.request.content.userInfo["corona"] as? [String: String]
+    Task { @MainActor in
+      guard enabled, let data,
+        data["device"] == device,
+        hub?.call == nil
+      else {
+        finish([])
+        return
+      }
+      if let id = data["room"], let room = Int(id), hub?.tab == 1 && hub?.room == room && data["kind"] == "message" {
+        finish([])
+        return
+      }
+      finish([.banner, .sound])
+    }
+  }
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler finish: @escaping () -> Void
+  ) {
+    let data = response.notification.request.content.userInfo["corona"] as? [String: String]
+    Task { @MainActor in
+      if let data { navigate(data) }
+      finish()
+    }
+  }
+  private func navigate(_ data: [String: String]) {
+    guard enabled, data["device"] == device, let sid = Int(data["space"] ?? ""), let rid = Int(data["room"] ?? "")
+    else { return }
+    guard let hub, hub.session != nil else {
+      pendingRoute = data
+      return
+    }
+    hub.run {
+      try await hub.reload(sid)
+      guard hub.group?.space.id == sid else { return }
+      switch data["kind"] {
+      case "events": hub.tab = 3
+      case "files": hub.tab = 2
+      case "ring": hub.tab = 4
+      default: hub.showRoom(rid)
+      }
+    }
+  }
+  func ring(_ live: LiveRoom?, now: Double) {
+    silence()
+    guard let ring = live?.incoming else { return }
+    if ringing && systemID == nil {
+      UINotificationFeedbackGenerator().notificationOccurred(.success)
+      if UIApplication.shared.applicationState == .active && !Credential.fixture {
+        chime = try? CallChime()
+      }
+    }
+    timeout = Task {
+      try? await Task.sleep(for: .milliseconds(min(35000, max(0, ring.expires - now))))
+      guard !Task.isCancelled, hub?.incoming?.incoming?.id == ring.id else { return }
+      hub?.incoming = nil
+      await hub?.getCalls()
+    }
+  }
+  func silence() {
+    timeout?.cancel()
+    stopChime()
+  }
+  func stopChime() {
+    chime?.stop()
+    chime = nil
+  }
+  func pushRegistry(
+    _ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType,
+    completion: @escaping () -> Void
+  ) {
+    let packet = payload.dictionaryPayload["corona"] as? [String: String] ?? [:]
+    let id = UUID(uuidString: packet["id"] ?? "") ?? UUID()
+    let update = CXCallUpdate()
+    update.remoteHandle = CXHandle(type: .generic, value: "Corona")
+    update.localizedCallerName = localCopy("Incoming call")
+    update.hasVideo = packet["video"] == "true"
+    update.supportsGrouping = false
+    update.supportsHolding = false
+    update.supportsUngrouping = false
+    update.supportsDTMF = false
+    let expiry = (Double(packet["expires"] ?? "") ?? 0) / 1000 - Date().timeIntervalSince1970
+    let valid =
+      enabled && ringing && packet["kind"] == "ring" && packet["device"] == device && expiry > 0 && hub?.call == nil
+    provider.reportNewIncomingCall(with: id, update: update) { [weak self] error in
+      Task { @MainActor in
+        defer { completion() }
+        guard let self, error == nil else { return }
+        guard valid else {
+          self.provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
+          return
+        }
+        self.systemID = id
+        self.stopChime()
+        self.systemTimeout?.cancel()
+        self.systemTimeout = Task {
+          try? await Task.sleep(for: .seconds(min(35, expiry)))
+          if !Task.isCancelled && self.systemID == id && self.hub?.call == nil { self.ended() }
+        }
+        // Complete PushKit reporting before starting a network round trip.
+        Task { await self.hub?.getCalls() }
+      }
+    }
+  }
+  func application(
+    _ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable: Any],
+    fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    if let packet = payload["corona"] as? [String: String], packet["kind"] == "end", packet["device"] == device,
+      let id = UUID(uuidString: packet["id"] ?? ""), id == systemID, answering == nil
+    {
+      ended()
+    }
+    completion(.noData)
+  }
+  func updateSystemCall(_ roster: Roster) {
+    guard let id = systemID, answering == nil else { return }
+    guard
+      let incoming = roster.calls.compactMap({ $0.incoming }).first(where: {
+        $0.id.lowercased() == id.uuidString.lowercased()
+      })
+    else {
+      ended()
+      return
+    }
+    let info = CXCallUpdate()
+    info.localizedCallerName = incoming.name
+    provider.reportCall(with: id, updated: info)
+  }
+  private func answer(_ id: UUID) {
+    guard let hub, hub.session != nil, answering == id else { return }
+    let client = hub.api
+    Task {
+      let roster: Roster? = try? await client.fetch("/calls")
+      guard answering == id, hub.session?.token == client.token, hub.call == nil else { return }
+      guard let match = roster?.calls.first(where: { $0.incoming?.id.lowercased() == id.uuidString.lowercased() })
+      else {
+        ended()
+        return
+      }
+      hub.selectCall(match, mode: "audio", answering: true)
+    }
+  }
+  func ended() {
+    systemTimeout?.cancel()
+    if let id = systemID { provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded) }
+    answering = nil
+    systemID = nil
+  }
+  private func decline(_ id: UUID) {
+    pendingDecline = id
+    guard let hub, let token = hub.session?.token else { return }
+    pendingDecline = nil
+    Task {
+      if !hub.calls.contains(where: { $0.incoming?.id.lowercased() == id.uuidString.lowercased() }) {
+        await hub.getCalls()
+      }
+      guard hub.session?.token == token,
+        let live = hub.calls.first(where: { $0.incoming?.id.lowercased() == id.uuidString.lowercased() })
+      else { return }
+      hub.decline(live)
+    }
+  }
+  func providerDidReset(_ provider: CXProvider) {
+    if answering != nil { hub?.call = nil }
+    systemID = nil
+    answering = nil
+  }
+  func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+    guard action.callUUID == systemID else {
+      action.fail()
+      return
+    }
+    answering = action.callUUID
+    answer(action.callUUID)
+    action.fulfill()
+  }
+  func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+    if action.callUUID == systemID {
+      if answering != nil {
+        hub?.call = nil
+      } else {
+        decline(action.callUUID)
+      }
+    }
+    if action.callUUID == systemID {
+      systemID = nil
+      answering = nil
+      systemTimeout?.cancel()
+    }
+    action.fulfill()
+  }
+}
+
+// Match the browser's short three-note chime. An ambient session respects
+// silent mode and mixes with other audio without asking for microphone access.
+@MainActor private final class CallChime {
+  private let engine = AVAudioEngine()
+  private let player = AVAudioPlayerNode()
+
+  init() throws {
+    let rate = 24000.0
+    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(3.35 * rate)),
+      let samples = buffer.floatChannelData?[0]
+    else { return }
+    buffer.frameLength = buffer.frameCapacity
+    samples.initialize(repeating: 0, count: Int(buffer.frameLength))
+    for (offset, frequency) in [(0.0, 392.0), (0.18, 523.25), (0.42, 587.33)] {
+      let start = Int(offset * rate)
+      for frame in 0..<Int(rate * 0.8) {
+        let t = Double(frame) / rate
+        let envelope = min(1, t / 0.035) * exp(-8 * t)
+        samples[start + frame] += Float(0.10 * envelope * sin(2 * .pi * frequency * t))
+      }
+    }
+    try AVAudioSession.sharedInstance().setCategory(.ambient)
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: format)
+    try engine.start()
+    player.scheduleBuffer(buffer, at: nil, options: .loops)
+    player.play()
+  }
+
+  func stop() {
+    player.stop()
+    engine.stop()
+  }
+}
