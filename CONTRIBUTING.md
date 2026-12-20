@@ -10,6 +10,8 @@ For security issues, use the [private reporting process](SECURITY.md). Keep sess
 
 ## Check a change
 
+The [release directory](release/readme.md) contains the version, package builders, verification and publishing. Run `npm run release:status` to see the shared version. For a feature release use `npm run release:feature` once. For a fix-only release use `npm run release:fix`. Keep historical tags in upgrade tests unchanged.
+
 Use Go 1.26 or later and Node.js 24 LTS. Run the following from the repository root.
 
 ```sh

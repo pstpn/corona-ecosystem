@@ -82,8 +82,8 @@ npm run site
 В системе с оболочкой POSIX, утилитой `zip` и Python 3.10 или новее выполните две команды. Первая создаёт шесть архивов, вторая проверяет содержимое каждого.
 
 ```sh
-bash scripts/servers.sh dist
-python3 scripts/packages.py dist
+bash release/servers.sh dist
+python3 release/packages.py dist
 ```
 
 Контрольные суммы сохранятся в `dist/sha256sums.txt`. Если вы также собрали `dist/corona-mac.zip`, добавьте ко второй команде параметр `--mac`. Схема архитектуры входит в автономное руководство.
@@ -93,11 +93,11 @@ python3 scripts/packages.py dist
 Установите Xcode. Убедитесь, что в папке `dist` ещё нет `Corona.app`.
 
 ```sh
-bash scripts/mac-app.sh dist
+bash release/mac-app.sh dist
 codesign --verify --deep --strict dist/Corona.app
 ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
 ```
 
-По умолчанию скрипт собирает приложение для запуска на этом Mac. Если у вас есть сертификат Developer ID Application и профиль для `notarytool` в связке ключей, [отдельный скрипт](../../scripts/notarize-mac.sh) может подписать сборку для распространения и отправить её на проверку в Apple.
+По умолчанию скрипт собирает приложение для запуска на этом Mac. Если у вас есть сертификат Developer ID Application и профиль для `notarytool` в связке ключей, [отдельный скрипт](../../release/notarize-mac.sh) может подписать сборку для распространения и отправить её на проверку в Apple.
 
 Инструкции для мобильных приложений находятся в разделах [iOS](../../ios/readme.md) и [Android](../../android/readme.md).

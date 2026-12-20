@@ -1,13 +1,15 @@
 name: Corona
+fileGroups: [config]
 options:
   createIntermediateGroups: true
   deploymentTarget:
     iOS: '17.0'
+configFiles:
+  Debug: config/version.xcconfig
+  Release: config/version.xcconfig
 settings:
   base:
     SWIFT_VERSION: 5.0
-    MARKETING_VERSION: 0.9.0
-    CURRENT_PROJECT_VERSION: 9
     TARGETED_DEVICE_FAMILY: '1,2'
     CODE_SIGN_STYLE: Automatic
 targets:

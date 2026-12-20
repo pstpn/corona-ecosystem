@@ -190,11 +190,11 @@ jobs:
           cache-dependency-path: |
             go.mod
             go.sum
-            scripts/servers.sh
+            release/servers.sh
       - name: Build and verify six server archives
         run: |
-          bash scripts/servers.sh dist
-          python3 scripts/packages.py dist
+          bash release/servers.sh dist
+          python3 release/packages.py dist
       - name: Run a private container and check HTTP readiness
         run: |
           docker compose config --quiet
@@ -221,9 +221,9 @@ jobs:
           cache-dependency-path: |
             go.mod
             go.sum
-            scripts/mac-app.sh
+            release/mac-app.sh
       - run: xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac
-      - run: bash scripts/mac-app.sh dist
+      - run: bash release/mac-app.sh dist
       - name: Build the simulator client without signing
         run: |
           xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Debug \
@@ -231,7 +231,7 @@ jobs:
       - name: Verify the optional PushKit and CallKit configuration
         run: |
           xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Release \
-            -destination 'generic/platform=iOS' -xcconfig ios/push.xcconfig CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=iOS' -xcconfig ios/config/push.xcconfig CODE_SIGNING_ALLOWED=NO build
 
   android:
     needs: scope

@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node scripts/room.mjs --check
-node scripts/api.mjs --check
+node release/manage.mjs check
+node --test tests/release.cjs
 node bench/guide.cjs --check
 go mod verify
 go vet ./...

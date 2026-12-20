@@ -47,6 +47,7 @@ for (const folder of ['web/src', 'site', 'manual', 'mobile', 'desktop']) {
 const results = await lint.lintFiles([
   '*.mjs',
   'scripts/*.{cjs,mjs}',
+  'release/*.mjs',
   'tests/*.cjs',
   'desktop/*.{cjs,mjs}',
   'desktop/test/*.cjs',

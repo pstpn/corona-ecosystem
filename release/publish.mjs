@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { newerThan, parseRelease } from './version.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [operation, ...args] = process.argv.slice(2);
@@ -27,7 +28,7 @@ const repository = git('remote', 'get-url', 'origin').match(
   /(?:^https:\/\/github\.com\/|^git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?$/
 )?.[1];
 const head = git('rev-parse', 'HEAD');
-const version = git('show', head + ':main.go').match(/const version = "(\d+\.\d+\.\d+)"/)[1];
+const { version, buildNumber } = parseRelease(git('show', head + ':release/version.properties'));
 const tag = 'v' + version;
 const android = 'corona-android.apk';
 const packages = [android, 'corona-mac.zip', 'corona-guide.html', 'openapi.json', 'sha256sums.txt'];
@@ -58,6 +59,21 @@ function draft() {
   assert.equal(process.platform, 'darwin', 'Build the universal Mac app on macOS with Xcode.');
   if (!dry) {
     const existing = api('releases?per_page=100');
+    const previous = existing.find((entry) => !entry.draft && !entry.prerelease);
+    if (previous) {
+      assert(newerThan(version, previous.tag_name), 'Choose a version newer than ' + previous.tag_name + '.');
+      const last = previous.tag_name;
+      if (git('ls-tree', '--name-only', last, 'release/version.properties')) {
+        const old = parseRelease(git('show', last + ':release/version.properties'));
+        assert(buildNumber > old.buildNumber, 'The mobile build number must increase for each release.');
+      }
+      for (const file of ['docs/release.md', 'docs/ru/release.md']) {
+        assert(
+          git('diff', '--name-only', previous.tag_name, head, '--', file),
+          'Refresh ' + file + ' for this release.'
+        );
+      }
+    }
     assert(!existing.some((entry) => entry.tag_name === tag), 'This version already has a release or draft.');
     assert(
       !git('ls-remote', '--tags', 'origin', 'refs/tags/' + tag),
@@ -65,8 +81,8 @@ function draft() {
     );
   }
   const out = path.join(temp, 'packages');
-  build('bash', 'scripts/servers.sh', out);
-  build('bash', 'scripts/mac-app.sh', out);
+  build('bash', 'release/servers.sh', out);
+  build('bash', 'release/mac-app.sh', out);
   build(
     'ditto',
     '-c',
@@ -89,20 +105,25 @@ function draft() {
       'Unexpected Android signing key.'
     );
     const manifest = run('aapt', ['dump', 'badging', file]);
-    const code = read(path.join(source, 'android/app/build.gradle.kts')).match(/versionCode = (\d+)/)[1];
     assert(
-      manifest.startsWith(`package: name='org.pstpn.corona' versionCode='${code}' versionName='${version}'`)
+      manifest.startsWith(
+        `package: name='org.pstpn.corona' versionCode='${buildNumber}' versionName='${version}'`
+      )
     );
     assert(!manifest.includes('application-debuggable'));
   }
-  build('python3', 'scripts/packages.py', out, '--mac', ...(apk ? ['--android'] : []));
+  build('python3', 'release/packages.py', out, '--mac', ...(apk ? ['--android'] : []));
   const notes = path.join(temp, 'notes.md');
   const sections = ['', 'ru/'].map((dir) => {
     const md = read(path.join(source, 'docs', dir, 'release.md'));
-    assert(md.startsWith('# Corona ' + version + '\n'), 'Refresh both release chapters first.');
+    assert(md.startsWith('# Corona\n'), 'Check the release chapter heading in docs/' + dir + 'release.md');
     return md
       .slice(md.indexOf('\n'))
       .trim()
+      .replaceAll('/releases/latest/download/', '/releases/download/' + tag + '/')
+      .replaceAll('/releases/latest)', '/releases/tag/' + tag + ')')
+      .replaceAll('/tree/main/', '/tree/' + tag + '/')
+      .replaceAll('/blob/main/', '/blob/' + tag + '/')
       .replace(
         /\]\(([a-z-]+\.md)\)/g,
         (_, name) => '](https://github.com/' + repository + '/blob/' + tag + '/docs/' + dir + name + ')'

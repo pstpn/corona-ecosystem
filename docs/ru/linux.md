@@ -29,7 +29,7 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl unzip dnsuti
 ```sh
 work=$(mktemp -d "$HOME/corona.XXXXXXXX") &&
 cd "$work" &&
-base=https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0 &&
+base=https://github.com/pstpn/corona-ecosystem/releases/latest/download &&
 pkg="corona-linux-$(dpkg --print-architecture)" &&
 curl -fSLO "$base/$pkg.zip" &&
 curl -fSLO "$base/sha256sums.txt" &&
@@ -39,7 +39,7 @@ cd "$pkg" &&
 ./corona version
 ```
 
-Продолжайте, только если рядом с именем архива появилось `OK`, а Corona вывела `0.9.0`. Оставайтесь в этой папке.
+Продолжайте, если команда проверки вывела `OK`, а `./corona version` показала номер скачанной версии. Оставайтесь в этой папке.
 
 ## Адрес для участников
 

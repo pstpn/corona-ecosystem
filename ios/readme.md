@@ -21,7 +21,7 @@ Keep provisioning profiles, developer credentials and exported archives outside 
 
 ## Optional call notifications
 
-Use the default target for in-app ringing. For PushKit and CallKit, enable Push Notifications for your App ID, use a matching provisioning profile and apply `ios/push.xcconfig` to the Corona target only. The file adds VoIP, remote notification and audio background modes. Set `CORONA_APS_ENVIRONMENT` to match the profile. Keep the signing identity and team local.
+Use the default target for in-app ringing. For PushKit and CallKit, enable Push Notifications for your App ID, use a matching provisioning profile and apply `ios/config/push.xcconfig` to the Corona target only. The file adds VoIP, remote notification and audio background modes. Set `CORONA_APS_ENVIRONMENT` to match the profile. Keep the signing identity and team local.
 
 [Configure the server](../docs/notifications.md#iphone-and-ipad) with the same bundle identifier. In the app, open **Spaces → Account** and enable **Notifications** and **Incoming calls**. The first call after a locked cold launch may require unlocking before it can join. Test with two accounts on physical phones.
 

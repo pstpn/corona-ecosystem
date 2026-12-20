@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -5,6 +7,9 @@ plugins {
 
 // The ordinary self-hosted build has no Google runtime dependencies.
 val withPush = providers.gradleProperty("coronaPush").orNull == "true"
+val coronaVersion = Properties().apply {
+    rootDir.resolve("../release/version.properties").inputStream().use { load(it) }
+}
 
 android {
     namespace = "org.pstpn.corona"
@@ -13,8 +18,8 @@ android {
         applicationId = "org.pstpn.corona"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.9.0"
+        versionCode = coronaVersion.getProperty("CORONA_BUILD").toInt()
+        versionName = coronaVersion.getProperty("CORONA_VERSION")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

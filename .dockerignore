@@ -3,6 +3,9 @@
 !go.sum
 !*.go
 !schema.sql
+!release
+!release/version.properties
+!release/metadata.go
 !search
 !search/index.wasm
 !samples

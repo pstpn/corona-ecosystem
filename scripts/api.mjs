@@ -1,8 +1,8 @@
 // Public HTTP contract and the offline explorer share this file.
+import { version } from '../release/version.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('../', import.meta.url);
 const main = readFileSync(new URL('main.go', root), 'utf8');
-const version = main.match(/\bversion\s*=\s*"([^"]+)"/)[1];
 const spec = {
   openapi: '3.1.0',
   info: {

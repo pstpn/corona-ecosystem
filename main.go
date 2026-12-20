@@ -9,6 +9,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/pstpn/corona-ecosystem/release"
 )
 
 //go:embed schema.sql
@@ -17,7 +19,8 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.9.0"
+var version = release.Version
+
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
 

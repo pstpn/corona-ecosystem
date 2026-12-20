@@ -82,8 +82,8 @@ The first command exports `dist/corona-guide.html` and `dist/openapi.json`. Open
 On a POSIX host with `zip` and Python 3.10 or later, build the six archives and verify their contents.
 
 ```sh
-bash scripts/servers.sh dist
-python3 scripts/packages.py dist
+bash release/servers.sh dist
+python3 release/packages.py dist
 ```
 
 The verifier writes `dist/sha256sums.txt`. Add `--mac` to include an existing `dist/corona-mac.zip`. The architecture diagram is embedded in the offline guide.
@@ -93,11 +93,11 @@ The verifier writes `dist/sha256sums.txt`. Add `--mac` to include an existing `d
 Use Xcode on a Mac. Start with a directory that contains no other `Corona.app`.
 
 ```sh
-bash scripts/mac-app.sh dist
+bash release/mac-app.sh dist
 codesign --verify --deep --strict dist/Corona.app
 ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
 ```
 
-The default signature is ad hoc. If you have a Developer ID Application certificate and a notary profile in Keychain, [the distribution script](../scripts/notarize-mac.sh) can sign and submit a separate build to Apple.
+The default signature is ad hoc. If you have a Developer ID Application certificate and a notary profile in Keychain, [the distribution script](../release/notarize-mac.sh) can sign and submit a separate build to Apple.
 
 For mobile development, see [iOS](../ios/readme.md) and [Android](../android/readme.md).

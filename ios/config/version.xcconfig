@@ -1,0 +1,4 @@
+#include "../../release/version.properties"
+
+MARKETING_VERSION = $(CORONA_VERSION)
+CURRENT_PROJECT_VERSION = $(CORONA_BUILD)

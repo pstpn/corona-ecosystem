@@ -15,7 +15,7 @@ Keep these keys across upgrades. Replacing them requires subscribing again. On i
 
 ## iPhone and iPad
 
-1. Enable Push Notifications on the app identifier in your Apple developer account. [Build the iOS app](https://github.com/pstpn/corona-ecosystem/blob/main/ios/readme.md) with the matching profile and `ios/push.xcconfig`.
+1. Enable Push Notifications on the app identifier in your Apple developer account. [Build the iOS app](https://github.com/pstpn/corona-ecosystem/blob/main/ios/readme.md) with the matching profile and `ios/config/push.xcconfig`.
 2. Save the private APNs key on the server. Add this property to the top level of `push.json`. Use the actual identifiers and the environment of the signed app. For a development build, use `sandbox`.
 3. VoIP pushes wake CallKit. If iOS started the app while locked, unlock to restore the saved session and join. Camera access always requires a separate choice.
 

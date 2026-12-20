@@ -13,7 +13,7 @@ python3 scripts/schema.py --check
 node scripts/docs.mjs
 node scripts/locales.mjs --check
 node scripts/architecture.mjs --check
-ruff check bench scripts
-ruff format --check bench scripts
-shellcheck scripts/*.sh deploy/*.sh
+ruff check bench scripts release
+ruff format --check bench scripts release
+shellcheck scripts/*.sh deploy/*.sh release/*.sh
 actionlint

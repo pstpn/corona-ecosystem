@@ -1,4 +1,5 @@
 // Check repository spelling using the Git index, even on a case-insensitive disk.
+import { version } from '../release/version.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -92,15 +93,7 @@ for (const file of docs) {
 for (const file of ['site/index.html', 'site/product.html', 'site/scenes.html']) {
   for (const [, route] of read(file).matchAll(/data-doc="([^"]+)"/g)) checkRoute(route, file);
 }
-const version = read('main.go').match(/const version = "([\d.]+)"/)[1];
-for (const file of [
-  'mac/Info.plist',
-  'ios/project.yml',
-  'ios/Corona.xcodeproj/project.pbxproj',
-  'android/app/build.gradle.kts',
-  'manual/openapi.json',
-]) {
-  if (!read(file).includes(version)) problems.push('Version mismatch in ' + file);
-}
+if (JSON.parse(read('manual/openapi.json')).info.version !== version)
+  problems.push('Regenerate the API with node scripts/api.mjs');
 if (problems.length) throw Error(problems.join('\n'));
 console.log(`Checked ${docs.length} documents, ${links} links and ${routes.size} bilingual chapters.`);

@@ -1,4 +1,5 @@
 // Build an allowlisted app directory so user data and signing material never enter an archive.
+import { version, buildNumber } from '../release/version.mjs';
 import { packager } from '@electron/packager';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +15,6 @@ const build = path.join(desktop, 'build');
 const out = path.resolve(process.env.CORONA_DESKTOP_OUT || path.join(root, 'dist', 'desktop'));
 const meta = JSON.parse(fs.readFileSync('package.json'));
 const electronVersion = meta.devDependencies.electron;
-const version = fs.readFileSync('../main.go', 'utf8').match(/const version = "([0-9.]+)"/)[1];
 const zipDir = process.env.CORONA_ELECTRON_ZIPS;
 const run = (exe, args, options = {}) => execFileSync(exe, args, { stdio: 'inherit', ...options });
 const copy = (file, to) => {
@@ -133,6 +133,7 @@ async function pack(platform, arch) {
       executableName: platform === 'linux' ? 'corona-desktop' : meta.productName,
       appBundleId: 'org.pstpn.corona.desktop',
       appVersion: version,
+      buildVersion: String(buildNumber),
       win32metadata: {
         CompanyName: 'Corona contributors',
         FileDescription: meta.productName,

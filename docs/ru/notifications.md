@@ -15,7 +15,7 @@ sudo corona push-config /etc/corona/push/push.json admin@example.org
 
 ## iPhone и iPad
 
-1. В учётной записи разработчика Apple включите Push Notifications для приложения. [Соберите клиент iOS](https://github.com/pstpn/corona-ecosystem/blob/main/ios/readme.md) с подходящим профилем и файлом `ios/push.xcconfig`.
+1. В учётной записи разработчика Apple включите Push Notifications для приложения. [Соберите клиент iOS](https://github.com/pstpn/corona-ecosystem/blob/main/ios/readme.md) с подходящим профилем и файлом `ios/config/push.xcconfig`.
 2. Сохраните закрытый ключ APNs на сервере. Добавьте раздел `apple` в `push.json`. Укажите свои идентификаторы. Для сборки разработчика выберите `sandbox`.
 3. Входящий вызов появится на системном экране звонка. Если iOS запустила приложение на заблокированном телефоне, разблокируйте его, чтобы восстановить сеанс и ответить. Камера включается отдельно.
 

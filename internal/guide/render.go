@@ -93,6 +93,9 @@ func Render(files fs.FS, version string) (*Page, error) {
 				return nil, err
 			}
 			fragment := b.String()
+			if c.slug == "release" {
+				fragment = strings.Replace(fragment, "<h1>Corona</h1>", "<h1>Corona "+html.EscapeString(version)+"</h1>", 1)
+			}
 			for _, ch := range chapters {
 				fragment = strings.ReplaceAll(fragment, `href="`+ch.file+`.md"`, `href="#`+lang+"/"+ch.slug+`"`)
 			}
