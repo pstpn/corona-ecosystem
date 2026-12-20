@@ -151,9 +151,27 @@ const post = async (p, url, data = {}) => {
     });
     await a.goto(host + '/chat?space=1&room=1');
     await a.click('[data-action=audio]');
-    await a.click('[data-rtc=camera]');
     await b.waitForSelector('#callbar:not([hidden])');
-    await b.click('#callbar [data-action=call-join]');
+    // The host may turn on video while a guest is pressing Join. A media
+    // update must keep the original button alive until pointerup.
+    const join = await b.waitForSelector('#callbar [data-action=call-join]');
+    const bounds = await join.boundingBox();
+    assert(bounds);
+    await b.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await b.mouse.down();
+    const cameraUpdate = b.waitForResponse(async (response) => {
+      if (!response.url().endsWith('/api/v1/calls') || !response.ok()) return false;
+      const roster = await response.json();
+      return roster.calls.some((call) => call.peers.some((person) => person.camera));
+    });
+    await a.click('[data-rtc=camera]');
+    await cameraUpdate;
+    await b.evaluate(
+      () => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    );
+    const stable = await join.evaluate((el) => el.isConnected);
+    await b.mouse.up();
+    assert(stable, 'The camera update replaced a pressed Join button');
     await b.click('[data-rtc=listen]');
     await b.waitForSelector('.rtc-state.is-online', { timeout: 22000 });
     let inbound = [];

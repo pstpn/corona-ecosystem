@@ -134,17 +134,29 @@ async function refreshCalls() {
   presentIncoming(activeCalls, result.now || Date.now());
   displayCalls();
 }
+
+// Camera, microphone and hand changes all refresh the roster. Replacing an
+// unchanged button between pointerdown and pointerup loses the join gesture.
+const callMarkup = new WeakMap();
+function renderCallRows(element, html) {
+  if (callMarkup.get(element) === html) return;
+  element.innerHTML = html;
+  callMarkup.set(element, html);
+}
+
 function displayCalls() {
   const list = $('#call-list'),
     bar = $('#callbar');
   const show = activeCalls;
   const missed = $('#missed-list');
   if (missed) {
-    missed.innerHTML = missedCalls.length
-      ? `<h3>${tr('Missed calls')}</h3>` +
-        missedCalls
-          .map(
-            (item, i) => `
+    renderCallRows(
+      missed,
+      missedCalls.length
+        ? `<h3>${tr('Missed calls')}</h3>` +
+            missedCalls
+              .map(
+                (item, i) => `
       <div class="missed-row">
         <button type="button" class="live-row" data-action="call-back" data-id="${i}">
           ${icon('calls', 18)}
@@ -152,20 +164,24 @@ function displayCalls() {
           <strong>${tr('Call back')}</strong>
         </button>${tool('missed-dismiss', tr('Dismiss call'), 'close', i)}
       </div>`
-          )
-          .join('')
-      : '';
+              )
+              .join('')
+        : ''
+    );
   }
   if (list) {
-    list.innerHTML = show.length
-      ? show
-          .map((call) => {
-            const names = call.peers.map((p) => p.name);
-            const label = call.label;
-            return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? tr('Return') : tr('Join')}</strong></button>`;
-          })
-          .join('')
-      : `<div class="quiet-call">${icon('calls', 26)}<div><b>${tr('No active calls')}</b><small></small></div></div>`;
+    renderCallRows(
+      list,
+      show.length
+        ? show
+            .map((call) => {
+              const names = call.peers.map((p) => p.name);
+              const label = call.label;
+              return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? tr('Return') : tr('Join')}</strong></button>`;
+            })
+            .join('')
+        : `<div class="quiet-call">${icon('calls', 26)}<div><b>${tr('No active calls')}</b><small></small></div></div>`
+    );
   }
   const badge = $('[data-nav="calls"]');
   if (badge) badge.classList.toggle('on-air', show.length > 0);
@@ -177,9 +193,14 @@ function displayCalls() {
     bar.hidden = true;
     return;
   }
-  const current = call.label;
   bar.hidden = false;
-  bar.innerHTML = `${icon('calls', 17)}<span class="trim">${esc(call.peers[0]?.name)} · ${esc(current)}</span>${button('call-join', tr('Join'), '', 'quiet', call.room)}${tool('call-ignore', tr('Dismiss call'), 'close', call.room)}`;
+  if (bar.dataset.call !== call.id) {
+    bar.dataset.call = call.id;
+    bar.innerHTML = `${icon('calls', 17)}<span class="trim"></span>${button('call-join', tr('Join'), '', 'quiet', call.room)}${tool('call-ignore', tr('Dismiss call'), 'close', call.room)}`;
+  }
+  const label = bar.querySelector('.trim');
+  const summary = (call.peers[0]?.name || '') + ' · ' + call.label;
+  if (label.textContent !== summary) label.textContent = summary;
 }
 function openCall(id, mode, invite = '') {
   if (liveWindow) {
