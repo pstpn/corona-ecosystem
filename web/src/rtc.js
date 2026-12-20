@@ -9,6 +9,18 @@ function coronaTransportConnected({ connectionState, iceConnectionState }) {
   return iceConnectionState === 'connected' || iceConnectionState === 'completed';
 }
 
+// Use a logarithmic range so quiet speech is visible. Zero is digital silence.
+function coronaVolume(samples) {
+  let power = 0;
+  for (const value of samples) power += value * value;
+  return Math.sqrt(power / samples.length);
+}
+
+function coronaMeterScale(rms) {
+  if (!(rms > 0)) return 0;
+  return Math.min(1, Math.max(0, 1 + Math.log10(rms) / 3));
+}
+
 // RTCPeerConnection reports encoder limits even when the path is healthy.
 // Require measured pressure before reducing the browser's own rate target further.
 function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
@@ -44,6 +56,8 @@ function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
 function coronaMetrics(report) {
   const stats = { limited: false, cpu: false, frames: 0, route: '' };
   for (const r of report.values()) {
+    if (r.type === 'media-source' && r.kind === 'audio' && Number.isFinite(r.audioLevel))
+      stats.inputLevel = r.audioLevel;
     if (r.type === 'inbound-rtp' && Number.isFinite(r.jitter))
       stats.jitter = Math.max(stats.jitter || 0, r.jitter);
     if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video' && r.framesPerSecond)
@@ -51,11 +65,14 @@ function coronaMetrics(report) {
     if (r.type === 'transport' && r.selectedCandidatePairId) {
       const pair = report.get(r.selectedCandidatePairId);
       if (!pair) continue;
-      stats.route = [pair.localCandidateId, pair.remoteCandidateId].some(
-        (id) => report.get(id)?.candidateType === 'relay'
-      )
-        ? 'TURN'
-        : 'direct';
+      const types = [pair.localCandidateId, pair.remoteCandidateId].map(
+        (id) => report.get(id)?.candidateType
+      );
+      // Browsers may redact either candidate. Never promise a direct route
+      // unless both ends of the selected pair are known.
+      if (types.includes('relay')) stats.route = 'TURN';
+      else if (types.every((type) => ['host', 'srflx', 'prflx'].includes(type)) && !stats.route)
+        stats.route = 'direct';
       if (Number.isFinite(pair.currentRoundTripTime)) stats.rtt = pair.currentRoundTripTime;
       if (Number.isFinite(pair.availableOutgoingBitrate)) stats.available = pair.availableOutgoingBitrate;
     }
@@ -129,6 +146,8 @@ function coronaRoom(host, options) {
   const { request, name, onClose, native = false } = options;
   const $ = (selector) => host.querySelector(selector);
   const icons = {
+    settings:
+      '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
     hand: '<path d="M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-8a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v9a7 7 0 0 1-12 5l-4-6a1.6 1.6 0 0 1 2.5-2L7 15"/>',
     invite: '<circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v8m-4-4h8"/>',
     saver: '<path d="M4 20v-3m5 3v-8m5 8V8m5 12V4" stroke-width="2.6"/>',
@@ -149,32 +168,58 @@ function coronaRoom(host, options) {
   }
   const control = (id, title) =>
     `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id)}</button>`;
-  host.innerHTML = `    <div class="rtc-top"><div><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Call details')}" aria-label="${tr('Call details')}"><strong></strong><span class="rtc-state" role="status">${tr('Ready to join')}</span></button></div><div class="rtc-tools"><time></time>${control('saver', tr('Data saver'))}${native ? '' : control('shrink', tr('Minimize call'))}${control('close', tr('Close call'))}</div></div>
-    <aside class="rtc-details" aria-label="${tr('Call details')}" hidden>
-      <header><b>${tr('Call details')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
-      <div class="rtc-inputs"></div><p class="rtc-alone">${tr('Waiting for others')}</p>
-      <ul class="rtc-links"></ul>
-      <p class="rtc-relay"></p>
-      <button type="button" data-meeting="route" hidden>${tr('Retry via TURN')}</button>
-      <button type="button" data-rtc="retry" hidden>${tr('Reconnect')}</button>
+  host.innerHTML = `    <div class="rtc-top"><div><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-label="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span></span></button></div>
+      <div class="rtc-tools"><time></time>${control('settings', tr('Call settings'))}${native ? '' : control('shrink', tr('Minimize call'))}${control('close', tr('Close call'))}</div>
+    </div>
+    <aside class="rtc-details" aria-label="${tr('Call settings')}" hidden>
+      <header><b>${tr('Call settings')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
+      <div class="rtc-tabs" role="tablist" aria-label="${tr('Call settings')}">
+        <button role="tab" data-pane="audio">${tr('Audio')}</button>
+        <button role="tab" data-pane="video">${tr('Camera')}</button>
+        <button role="tab" data-pane="network">${tr('Connection')}</button>
+      </div>
+      <div role="tabpanel" data-section="audio">
+       <div class="rtc-inputs" data-devices="audio"></div>
+       <div class="rtc-reading">
+         <div><span>${tr('Input level')}</span><b aria-hidden="true"></b></div>
+         <div class="rtc-meter" role="meter" aria-label="${tr('Input level')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+       </div>
+       <div class="rtc-voice-options"></div>
+      </div>
+      <div role="tabpanel" data-section="video" hidden>
+       <div class="rtc-inputs" data-devices="video"></div>
+       <label class="rtc-row">${tr('Mirror my preview')}<input type="checkbox" class="rtc-mirror-choice"></label>
+       <button class="rtc-row" data-rtc="saver" aria-pressed="false">${tr('Data saver')}<i></i></button>
+       <p class="rtc-footnote">${tr('Camera stays off until you turn it on.')}</p>
+      </div>
+      <div role="tabpanel" data-section="network" hidden>
+       <p class="rtc-alone">${tr('Waiting for others')}</p>
+       <ul class="rtc-links"></ul>
+       <button type="button" data-meeting="route" hidden>${tr('Retry via TURN')}</button>
+       <button type="button" data-rtc="retry" hidden>${tr('Reconnect')}</button>
+       <details class="rtc-network-more"><summary>${tr('Network details')}</summary>
+        <p class="rtc-direction"></p><p class="rtc-relay"></p><p class="rtc-why"></p><div class="rtc-metrics"></div>
+       </details>
+      </div>
     </aside>
     <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
     <div class="rtc-lobby"><div class="rtc-orb" aria-hidden="true"></div>
       <div class="rtc-preview" hidden><video autoplay playsinline muted></video><meter aria-label="${tr('Microphone')}" max="1"></meter></div>
       <h2>${tr('Join the conversation')}</h2><p></p><div class="rtc-start">
-      <button data-rtc="audio">${glyph('mic')} ${tr('Audio only')}</button>
-      <button data-rtc="video">${glyph('camera')} ${tr('With video')}</button></div>
+      <button data-rtc="audio">${glyph('mic')} ${tr('Join')}</button></div>
       <button class="rtc-listen" data-rtc="listen">${tr('Listen only')}</button>
       <button type="button" data-rtc="preview">${tr('Check camera and mic')}</button>
     </div>
+    <div class="rtc-sharing" role="status" hidden>${tr('You are sharing your screen')}</div>
     <div class="rtc-notice" role="status" hidden></div>
     <div class="rtc-bottom" hidden>
       ${control('mic', tr('Mute microphone'))}${control('camera', tr('Turn on camera'))}${control('flip', tr('Switch camera'))}
-      ${native || !navigator.mediaDevices?.getDisplayMedia ? '' : control('display', tr('Share screen'))}
+      ${(native ? options.screenSource : navigator.mediaDevices?.getDisplayMedia) ? control('display', tr('Share screen')) : ''}
       ${control('hand', tr('Raise hand'))}${control('invite', tr('Invite to call'))}
       ${control('sound', tr('Enable playback'))}${control('leave', tr('End call'))}
     </div><aside class="rtc-people" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-contacts"></div></aside>`;
   const button = (id) => $('[data-rtc="' + id + '"]');
+  if (native && button('display')) button('display').hidden = true;
   if (!native) button('shrink').hidden = true;
   $('.rtc-top strong').textContent = name;
   $('.rtc-lobby p').textContent = tr('Change your microphone or camera at any time.');
@@ -211,19 +256,247 @@ function coronaRoom(host, options) {
   let detailTimer,
     querying = false,
     deviceVersion = 0;
-  function showDetails(show, focus = false) {
-    if (show) meeting.hideContacts();
+  // A device choice never unmutes a participant or opens a camera.
+  const selected = { audio: '', video: '', output: '' };
+  const settings = button('settings');
+  settings.setAttribute('aria-expanded', 'false');
+  let selectedPane = 'audio',
+    lastTrigger = settings,
+    heldMic = null;
+  const tabs = [...panel.querySelectorAll('[data-pane]')];
+  function showPane(key) {
+    selectedPane = key;
+    if (key === 'audio' && analyzerContext?.state !== 'running') analyzerContext?.resume().catch(() => {});
+    for (const choice of tabs) {
+      const current = choice.dataset.pane === key;
+      choice.setAttribute('aria-selected', String(current));
+      choice.tabIndex = current ? 0 : -1;
+    }
+    for (const section of panel.querySelectorAll('[data-section]'))
+      section.hidden = section.dataset.section !== key;
     clearInterval(detailTimer);
+    if (key === 'network') {
+      refreshStats();
+      detailTimer = setInterval(refreshStats, 2200);
+    } else refreshDevices();
+  }
+  for (const [index, choice] of tabs.entries()) {
+    const section = panel.querySelector('[data-section="' + choice.dataset.pane + '"]');
+    choice.id = 'tab-' + device + '-' + index;
+    section.id = 'pane-' + device + '-' + index;
+    section.setAttribute('aria-labelledby', choice.id);
+    choice.setAttribute('aria-controls', section.id);
+    choice.onclick = () => showPane(choice.dataset.pane);
+    choice.onkeydown = (event) => {
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      showPane(target.dataset.pane);
+      target.focus();
+    };
+  }
+  function showDetails(show, focus = false, from = trigger) {
+    clearInterval(detailTimer);
+    deviceVersion++;
+    if (show) {
+      meeting.hideContacts();
+      lastTrigger = from;
+    }
     panel.hidden = !show;
-    trigger.setAttribute('aria-expanded', String(show));
+    for (const entry of [trigger, settings])
+      entry.setAttribute('aria-expanded', String(show && entry === from));
     if (!show) {
-      if (focus) trigger.focus({ preventScroll: true });
+      if (focus) lastTrigger.focus({ preventScroll: true });
       return;
     }
-    refreshDevices();
-    refreshStats();
-    detailTimer = setInterval(refreshStats, 2200);
-    button('dismiss').focus({ preventScroll: true });
+    showPane(from === trigger ? 'network' : 'audio');
+    tabs.find((tab) => tab.tabIndex === 0).focus({ preventScroll: true });
+  }
+  settings.onclick = () => showDetails(panel.hidden || lastTrigger !== settings, true, settings);
+  const preferenceContainer = $('.rtc-voice-options');
+  const capabilities = navigator.mediaDevices?.getSupportedConstraints?.() || {};
+  for (const [key, title] of [
+    ['noiseSuppression', tr('Noise suppression')],
+    ['echoCancellation', tr('Echo cancellation')],
+    ['autoGainControl', tr('Auto gain')],
+  ]) {
+    if (!capabilities[key]) continue;
+    const label = document.createElement('label'),
+      toggle = document.createElement('input');
+    label.className = 'rtc-row';
+    toggle.type = 'checkbox';
+    toggle.checked = true;
+    toggle.onchange = async () => {
+      const next = toggle.checked;
+      toggle.disabled = true;
+      try {
+        const track = audio;
+        if (live(track)) await track.applyConstraints({ ...track.getConstraints(), [key]: next });
+        audioConstraints[key] = next;
+      } catch {
+        toggle.checked = !next;
+        tell(tr('Check the input device.'));
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+    label.append(title, toggle);
+    preferenceContainer.append(label);
+  }
+  const inputMeter = $('.rtc-meter'),
+    inputReading = $('.rtc-reading b');
+  const mirrorChoice = $('.rtc-mirror-choice');
+  mirrorChoice.onchange = () => {
+    host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
+    tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
+  };
+  function showLevel(rms) {
+    const level = Math.round(coronaMeterScale(rms) * 100);
+    if (inputMeter.getAttribute('aria-valuenow') !== String(level)) {
+      inputMeter.setAttribute('aria-valuenow', String(level));
+      inputMeter.style.setProperty('--reading', String(level / 100));
+    }
+    const value = !live(audio)
+      ? ''
+      : rms == null
+        ? '—'
+        : rms < 0.001
+          ? '−∞ ' + tr('dB')
+          : Math.round(20 * Math.log10(rms)) + ' ' + tr('dB');
+    if (inputReading.textContent !== value) inputReading.textContent = value;
+  }
+  async function changeInput(kind, id, track) {
+    if (!live(track) || track === heldMic) {
+      // Space-to-talk releases the original track on keyup. A new input
+      // should only be opened at the next explicit unmute.
+      selected[kind] = id;
+      return;
+    }
+    const next = await capture(kind, id);
+    if (!next) return;
+    if (!active || track !== (kind === 'audio' ? audio : camera)) {
+      next.stop();
+      return;
+    }
+    selected[kind] = id;
+    if (kind === 'audio') audio = next;
+    else camera = next;
+    track.onended = null;
+    track.stop();
+    await publish();
+  }
+  async function chooseOutput(id) {
+    const changed = [];
+    try {
+      for (const peer of connections.values()) {
+        const media = tiles.get(peer.id)?.querySelector('video');
+        if (!media?.setSinkId) continue;
+        await media.setSinkId(id);
+        changed.push(media);
+      }
+      selected.output = id;
+    } catch (error) {
+      await Promise.allSettled(changed.map((m) => m.setSinkId(selected.output)));
+      throw error;
+    }
+  }
+  async function refreshDevices() {
+    if (panel.hidden || selectedPane === 'network') return;
+    const generation = ++deviceVersion;
+    const kind = selectedPane;
+    const parent = $('[data-devices="' + kind + '"]');
+    const slots = [],
+      track = kind === 'audio' ? audio : camera;
+    const nativeAudio = native && kind === 'audio' && options.audioDevices;
+    let devices = [];
+    try {
+      devices = (await navigator.mediaDevices?.enumerateDevices()) || [];
+    } catch {}
+    if (panel.hidden || generation !== deviceVersion) return;
+    function add(label, entries, value, change) {
+      const row = document.createElement('label'),
+        select = document.createElement('select');
+      for (const { label: name, deviceId: id } of entries) select.add(new Option(name, id));
+      select.value = value;
+      if (select.selectedIndex < 0) select.selectedIndex = 0;
+      select.disabled = entries.length <= 1;
+      select.onchange = async () => {
+        select.disabled = true;
+        try {
+          await change(select.value);
+        } catch (e) {
+          tell(errorText(e));
+        } finally {
+          if (!panel.hidden) refreshDevices();
+        }
+      };
+      row.append(label, select);
+      slots.push(row);
+    }
+    let routed = false;
+    if (nativeAudio && active) {
+      try {
+        const result = await options.audioDevices();
+        if (generation !== deviceVersion) return;
+        if (result?.devices?.length) {
+          add(tr('Audio device'), result.devices, result.selected, (id) => options.audioDevices(id));
+          if (Number.isFinite(result.gain)) {
+            const row = document.createElement('label'),
+              gain = document.createElement('input');
+            gain.type = 'range';
+            gain.min = '0';
+            gain.max = '100';
+            gain.step = '1';
+            gain.value = String(Math.round(result.gain * 100));
+            gain.onchange = async () => {
+              try {
+                await options.audioDevices(undefined, Number(gain.value) / 100);
+              } catch {
+                tell(tr('This microphone uses automatic gain.'));
+              } finally {
+                if (!panel.hidden) refreshDevices();
+              }
+            };
+            row.append(tr('Input gain'), gain);
+            slots.push(row);
+          }
+          routed = true;
+        }
+      } catch {
+        /* Fall back to the WebView's input list. */
+      }
+    }
+    if (!routed) {
+      const entries = devices.filter((item) => item.kind === kind + 'input' && item.deviceId && item.label);
+      if (!entries.length) entries.push({ label: track?.label || tr('System default'), deviceId: '' });
+      else if (
+        !entries.some((device) => device.deviceId === 'default' || device.deviceId === '') &&
+        entries.length > 1
+      )
+        entries.unshift({ label: tr('System default'), deviceId: '' });
+      add(
+        kind === 'audio' ? tr('Microphone') : tr('Camera'),
+        entries,
+        track?.getSettings?.().deviceId || selected[kind],
+        (id) => changeInput(kind, id, track)
+      );
+      if (kind === 'audio' && typeof HTMLMediaElement.prototype.setSinkId === 'function') {
+        const outputs = devices.filter((item) => item.kind === 'audiooutput' && item.deviceId && item.label);
+        const first = { label: tr('System default'), deviceId: '' };
+        add(
+          tr('Speaker'),
+          [first, ...outputs.filter((d) => d.deviceId !== 'default')],
+          selected.output,
+          chooseOutput
+        );
+      }
+    }
+    if (generation !== deviceVersion || panel.hidden) return;
+    parent.replaceChildren(...slots);
+    showLevel(null);
+    $('.rtc-footnote').hidden = !!live(camera);
+    $('.rtc-reading span').textContent = live(audio) ? tr('Input level') : tr('Microphone is off');
   }
   async function refreshStats() {
     if (querying || !active || panel.hidden || document.hidden || !host.getClientRects().length) return;
@@ -264,7 +537,10 @@ function coronaRoom(host, options) {
             fields.push('↑ ' + stats.height + 'p');
           metrics.textContent = fields.join(' · ');
           row.append(name, route);
-          if (fields.length) row.append(metrics);
+          if (fields.length) {
+            metrics.dataset.name = participantName(info);
+            row.append(metrics);
+          }
           return row;
         })
       );
@@ -272,63 +548,18 @@ function coronaRoom(host, options) {
       const list = $('.rtc-links');
       list.replaceChildren(...rows.filter(Boolean));
       $('.rtc-alone').hidden = !!list.childElementCount;
+      const metrics = $('.rtc-metrics');
+      metrics.replaceChildren(
+        ...[...list.querySelectorAll('small')].map((entry) => {
+          const item = document.createElement('div'),
+            label = document.createElement('b');
+          label.textContent = entry.dataset.name;
+          item.append(label, entry);
+          return item;
+        })
+      );
     } finally {
       querying = false;
-    }
-  }
-  // Inspect device labels only after joining with media. Selecting a different
-  // input keeps the current track live until its replacement is available.
-  async function refreshDevices() {
-    if (panel.hidden || !active || !navigator.mediaDevices?.enumerateDevices) return;
-    const version = ++deviceVersion;
-    const parent = $('.rtc-inputs');
-    if (!audio && !camera) {
-      parent.replaceChildren();
-      return;
-    }
-    let devices;
-    try {
-      devices = await navigator.mediaDevices.enumerateDevices();
-    } catch {
-      return;
-    }
-    if (panel.hidden || !active || version !== deviceVersion) return;
-    parent.replaceChildren();
-    for (const [kind, track, title] of [
-      ['audio', audio, tr('Microphone')],
-      ['video', camera, tr('Camera')],
-    ]) {
-      if (!live(track)) continue;
-      const available = devices.filter((item) => item.kind === kind + 'input' && item.deviceId && item.label);
-      if (available.length < 2) continue;
-      const label = document.createElement('label'),
-        select = document.createElement('select');
-      for (const device of available) select.add(new Option(device.label, device.deviceId));
-      select.value = track.getSettings?.().deviceId || '';
-      if (!select.value) select.prepend(new Option(track.label || title, '', true, true));
-      select.onchange = async () => {
-        if (!select.value || !active) return;
-        select.disabled = true;
-        try {
-          const next = await capture(kind, select.value);
-          if (!next) return;
-          if (!active || track !== (kind === 'audio' ? audio : camera)) {
-            next.stop();
-            return;
-          }
-          if (kind === 'audio') audio = next;
-          else camera = next;
-          track.onended = null;
-          track.stop();
-          await publish();
-        } catch (error) {
-          tell(errorText(error));
-        } finally {
-          if (active) refreshDevices();
-        }
-      };
-      label.append(title, select);
-      parent.append(label);
     }
   }
   const events = { signal: hidden.signal };
@@ -336,7 +567,7 @@ function coronaRoom(host, options) {
     'visibilitychange',
     () => {
       if (!active || destroyed || document.hidden) return;
-      resumePlayback();
+      resumeCall();
     },
     events
   );
@@ -344,7 +575,12 @@ function coronaRoom(host, options) {
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target))
+      if (
+        !panel.hidden &&
+        !panel.contains(event.target) &&
+        !trigger.contains(event.target) &&
+        !settings.contains(event.target)
+      )
         showDetails(false);
     },
     events
@@ -361,7 +597,7 @@ function coronaRoom(host, options) {
     { ...events, capture: true }
   );
   trigger.onclick = () => {
-    if (active) showDetails(panel.hidden, !panel.hidden);
+    if (active) showDetails(panel.hidden || lastTrigger !== trigger, !panel.hidden);
   };
   button('dismiss').onclick = () => showDetails(false, true);
   button('retry').onclick = () => {
@@ -453,6 +689,7 @@ function coronaRoom(host, options) {
     toggle('mic', m.mic ? tr('Mute microphone') : tr('Turn on microphone'), m.mic);
     toggle('camera', m.camera ? tr('Turn off camera') : tr('Turn on camera'), m.camera);
     toggle('display', m.screen ? tr('Stop sharing') : tr('Share screen'), m.screen, false);
+    $('.rtc-sharing').hidden = !options.screenSource || !m.screen;
     button('flip').hidden = !m.camera || (!native && !matchMedia('(pointer:coarse)').matches);
   }
   function hasRelay() {
@@ -462,7 +699,16 @@ function coronaRoom(host, options) {
     if (!session || destroyed) return;
     const failed = [...connections.values()].some((p) => p.failed);
     button('retry').hidden = !failed;
-    const connected = [...connections.values()].filter((peer) => coronaTransportConnected(peer.pc)).length;
+    const livePeers = [...connections.values()].filter((peer) => coronaTransportConnected(peer.pc));
+    const connected = livePeers.length;
+    const direct = connected > 0 && livePeers.every((p) => p.route === 'direct');
+    const relay = connected > 0 && livePeers.every((p) => p.route === 'TURN');
+    const route = $('.rtc-path');
+    route.hidden = connected !== peers.length - 1 || (!direct && !relay);
+    if (!route.hidden) route.textContent = direct ? tr('Direct link') : tr('Via TURN');
+    $('.rtc-direction').textContent = direct
+      ? tr('The server connects you. Audio and video go directly between devices.')
+      : tr('The server connects you. Each participant can have a different route.');
     let status = tr('Connecting…');
     if (failed) status = tr('Reconnect');
     else if (peers.length === 1)
@@ -478,8 +724,11 @@ function coronaRoom(host, options) {
     $('.rtc-state').classList.toggle('is-online', connected > 0);
     if (
       connected === peers.length - 1 &&
-      $('.rtc-notice').textContent ===
-        tr('No TURN relay. Ask the host to enable it for calls across networks.')
+      [
+        tr('No TURN relay. Ask the host to enable it for calls across networks.'),
+        tr('Retrying via TURN…'),
+        tr('Finding the best route…'),
+      ].includes($('.rtc-notice').textContent)
     )
       tell('');
   }
@@ -489,6 +738,19 @@ function coronaRoom(host, options) {
       const el = view.querySelector('video');
       if (el.srcObject && el.paused) play(el);
     }
+  }
+  function resumeCall() {
+    if (!active || destroyed || document.hidden) return;
+    resumePlayback();
+    for (const peer of connections.values()) {
+      if (peer.closed || coronaTransportConnected(peer.pc)) continue;
+      if (peer.failed || ['failed', 'disconnected'].includes(peer.pc.iceConnectionState)) {
+        peer.nextTry = 0;
+        peer.retries = 0;
+        peer.restart();
+      }
+    }
+    if (!panel.hidden) refreshDevices();
   }
   function play(el) {
     const result = el.play();
@@ -500,7 +762,35 @@ function coronaRoom(host, options) {
         }
       });
   }
-  let analyzerContext, levelTimer;
+  let analyzerContext,
+    levelTimer,
+    lastInputQuery = 0,
+    measuredAudio,
+    latestLevel;
+  // WebKit can pause Web Audio after the audio route changes. While the
+  // user is looking at the meter, use the sender's own report as fallback.
+  function senderLevel() {
+    const now = performance.now();
+    const peer = connections.values().next().value;
+    if (!peer || !live(audio)) return;
+    if (measuredAudio !== audio) {
+      latestLevel = undefined;
+      measuredAudio = audio;
+      lastInputQuery = 0;
+    }
+    if (now - lastInputQuery > 500 || !lastInputQuery) {
+      lastInputQuery = now;
+      const current = audio;
+      linkMetrics(peer)
+        .then((stats) => {
+          if (current === audio && !peer.closed && live(audio)) latestLevel = stats.inputLevel;
+        })
+        .catch(() => {
+          latestLevel = undefined;
+        });
+    }
+    return latestLevel;
+  }
   const meters = new Map();
   function dropMeter(id) {
     const old = meters.get(id);
@@ -515,20 +805,23 @@ function coronaRoom(host, options) {
       dropMeter(id);
       const node = analyzerContext.createMediaStreamSource(new MediaStream([track]));
       const analyzer = analyzerContext.createAnalyser();
-      analyzer.fftSize = 256;
+      analyzer.fftSize = 1024;
       node.connect(analyzer);
-      meters.set(id, { node, track, analyzer, buf: new Uint8Array(analyzer.fftSize) });
+      meters.set(id, { node, track, analyzer, buf: new Float32Array(analyzer.fftSize) });
     } catch {}
   }
   function levels() {
     if (document.hidden || !host.getClientRects().length) return;
+    const showing = !panel.hidden && selectedPane === 'audio' && live(audio);
+    if (showing && !meters.has(session.peer)) showLevel(senderLevel());
     for (const [id, m] of meters) {
       const view = tiles.get(id);
       if (!view) continue;
-      m.analyzer.getByteTimeDomainData(m.buf);
-      let power = 0;
-      for (const value of m.buf) power += (value - 128) ** 2;
-      const level = Math.min(1, Math.sqrt(power / m.buf.length) / 26);
+      m.analyzer.getFloatTimeDomainData(m.buf);
+      const rms = analyzerContext.state === 'running' ? coronaVolume(m.buf) : 0;
+      if (showing && id === session.peer)
+        showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
+      const level = Math.min(1, rms * 5);
       const volume = view.classList.contains('rtc-muted') ? 0 : level;
       const levelText = volume.toFixed(2);
       if (m.last === levelText) continue;
@@ -572,7 +865,7 @@ function coronaRoom(host, options) {
       cameraView.classList.toggle('rtc-muted', muted);
     }
     cameraView.classList.toggle('rtc-casting', !!legacy);
-    cameraView.classList.toggle('rtc-mirror', local && facing === 'user');
+    cameraView.classList.toggle('rtc-mirror', local && mirrorChoice.checked);
     if (local) {
       if (audio) meter(info.id, audio);
       else {
@@ -582,7 +875,9 @@ function coronaRoom(host, options) {
       }
     }
     connectTile(cameraView, local, local ? camera : peer?.remote, status.camera || legacy);
-    if (presented) {
+    // A native full-display capture contains this call. Showing it back
+    // to the sender creates an infinite mirror and hides the other people.
+    if (presented && !(local && options.screenSource)) {
       const shared = streamTile(info, local, true);
       connectTile(shared, local, local ? screen : peer?.display, true);
     } else removeTile('screen:' + info.id);
@@ -592,6 +887,19 @@ function coronaRoom(host, options) {
     const self = peers.find((item) => item.id === session.peer);
     return self && self.user === info.user ? tr('Your other device') : info.name;
   }
+  // Draw the filaments once. Only the envelope responds to the voice meter.
+  const voiceRing =
+    '<svg class="rtc-voice" aria-hidden="true" viewBox="-80 -80 160 160" fill="none" stroke="currentColor">' +
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        '<path transform="rotate(' +
+        i * 4 +
+        ')" stroke-width="' +
+        (i === 5 ? 1.1 : 0.55) +
+        '" d="M-59 0C-66-34-27-68 5-59S70-38 60-2 35 65-3 59-53 40-59 0Z"/>'
+    ).join('') +
+    '</svg>';
   function streamTile(info, local, display) {
     const key = (display ? 'screen:' : '') + info.id;
     if (tiles.has(key)) return tiles.get(key);
@@ -607,6 +915,13 @@ function coronaRoom(host, options) {
     indicator.innerHTML = glyph('hand');
     view.append(indicator);
     view.querySelector('video').muted = local || display;
+    if (!local && !display && selected.output)
+      view
+        .querySelector('video')
+        .setSinkId?.(selected.output)
+        .catch(() => {
+          selected.output = '';
+        });
     const letters = info.name
       .trim()
       .split(/\s+/)
@@ -614,8 +929,10 @@ function coronaRoom(host, options) {
       .map((p) => Array.from(p)[0])
       .join('')
       .toUpperCase();
-    view.querySelector('.rtc-portrait span').textContent = letters;
-    view.style.setProperty('--shift', String((info.user * 68) % 310) + 'deg');
+    const avatar = view.querySelector('.rtc-portrait span');
+    avatar.textContent = letters;
+    if (!display) avatar.insertAdjacentHTML('beforeend', voiceRing);
+    view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][info.user % 6]));
     const who = participantName(info);
     view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
@@ -639,6 +956,7 @@ function coronaRoom(host, options) {
   }
   function release(peer) {
     peer.closed = true;
+    peer.transport?.removeEventListener('selectedcandidatepairchange', peer.refreshRoute);
     dropMeter(peer.id);
     clearTimeout(peer.timer);
     clearTimeout(peer.hint);
@@ -758,6 +1076,11 @@ function coronaRoom(host, options) {
       });
     };
     schedule(10000);
+    peer.refreshRoute = function refreshRoute() {
+      if (peer.closed || !active || !connected()) return;
+      peer.reading = null;
+      linkMetrics(peer).catch(() => {});
+    };
     pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
       if (!active || peer.closed) return;
       if (connected()) {
@@ -765,6 +1088,12 @@ function coronaRoom(host, options) {
         clearTimeout(peer.hint);
         peer.retries = 0;
         peer.failed = false;
+        const ice = pc.getSenders()[0]?.transport?.iceTransport;
+        if (ice && peer.transport !== ice) {
+          peer.transport = ice;
+          ice.addEventListener('selectedcandidatepairchange', peer.refreshRoute);
+        }
+        if (!peer.route) linkMetrics(peer).catch(() => {});
         if (
           !Array.from(connections.values()).some((p) => p.failed) &&
           $('.rtc-notice')?.textContent ===
@@ -893,7 +1222,16 @@ function coronaRoom(host, options) {
     const now = performance.now();
     if (peer.reading && now - peer.readAt < 450) return peer.reading;
     peer.readAt = now;
-    peer.reading = peer.pc.getStats().then(coronaMetrics);
+    peer.reading = peer.pc
+      .getStats()
+      .then(coronaMetrics)
+      .then((stats) => {
+        if (!peer.closed && active && peer.route !== stats.route) {
+          peer.route = stats.route;
+          updateState();
+        }
+        return stats;
+      });
     return peer.reading;
   }
   async function sample(peer) {
@@ -1089,7 +1427,7 @@ function coronaRoom(host, options) {
       return navigator.mediaDevices.getUserMedia({ audio: !!constraints.audio, video: !!constraints.video });
     }
   }
-  async function capture(kind, deviceId) {
+  async function capture(kind, deviceId = selected[kind]) {
     const input = await userMedia(
       kind === 'audio'
         ? { audio: deviceId ? { ...audioConstraints, deviceId: { exact: deviceId } } : audioConstraints }
@@ -1176,6 +1514,12 @@ function coronaRoom(host, options) {
       trigger.disabled = false;
       $('.rtc-lobby').hidden = true;
       if (!native) button('shrink').hidden = false;
+      showDetails(false);
+      $('.rtc-why').textContent = session.relayOnly
+        ? tr('Relay required')
+        : hasRelay()
+          ? tr('TURN forwards encrypted media when a direct connection fails.')
+          : tr('Your server has no TURN relay. Calls may fail on some networks.');
       $('.rtc-bottom').hidden = false;
       button('sound').hidden = true;
       button('close').hidden = true;
@@ -1234,6 +1578,7 @@ function coronaRoom(host, options) {
     hidden.abort();
     clearInterval(clock);
     clearTimeout(noticeTimer);
+    options.screenSource?.stop();
     clearCapture();
     clearInterval(levelTimer);
     clearInterval(qualityTimer);
@@ -1251,7 +1596,7 @@ function coronaRoom(host, options) {
   }
   async function action(id) {
     if (id === 'preview' && !active && !joining) return meeting.preview();
-    if (['listen', 'audio', 'video'].includes(id)) {
+    if (['listen', 'audio'].includes(id)) {
       await join(id);
       return;
     }
@@ -1305,13 +1650,20 @@ function coronaRoom(host, options) {
         camera.stop();
         camera = null;
       }
+      selected.video = '';
       camera = await capture('video');
     }
     if (id === 'display') {
       if (screen) {
         screen.onended = null;
+        options.screenSource?.stop();
         screen.stop();
         screen = null;
+      } else if (options.screenSource) {
+        const track = await options.screenSource.start();
+        if (!track) return;
+        screen = own(track);
+        if (screen) screen.contentHint = 'detail';
       } else {
         const height = coronaVideoPlan(connections.size, saver ? 2 : 0, true, !!camera, saver).display.height;
         const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -1340,7 +1692,15 @@ function coronaRoom(host, options) {
     local: () => peers.find((item) => item.id === session?.peer),
     roster: () => peers,
     openDetails: showDetails,
-    checkMedia: () => userMedia({ audio: audioConstraints, video: videoConstraints() }),
+    checkMedia: () =>
+      userMedia({
+        audio: selected.audio
+          ? { ...audioConstraints, deviceId: { exact: selected.audio } }
+          : audioConstraints,
+        video: selected.video
+          ? { ...videoConstraints(), deviceId: { exact: selected.video } }
+          : videoConstraints(),
+      }),
     explain: (error) => errorText(error, 'video'),
     startPreview: () => {
       lobby?.destroy();
@@ -1365,9 +1725,10 @@ function coronaRoom(host, options) {
         track.stop();
         return;
       }
-      audio = track;
+      heldMic = audio = track;
       publish().catch(() => tell(tr('Check the input device.')));
       return () => {
+        if (heldMic === track) heldMic = null;
         track.stop();
         if (audio === track) {
           audio = null;
@@ -1378,7 +1739,7 @@ function coronaRoom(host, options) {
   });
   host.onclick = async (event) => {
     const btn = event.target.closest('button[data-rtc]');
-    if (!btn || btn.disabled || ['details', 'dismiss', 'retry'].includes(btn.dataset.rtc)) return;
+    if (!btn || btn.disabled || ['details', 'dismiss', 'retry', 'settings'].includes(btn.dataset.rtc)) return;
     btn.disabled = true;
     btn.setAttribute('aria-busy', 'true');
     const pending = setTimeout(() => {
@@ -1397,10 +1758,13 @@ function coronaRoom(host, options) {
       if (active) setButtons();
     }
   };
-  window.addEventListener('pagehide', () => leave('', true), { signal: hidden.signal });
+  if (!native) window.addEventListener('pagehide', () => leave('', true), { signal: hidden.signal });
+  window.addEventListener('online', resumeCall, events);
+  window.addEventListener('pageshow', resumeCall, events);
   return {
     leave,
     join,
+    resume: resumeCall,
     get active() {
       return active;
     },

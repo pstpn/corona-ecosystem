@@ -56,6 +56,7 @@ func runCommand(args []string) bool {
 }
 
 type serverOptions struct {
+	searchIndexes                 string
 	listen, publicURL, dataDir    string
 	proxy, allowHTTP, openBrowser bool
 	certFile, keyFile             string
@@ -71,6 +72,7 @@ type serverOptions struct {
 
 func parseServerFlags() serverOptions {
 	var options serverOptions
+	flag.StringVar(&options.searchIndexes, "search-indexes", os.Getenv("CORONA_SEARCH_INDEXES"), "Search indexes to keep in memory (default 4)")
 	flag.StringVar(&options.vectorSocket, "vector-socket", os.Getenv("CORONA_VECTOR_SOCKET"), "Optional private Unix socket for local multilingual search")
 	flag.StringVar(&options.publicURL, "public-url", os.Getenv("CORONA_PUBLIC_URL"), "Canonical HTTPS origin for shared links")
 	flag.StringVar(&options.listen, "listen", "127.0.0.1:7474", "HTTP listen address or unix:/absolute/path for a private SSH tunnel")

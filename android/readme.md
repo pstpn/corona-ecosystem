@@ -48,7 +48,9 @@ Swipe right to reply, tap a quote to see the original, or use search in the chan
 
 ## Calls
 
-Keep the app in the foreground and use an up-to-date Android System WebView. **Listen only** requires no camera or microphone access. Voice and video modes ask for the corresponding permissions.
+Use a current Android System WebView. **Call** asks for the microphone. The camera starts separately. **Listen only** needs no capture permissions.
+
+An ongoing foreground service supports audio outside the app. Its notification returns to the call or ends it. The system can stop the camera when locked. Re-enable video when you return. The default build receives new calls while open. Calls to a closed app require the Firebase build and server configuration.
 
 The call view loads `app/src/main/assets/call.html`. Native code sends the signaling requests and keeps credentials out of the web view. Run `node scripts/room.mjs` from the repository root after changing the shared call view.
 

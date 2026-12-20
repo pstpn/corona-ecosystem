@@ -150,7 +150,8 @@ const post = async (p, url, data = {}) => {
       };
     });
     await a.goto(host + '/chat?space=1&room=1');
-    await a.click('[data-action=video]');
+    await a.click('[data-action=audio]');
+    await a.click('[data-rtc=camera]');
     await b.waitForSelector('#callbar:not([hidden])');
     await b.click('#callbar [data-action=call-join]');
     await b.click('[data-rtc=listen]');

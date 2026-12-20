@@ -122,15 +122,11 @@ struct FileImage: View {
         Image(systemName: file.image ? "photo" : "doc.text").foregroundStyle(Color.fern)
       }
     }.clipShape(RoundedRectangle(cornerRadius: 13))
-      .task(id: file.id) {
+      .task(id: h.base + "/\(file.id)") {
         image = nil
         guard file.image, file.size < 17_000_000 else { return }
-        if let data = try? await h.api.raw(h.base + "/files/\(file.id)?preview=1"),
-          let original = UIImage(data: data)
-        {
-          let preview = await original.byPreparingThumbnail(ofSize: CGSize(width: 1024, height: 1024))
-          if !Task.isCancelled { image = preview }
-        }
+        let thumbnail = await h.thumbnails.load(file.id, in: h.base, from: h.api)
+        if !Task.isCancelled { image = thumbnail }
       }
   }
 }
@@ -139,11 +135,7 @@ struct FileRow: View {
   let file: SharedFile
   var body: some View {
     Button {
-      h.run {
-        h.busy = true
-        defer { h.busy = false }
-        try await h.download(h.base + "/files/\(file.id)", name: file.name)
-      }
+      h.openFile(file)
     } label: {
       HStack(spacing: 13) {
         FileImage(file: file).frame(width: 56, height: 56)
@@ -152,9 +144,10 @@ struct FileRow: View {
           Text(file.bytes).font(.subheadline).foregroundStyle(Color.quiet)
         }
         Spacer()
-        Image(systemName: "square.and.arrow.up").foregroundStyle(Color.fern)
+        Image(systemName: file.image ? "arrow.up.left.and.arrow.down.right" : "square.and.arrow.up").foregroundStyle(
+          Color.fern)
       }.frame(minHeight: 58).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel(localCopy("Share") + " " + file.name)
+    }.buttonStyle(TouchFeedback()).accessibilityLabel(localCopy(file.image ? "View photo" : "Share") + " " + file.name)
   }
 }
 struct Drive: View {
@@ -190,6 +183,9 @@ struct Drive: View {
         }
         ForEach(files) { f in
           FileRow(file: f).contextMenu {
+            if f.image {
+              Button(localCopy("Share"), systemImage: "square.and.arrow.up") { h.openFile(f, sharing: true) }
+            }
             if h.owner || f.user == h.me {
               Button(localCopy("Delete file"), role: .destructive) { target = f }
             }
@@ -235,7 +231,7 @@ struct EventRow: View {
     } label: {
       HStack(spacing: 13) {
         VStack {
-          Text(item.date, format: .dateTime.month(.abbreviated)).font(.caption2.weight(.bold))
+          Text(item.date, format: .dateTime.month(.abbreviated)).font(.footnote.weight(.bold))
             .textCase(.uppercase).foregroundStyle(Color.bloom)
           Text(item.date, format: .dateTime.day()).font(.title2.weight(.semibold))
         }.frame(width: 54, height: 60).background(

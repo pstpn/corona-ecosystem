@@ -245,6 +245,7 @@ const roster = schema(
   'Roster',
   obj({
     limit: int,
+    ringEnabled: bool,
     now: time,
     missed: array(obj({ id: str, room: id, space: id, label: str, name: str, at: time })),
     calls: array(
@@ -563,6 +564,8 @@ get(
     calls: int,
     participants: int,
     relayConfigured: bool,
+    searchIndexes: int,
+    searchLimit: int,
     pushConfigured: bool,
     pushAccepted: int,
     pushFailed: int,
@@ -891,6 +894,7 @@ const signal = obj(
       'signal',
       'leave',
       'contacts',
+      'keepalive',
       'ring',
       'hand',
       'decline',
@@ -924,6 +928,7 @@ const callReply = {
     obj({
       id: str,
       ringEnabled: bool,
+      keepalive: bool,
       outgoing: str,
       relayOnly: bool,
       peer: str,

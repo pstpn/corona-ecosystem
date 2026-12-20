@@ -15,7 +15,7 @@ struct SpaceButton: View {
         VStack(alignment: .leading, spacing: 0) {
           Text(title).font(.headline).lineLimit(1)
           if chat && !hub.direct, let name = hub.group?.space.name {
-            Text(name).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
+            Text(name).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(1)
           }
         }
         Image(systemName: "chevron.down").font(.caption.weight(.semibold))
@@ -51,7 +51,7 @@ struct SpacePicker: View {
     hub.run {
       defer { loading = nil }
       do {
-        try await hub.reload(group.id)
+        try await hub.reload(group.id, fromPicker: true)
         guard hub.group?.space.id == group.id else { return }
         hub.switching = false
         if (group.peer ?? 0) != 0 { hub.tab = 1 }
@@ -73,14 +73,16 @@ struct SpacePicker: View {
               Avatar(name: group.name, id: group.peer ?? group.color, size: 34)
               Text(group.name).font(.body.weight(.medium)).lineLimit(2)
               Spacer()
-              if group.unread > 0 { Text(group.unread.formatted()).font(.caption.bold()).foregroundStyle(Color.lagoon) }
+              if group.unread > 0 {
+                Text(group.unread.formatted()).font(.subheadline.bold()).foregroundStyle(Color.lagoon)
+              }
               if loading == group.id {
                 ProgressView()
               } else if group.id == hub.group?.space.id {
                 Image(systemName: "checkmark").foregroundStyle(Color.fern)
               }
             }.contentShape(Rectangle()).frame(minHeight: 44)
-          }.buttonStyle(.plain)
+          }.buttonStyle(TouchFeedback())
             .accessibilityAddTraits(group.id == hub.group?.space.id ? .isSelected : [])
         }
       }

@@ -63,12 +63,15 @@ extension Hub {
 
 struct CallBanner: View {
   @EnvironmentObject private var hub: Hub
+  @Environment(\.accessibilityReduceMotion) private var reduced
   var body: some View {
-    if let live = hub.incoming, let offer = live.incoming, hub.call == nil {
-      IncomingCall(live: live, offer: offer)
-        .padding(.top, 8)
-        .transition(.move(edge: .top).combined(with: .opacity))
-    }
+    ZStack {
+      if let live = hub.incoming, let offer = live.incoming, hub.call == nil {
+        IncomingCall(live: live, offer: offer)
+          .padding(.top, 8)
+          .transition(reduced ? .opacity : .move(edge: .top).combined(with: .opacity))
+      }
+    }.animation(reduced ? nil : .snappy(duration: 0.24), value: hub.incoming?.incoming?.id)
   }
 }
 
@@ -77,39 +80,30 @@ private struct IncomingCall: View {
   let live: LiveRoom
   let offer: CallOffer
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack(spacing: 12) {
-        Avatar(name: offer.name, id: offer.from, size: 44)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(offer.name).font(.headline).lineLimit(1)
-          Text(live.label).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-        }
-        Spacer()
-      }
-      HStack(spacing: 10) {
-        Button(role: .destructive) {
-          hub.decline(live)
-        } label: {
-          Label(localCopy("Decline"), systemImage: "phone.down.fill").frame(maxWidth: .infinity, minHeight: 38)
-        }.buttonStyle(.bordered)
-        Button {
-          hub.selectCall(live, mode: "audio", answering: true)
-        } label: {
-          Label(localCopy("Answer"), systemImage: "phone.fill").frame(maxWidth: .infinity, minHeight: 38)
-        }.buttonStyle(.borderedProminent).tint(Color.fern).foregroundStyle(Color.coal)
-        if offer.video {
-          Button {
-            hub.selectCall(live, mode: "video", answering: true)
-          } label: {
-            Image(systemName: "video.fill").frame(minWidth: 34, minHeight: 36)
-          }.buttonStyle(.bordered).accessibilityLabel(localCopy("Answer with video"))
-        }
-      }.font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.82)
+    HStack(spacing: 12) {
+      Avatar(name: offer.name, id: offer.from, size: 44)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(offer.name).font(.headline).lineLimit(1)
+        Text(live.label).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(1)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      Button {
+        hub.decline(live)
+      } label: {
+        Image(systemName: "phone.down.fill").frame(width: 48, height: 48)
+          .foregroundStyle(.white).background(Color(red: 0.80, green: 0.21, blue: 0.30), in: Circle())
+      }.accessibilityLabel(localCopy("Decline"))
+      Button {
+        hub.selectCall(live, mode: "audio", answering: true)
+      } label: {
+        Image(systemName: "phone.fill").frame(width: 48, height: 48)
+          .foregroundStyle(Color.coal).background(Color.fern, in: Circle())
+      }.accessibilityLabel(localCopy("Answer"))
     }
-    .padding(16).frame(maxWidth: 440)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .padding(.horizontal, 12)
-    .accessibilityElement(children: .contain)
+    .buttonStyle(TouchFeedback())
+    .padding(14).frame(maxWidth: 460)
+    .background(Color(red: 0.10, green: 0.12, blue: 0.16), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    .shadow(color: .black.opacity(0.32), radius: 16, y: 7)
+    .padding(.horizontal, 10).accessibilityElement(children: .contain)
   }
 }
 

@@ -193,6 +193,7 @@ function settings() {
       ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', tr('Local network'), 'wifi', 'bare') : ''}
       ${button('ring-sound', ringingOn() ? tr('Mute incoming calls') : tr('Unmute incoming calls'), 'calls', 'bare')}
       ${canAlert() ? button('alerts', alertOn() ? tr('Turn off alerts') : window.coronaDesktop ? tr('Turn on desktop alerts') : tr('Turn on browser alerts'), 'bell', 'bare') : ''}
+      ${alertOn() ? `<small class="muted" id="alert-delivery" role="status">${alertDelivery()}</small>` : ''}
       ${S.nearby ? button('show-pair', tr('Connect another device'), 'globe', 'bare') : ''}
       <a class="current-help" href="/docs#${lang}/${S.app}" target="_blank" rel="noopener noreferrer">${icon('help', 18)} ${tr('Help')} · ${products[S.app]}</a>
       ${button('logout', tr('Sign out'), 'logout', 'bare')}
@@ -236,7 +237,7 @@ function spaceScreen() {
         ${sp.about ? `<p>${esc(sp.about)}</p>` : ''}
         <div class="inline group-actions">
           ${button('room', tr('Open chat'), 'chat', 'primary', S.rid)}
-          ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Audio call'), 'calls')}
+          ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Call'), 'calls')}
           ${S.info.localDesktop && S.user.id === 1 ? '<div id="lan-control">' + networkButton() + '</div>' : ''}
         </div>
         <div class="roster"><button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>${isOwner() ? tool('integrations', tr('Integrations'), 'connect') : ''}</div>

@@ -382,6 +382,19 @@ const play = require('playwright');
       assert.equal(await page.locator('.transfer').count(), steps + 1);
       await page.click('.trace-field [data-variant=direct]');
       assert.equal(await page.locator('.transfer').count(), steps);
+      await go('ru/trace/search');
+      await page.evaluate(() => document.fonts.ready);
+      const layout = () =>
+        page.evaluate(() =>
+          ['.search-stage .query-word', '.search-stage .hit-count', '.playback', '.trace-info'].map(
+            (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top + scrollY)
+          )
+        );
+      const coordinates = await layout();
+      for (let i = 1; i <= 5; i++) {
+        await page.fill('.trace-cursor', String(i));
+        assert.deepEqual(await layout(), coordinates, 'Search diagram moved on step ' + i + ' at ' + w);
+      }
       await go('en/api/sendMessage');
       await shot('api');
       await page.fill('.json-input textarea', '{');

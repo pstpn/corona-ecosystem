@@ -29,6 +29,8 @@ type usageTotals struct {
 
 type usageSnapshot struct {
 	usageTotals
+	SearchIndexes   int    `json:"searchIndexes"`
+	SearchLimit     int    `json:"searchLimit"`
 	UptimeMs        int64  `json:"uptimeMs"`
 	CPUMs           *int64 `json:"cpuMs"`
 	MemoryBytes     int64  `json:"memoryBytes"`
@@ -95,6 +97,7 @@ func (s *server) serverUsage(c request) error {
 		Connected:       s.connectedAccounts(),
 	}
 	snapshot.Calls, snapshot.Participants = s.calls.counts()
+	snapshot.SearchIndexes, snapshot.SearchLimit = s.searches.usage()
 	if p := s.push; p != nil {
 		snapshot.PushConfigured = true
 		snapshot.PushAccepted = p.accepted.Load()

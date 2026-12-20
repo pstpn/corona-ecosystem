@@ -28,8 +28,10 @@ function bridge(body) {
   });
 }
 let requested = false;
-function ready(name, mode = '', invite = '') {
+function ready(name, mode = '', invite = '', canShare = false) {
   if (instance) {
+    const display = document.querySelector('[data-rtc="display"]');
+    if (display) display.hidden = !canShare;
     const label = document.querySelector('.rtc-top strong');
     if (label) label.textContent = name;
     if (!requested && mode === 'check') {
@@ -45,10 +47,13 @@ function ready(name, mode = '', invite = '') {
     name,
     native: true,
     request: bridge,
+    screenSource: nativeDisplay,
+    audioDevices: (selected, gain) => bridge({ action: 'audioDevices', selected, gain }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });
 }
 window.endCall = () => instance?.leave();
+window.resumeCall = () => instance?.resume();
 function fitRoom() {
   const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
   if (!height) return;

@@ -56,13 +56,11 @@ function meetingControls(host, room) {
       const analyser = context.createAnalyser();
       analyser.fftSize = 256;
       input.connect(analyser);
-      const data = new Uint8Array(analyser.fftSize);
+      const data = new Float32Array(analyser.fftSize);
       const meter = preview.querySelector('meter');
       const sample = () => {
-        analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (const x of data) sum += (x - 128) ** 2;
-        meter.value = Math.min(1, Math.sqrt(sum / data.length) / 24);
+        analyser.getFloatTimeDomainData(data);
+        meter.value = coronaMeterScale(coronaVolume(data));
       };
       context.resume().catch(() => {});
       levelTimer = setInterval(sample, 80);

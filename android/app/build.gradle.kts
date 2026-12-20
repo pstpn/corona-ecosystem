@@ -29,7 +29,9 @@ android {
         compose = true
         buildConfig = true
     }
+    androidResources.noCompress.add("wav")
     sourceSets.getByName("main") {
+        assets.srcDir("../../web/assets/tones")
         kotlin.directories.add(if (withPush) "src/push/kotlin" else "src/local/kotlin")
         if (withPush) res.directories.add("src/push/res")
     }

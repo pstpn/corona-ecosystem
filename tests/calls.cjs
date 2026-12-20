@@ -226,7 +226,10 @@ async function waitForMedia(page, count, video) {
     await a.waitForTimeout(500);
     await shot(a, 'calls');
     await shot(b, 'calls-phone');
-    await a.click('[data-action=video]');
+    assert.equal(await a.locator('[data-action=video]').count(), 0);
+    await a.click('[data-action=audio]');
+    await a.waitForSelector('[data-rtc=camera][aria-pressed=false]');
+    await click(a, 'camera');
     await a.waitForSelector('.rtc-tile.rtc-visible');
     await b.waitForSelector('.live-row');
     await b.click('.live-row');
@@ -334,7 +337,8 @@ async function waitForMedia(page, count, video) {
       await waitForMedia(b, 1, true);
       console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
       const inputs = a.locator('.rtc-inputs select');
-      await click(a, 'details');
+      await click(a, 'settings');
+      await shot(a, 'audio-settings');
       await a.waitForFunction(() => document.querySelector('.rtc-inputs select')?.options.length > 1);
       const selection = await inputs.first().evaluate((s) => (s.selectedIndex === 0 ? 1 : 0));
       await inputs.first().selectOption({ index: selection });
@@ -347,6 +351,8 @@ async function waitForMedia(page, count, video) {
       await a.keyboard.press('Escape');
       await waitForMedia(b, 1, true);
     }
+    await click(a, 'settings');
+    await a.click('[data-pane=video]');
     await click(a, 'saver');
     await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
     const maxRate = (p) =>
@@ -369,6 +375,7 @@ async function waitForMedia(page, count, video) {
         .getSenders()
         .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 1350000)
     );
+    await a.keyboard.press('Escape');
     console.log('Camera caps changed from 300 kbit/s to 1.35 Mbit/s');
     await click(b, 'camera');
     await waitForMedia(a, 1, true);
@@ -608,11 +615,13 @@ async function waitForMedia(page, count, video) {
     try {
       const { id } = await rpc(a, api + '/spaces/1/rooms', { name: 'studio' });
       await rpc(second, api + '/login', { handle: 'Ada', password: 'a local test password' });
-      await b.click('[data-action=video]');
+      await b.click('[data-action=audio]');
+      await click(b, 'camera');
       await b.waitForSelector('.rtc-tile.rtc-visible');
       await second.goto(origin + '/calls?space=1');
       await second.click('.live-row');
-      await click(second, 'video');
+      await click(second, 'audio');
+      await click(second, 'camera');
       for (const device of [b, second]) {
         await device.waitForSelector('.rtc-stage[data-total="2"]');
         await device.locator('.rtc-label b').getByText('Your other device').waitFor();

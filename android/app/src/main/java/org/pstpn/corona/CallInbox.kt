@@ -25,6 +25,17 @@ internal class CallInbox(app: Application, private val hub: Hub) {
         private set
 
     var status by mutableStateOf(localCopy("Calls ring while Corona is open."))
+    val deliveryStatus: String
+        get() =
+            when {
+                hub.serverRings == false ->
+                    localCopy("Others must join from Calls. Update the server to ring them.")
+                !enabled && !ringing -> localCopy("Off")
+                !PushTransport.available ->
+                    localCopy("Only while open. This build has no Firebase support.")
+                else -> status
+            }
+
     var incoming by mutableStateOf<Obj?>(null)
         private set
 
@@ -66,7 +77,10 @@ internal class CallInbox(app: Application, private val hub: Hub) {
                     status =
                         when {
                             remote -> localCopy("Push notifications enabled")
-                            allow -> localCopy("Notifications while open")
+                            allow && !client.origin.startsWith("https://") ->
+                                localCopy("Only while open. Push needs an HTTPS server.")
+                            allow ->
+                                localCopy("Only while open. Check FCM on this device and server.")
                             sound -> localCopy("Calls ring while Corona is open.")
                             else -> localCopy("Off")
                         }

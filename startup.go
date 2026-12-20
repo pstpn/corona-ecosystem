@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -115,6 +116,13 @@ func runServer(opt serverOptions) error {
 }
 
 func (s *server) configure(opt serverOptions, mode listenMode) error {
+	if opt.searchIndexes != "" {
+		count, err := strconv.Atoi(opt.searchIndexes)
+		if err != nil || count < 1 {
+			return errors.New("search-indexes must be a positive integer")
+		}
+		s.searches.capacity = count
+	}
 	s.demo = opt.demo
 	s.tunnel = mode.socket != ""
 	s.loopbackOnly = mode.local && !opt.proxy && opt.certFile == ""

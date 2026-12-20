@@ -4,6 +4,13 @@ const vm = require('node:vm');
 const scope = vm.createContext({});
 vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
 
+assert.equal(scope.coronaVolume([0, 0]), 0);
+assert.equal(scope.coronaVolume([-0.25, 0.25]), 0.25);
+assert.equal(scope.coronaMeterScale(0), 0);
+assert.equal(scope.coronaMeterScale(1), 1);
+assert.equal(scope.coronaMeterScale(1.2), 1);
+assert.ok(scope.coronaMeterScale(0.01) > 0.3, 'quiet speech should move the level bar');
+
 for (const [connectionState, iceConnectionState, ready] of [
   ['connecting', 'connected', false],
   ['new', 'completed', false],
@@ -77,6 +84,14 @@ const fixture = new Map([
 ]);
 const stats = scope.coronaMetrics(fixture);
 assert.equal(stats.route, 'TURN');
+fixture.delete('right');
+assert.equal(
+  scope.coronaMetrics(fixture).route,
+  '',
+  'do not infer a direct route if a browser hides a candidate'
+);
+fixture.set('right', { type: 'remote-candidate', candidateType: 'srflx' });
+assert.equal(scope.coronaMetrics(fixture).route, 'direct');
 assert.equal(stats.rtt, 0.01);
 assert.equal(stats.available, 1500000);
 assert.equal(stats.frames, 13);

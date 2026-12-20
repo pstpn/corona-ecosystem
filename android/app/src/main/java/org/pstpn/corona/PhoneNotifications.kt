@@ -77,7 +77,12 @@ internal class PhoneNotifications(private val app: Application) {
 
     suspend fun register(client: Service, newId: String? = null): Boolean {
         val installation = device
-        if (!enabled || installation.isEmpty() || !client.origin.startsWith("https://"))
+        if (
+            !PushTransport.available ||
+                !enabled ||
+                installation.isEmpty() ||
+                !client.origin.startsWith("https://")
+        )
             return false
         if (!system.areNotificationsEnabled() || !client.api("/notifications").optBoolean("fcm"))
             return false

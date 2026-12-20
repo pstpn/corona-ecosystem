@@ -70,6 +70,20 @@ func compactStyle(css string) string {
 	return strings.ReplaceAll(out.String(), ";}", "}")
 }
 
+// Strip indentation in the embedded copy only. Preserve newlines for
+// comments and statement boundaries, and leave multiline literals intact.
+func compactScript(source string) string {
+	if strings.Contains(source, "`") || strings.Contains(source, "\\\n") || strings.Contains(source, "\\\r") {
+		return source
+	}
+	var out strings.Builder
+	out.Grow(len(source))
+	for line := range strings.Lines(source) {
+		out.WriteString(strings.TrimLeft(line, " \t"))
+	}
+	return out.String()
+}
+
 // Render reads all inputs from a single snapshot. The application supplies
 // its embedded files and the website builder supplies the checkout.
 func Render(files fs.FS, version string) (*Page, error) {
@@ -119,9 +133,10 @@ func Render(files fs.FS, version string) (*Page, error) {
 		return data
 	}
 	read := func(name string) string { return string(load("manual/" + name)) }
+	js := func(name string) string { return compactScript(read(name)) }
 	script := strings.Join([]string{
-		read("indexer.js"), read("tools.js"), read("examples.js"), read("trace.js"), read("explorer.js"),
-		read("performance.js"), read("reader.js"), read("maps.js"), "window.onhashchange=display;\ndisplay();",
+		js("indexer.js"), js("tools.js"), js("examples.js"), js("trace.js"), js("explorer.js"),
+		js("performance.js"), js("reader.js"), js("maps.js"), "window.onhashchange=display;\ndisplay();",
 	}, "\n")
 	sum := sha256.Sum256([]byte(script))
 	policy := "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"

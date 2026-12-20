@@ -21,6 +21,7 @@ const entries = {
     'web/src/motion.js',
     'web/src/meeting.js',
     'web/src/rtc.js',
+    'mobile/screen.js',
     'mobile/entry.js',
   ],
   site: [
@@ -34,7 +35,7 @@ const entries = {
     'site/cursor.js',
     'site/controls.js',
   ],
-  manual: [...read('internal/guide/render.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(
+  manual: [...read('internal/guide/render.go').matchAll(/js\("([a-z]+\.js)"\)/g)].map(
     ([, file]) => 'manual/' + file
   ),
 };

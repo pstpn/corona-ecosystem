@@ -71,6 +71,8 @@ With `screenDetail: true` on both peers, a viewer can request a sharper presenta
 | `route` | Boolean `preferRelay`. Advertise `switchRoute` when joining. |
 | `leave` | No additional fields |
 
+When the roster reports `ringEnabled`, direct calls and individual invites can ring. A join that returns `keepalive: true` accepts `keepalive` with the same peer and key to renew a background call without consuming signals. On older servers a poll with `version: -1` and `after: 0` leaves the queue intact.
+
 Poll continuously. A poll waits up to 12 seconds. HTTP 410 ends the session. Stop all capture tracks on leave.
 
 A `ring` update on the account stream means the client should refresh `GET /calls`. Only the recipient sees `incoming`. Submit its ID as `invite` with `join` or `decline` on that room. An expired answer returns 410. Use `dismiss` with a missed call ID to remove it. Decline and dismiss do not require a peer.

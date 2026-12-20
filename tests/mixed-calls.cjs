@@ -78,7 +78,8 @@ async function test(origin, old, legacyServer) {
       p.setDefaultTimeout(15500);
       await p.goto(origin + '/calls?space=1');
     }
-    await sender.click('[data-action=video]');
+    await sender.click('[data-action=audio]');
+    await sender.click('[data-rtc=camera]');
     assert.deepEqual(errors, []);
     for (const p of [guest, viewer]) {
       await p.click('.live-row');

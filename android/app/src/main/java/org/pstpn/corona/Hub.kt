@@ -27,6 +27,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     internal val alerts = CallInbox(app, this)
     var calls by mutableStateOf(listOf<Obj>())
+    var serverRings by mutableStateOf<Boolean?>(null)
+        private set
+
     var missed by mutableStateOf(listOf<Obj>())
     private var rosterRevision = 0
     var callTarget by mutableStateOf<CallTarget?>(null)
@@ -157,6 +160,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         missed = emptyList()
         vault.clear()
         calls = emptyList()
+        serverRings = null
         callTarget = null
         searching = false
         service = null
@@ -176,7 +180,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
     }
 
-    fun call(target: Obj, mode: String = "") {
+    fun call(target: Obj, mode: String = "audio") {
         if (paused) {
             problem = localCopy("Resume this conversation to call.")
             return
@@ -196,6 +200,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         val result = runCatching { current.api("/calls") }.getOrNull() ?: return
         if (current !== service || stamp != rosterRevision) return
         calls = result.list("calls")
+        serverRings = result.optBoolean("ringEnabled", result.has("missed"))
         missed = result.list("missed")
         alerts.offer(calls, result.optLong("now", System.currentTimeMillis()))
     }

@@ -461,10 +461,28 @@ function renderTrace(container, type, view = 'live') {
       steps.append(entry);
     });
     makeDiagram(stage, ctx, go);
+    reserve();
     const open = localLink(t('Open in API', 'Открыть в API'), 'api/' + flow.route);
     open.append(symbol('arrow'));
     footer.replaceChildren(open);
     show();
+  }
+  function reserve() {
+    if (!stage.isConnected || !stage.clientWidth || !flow) return;
+    stage.reserve?.();
+    const ghost = tag('div', 'trace-info');
+    ghost.style.visibility = 'hidden';
+    ghost.setAttribute('aria-hidden', 'true');
+    info.after(ghost);
+    let max = 0;
+    for (const [, , , heading, body] of flow.steps) {
+      const title = tag('h2', '', heading);
+      title.prepend(tag('span', 'trace-number', '00'));
+      ghost.replaceChildren(title, tag('p', '', body));
+      max = Math.max(max, ghost.offsetHeight);
+    }
+    ghost.remove();
+    info.style.minHeight = max + 'px';
   }
   function show() {
     const n = flow.steps.length;
@@ -583,8 +601,19 @@ function renderTrace(container, type, view = 'live') {
     field.append(input, submitButton);
   }
   update();
+  let width = 0;
+  const sizing = new ResizeObserver(([entry]) => {
+    if (!entry || entry.contentRect.width === width) return;
+    width = entry.contentRect.width;
+    reserve();
+  });
+  sizing.observe(stage);
+  document.fonts.ready.then(reserve);
   if (ctx.view !== 'live') {
     alternateChapter('trace/' + type + '/' + ctx.view);
   }
-  return () => clearTimeout(timer);
+  return () => {
+    clearTimeout(timer);
+    sizing.disconnect();
+  };
 }

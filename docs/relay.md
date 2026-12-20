@@ -1,6 +1,6 @@
 # Call setup
 
-During a call, tap the channel name and open **Call details** to see the route, delay and loss. The server administrator configures TURN.
+During a call, tap the channel name and open **Network details** to see the route, delay and loss. The server administrator configures TURN.
 
 ## When to use a relay
 

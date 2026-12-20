@@ -137,7 +137,7 @@ function diagram(lang, dark) {
     813,
     t('Search in memory', 'Поиск в памяти'),
     'Rust · WebAssembly · wazero',
-    t('Up to four space indexes', 'До четырёх индексов групп')
+    t('Configurable index cache', 'Настраиваемый кеш индексов')
   );
   rule(586, 903, 388);
   mid(943, t('Live updates', 'Обновления'), t('Web clients subscribe to /watch', 'События через /watch'));

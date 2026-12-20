@@ -100,6 +100,16 @@ enum Sheet: Identifiable {
     }
   }
 }
+struct TouchFeedback: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed ? 0.77 : 1)
+      .scaleEffect(configuration.isPressed && !reduced ? 0.975 : 1)
+      .animation(reduced ? nil : .snappy(duration: 0.16), value: configuration.isPressed)
+  }
+}
+
 private struct PearlPress: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.isEnabled) var enabled
@@ -164,6 +174,9 @@ struct Products: View {
       }
     }
     .environment(\.uploadAction, { pick = true })
+    .fullScreenCover(item: $h.photo) { item in
+      PhotoViewer(photo: item).environmentObject(h)
+    }
     .fileImporter(isPresented: $pick, allowedContentTypes: [.item]) { result in
       h.run {
         let target = h.tab == 1 ? h.room : h.group?.rooms.first?.id ?? 0
@@ -173,7 +186,7 @@ struct Products: View {
       }
     }
     .overlay(alignment: .top) {
-      if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()) }
+      if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()).transition(.opacity) }
       if h.sheet == nil && !h.switching && !h.find { CallBanner() }
     }
     .sheet(isPresented: $h.switching, onDismiss: h.finishPicker) {
@@ -206,12 +219,11 @@ extension EnvironmentValues {
 }
 struct Share: UIViewControllerRepresentable {
   let url: URL
+  var cleanup = true
   func makeUIViewController(context: Context) -> UIActivityViewController {
     let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
     controller.completionWithItemsHandler = { _, _, _, _ in
-      if url.isFileURL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path) {
-        try? FileManager.default.removeItem(at: url)
-      }
+      if cleanup { removeDownload(url) }
     }
     return controller
   }

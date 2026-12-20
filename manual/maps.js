@@ -359,6 +359,22 @@ function makeDiagram(stage, ctx, go) {
     stage.append(panel);
   }
   let displayed = -1;
+  // The hidden packet inspector also participates in grid sizing. Measure all
+  // steps once at this width so changing the packet cannot move the controls.
+  stage.reserve = () => {
+    const holder = tag('div', 'diagram-view');
+    holder.dataset.view = 'details';
+    holder.setAttribute('aria-hidden', 'true');
+    holder.inert = true;
+    stage.append(holder);
+    let height = 0;
+    for (let i = 0; i < ctx.flow.steps.length; i++) {
+      packetInspector(holder, ctx, i);
+      height = Math.max(height, holder.offsetHeight);
+    }
+    holder.remove();
+    panes.details.style.minHeight = height + 'px';
+  };
   stage.focusStep = (step) => {
     if (displayed !== step) {
       const keyboardFocus = one('.timing-line:focus-visible', panes.timeline);
@@ -479,8 +495,8 @@ function architecture(article, lead) {
       'Rust',
       t('Search in memory', 'Поиск в памяти'),
       t(
-        'A WebAssembly module builds an index for each active space. The server reuses up to four indexes.',
-        'Модуль WebAssembly строит индекс для каждой активной группы. Сервер хранит до четырёх индексов.'
+        'Each space has its own search index. The server keeps recent indexes in memory. Adjust the cache with -search-indexes.',
+        'У каждой группы свой индекс. Сервер держит в памяти недавно использованные индексы. Размер кеша задаёт параметр -search-indexes.'
       ),
       'search/lib.rs',
       'trace/search',

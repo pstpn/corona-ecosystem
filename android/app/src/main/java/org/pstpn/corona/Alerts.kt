@@ -5,17 +5,24 @@ import android.media.*
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import java.text.DateFormat
 
 @Composable
@@ -37,7 +44,7 @@ internal fun NotificationSettings(hub: Hub) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(localCopy("Notifications"))
-            Text(alerts.status, color = Quiet, style = MaterialTheme.typography.bodySmall)
+            Text(alerts.deliveryStatus, color = Quiet, style = MaterialTheme.typography.bodySmall)
         }
         Switch(
             checked = alerts.enabled,
@@ -58,47 +65,96 @@ internal fun IncomingCall(hub: Hub, room: Obj) {
     val inbox = hub.alerts
     DisposableEffect(room.offerId) {
         val audio = context.getSystemService(AudioManager::class.java)
-        val sound = runCatching {
-            if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL)
-                RingtoneManager.getRingtone(
-                    context,
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                )
-            else null
+        val player =
+            if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                val sound = MediaPlayer()
+                try {
+                    sound.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    context.assets.openFd("dialogue.wav").use { sound.setDataSource(it) }
+                    sound.isLooping = true
+                    sound.setOnPreparedListener { it.start() }
+                    sound.prepareAsync()
+                    sound
+                } catch (_: Exception) {
+                    sound.release()
+                    null
+                }
+            } else null
+        onDispose {
+            player?.setOnPreparedListener(null)
+            player?.release()
         }
-            .getOrNull()
-        runCatching { sound?.play() }
-        onDispose { sound?.stop() }
     }
-    AlertDialog(
-        onDismissRequest = { inbox.decline(room) },
-        icon = { Face(offer.name, offer.optLong("from"), 52) },
-        title = { Text(offer.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column {
-                Text(localCopy("Incoming call") + " · " + room.text("label"), color = Quiet)
-                if (offer.optBoolean("video"))
-                    TextButton(onClick = { inbox.accept(room, "video") }) {
-                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_video), null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(localCopy("Answer with video"))
-                    }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { inbox.accept(room, "audio") },
-                colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Coal),
+    var shown by remember(room.offerId) { mutableStateOf(false) }
+    val slide by animateFloatAsState(if (shown) 1f else 0f, tween(180), label = "Incoming call")
+    LaunchedEffect(room.offerId) { shown = true }
+    Popup(alignment = Alignment.TopCenter) {
+        Surface(
+            modifier =
+                Modifier.safeDrawingPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = slide
+                        translationY = (slide - 1) * 18.dp.toPx()
+                    },
+            shape = RoundedCornerShape(26.dp),
+            color = Color(0xFF1A1E29),
+            shadowElevation = 12.dp,
+        ) {
+            Row(
+                Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(localCopy("Answer"))
+                Face(offer.name, offer.optLong("from"), 42)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        offer.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Snow,
+                    )
+                    Text(
+                        room.text("label"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Quiet,
+                    )
+                }
+                FilledIconButton(
+                    onClick = { inbox.decline(room) },
+                    modifier = Modifier.size(48.dp),
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(0xFFCC364C),
+                            contentColor = Color.White,
+                        ),
+                ) {
+                    Icon(Icons.Outlined.Phone, localCopy("Decline"), Modifier.rotate(135f))
+                }
+                FilledIconButton(
+                    onClick = { inbox.accept(room, "audio") },
+                    modifier = Modifier.size(48.dp),
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Jade,
+                            contentColor = Coal,
+                        ),
+                ) {
+                    Icon(Icons.Outlined.Phone, localCopy("Answer"))
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { inbox.decline(room) }) {
-                Text(localCopy("Decline"), color = Rose)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable

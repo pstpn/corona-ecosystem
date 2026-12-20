@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import WebKit
 
@@ -19,6 +20,7 @@ struct LiveRoom: Decodable, Identifiable {
 }
 struct Roster: Decodable {
   let calls: [LiveRoom]
+  let ringEnabled: Bool?
   let missed: [MissedCall]?
   let now: Double?
 }
@@ -44,6 +46,7 @@ extension Hub {
       session?.token == client.token
     else { return }
     calls = roster.calls
+    serverRings = roster.ringEnabled ?? (roster.missed != nil)
     missed = roster.missed ?? []
     let now = roster.now ?? Date().timeIntervalSince1970 * 1000
     let next = call == nil && alerts?.ringing != false ? calls.first(where: { ($0.incoming?.expires ?? 0) > now }) : nil
@@ -53,7 +56,7 @@ extension Hub {
     }
     alerts?.updateSystemCall(roster)
   }
-  func openCall(_ room: Room, mode: String = "") {
+  func openCall(_ room: Room, mode: String = "audio") {
     if paused {
       error = localCopy("Resume the conversation to start a call.")
       return
@@ -107,25 +110,26 @@ struct PhoneCalls: View {
               }.frame(minHeight: 44)
             }
           }
+          if let ringing = h.serverRings {
+            Text(
+              localCopy(
+                ringing
+                  ? (h.direct
+                    ? "Only your contact will ring." : "Anyone in the channel can join. Invite someone to ring them.")
+                  : "Others must join from Calls. Update the server to ring them.")
+            )
+            .font(.subheadline).foregroundStyle(Color.quiet)
+          }
           VStack(spacing: 8) {
-            HStack(spacing: 10) {
-              Button {
-                h.openCall(room, mode: "audio")
-              } label: {
-                Label(localCopy("Audio only"), systemImage: "phone.fill")
-                  .frame(maxWidth: .infinity, minHeight: 40)
-              }
-              .buttonStyle(.borderedProminent).foregroundStyle(Color.coal)
-              Button {
-                h.openCall(room, mode: "video")
-              } label: {
-                Label(localCopy("With video"), systemImage: "video.fill")
-                  .frame(maxWidth: .infinity, minHeight: 40)
-              }.buttonStyle(.bordered)
-            }
-            .font(.callout.weight(.semibold))
-            .buttonBorderShape(.roundedRectangle(radius: 16))
-            .lineLimit(1).minimumScaleFactor(0.82)
+            Button {
+              h.openCall(room)
+            } label: {
+              Label(localCopy("Call"), systemImage: "phone.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 42)
+            }.buttonStyle(.borderedProminent)
+              .tint(Color.coronaPearl).foregroundStyle(Color.coal)
+              .buttonBorderShape(.roundedRectangle(radius: 18))
             Button {
               h.openCall(room, mode: "listen")
             } label: {
@@ -177,6 +181,7 @@ struct RoomPage: UIViewRepresentable {
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(context.coordinator, name: "corona")
     let view = WKWebView(frame: .zero, configuration: config)
+    context.coordinator.bind(view)
     view.uiDelegate = context.coordinator
     view.navigationDelegate = context.coordinator
     view.isOpaque = false
@@ -201,6 +206,7 @@ struct RoomPage: UIViewRepresentable {
     let route: CallDestination
     let exit: () -> Void
     var leave: [String: Any]?
+    private var display: CallDisplay?
     var ended = false
     init(route: CallDestination, exit: @escaping () -> Void) {
       self.route = route
@@ -219,8 +225,10 @@ struct RoomPage: UIViewRepresentable {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
       view.callAsyncJavaScript(
-        "ready(title, mode, invite)",
-        arguments: ["title": route.name, "mode": route.mode, "invite": route.invite ?? ""],
+        "ready(title, mode, invite, canShare)",
+        arguments: [
+          "title": route.name, "mode": route.mode, "invite": route.invite ?? "", "canShare": DisplaySupport.available,
+        ],
         in: nil, in: .page, completionHandler: nil
       )
     }
@@ -237,8 +245,125 @@ struct RoomPage: UIViewRepresentable {
       }
       decisionHandler(.prompt)
     }
+    // WebKit can throttle timers while a call is audible in the background.
+    // The native session renews only an existing peer. It never rejoins for the user.
+    private weak var roomView: WKWebView?
+    private var renewal: Task<Void, Never>?
+    private var lastPoll = ContinuousClock.now
+    private var hasAudioSession = false
+    private var prefersSpeaker = false
+    private var nativeHeartbeat = false
+
+    func bind(_ webView: WKWebView) {
+      roomView = webView
+      let center = NotificationCenter.default
+      center.addObserver(
+        self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
+      center.addObserver(
+        self, selector: #selector(interruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+      center.addObserver(
+        self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+    private func startAudio() throws {
+      let session = AVAudioSession.sharedInstance()
+      if session.category != .playAndRecord || session.mode != .voiceChat {
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+      }
+      try session.setActive(true)
+      hasAudioSession = true
+    }
+    @objc private func interruption(_ notice: Notification) {
+      guard let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+        type == AVAudioSession.InterruptionType.ended.rawValue,
+        let options = notice.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
+        AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+      else { return }
+      resume()
+    }
+    @objc private func resume() {
+      guard !ended, leave != nil else { return }
+      try? startAudio()
+      roomView?.evaluateJavaScript("window.resumeCall?.()")
+    }
+    @objc private func routeChanged() {
+      guard !ended, leave != nil else { return }
+      roomView?.evaluateJavaScript("window.resumeCall?.()")
+    }
+    private func devices(_ selection: String?, gain: Float?) throws -> [String: Any] {
+      guard leave != nil else { return [:] }
+      let session = AVAudioSession.sharedInstance()
+      let inputs = session.availableInputs ?? []
+      if let selection {
+        if selection == "speaker" {
+          try session.overrideOutputAudioPort(.speaker)
+          prefersSpeaker = true
+        } else {
+          let input = inputs.first(where: { $0.uid == selection })
+          guard selection.isEmpty || input != nil else {
+            throw AppIssue(localCopy("Device unavailable. Choose another way to join."))
+          }
+          try session.overrideOutputAudioPort(.none)
+          try session.setPreferredInput(input)
+          prefersSpeaker = false
+        }
+      }
+      if let gain {
+        guard session.isInputGainSettable, (0...1).contains(gain) else {
+          throw AppIssue(localCopy("This microphone uses automatic gain."))
+        }
+        try session.setInputGain(gain)
+      }
+      var list = [["deviceId": "", "label": localCopy("System default")]]
+      for input in inputs { list.append(["deviceId": input.uid, "label": input.portName]) }
+      list.append(["deviceId": "speaker", "label": localCopy("Speaker")])
+      let speaker = session.currentRoute.outputs.contains(where: { $0.portType == .builtInSpeaker })
+      let active = (prefersSpeaker && speaker) ? "speaker" : session.preferredInput?.uid ?? ""
+      var response: [String: Any] = ["devices": list, "selected": active]
+      if session.isInputGainSettable { response["gain"] = session.inputGain }
+      return response
+    }
+    private func renewWhileNeeded() {
+      renewal?.cancel()
+      renewal = Task { [weak self] in
+        while !Task.isCancelled {
+          do { try await Task.sleep(for: .seconds(10)) } catch { return }
+          guard let self, var message = self.leave, !self.ended else { return }
+          guard ContinuousClock.now - self.lastPoll >= .seconds(17) else { continue }
+          message["action"] = self.nativeHeartbeat ? "keepalive" : "poll"
+          // Old servers return an immediate read-only snapshot for an unknown version.
+          if !self.nativeHeartbeat {
+            message["version"] = -1
+            message["after"] = 0
+          }
+          do {
+            try await self.route.transport.send(self.route.endpoint, message)
+          } catch let error as AppIssue where [401, 403, 404, 410].contains(error.status ?? 0) {
+            if !self.ended {
+              self.close()
+              self.exit()
+            }
+            return
+          } catch { continue }
+        }
+      }
+    }
+    private func releaseAudio() {
+      display?.stop()
+      display = nil
+      renewal?.cancel()
+      renewal = nil
+      if hasAudioSession {
+        let session = AVAudioSession.sharedInstance()
+        try? session.overrideOutputAudioPort(.none)
+        try? session.setPreferredInput(nil)
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        hasAudioSession = false
+      }
+    }
     func close() {
       ended = true
+      NotificationCenter.default.removeObserver(self)
+      releaseAudio()
       if let payload = leave {
         leave = nil
         let route = route
@@ -260,6 +385,42 @@ struct RoomPage: UIViewRepresentable {
         exit()
         return
       }
+      if action == "screenStart" || action == "screenStop" {
+        var accepted = false
+        if let token = body["token"] as? Int, token > 0 {
+          if action == "screenStop" {
+            if display?.token == token {
+              display?.stop()
+              display = nil
+            }
+            accepted = true
+          } else if leave != nil, UIApplication.shared.applicationState == .active,
+            let source = DisplaySupport.source(for: view, token: token)
+          {
+            display?.stop()
+            display = source
+            source.present()
+            accepted = true
+          }
+        }
+        view.callAsyncJavaScript(
+          "complete(id, {data: accepted})", arguments: ["id": id, "accepted": accepted], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "audioDevices" {
+        var response: [String: Any]
+        do {
+          response = ["data": try devices(body["selected"] as? String, gain: (body["gain"] as? NSNumber)?.floatValue)]
+        } catch {
+          response = ["error": error.localizedDescription]
+        }
+        view.callAsyncJavaScript(
+          "complete(id,response)", arguments: ["id": id, "response": response], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "poll" { lastPoll = .now }
       guard ["join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring"].contains(action) else {
         return
       }
@@ -276,8 +437,15 @@ struct RoomPage: UIViewRepresentable {
               close()
               return
             }
+            nativeHeartbeat = info["keepalive"] as? Bool == true
+            lastPoll = .now
+            try? startAudio()
+            renewWhileNeeded()
           }
-          if action == "leave" { leave = nil }
+          if action == "leave" {
+            leave = nil
+            releaseAudio()
+          }
           answer = ["data": payload]
         } catch {
           let status =

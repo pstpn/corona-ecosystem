@@ -210,9 +210,11 @@ async function integrations(a, b) {
 }
 async function conference([a, b, c]) {
   await Promise.all([a, b, c].map((p) => p.click('[data-nav=calls]')));
-  await action(a, 'video');
+  await action(a, 'audio');
+  await a.click('[data-rtc=camera]');
   await b.click('.live-row');
-  await b.click('[data-rtc=video]');
+  await b.click('[data-rtc=audio]');
+  await b.click('[data-rtc=camera]');
   for (const p of [a, b]) await p.click('[data-rtc=display]');
   await c.click('.live-row');
   await c.click('[data-rtc=listen]');

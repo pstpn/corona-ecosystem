@@ -69,6 +69,7 @@ function renderUsage(panel, data, samples) {
        ${row('Total accounts', format.format(data.accounts))}
        ${row('Spaces', format.format(data.spaces))}
        ${row('Active calls', format.format(data.calls))}
+       ${data.searchLimit ? row('Search indexes', data.searchIndexes + ' / ' + data.searchLimit) : ''}
        ${row('In calls', format.format(data.participants))}
        ${
          data.pushConfigured

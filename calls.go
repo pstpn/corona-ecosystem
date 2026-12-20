@@ -255,7 +255,7 @@ func (s *server) liveCalls(c request) error {
 	}
 	s.calls.mu.Unlock()
 	sort.Slice(results, func(i, j int) bool { return results[i]["room"].(int64) < results[j]["room"].(int64) })
-	return send(c.w, obj{"calls": results, "limit": callLimit, "missed": missed, "now": millis()})
+	return send(c.w, obj{"calls": results, "limit": callLimit, "ringEnabled": true, "missed": missed, "now": millis()})
 }
 
 func (s *server) call(c request) error {
@@ -378,6 +378,10 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	}
 	p.last = now
 	switch in.Action {
+	case "keepalive":
+		// Native clients can renew the lease while a WebView timer is suspended.
+		// Never acknowledge or consume WebRTC signals on this path.
+		return obj{"ok": true}, nil
 	case "route":
 		if !p.SwitchRoute || s.relayOnly || !s.hasRelay() {
 			return nil, invalid("Route switching is unavailable.")
@@ -483,5 +487,5 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 	if relay := s.activeRelay(); relay != nil {
 		ice = append(ice, relay.permit(v.id, p.ID))
 	}
-	return obj{"ringEnabled": true, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
+	return obj{"keepalive": true, "ringEnabled": true, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
 }

@@ -1,3 +1,10 @@
+Dialogue
+--------
+
+The Corona in-app ringtone uses recordings of a Kawai grand piano and
+concert harp from the Versilian Community Sample Library (VCSL), CC0 1.0.
+https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e
+
 Manrope
 -------
 

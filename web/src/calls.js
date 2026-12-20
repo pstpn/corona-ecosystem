@@ -20,7 +20,8 @@ function callsScreen() {
      <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="${tr('Call channel')}">
       ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
      </select></label>
-     <div class="inline">${button('audio', tr('Audio call'), 'calls', 'primary')}${button('video', tr('Video call'), 'video')}</div>
+     <p class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Anyone in the channel can join. Invite someone to ring them.')}</p>
+     <div class="inline">${button('audio', tr('Call'), 'calls', 'primary call-primary')}</div>
      <div class="call-options">
        <button type="button" data-action="listen" class="call-check">${tr('Listen only')}</button>
        <button type="button" data-action="call-check" class="call-check">${tr('Check camera and mic')}</button>
@@ -293,7 +294,6 @@ const callActions = {
   'event-call': (id) => openCall(id),
   audio: () => openCall(0, 'audio'),
   listen: () => openCall(0, 'listen'),
-  video: () => openCall(0, 'video'),
   'call-join': async (id) => {
     const active = activeCalls.find((a) => a.room === id);
     if (active && active.space !== S.sid && !liveRoom) {

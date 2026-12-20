@@ -33,7 +33,11 @@ Swipe right to reply and tap a quote to visit the original message. Switching ch
 
 ## Calls
 
-In **Calls**, choose **Listen only** to join without using the microphone or camera. Keep the app in the foreground during the call. WebKit loads `Corona/call.html`. Native code handles the server credentials and forwards signaling requests.
+In **Calls**, choose **Listen only** to join without using the microphone or camera. The audio background mode keeps ongoing calls eligible for playback when the screen locks. WebKit may stop the camera. Open **Call settings** → **Audio** to switch between the speaker and available inputs. Incoming calls while closed need the push target configuration. WebKit loads `Corona/call.html`. Native code handles the server credentials and forwards signaling requests.
+
+Build with Xcode 27 or later for full-display sharing on iOS 27. Start a call, tap **Share screen**, and confirm the system picker. ScreenCaptureKit sends only video frames to the local call view. The camera and voice have their own controls. Earlier systems and builds without ScreenCaptureKit can watch a presentation.
+
+Open a photo from Chat or Drive to zoom. The viewer deletes its local copy when closed. Use **Share** explicitly to export the original.
 
 ## Development
 

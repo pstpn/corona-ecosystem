@@ -7,7 +7,7 @@ const ringingOn = () => saved.get(ringKey()) !== 'off';
 let activeInvite,
   chime,
   releaseSound,
-  chimeTimer,
+  chimeRequest,
   ringDeadline,
   pushActive = false;
 
@@ -23,6 +23,15 @@ function alertOn() {
     (window.coronaDesktop || Notification.permission === 'granted') &&
     saved.get(alertKey()) === 'on'
   );
+}
+function alertDelivery() {
+  if (!alertOn()) return '';
+  if (window.coronaDesktop)
+    return tr('Desktop alerts work while Corona runs, including with a hidden window.');
+  if (pushActive) return tr('Push notifications enabled');
+  if (S.info.demo) return tr('Notifications while open');
+  if (!window.PushManager) return tr('Only while open. This browser has no Web Push support.');
+  return tr('Only while open. Check Web Push on this server.');
 }
 function deviceKey() {
   const key = 'notification-device';
@@ -103,6 +112,8 @@ async function toggleAlerts() {
       pushActive = false;
     }
   }
+  const delivery = document.querySelector('#alert-delivery');
+  if (delivery) delivery.textContent = alertDelivery();
   notify(pushActive ? tr('Push notifications enabled') : tr('Alerts enabled while Corona is open.'));
 }
 async function toggleRinging() {
@@ -148,7 +159,8 @@ async function signal(update) {
 function silenceChime() {
   releaseSound?.();
   releaseSound = null;
-  clearInterval(chimeTimer);
+  chimeRequest?.abort();
+  chimeRequest = null;
   const previous = chime;
   chime = null;
   previous?.close().catch(() => {});
@@ -168,36 +180,27 @@ function soundChime(id) {
       if (id === activeInvite?.id) playChime();
     });
 }
-function playChime() {
-  if (!ringingOn() || !window.AudioContext) return;
+async function playChime() {
+  if (!ringingOn() || !window.AudioContext || chime) return;
+  let context;
   try {
-    chime = new AudioContext();
-    const repeat = () => {
-      if (!chime || chime.state !== 'running') return;
-      for (const [delay, hz] of [
-        [0, 392],
-        [0.18, 523.25],
-        [0.42, 587.33],
-      ]) {
-        const t = chime.currentTime + delay,
-          osc = chime.createOscillator(),
-          volume = chime.createGain();
-        osc.frequency.value = hz;
-        volume.gain.setValueAtTime(0, t);
-        volume.gain.linearRampToValueAtTime(0.055, t + 0.035);
-        volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.78);
-        osc.connect(volume).connect(chime.destination);
-        osc.start(t);
-        osc.stop(t + 0.81);
-      }
-    };
-    chime
-      .resume()
-      .then(repeat)
-      .catch(() => {});
-    chimeTimer = setInterval(repeat, 3350);
+    context = new AudioContext();
+    chime = context;
+    chimeRequest = new AbortController();
+    const resuming = context.resume().catch(() => {});
+    const response = await fetch('/assets/tones/dialogue.wav', { signal: chimeRequest.signal });
+    if (!response.ok) throw Error('Audio unavailable');
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    await resuming;
+    // Answering or declining during fetch/decode must never play a late ring.
+    if (chime !== context || !ringingOn()) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(context.destination);
+    source.start();
   } catch {
-    silenceChime();
+    if (!context || chime === context) silenceChime();
   }
 }
 function clearCallAlerts() {
@@ -231,15 +234,14 @@ function presentIncoming(calls, now) {
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', tr('Incoming call'));
   bar.innerHTML = `<div class="incoming-who" role="status">${avatar({ id: invitation.from, name: invitation.name }, 48)}
-  <div><strong>${esc(invitation.name)}</strong><span>${invitation.video ? tr('Video call') : tr('Audio call')} · ${esc(call.label)}</span></div></div>
+  <div><strong>${esc(invitation.name)}</strong><span>${tr('Incoming call')} · ${esc(call.label)}</span></div></div>
   <div class="incoming-actions">
   <button class="decline">${icon('calls', 19)}${tr('Decline')}</button>
-  <button class="answer">${icon('mic', 19)}${tr('Answer')}</button>
-  ${invitation.video ? '<button class="video" aria-label="' + tr('Answer with video') + '" title="' + tr('Answer with video') + '">' + icon('video', 21) + '</button>' : ''}</div>`;
+  <button class="answer">${icon('calls', 19)}${tr('Answer')}</button></div>`;
   // Content outside an open native dialog is inert. Keep both actions reachable
   // without throwing away an unfinished message or form.
   (modal.open ? modal : document.body).append(bar);
-  const answer = async (mode) => {
+  const answer = async () => {
     if (activeInvite?.id !== invitation.id || liveRoom) return;
     const actor = S.user.id;
     if (call.space !== S.sid) {
@@ -249,11 +251,9 @@ function presentIncoming(calls, now) {
     if (S.user?.id !== actor || S.sid !== call.space || liveRoom || activeInvite?.id !== invitation.id)
       return;
     clearCallAlerts();
-    openCall(call.room, mode, invitation.id);
+    openCall(call.room, 'audio', invitation.id);
   };
-  $('.answer', bar).onclick = () => answer('audio').catch(report);
-  const video = $('.video', bar);
-  if (video) video.onclick = () => answer('video').catch(report);
+  $('.answer', bar).onclick = () => answer().catch(report);
   $('.decline', bar).onclick = async () => {
     clearCallAlerts();
     try {

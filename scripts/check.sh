@@ -51,6 +51,7 @@ if [[ "${1:-}" = "--browsers" ]]; then
   node tests/sound.cjs
   FULL_CALL=1 node tests/calls.cjs
   node tests/call-features.cjs
+  node tests/mobile-display.cjs
   RELAY=1 node tests/calls.cjs
   RELAY=1 TCP_ONLY=1 node tests/calls.cjs
   GUEST=webkit node tests/guest.cjs

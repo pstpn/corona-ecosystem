@@ -346,11 +346,11 @@ private struct PostRow: View {
       Avatar(name: post.name, id: post.user)
       VStack(alignment: .leading, spacing: 5) {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-          Text(post.name).font(.subheadline.weight(.semibold))
+          Text(post.name).font(.body.weight(.semibold)).lineLimit(1)
           Text(Date(timeIntervalSince1970: post.created / 1000), style: .time)
-            .font(.caption).foregroundStyle(Color.quiet)
+            .font(.footnote).foregroundStyle(Color.quiet)
           if (post.edited ?? 0) > 0 {
-            Text(localCopy("Edited")).font(.caption).foregroundStyle(Color.quiet)
+            Text(localCopy("Edited")).font(.footnote).foregroundStyle(Color.quiet)
           }
         }
         if let reply = post.reply, let author = post.replyName {
@@ -374,10 +374,10 @@ private struct PostRow: View {
         if let file = h.group?.files.first(where: { $0.id == post.file }) {
           if file.image {
             Button {
-              h.run { try await h.download(h.base + "/files/\(file.id)", name: file.name) }
+              h.openFile(file)
             } label: {
               FileImage(file: file).frame(maxWidth: 420).frame(height: 164)
-            }.accessibilityLabel(file.name)
+            }.buttonStyle(TouchFeedback()).accessibilityLabel(file.name).accessibilityHint(localCopy("View photo"))
           } else {
             FileRow(file: file)
           }

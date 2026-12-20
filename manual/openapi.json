@@ -1208,6 +1208,14 @@
                     "relayConfigured": {
                       "type": "boolean"
                     },
+                    "searchIndexes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "searchLimit": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "pushConfigured": {
                       "type": "boolean"
                     },
@@ -1241,6 +1249,8 @@
                     "calls",
                     "participants",
                     "relayConfigured",
+                    "searchIndexes",
+                    "searchLimit",
                     "pushConfigured",
                     "pushAccepted",
                     "pushFailed",
@@ -3150,6 +3160,9 @@
                         "ringEnabled": {
                           "type": "boolean"
                         },
+                        "keepalive": {
+                          "type": "boolean"
+                        },
                         "outgoing": {
                           "type": "string"
                         },
@@ -3187,6 +3200,7 @@
                       "required": [
                         "id",
                         "ringEnabled",
+                        "keepalive",
                         "outgoing",
                         "relayOnly",
                         "peer",
@@ -3293,6 +3307,7 @@
                       "signal",
                       "leave",
                       "contacts",
+                      "keepalive",
                       "ring",
                       "hand",
                       "decline",
@@ -5395,6 +5410,9 @@
             "type": "integer",
             "format": "int64"
           },
+          "ringEnabled": {
+            "type": "boolean"
+          },
           "now": {
             "type": "integer",
             "format": "int64",
@@ -5489,6 +5507,7 @@
         },
         "required": [
           "limit",
+          "ringEnabled",
           "now",
           "missed",
           "calls"

@@ -119,15 +119,15 @@ final class CoronaUITests: XCTestCase {
     capture("Search")
     app.buttons["Done"].firstMatch.tap()
     app.tabBars.buttons["Calls"].tap()
-    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Call"].waitForExistence(timeout: 5))
     capture("Calls")
-    XCTAssertTrue(app.buttons["With video"].exists)
+    XCTAssertFalse(app.buttons["With video"].exists)
     XCTAssertTrue(app.buttons["Listen only"].waitForExistence(timeout: 10))
     app.buttons["Listen only"].tap()
     XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 12))
     capture("Listen")
     app.buttons["End call"].tap()
-    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["Call"].waitForExistence(timeout: 6))
   }
   @MainActor func testRussianCallScreen() throws {
     continueAfterFailure = false
@@ -148,8 +148,63 @@ final class CoronaUITests: XCTestCase {
     let leave = app.buttons["Завершить звонок"]
     XCTAssertTrue(leave.waitForExistence(timeout: 12))
     capture("Listen-ru")
+    let panel = app.buttons["Настройки звонка"]
+    XCTAssertTrue(panel.waitForExistence(timeout: 6))
+    panel.tap()
+    // WebKit can expose a selected control as a tab, button or switch.
+    func control(_ title: String) -> XCUIElement {
+      app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
+    }
+    XCTAssertTrue(control("Звук").waitForExistence(timeout: 6))
+    XCTAssertTrue(app.staticTexts["Микрофон выключен"].waitForExistence(timeout: 5))
+    capture("Audio-ru")
+    control("Камера").tap()
+    XCTAssertTrue(control("Экономия трафика").waitForExistence(timeout: 4))
+    control("Связь").tap()
+    XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
+    control("Закрыть").tap()
+    XCTAssertTrue(control("Включить камеру").exists)
     leave.tap()
     XCTAssertTrue(listen.waitForExistence(timeout: 6))
+  }
+
+  @MainActor func testPhotoOpensInChatAndDrive() throws {
+    let app = openChat()
+    func preview(_ label: String, _ title: String) {
+      let photo = app.buttons[label].firstMatch
+      // Other tests append messages to this shared demo. Bring the original
+      // attachment back into the lazy list before looking for the button.
+      if label == "moonrise.jpg" {
+        XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 8))
+        for _ in 0..<8 {
+          if photo.isHittable { break }
+          app.swipeDown()
+        }
+      }
+      XCTAssertTrue(photo.waitForExistence(timeout: 8))
+      photo.tap()
+      let done = app.buttons["closePhoto"]
+      XCTAssertTrue(done.waitForExistence(timeout: 10))
+      XCTAssertTrue(app.images["openedPhoto"].waitForExistence(timeout: 8))
+      XCTAssertTrue(app.buttons["sharePhoto"].isHittable)
+      XCTAssertFalse(app.otherElements["ActivityListView"].exists)
+      capture(title)
+      let image = app.images["openedPhoto"]
+      let originalHeight = image.frame.height
+      image.doubleTap()
+      let enlarged = XCTNSPredicateExpectation(
+        predicate: NSPredicate { object, _ in
+          guard let view = object as? XCUIElement else { return false }
+          return view.frame.height > originalHeight * 1.2
+        }, object: image)
+      XCTAssertEqual(XCTWaiter.wait(for: [enlarged], timeout: 4), .completed)
+      XCTAssertTrue(done.isHittable)
+      done.tap()
+      XCTAssertTrue(done.waitForNonExistence(timeout: 6))
+    }
+    preview("moonrise.jpg", "Chat photo")
+    app.tabBars.buttons["Drive"].tap()
+    preview("View photo moonrise.jpg", "Drive photo")
   }
 
   @MainActor private func openChat(russian: Bool = false) -> XCUIApplication {
@@ -390,16 +445,16 @@ final class CoronaUITests: XCTestCase {
     hide.tap()
     XCTAssertFalse(hide.exists)
     app.tabBars.buttons["Drive"].tap()
-    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["View photo moonrise.jpg"].waitForExistence(timeout: 8))
     capture("Drive")
     let search = app.textFields["Find a file"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
     search.tap()
     search.typeText("Field-kit")
     XCTAssertTrue(app.buttons["Share field-kit.md"].waitForExistence(timeout: 4))
-    XCTAssertFalse(app.buttons["Share moonrise.jpg"].exists)
+    XCTAssertFalse(app.buttons["View photo moonrise.jpg"].exists)
     app.buttons["Clear"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["View photo moonrise.jpg"].waitForExistence(timeout: 4))
     search.typeText("\n")
     app.tabBars.buttons["Events"].tap()
     XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout: 8))

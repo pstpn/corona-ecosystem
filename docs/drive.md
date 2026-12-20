@@ -10,6 +10,8 @@ A message appears in the first channel. To announce the file in a particular cha
 
 ## Find a file
 
+On iPhone, tap a photo in Chat or Drive to open the viewer. Double-tap or pinch to zoom. Choose **Share** to save or send the original, or swipe down to close.
+
 Type part of the name in **Find a file**. Choose **Newest first**, **Name** or **Largest first**. Use **Grid view** for pictures or **List view** for details.
 
 To search the text of supported files, use [Search](search.md) and choose **Files**.

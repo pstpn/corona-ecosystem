@@ -154,7 +154,7 @@ struct MessageComposer: View {
       VStack(alignment: .leading, spacing: 2) {
         Label(reply.name, systemImage: "arrowshape.turn.up.left.fill")
           .accessibilityLabel(localCopy("Reply to") + " " + reply.name)
-          .lineLimit(1).font(.caption.weight(.medium))
+          .lineLimit(1).font(.subheadline.weight(.medium))
           .foregroundStyle(Color.lagoon)
         Text(reply.text.isEmpty ? localCopy("Attachment") : reply.text)
           .font(.subheadline).lineLimit(1).foregroundStyle(Color.quiet)

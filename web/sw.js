@@ -1,5 +1,5 @@
 // Cache static UI only. Account data, conversations, invitations and uploads never enter this cache.
-const cacheName = 'corona-ui-v19';
+const cacheName = 'corona-ui-v20';
 const destinations = new Map([
   ['message', 'chat'],
   ['events', 'events'],
@@ -77,6 +77,7 @@ const shell = [
   '/src/meeting.js',
   '/src/calls.js',
   '/src/alerts.js',
+  '/assets/tones/dialogue.wav',
   '/assets/manrope.woff2',
   '/assets/cyrillic.woff2',
   '/assets/mark.svg',

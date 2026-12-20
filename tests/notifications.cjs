@@ -109,12 +109,80 @@ function client() {
     saved: stored,
     crypto: { randomUUID },
     lang: 'en',
+    tr: (key) => key,
     atob,
     post: async (path, body) => sent.push({ path, body }),
   });
   vm.runInContext(fs.readFileSync('web/src/alerts.js', 'utf8'), context);
   return { context, sent, stored };
 }
+
+test('notification settings describe what happens when the user leaves the app', () => {
+  const { context, stored } = client();
+  assert.match(context.alertDelivery(), /no Web Push support/);
+  context.window.PushManager = {};
+  assert.match(context.alertDelivery(), /server/);
+  context.window.coronaDesktop = {};
+  assert.match(context.alertDelivery(), /hidden window/);
+  stored.delete('alerts:2');
+  assert.equal(context.alertDelivery(), '');
+});
+
+test('one continuous in-app ringtone stops on answer, including a late download', async () => {
+  const { context } = client();
+  let started = 0,
+    closed = 0,
+    signal;
+  const wav = fs.readFileSync('web/assets/tones/dialogue.wav');
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 4.48);
+  context.AudioContext = context.window.AudioContext = class {
+    resume() {
+      return Promise.resolve();
+    }
+    close() {
+      closed++;
+      return Promise.resolve();
+    }
+    async decodeAudioData(bytes) {
+      assert.equal(bytes, wav);
+      return {};
+    }
+    createBufferSource() {
+      return {
+        connect() {},
+        start() {
+          assert(this.loop);
+          started++;
+        },
+      };
+    }
+  };
+  context.AbortController = AbortController;
+  const response = { ok: true, arrayBuffer: async () => wav };
+  context.fetch = async (url, options) => {
+    assert.equal(url, '/assets/tones/dialogue.wav');
+    signal = options.signal;
+    return response;
+  };
+  await context.playChime();
+  await context.playChime();
+  assert.equal(started, 1);
+  context.silenceChime();
+  assert.equal(closed, 1);
+  assert(signal.aborted);
+  let finish;
+  context.fetch = () =>
+    new Promise((resolve) => {
+      finish = resolve;
+    });
+  const late = context.playChime();
+  context.silenceChime();
+  finish(response);
+  await late;
+  assert.equal(started, 1);
+  assert.equal(closed, 2);
+});
 
 test('rotated Web Push keys replace only the local subscription and keep call opt-out', async () => {
   const { context, sent, stored } = client();
@@ -136,6 +204,7 @@ test('rotated Web Push keys replace only the local subscription and keep call op
     },
   };
   await context.syncPush({ pushManager });
+  assert.equal(context.alertDelivery(), 'Push notifications enabled');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].path, '/notifications');
   assert.equal(sent[0].body.platform, 'web');

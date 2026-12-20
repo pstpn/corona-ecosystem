@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 
 internal object PushTransport {
+    val available = true
+
     private val pending = AtomicReference<CompletableDeferred<String?>?>()
 
     suspend fun installation(): String? {

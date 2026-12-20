@@ -79,6 +79,10 @@ async function run() {
   await a.click('[data-action=call-check]');
   await a.waitForSelector('.rtc-preview video:visible');
   await a.waitForFunction(() => document.querySelector('.rtc-preview video').videoWidth > 0);
+  assert.equal(
+    await a.locator('.rtc-preview video').evaluate((el) => getComputedStyle(el).transform),
+    'none'
+  );
   assert.equal((await (await a.request.get(host + '/api/v1/calls')).json()).calls.length, 0);
   await photo(a, 'preview');
   assert.equal(await button(a, 'shrink').isVisible(), false);
@@ -99,6 +103,32 @@ async function run() {
   await b.click('#incoming-call .answer');
   await a.waitForSelector('.rtc-state.is-online');
   await b.waitForSelector('.rtc-state.is-online');
+  assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button(b, 'mic').getAttribute('aria-pressed'), 'true');
+  await button(b, 'settings').click();
+  await b.waitForSelector('.rtc-inputs select:visible');
+  await b.waitForFunction(
+    () => Number(document.querySelector('.rtc-meter').getAttribute('aria-valuenow')) > 0
+  );
+  await b.waitForSelector('.rtc-path:visible');
+  assert.equal(await b.locator('.rtc-path').textContent(), 'Напрямую');
+  await photo(b, 'mic-phone');
+  await b.keyboard.press('ArrowRight');
+  assert.equal(await b.locator('[role=tab][aria-selected=true]').getAttribute('data-pane'), 'video');
+  assert.equal(await b.locator('.rtc-mirror').count(), 0);
+  await b.check('.rtc-mirror-choice');
+  assert.equal(await b.locator('.rtc-mirror').count(), 1);
+  assert.equal(await a.locator('.rtc-mirror').count(), 0);
+  await b.uncheck('.rtc-mirror-choice');
+  await b.focus('[data-pane=video]');
+  assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
+  await b.keyboard.press('ArrowRight');
+  await b.waitForSelector('.rtc-links li span');
+  assert.equal(await b.locator('.rtc-metrics').isVisible(), false);
+  await b.click('.rtc-network-more summary');
+  await b.waitForSelector('.rtc-direction:visible');
+  await b.keyboard.press('Escape');
+  assert.equal(await button(b, 'settings').evaluate((el) => el === document.activeElement), true);
   await a.click('[data-meeting=done]');
   await button(a, 'hand').click();
   await b.waitForSelector('.rtc-raised:visible');
@@ -118,10 +148,12 @@ async function run() {
   await end(a);
   await end(b);
   await enter(a, 'calls', direct.id);
-  await a.click('[data-action=video]');
+  await a.click('[data-action=audio]');
   await b.keyboard.press('Control+Shift+k');
   await b.waitForSelector('#modal[open] .space-filter');
-  await b.waitForSelector('#incoming-call .video');
+  await b.waitForSelector('#incoming-call .answer');
+  assert.equal(await b.locator('#incoming-call button').count(), 2);
+  assert.equal(await b.locator('#incoming-call .video').count(), 0);
   await b.click('#modal #incoming-call .decline');
   await b.waitForSelector('#modal[open] .space-filter');
   await b.keyboard.press('Escape');

@@ -10,13 +10,16 @@ private struct PushOptions: Decodable {
 
 struct AlertSettings: View {
   @EnvironmentObject private var alerts: PhoneAlerts
+  @EnvironmentObject private var hub: Hub
   var body: some View {
     Section {
       Toggle(localCopy("Incoming calls"), isOn: Binding(get: { alerts.ringing }, set: { alerts.setRinging($0) }))
       Toggle(localCopy("Notifications"), isOn: Binding(get: { alerts.enabled }, set: { alerts.setEnabled($0) }))
         .disabled(alerts.changing)
     } footer: {
-      Text(alerts.status)
+      Text(
+        hub.serverRings == false
+          ? localCopy("Others must join from Calls. Update the server to ring them.") : alerts.deliveryStatus)
     }
   }
 }
@@ -38,7 +41,15 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   @Published private(set) var enabled = UserDefaults.standard.bool(forKey: "alert.enabled")
   @Published private(set) var ringing = !UserDefaults.standard.bool(forKey: "alert.silent")
   @Published private(set) var changing = false
-  @Published private(set) var status = localCopy("Calls ring while Corona is open.")
+  @Published private var status = localCopy("Calls ring while Corona is open.")
+  @Published private var deliveryProblem: String?
+  var deliveryStatus: String {
+    if changing { return localCopy("Checking notifications…") }
+    if let deliveryProblem { return deliveryProblem }
+    if !enabled && !ringing { return localCopy("Off") }
+    if !builtForPush { return localCopy("Only while open. This build has no Apple push support.") }
+    return status
+  }
   private var registry: PKPushRegistry?
   private var pendingRoute: [String: String]?
   private var systemID: UUID?
@@ -106,6 +117,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   }
   func setEnabled(_ value: Bool) {
     guard !changing, let hub, hub.session != nil else { return }
+    deliveryProblem = nil
     changing = true
     let client = hub.api
     Task {
@@ -115,7 +127,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
           do { try await client.send("/notifications", ["device": device], method: "DELETE") } catch let error
             as AppIssue where error.status == 404
           {} catch {
-            status = localCopy("Could not save notification settings. Try again.")
+            deliveryProblem = localCopy("Could not save notification settings. Try again.")
             return
           }
         }
@@ -125,7 +137,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       let allowed = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
       guard client.token == hub.session?.token else { return }
       guard allowed else {
-        status = localCopy("Allow notifications in Settings to continue.")
+        deliveryProblem = localCopy("Allow notifications in Settings to continue.")
         return
       }
       if device.isEmpty { defaults.set(UUID().uuidString, forKey: "alert.device") }
@@ -157,7 +169,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     guard let hub, hub.session != nil, enabled, builtForPush, !device.isEmpty, !checking else { return }
     let client = hub.api
     guard client.origin.hasPrefix("https://") else {
-      status = localCopy("Notifications while open")
+      status = localCopy("Only while open. Push needs an HTTPS server.")
       return
     }
     checking = true
@@ -165,8 +177,9 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       defer { checking = false }
       do {
         let opts: PushOptions = try await client.fetch("/notifications")
+        guard enabled, hub.session?.token == client.token else { return }
         guard opts.apns else {
-          status = localCopy("Notifications while open")
+          status = localCopy("Only while open. The server has no APNs configuration.")
           return
         }
         while let key = tokens.keys.first(where: { !synced.contains($0) }), let token = tokens[key] {
@@ -180,11 +193,16 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
             ])
           if tokens[key] == token { synced.insert(key) }
         }
+        guard enabled, hub.session?.token == client.token else { return }
         if synced.contains("apns") && (!ringing || synced.contains("voip")) {
           status = localCopy("Push notifications enabled")
+        } else {
+          status = localCopy("Waiting for Apple to register this device.")
         }
       } catch {
-        status = localCopy("Notifications while open")
+        if enabled, hub.session?.token == client.token {
+          status = localCopy("Only while open. Push registration failed.")
+        }
       }
     }
   }
@@ -197,12 +215,13 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     receivedToken(token, kind: "apns")
   }
   func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-    status = localCopy("Notifications while open")
+    status = localCopy("Only while open. Push registration failed.")
   }
   func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
     if type == .voIP && enabled && ringing { receivedToken(credentials.token, kind: "voip") }
   }
   func reset() {
+    deliveryProblem = nil
     silence()
     ended()
     enabled = false
@@ -312,7 +331,8 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     let update = CXCallUpdate()
     update.remoteHandle = CXHandle(type: .generic, value: "Corona")
     update.localizedCallerName = localCopy("Incoming call")
-    update.hasVideo = packet["video"] == "true"
+    // Answering never turns the camera on. It is an explicit in-call action.
+    update.hasVideo = false
     update.supportsGrouping = false
     update.supportsHolding = false
     update.supportsUngrouping = false
@@ -430,38 +450,19 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   }
 }
 
-// Match the browser's short three-note chime. An ambient session respects
-// silent mode and mixes with other audio without asking for microphone access.
+// In-app ringing respects silent mode. The lock-screen ringtone belongs to CallKit.
 @MainActor private final class CallChime {
-  private let engine = AVAudioEngine()
-  private let player = AVAudioPlayerNode()
+  private let player: AVAudioPlayer
 
   init() throws {
-    let rate = 24000.0
-    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
-      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(3.35 * rate)),
-      let samples = buffer.floatChannelData?[0]
-    else { return }
-    buffer.frameLength = buffer.frameCapacity
-    samples.initialize(repeating: 0, count: Int(buffer.frameLength))
-    for (offset, frequency) in [(0.0, 392.0), (0.18, 523.25), (0.42, 587.33)] {
-      let start = Int(offset * rate)
-      for frame in 0..<Int(rate * 0.8) {
-        let t = Double(frame) / rate
-        let envelope = min(1, t / 0.035) * exp(-8 * t)
-        samples[start + frame] += Float(0.10 * envelope * sin(2 * .pi * frequency * t))
-      }
+    guard let url = Bundle.main.url(forResource: "dialogue", withExtension: "wav") else {
+      throw CocoaError(.fileNoSuchFile)
     }
     try AVAudioSession.sharedInstance().setCategory(.ambient)
-    engine.attach(player)
-    engine.connect(player, to: engine.mainMixerNode, format: format)
-    try engine.start()
-    player.scheduleBuffer(buffer, at: nil, options: .loops)
+    player = try AVAudioPlayer(contentsOf: url)
+    player.numberOfLoops = -1
     player.play()
   }
 
-  func stop() {
-    player.stop()
-    engine.stop()
-  }
+  func stop() { player.stop() }
 }

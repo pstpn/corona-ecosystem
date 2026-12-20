@@ -58,6 +58,14 @@ final class PhoneInviteTests: XCTestCase {
     app.secureTextFields.firstMatch.typeText(password)
     app.buttons["Sign in"].tap()
     XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 10))
+    // Never save the temporary fixture password in the simulator's keychain.
+    #if targetEnvironment(simulator)
+      let prompt = app.sheets["Save Password?"]
+      if prompt.waitForExistence(timeout: 3) {
+        prompt.buttons["Not Now"].tap()
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+      }
+    #endif
     let me = try await server.request("me", token: ownerKey)
     let spaces = try XCTUnwrap(me["spaces"] as? [[String: Any]])
     XCTAssertTrue(spaces.contains { $0["id"] as? Int == id })
@@ -81,6 +89,7 @@ final class PhoneInviteTests: XCTestCase {
     _ = try await server.request(path, ["action": "ring", "peer": peer, "key": key, "user": 1], token: guestKey)
     XCTAssertTrue(decline.waitForExistence(timeout: 8))
     XCTAssertTrue(app.buttons["Answer"].exists)
+    XCTAssertFalse(app.buttons["Answer with video"].exists)
     let ringing = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     ringing.name = "Incoming invitation"
     ringing.lifetime = .keepAlways
