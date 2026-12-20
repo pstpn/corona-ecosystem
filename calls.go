@@ -26,10 +26,14 @@ type mediaState struct {
 }
 
 type participant struct {
-	ID         string `json:"id"`
-	User       int64  `json:"user"`
-	Name       string `json:"name"`
-	SplitVideo bool   `json:"splitVideo"`
+	ID           string `json:"id"`
+	User         int64  `json:"user"`
+	Name         string `json:"name"`
+	SplitVideo   bool   `json:"splitVideo"`
+	ScreenDetail bool   `json:"screenDetail"`
+	Raised       bool   `json:"raised"`
+	SwitchRoute  bool   `json:"switchRoute"`
+	PreferRelay  bool   `json:"preferRelay"`
 	mediaState
 }
 
@@ -41,6 +45,7 @@ type callSignal struct {
 
 type phone struct {
 	participant
+	inviteStatus         string
 	session, key, device string
 	last                 time.Time
 	seq                  int64
@@ -52,18 +57,28 @@ type conversation struct {
 	space, room, since, version int64
 	peers                       map[string]*phone
 	changed                     chan struct{}
+	rings                       map[int64]callRing
 }
 
 type callDirectory struct {
-	mu    sync.Mutex
-	rooms map[int64]*conversation
+	mu       sync.Mutex
+	rooms    map[int64]*conversation
+	recent   map[int64][]missedCall
+	lastRing map[ringPair]time.Time
 }
 
 type callInput struct {
 	Action, Peer, Device, Key, To string
 	Data                          json.RawMessage
 	After, Version                int64
-	SplitVideo                    bool `json:"splitVideo"`
+	SplitVideo                    bool   `json:"splitVideo"`
+	ScreenDetail                  bool   `json:"screenDetail"`
+	Invite                        string `json:"invite"`
+	User                          int64  `json:"user"`
+	Raised                        bool   `json:"raised"`
+	SwitchRoute                   bool   `json:"switchRoute"`
+	PreferRelay                   bool   `json:"preferRelay"`
+	directTarget                  int64
 	mediaState
 }
 
@@ -144,6 +159,7 @@ func (v *conversation) roster() []participant {
 }
 
 func (s *server) callChange(v *conversation, uid int64) {
+	s.expireRings(v, time.Now())
 	v.notify()
 	if len(v.peers) == 0 {
 		delete(s.calls.rooms, v.room)
@@ -153,20 +169,36 @@ func (s *server) callChange(v *conversation, uid int64) {
 
 // The caller must own calls.mu.
 func (s *server) collectCalls(now time.Time, space, user int64, session string) {
+	s.calls.prune(now, space, user)
 	for _, v := range s.calls.rooms {
-		changed := false
-		for key, p := range v.peers {
-			leaving := (space != 0 && space == v.space && (user == 0 || user == p.User)) || (session != "" && p.session == session)
-			if leaving || now.Sub(p.last) > callTTL {
-				s.activeRelay().revoke(key)
-				delete(v.peers, key)
-				changed = true
+		s.collectRoom(v, now, space, user, session)
+	}
+}
+
+// A signal only touches one room. Full sweeps run on the server timer and
+// membership changes, so an unrelated call never adds work to each ICE packet.
+// The caller holds calls.mu.
+func (s *server) collectRoom(v *conversation, now time.Time, space, user int64, session string) {
+	if v.space == space {
+		for uid, ring := range v.rings {
+			if user == 0 || uid == user || ring.From == user {
+				s.finishRing(v, uid, false)
 			}
 		}
-		if changed {
-			s.callChange(v, 0)
+	}
+	changed := false
+	for key, p := range v.peers {
+		leaving := (space != 0 && space == v.space && (user == 0 || user == p.User)) || (session != "" && p.session == session)
+		if leaving || now.Sub(p.last) > callTTL {
+			s.activeRelay().revoke(key)
+			delete(v.peers, key)
+			changed = true
 		}
 	}
+	if changed {
+		s.callChange(v, 0)
+	}
+	s.expireRings(v, now)
 }
 
 func (s *server) dropCalls(space, user int64, session string) {
@@ -194,7 +226,7 @@ func (s *server) liveCalls(c request) error {
 	rooms, err := rows(s.db, `SELECT r.id,CASE WHEN d.space IS NULL THEN s.name || ' · #' || r.name ELSE 'Direct · ' || peer.name END label
  FROM rooms r JOIN spaces s ON s.id=r.space JOIN members m ON m.space=s.id
  LEFT JOIN direct d ON d.space=s.id LEFT JOIN users peer ON peer.id=CASE WHEN d.lo=m.user THEN d.hi ELSE d.lo END
- WHERE m.user=? AND (?=0 OR r.space=?)`, c.uid, c.sid, c.sid)
+ WHERE m.user=? AND (?=0 OR r.space=?) AND coalesce(d.loPaused OR d.hiPaused,0)=0`, c.uid, c.sid, c.sid)
 	if err != nil {
 		return err
 	}
@@ -203,16 +235,27 @@ func (s *server) liveCalls(c request) error {
 		allowed[row["id"].(int64)] = row["label"].(string)
 	}
 	results := []obj{}
+	missed := []missedCall{}
 	s.calls.mu.Lock()
 	s.collectCalls(time.Now(), 0, 0, "")
 	for _, v := range s.calls.rooms {
 		if title, exists := allowed[v.room]; exists {
-			results = append(results, obj{"id": v.id, "room": v.room, "space": v.space, "label": title, "since": v.since, "peers": v.roster()})
+			item := obj{"id": v.id, "room": v.room, "space": v.space, "label": title, "since": v.since, "peers": v.roster()}
+			if ring, ok := v.rings[c.uid]; ok {
+				item["incoming"] = ring
+			}
+			results = append(results, item)
+		}
+	}
+	for _, item := range s.calls.recent[c.uid] {
+		if label, ok := allowed[item.Room]; ok {
+			item.Label = label
+			missed = append(missed, item)
 		}
 	}
 	s.calls.mu.Unlock()
 	sort.Slice(results, func(i, j int) bool { return results[i]["room"].(int64) < results[j]["room"].(int64) })
-	return send(c.w, obj{"calls": results, "limit": callLimit})
+	return send(c.w, obj{"calls": results, "limit": callLimit, "missed": missed, "now": millis()})
 }
 
 func (s *server) call(c request) error {
@@ -232,11 +275,33 @@ func (s *server) call(c request) error {
 		if err := s.db.QueryRow("SELECT name FROM users WHERE id=?", c.uid).Scan(&name); err != nil {
 			return err
 		}
+		if c.pair {
+			err := s.db.QueryRow("SELECT user FROM members WHERE space=? AND user<>?", c.sid, c.uid).Scan(&in.directTarget)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if in.Action == "ring" {
+		if in.User <= 0 || in.User == c.uid {
+			return invalid("Choose another member.")
+		}
+		var member int
+		if err := s.db.QueryRow("SELECT 1 FROM members WHERE space=? AND user=?", c.sid, in.User).Scan(&member); err != nil {
+			return err
+		}
 	}
 	session := string(digest(s.token(c.r)))
 	result, err := s.exchange(c, rid, session, name, in)
 	if err != nil {
 		return err
+	}
+	if in.Action == "contacts" {
+		people, err := rows(s.db, memberList, c.sid)
+		if err != nil {
+			return err
+		}
+		result = obj{"members": people}
 	}
 	return send(c.w, result)
 }
@@ -249,13 +314,29 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	if d.rooms == nil {
 		d.rooms = make(map[int64]*conversation)
 	}
-	s.collectCalls(now, 0, 0, "")
+	if current := d.rooms[rid]; current != nil {
+		s.collectRoom(current, now, 0, 0, "")
+	}
 	v := d.rooms[rid]
 	if v != nil && v.space != c.sid {
 		return nil, forbidden()
 	}
+	if in.Action == "dismiss" {
+		return s.dismissMissed(c, rid, in.Invite)
+	}
+	if in.Action == "decline" {
+		if v == nil || in.Invite == "" || v.rings[c.uid].ID != in.Invite {
+			return nil, fail(410, "Call ended.")
+		}
+		s.finishRing(v, c.uid, false)
+		return obj{"ok": true}, nil
+	}
 	if in.Action == "join" {
+		fresh := v == nil
 		if v == nil {
+			if in.Invite != "" {
+				return nil, fail(410, "Call ended.")
+			}
 			v = &conversation{id: secret(12), space: c.sid, room: rid, since: now.UnixMilli(), peers: map[string]*phone{}, changed: make(chan struct{})}
 			d.rooms[rid] = v
 		}
@@ -267,14 +348,24 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 				return s.joinData(v, p), nil
 			}
 		}
+		if in.Invite != "" && v.rings[c.uid].ID != in.Invite {
+			return nil, fail(410, "Call ended.")
+		}
 		if len(v.peers) >= callLimit {
 			return nil, fail(409, "This call already has six connected devices.")
 		}
 		p := &phone{
-			participant: participant{ID: secret(12), User: c.uid, Name: name, SplitVideo: in.SplitVideo, mediaState: in.mediaState},
-			key:         secret(24), device: in.Device, session: session, last: now,
+			participant: participant{
+				ID: secret(12), User: c.uid, Name: name, mediaState: in.mediaState,
+				SplitVideo: in.SplitVideo, SwitchRoute: in.SwitchRoute, ScreenDetail: in.ScreenDetail,
+			},
+			key: secret(24), device: in.Device, session: session, last: now,
 		}
 		v.peers[p.ID] = p
+		s.finishRing(v, c.uid, false)
+		if fresh && in.directTarget != 0 {
+			s.startRing(v, p, in.directTarget, now)
+		}
 		s.callChange(v, c.uid)
 		return s.joinData(v, p), nil
 	}
@@ -287,6 +378,26 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	}
 	p.last = now
 	switch in.Action {
+	case "route":
+		if !p.SwitchRoute || s.relayOnly || !s.hasRelay() {
+			return nil, invalid("Route switching is unavailable.")
+		}
+		if p.PreferRelay != in.PreferRelay {
+			p.PreferRelay = in.PreferRelay
+			v.notify()
+		}
+	case "contacts":
+		// Fetch the invite list after releasing the signaling mutex.
+		return obj{}, nil
+	case "hand":
+		if p.Raised != in.Raised {
+			p.Raised = in.Raised
+			v.notify()
+		}
+	case "ring":
+		if !s.startRing(v, p, in.User, now) {
+			return nil, fail(409, "Already in the call or recently invited.")
+		}
 	case "leave":
 		s.activeRelay().revoke(p.ID)
 		delete(v.peers, p.ID)
@@ -307,8 +418,15 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		if len(in.Data) < 2 || len(in.Data) > 48*1024 || in.Data[0] != '{' {
 			return nil, invalid("Invalid negotiation data.")
 		}
-		var envelope struct{ Description, Candidate, Restart json.RawMessage }
-		if json.Unmarshal(in.Data, &envelope) != nil || (envelope.Description == nil && envelope.Candidate == nil && envelope.Restart == nil) {
+		var envelope struct {
+			Description, Candidate, Restart json.RawMessage
+			ScreenDetail                    string
+		}
+		if json.Unmarshal(in.Data, &envelope) != nil {
+			return nil, invalid("Invalid negotiation data.")
+		}
+		if envelope.Description == nil && envelope.Candidate == nil && envelope.Restart == nil &&
+			(!p.ScreenDetail || !target.ScreenDetail || (envelope.ScreenDetail != "grid" && envelope.ScreenDetail != "full")) {
 			return nil, invalid("Missing negotiation data.")
 		}
 		target.seq++
@@ -340,7 +458,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 				return nil, c.r.Context().Err()
 			}
 		}
-		return obj{"version": v.version, "peers": v.roster(), "signals": append([]callSignal{}, p.inbox...)}, nil
+		return obj{"version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}, nil
 	default:
 		return nil, invalid("Unknown call operation.")
 	}
@@ -365,5 +483,5 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 	if relay := s.activeRelay(); relay != nil {
 		ice = append(ice, relay.permit(v.id, p.ID))
 	}
-	return obj{"relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
+	return obj{"ringEnabled": true, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
 }

@@ -94,5 +94,13 @@ CREATE INDEX IF NOT EXISTS deliveries_age ON deliveries(created);
 CREATE TABLE IF NOT EXISTS sources (
  message INTEGER PRIMARY KEY REFERENCES messages ON DELETE CASCADE, kind TEXT NOT NULL
 );
-PRAGMA user_version=3;
+-- A subscription belongs to a session. Revoking that session also revokes delivery.
+CREATE TABLE IF NOT EXISTS push_devices (
+ session BLOB NOT NULL REFERENCES sessions(token) ON DELETE CASCADE,
+ device TEXT NOT NULL, platform TEXT NOT NULL, address TEXT NOT NULL,
+ subscription TEXT NOT NULL, language TEXT NOT NULL, messages INTEGER NOT NULL,
+ calls INTEGER NOT NULL, updated INTEGER NOT NULL,
+ PRIMARY KEY (session,device,platform), UNIQUE(platform,address)
+);
+PRAGMA user_version=4;
 COMMIT;

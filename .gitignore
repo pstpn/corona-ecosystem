@@ -12,6 +12,13 @@ local.properties
 *.keystore
 *.jks
 *.mobileprovision
+google-services.json
+android/app/src/push/res/values/firebase.xml
+*service-account*.json
+*.push.json
+push.json
+*.apns
+*.entitlements.private
 *.p12
 *.log
 .env

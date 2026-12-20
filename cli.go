@@ -31,6 +31,11 @@ func runCommand(args []string) bool {
 		if _, err = os.Stdout.Write(doc.data); err != nil {
 			log.Fatal(err)
 		}
+	case "push-config":
+		if err := createPushConfig(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "setup-code":
 		if err := printSetupCode(os.Stdout, args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -94,6 +99,7 @@ func parseServerFlags() serverOptions {
   corona -demo -open  Try a temporary group on this computer
   corona check [URL]  Test readiness and print the connection link
   corona setup-code   Print the first-owner code for corona.service (Linux, sudo)
+  corona push-config  Create a new private Web Push configuration (FILE CONTACT)
   corona manual       Write the offline guide to stdout
   corona openapi      Write the OpenAPI specification to stdout
   corona mcp          Run the read-only stdio connector

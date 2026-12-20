@@ -226,13 +226,37 @@ const result = schema(
 );
 const peer = schema(
   'Peer',
-  obj({ id: str, name: str, user: id, mic: bool, camera: bool, screen: bool, splitVideo: bool })
+  obj({
+    id: str,
+    name: str,
+    user: id,
+    mic: bool,
+    camera: bool,
+    screen: bool,
+    splitVideo: bool,
+    screenDetail: bool,
+    raised: bool,
+    switchRoute: bool,
+    preferRelay: bool,
+  })
 );
+const incoming = schema('IncomingCall', obj({ id: str, from: id, name: str, video: bool, expires: time }));
 const roster = schema(
   'Roster',
   obj({
     limit: int,
-    calls: array(obj({ id: str, room: id, space: id, label: str, since: time, peers: array(peer) })),
+    now: time,
+    missed: array(obj({ id: str, room: id, space: id, label: str, name: str, at: time })),
+    calls: array(
+      obj({ id: str, room: id, space: id, label: str, since: time, peers: array(peer), incoming }, [
+        'id',
+        'room',
+        'space',
+        'label',
+        'since',
+        'peers',
+      ])
+    ),
   })
 );
 const pathIds = {
@@ -539,6 +563,10 @@ get(
     calls: int,
     participants: int,
     relayConfigured: bool,
+    pushConfigured: bool,
+    pushAccepted: int,
+    pushFailed: int,
+    pushDropped: int,
   }),
   { errors: [403] }
 );
@@ -856,7 +884,24 @@ get(
 );
 const signal = obj(
   {
-    action: opts('join', 'poll', 'media', 'signal', 'leave'),
+    action: opts(
+      'join',
+      'poll',
+      'media',
+      'signal',
+      'leave',
+      'contacts',
+      'ring',
+      'hand',
+      'decline',
+      'dismiss',
+      'route'
+    ),
+    invite: str,
+    user: id,
+    raised: bool,
+    switchRoute: bool,
+    preferRelay: bool,
     device: text(80),
     peer: str,
     key: str,
@@ -868,14 +913,18 @@ const signal = obj(
     camera: bool,
     screen: bool,
     splitVideo: bool,
+    screenDetail: bool,
   },
   ['action']
 );
 const callReply = {
   oneOf: [
     ok,
+    obj({ members: array(obj({ id, name: str, handle: str, joined: time })) }),
     obj({
       id: str,
+      ringEnabled: bool,
+      outgoing: str,
       relayOnly: bool,
       peer: str,
       key: str,
@@ -887,6 +936,7 @@ const callReply = {
     obj({
       version: int,
       peers: array(peer),
+      outgoing: str,
       signals: array(obj({ seq: int, from: str, data: type('object') })),
     }),
   ],
@@ -905,6 +955,52 @@ post(
     { action: 'join', device: 'browser-demo', mic: true, camera: false, screen: false, splitVideo: true },
     { errors: [409, 410, 429] }
   )
+);
+category('Notifications', 'Уведомления');
+get(
+  '/notifications',
+  'notificationOptions',
+  'Check push support',
+  'Проверить поддержку уведомлений',
+  'Available providers and public application server key. Empty values mean foreground delivery only.',
+  'Доступные службы и открытый ключ сервера. Без них оповещения работают в открытом приложении.',
+  'notifications.go',
+  obj({ web: str, apns: bool, fcm: bool })
+);
+const registration = obj(
+  {
+    device: text(100),
+    platform: opts('apns', 'voip', 'web', 'fcm'),
+    token: str,
+    fid: str,
+    subscription: obj({ endpoint: str, keys: obj({ p256dh: str, auth: str }) }),
+    language: opts('en', 'ru'),
+    calls: bool,
+    messages: bool,
+  },
+  ['device', 'platform', 'language', 'calls', 'messages']
+);
+post(
+  '/notifications',
+  'registerNotifications',
+  'Enable push notifications',
+  'Включить уведомления',
+  'Register this installation for the current session. Send subscription for web, fid for Android or token for Apple.',
+  'Привяжите устройство к текущему сеансу. Передайте subscription для браузера, fid для Android или token для iOS.',
+  'notifications.go',
+  ok,
+  body(registration, undefined, { errors: [409, 429] })
+);
+del(
+  '/notifications',
+  'removeNotifications',
+  'Remove a notification device',
+  'Отключить уведомления',
+  'Remove subscriptions for this device and session. Signing out also removes them.',
+  'Удалите подписки этого устройства в текущем сеансе. При выходе они удаляются автоматически.',
+  'notifications.go',
+  ok,
+  body(obj({ device: text(100) }))
 );
 category('Integrations', 'Интеграции');
 const integration = opts('calendar', 'github', 'mcp');

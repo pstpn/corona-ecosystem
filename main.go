@@ -58,6 +58,7 @@ type server struct {
 	ice       []iceOption
 	relay     *relaySwitch
 	relayOnly bool
+	push      *pushService
 }
 
 func main() {
@@ -109,6 +110,9 @@ func (s *server) routes() http.Handler {
 	route("POST", "/preview", false, s.preview)
 	route("GET", "/watch", true, s.watch)
 	route("GET", "/calls", true, s.liveCalls)
+	route("GET", "/notifications", true, s.notificationOptions)
+	route("POST", "/notifications", true, s.registerNotifications)
+	route("DELETE", "/notifications", true, s.removeNotifications)
 	route("POST", "/spaces", true, s.createSpace)
 	const base = "/spaces/{s}"
 	route("GET", base, true, s.snapshot)

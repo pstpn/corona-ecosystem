@@ -23,6 +23,9 @@ type update struct {
 }
 
 func (s *server) broadcast(event update) {
+	if !event.MetadataOnly && event.Room != 0 && event.Actor != 0 && (event.Kind == "message" || event.Kind == "events" || event.Kind == "files") {
+		s.queueAlert(alert{Kind: event.Kind, Space: event.Space, Room: event.Room, Actor: event.Actor, Expires: millis() + 300000})
+	}
 	if !event.MetadataOnly && event.Space != 0 && event.Kind != "call" {
 		s.searches.generation(event.Space).Add(1)
 	}

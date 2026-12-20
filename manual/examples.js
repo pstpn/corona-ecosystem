@@ -281,7 +281,7 @@ function sampleSpace() {
       }
       case 'liveCalls':
       case 'spaceCalls':
-        return success({ calls: [], limit: 6 });
+        return success({ calls: [], limit: 6, missed: [], now: Date.now() });
       case 'createEvent':
       case 'updateEvent': {
         if (data.start <= 0 || data.end <= data.start || data.end > 253402300799000)

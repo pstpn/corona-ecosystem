@@ -77,6 +77,9 @@ func runServer(opt serverOptions) error {
 	if err = s.configure(opt, mode); err != nil {
 		return err
 	}
+	if s.push != nil {
+		defer s.push.stop()
+	}
 	if s.relay != nil {
 		defer closeResource(s.relay.service)
 	}
@@ -140,6 +143,23 @@ func (s *server) configure(opt serverOptions, mode listenMode) error {
 		return errors.New("configure a TURN relay before choosing relay-only")
 	}
 	s.relayOnly = opt.relayOnly
+	if !s.demo {
+		if file := os.Getenv("CORONA_PUSH_CONFIG"); file != "" {
+			if !s.secure {
+				if s.relay != nil {
+					closeResource(s.relay.service)
+				}
+				return errors.New("push delivery requires HTTPS or a trusted proxy")
+			}
+			s.push, err = newPushService(s, file)
+			if err != nil {
+				if s.relay != nil {
+					closeResource(s.relay.service)
+				}
+				return err
+			}
+		}
+	}
 	return nil
 }
 
