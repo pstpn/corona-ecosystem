@@ -6,10 +6,13 @@ const { once } = require('node:events');
 const assert = require('node:assert/strict');
 
 async function hear(page, frequency) {
+  // WebKitGTK can shift the dominant spectral bin between Web Audio and
+  // GStreamer. Verify the source by modulation below on every platform.
+  const checkPitch = process.platform !== 'linux' || page.context().browser().browserType() !== webkit;
   const elapsed = await page.locator('.rtc audio').evaluate((el) => el.currentTime);
   await page
     .waitForFunction(
-      ([hz, elapsed]) => {
+      ([hz, elapsed, checkPitch]) => {
         const audio = document.querySelector('.rtc audio');
         if (!audio || audio.paused || audio.muted || audio.volume === 0 || audio.currentTime <= 0)
           return false;
@@ -20,6 +23,7 @@ async function hear(page, frequency) {
           const ctx = window.voiceContext;
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0;
           const source = ctx.createMediaStreamSource(stream);
           source.connect(analyser);
           window.probe = {
@@ -35,10 +39,12 @@ async function hear(page, frequency) {
         const peak = Math.max(...values);
         const received = (values.indexOf(peak) * analyser.context.sampleRate) / analyser.fftSize;
         return (
-          audio.currentTime > Math.max(start, elapsed) + 0.12 && peak > -58 && Math.abs(received - hz) < 40
+          audio.currentTime > Math.max(start, elapsed) + 0.12 &&
+          peak > -58 &&
+          (!checkPitch || Math.abs(received - hz) < 40)
         );
       },
-      [frequency, elapsed],
+      [frequency, elapsed, checkPitch],
       { timeout: 15000 }
     )
     .catch(async (error) => {
@@ -66,6 +72,33 @@ async function hear(page, frequency) {
       console.error('Audio playout', { frequency, elapsed, ...state });
       throw error;
     });
+}
+
+async function checkDirection(sender, receiver, returnTone, outboundTone) {
+  // Silence one oscillator without changing the track or its signaling.
+  // Verify a sustained gap at the opposite end while return audio continues.
+  await sender.evaluate(() => {
+    window.toneGain.gain.value = 0;
+  });
+  try {
+    await receiver.waitForFunction(
+      () => {
+        const { analyser, values } = window.probe;
+        analyser.getFloatFrequencyData(values);
+        if (Math.max(...values) > -72) window.quietSince = 0;
+        else if (!window.quietSince) window.quietSince = performance.now();
+        return window.quietSince > 0 && performance.now() - window.quietSince >= 180;
+      },
+      null,
+      { timeout: 8500 }
+    );
+    await hear(sender, returnTone);
+  } finally {
+    await sender.evaluate(() => {
+      window.toneGain.gain.value = 0.08;
+    });
+  }
+  await hear(receiver, outboundTone);
 }
 
 async function pair(engine, origin) {
@@ -98,12 +131,13 @@ async function pair(engine, origin) {
               }, 100);
               return s;
             }
-            const ctx = (window.voiceContext ??= new AudioContext());
+            const ctx = (window.voiceContext ??= new AudioContext({ sampleRate: 48000 }));
             ctx.resume().catch(() => {});
             const source = ctx.createOscillator(),
               gain = ctx.createGain(),
               sink = ctx.createMediaStreamDestination();
             source.frequency.value = freq;
+            window.toneGain = gain;
             gain.gain.value = 0.08;
             source.connect(gain).connect(sink);
             source.start();
@@ -148,6 +182,9 @@ async function pair(engine, origin) {
       assert.equal(await p.evaluate(() => window.cameraStarts), 0);
     }
     await Promise.all([hear(a, 760), hear(b, 440)]);
+    await checkDirection(a, b, 760, 440);
+    await checkDirection(b, a, 440, 760);
+    for (const p of pages) assert.equal(await p.evaluate(() => window.cameraStarts), 0);
     await a.click('[data-rtc=shrink]');
     await hear(a, 760);
     await a.click('#return-call');
