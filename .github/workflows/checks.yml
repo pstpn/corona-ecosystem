@@ -149,6 +149,12 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
+      - name: Provide a virtual speaker for WebKit audio
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=corona_test rate=48000
+          pactl set-default-sink corona_test
       - name: Build the release fixtures and last single-video client
         run: |
           for tag in v0.9.0 v0.8.0 v0.6.0; do
@@ -224,6 +230,15 @@ jobs:
             release/mac-app.sh
       - run: xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac
       - run: bash release/mac-app.sh dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check voice before camera with Apple WebKit
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install webkit
+          CORONA_BINARY=dist/Corona.app/Contents/MacOS/corona-server node tests/voice.cjs --webkit
       - name: Build the simulator client without signing
         run: |
           xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Debug \

@@ -24,6 +24,7 @@ if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then
   node tests/upgrade.cjs
 fi
 if [[ "${1:-}" = "--browsers" ]]; then
+  node tests/voice.cjs
   go test -c -o build/fixture .
   node scripts/site.mjs build/site
   "$CORONA_BINARY" manual | cmp build/site/docs/index.html -
@@ -52,7 +53,6 @@ if [[ "${1:-}" = "--browsers" ]]; then
   FULL_CALL=1 node tests/calls.cjs
   node tests/call-features.cjs
   node tests/mobile-display.cjs
-  node tests/voice.cjs
   RELAY=1 node tests/calls.cjs
   RELAY=1 TCP_ONLY=1 node tests/calls.cjs
   GUEST=webkit node tests/guest.cjs

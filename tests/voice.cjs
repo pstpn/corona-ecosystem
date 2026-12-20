@@ -7,38 +7,65 @@ const assert = require('node:assert/strict');
 
 async function hear(page, frequency) {
   const elapsed = await page.locator('.rtc audio').evaluate((el) => el.currentTime);
-  await page.waitForFunction(
-    ([hz, elapsed]) => {
-      const audio = document.querySelector('.rtc audio');
-      if (!audio || audio.paused || audio.muted || audio.volume === 0 || audio.currentTime <= 0) return false;
-      const stream = audio.srcObject;
-      if (!stream || stream.getAudioTracks().length !== 1 || stream.getVideoTracks().length !== 0)
-        return false;
-      if (window.probe?.trackID !== stream.getAudioTracks()[0].id) {
-        const ctx = window.voiceContext;
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 2048;
-        const source = ctx.createMediaStreamSource(stream);
-        source.connect(analyser);
-        window.probe = {
-          trackID: stream.getAudioTracks()[0].id,
-          source,
-          analyser,
-          values: new Float32Array(analyser.frequencyBinCount),
-          start: audio.currentTime,
+  await page
+    .waitForFunction(
+      ([hz, elapsed]) => {
+        const audio = document.querySelector('.rtc audio');
+        if (!audio || audio.paused || audio.muted || audio.volume === 0 || audio.currentTime <= 0)
+          return false;
+        const stream = audio.srcObject;
+        if (!stream || stream.getAudioTracks().length !== 1 || stream.getVideoTracks().length !== 0)
+          return false;
+        if (window.probe?.trackID !== stream.getAudioTracks()[0].id) {
+          const ctx = window.voiceContext;
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 2048;
+          const source = ctx.createMediaStreamSource(stream);
+          source.connect(analyser);
+          window.probe = {
+            trackID: stream.getAudioTracks()[0].id,
+            source,
+            analyser,
+            values: new Float32Array(analyser.frequencyBinCount),
+            start: audio.currentTime,
+          };
+        }
+        const { analyser, values, start } = window.probe;
+        analyser.getFloatFrequencyData(values);
+        const peak = Math.max(...values);
+        const received = (values.indexOf(peak) * analyser.context.sampleRate) / analyser.fftSize;
+        return (
+          audio.currentTime > Math.max(start, elapsed) + 0.12 && peak > -58 && Math.abs(received - hz) < 40
+        );
+      },
+      [frequency, elapsed],
+      { timeout: 15000 }
+    )
+    .catch(async (error) => {
+      const state = await page.evaluate(() => {
+        const el = document.querySelector('.rtc audio');
+        const track = el?.srcObject?.getAudioTracks()[0];
+        const probe = window.probe;
+        const peak = probe && Math.max(...probe.values);
+        return {
+          context: window.voiceContext?.state,
+          contextTime: window.voiceContext?.currentTime,
+          playerTime: el?.currentTime,
+          paused: el?.paused,
+          muted: el?.muted,
+          readyState: el?.readyState,
+          track: track?.readyState,
+          trackMuted: track?.muted,
+          peak,
+          tone:
+            probe &&
+            (probe.values.indexOf(peak) * probe.analyser.context.sampleRate) / probe.analyser.fftSize,
+          requiresGesture: !!document.querySelector('[data-rtc=sound]:not([hidden])'),
         };
-      }
-      const { analyser, values, start } = window.probe;
-      analyser.getFloatFrequencyData(values);
-      const peak = Math.max(...values);
-      const received = (values.indexOf(peak) * analyser.context.sampleRate) / analyser.fftSize;
-      return (
-        audio.currentTime > Math.max(start, elapsed) + 0.12 && peak > -58 && Math.abs(received - hz) < 40
-      );
-    },
-    [frequency, elapsed],
-    { timeout: 15000 }
-  );
+      });
+      console.error('Audio playout', { frequency, elapsed, ...state });
+      throw error;
+    });
 }
 
 async function pair(engine, origin) {
@@ -145,7 +172,7 @@ async function pair(engine, origin) {
   }
 }
 (async () => {
-  for (const engine of [chromium, webkit]) {
+  for (const engine of process.argv.includes('--webkit') ? [webkit] : [chromium, webkit]) {
     const server = spawn(
       process.env.CORONA_BINARY || 'build/corona',
       [
