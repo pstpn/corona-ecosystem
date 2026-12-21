@@ -34,7 +34,7 @@ A direct call rings the other person. Starting a channel call quietly updates **
 
 ## Control the conversation
 
-On phones, open the sliders and select **More actions**. Use **Raise hand** to signal that you want to speak. Select it again to lower your hand.
+Use **Raise hand** in the bottom bar to signal that you want to speak. Select it again to lower your hand.
 
 With the call in focus, press **M** for the microphone, **V** for video or **H** for your hand. Hold **Space** while muted to speak until you release it. These shortcuts leave text fields alone.
 
@@ -45,7 +45,7 @@ To keep video above other apps, select **Picture in Picture** on another person'
 ## Share your screen
 
 1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
-2. On iOS 27 or later, open the sliders and choose **More actions** → **Share screen** in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On Android and older iOS versions you can watch.
+2. On iOS 27 or later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On Android and older iOS versions you can watch.
 3. Keep the camera on if you like. Several people can share at once.
 4. Expand a screen to see it in detail. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
 

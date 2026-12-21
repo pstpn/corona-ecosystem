@@ -14,13 +14,7 @@ const rpc = async (p, url, value) => {
   assert.ok(response.ok(), url);
   return response.json();
 };
-const click = async (p, id) => {
-  if (id === 'display' && !(await p.locator('[data-rtc=display]').isVisible())) {
-    await p.click('[data-rtc=settings]');
-    await p.click('[data-pane=more]');
-  }
-  await p.click('[data-rtc="' + id + '"]');
-};
+const click = (p, id) => p.click('[data-rtc="' + id + '"]');
 const audioStats = async (page) =>
   page.evaluate(async () => {
     const items = [];

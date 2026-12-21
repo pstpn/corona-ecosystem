@@ -1417,15 +1417,12 @@
 .rtc-system-pip.rtc .rtc-tile > :not(video) {
   display: none;
 }
-.rtc .rtc-transfer,
-.rtc .rtc-shortcuts {
+.rtc .rtc-transfer {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.rtc .rtc-transfer {
   max-height: 24%;
   overflow: auto;
 }
@@ -1437,21 +1434,6 @@
 .rtc .rtc-transfer button:last-child,
 .rtc .rtc-guests button:last-child:not(:only-of-type) {
   color: var(--dim);
-}
-.rtc .rtc-shortcuts button {
-  color: #e1e6f4;
-  font-size: 14px;
-  min-width: 44px;
-  gap: 6px;
-}
-.rtc .rtc-shortcuts button::after {
-  content: attr(aria-label);
-}
-.rtc .rtc-shortcuts button[aria-pressed='true'] {
-  color: #ade4d7;
-}
-.rtc .rtc-shortcuts:empty {
-  display: none;
 }
 .rtc .rtc-guests {
   display: grid;
@@ -1520,24 +1502,35 @@
     padding: 0 0 12px;
   }
   .rtc .rtc-bottom {
-    gap: 12px;
+    --size: clamp(44px, calc((100vw - 90px) / 6), 56px);
+    gap: clamp(2px, calc(4vw - 10px), 12px);
     justify-content: space-between;
-    padding: 18px 5px 8px;
+    padding: 18px 0 8px;
     flex-wrap: nowrap;
+    max-width: 418px;
+    width: 100%;
+    margin-inline: auto;
   }
   .rtc .rtc-bottom button {
-    width: clamp(46px, 14vw, 56px);
-    height: clamp(46px, 14vw, 56px);
+    width: var(--size);
+    height: var(--size);
+    min-height: 44px;
+    min-width: 44px;
+    flex-shrink: 0;
   }
   .rtc .rtc-bottom button[data-rtc='leave'] {
-    width: clamp(56px, 21vw, 76px);
+    width: calc(var(--size) + clamp(6px, 5vw - 9px, 18px));
   }
-  .rtc .rtc-bottom:has([data-rtc='flip']:not([hidden]), [data-rtc='sound']:not([hidden])) {
-    gap: 6px;
+  .rtc .rtc-bottom [data-rtc='sound'] {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
   }
-  .rtc .rtc-bottom:has([data-rtc='sound']:not([hidden])) button {
-    width: 44px;
-    height: 44px;
+  .rtc .rtc-bottom:has([data-rtc='invite'][hidden]) {
+    justify-content: center;
+    gap: 12px;
   }
   .rtc .rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='true']:not(.rtc-featured) {
     width: min(28%, 88px);
@@ -1603,8 +1596,7 @@
 .rtc .rtc-top time {
   color: #b9daca;
 }
-.rtc .rtc-more,
-.rtc .rtc-details .rtc-shortcuts {
+.rtc .rtc-more {
   display: grid;
   grid-template-columns: 1fr;
   gap: 0;
@@ -3550,7 +3542,6 @@ function coronaRoom(host, options) {
        <button class="rtc-row" aria-label="${tr('Quality')}" data-rtc="saver" aria-pressed="false">${tr('Quality')}<span>${tr('Auto')}</span></button>
       </div>
       <div data-section="more" hidden>
-       <div class="rtc-shortcuts"></div>
        <div class="rtc-more">
         <button data-pane="video">${tr('Devices and audio')}</button>
         <button data-pane="network">${tr('Connection')}</button>
@@ -3605,15 +3596,8 @@ function coronaRoom(host, options) {
   }
   const compact = matchMedia('(max-width:620px)');
   function arrangeControls() {
-    const tray = $('.rtc-shortcuts');
     if (!compact.matches) button('camera').after(button('flip'));
     else if ($('.rtc-faces [data-local=true]')) $('.rtc-faces [data-local=true]').append(button('flip'));
-    for (const id of ['display', 'hand']) {
-      const b = button(id);
-      if (!b) continue;
-      if (compact.matches) tray.append(b);
-      else button('invite').before(b);
-    }
   }
   compact.addEventListener('change', arrangeControls);
   arrangeControls();
@@ -5273,7 +5257,6 @@ function coronaRoom(host, options) {
       return;
     }
     if (!active) return;
-    if (compact.matches && (id === 'display' || id === 'hand')) showDetails(false);
     if (id === 'hand') return meeting.hand();
     if (id === 'invite') return meeting.contacts();
     if (id === 'sound') {

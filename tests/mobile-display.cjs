@@ -38,6 +38,7 @@ async function exercise(engine, origin) {
                 peer: 'one',
                 key: 'test',
                 version: 1,
+                ringEnabled: true,
                 peers: [{ id: 'one', user: 1, name: 'River', splitVideo: true }],
               };
               break;
@@ -83,6 +84,29 @@ async function exercise(engine, origin) {
     await page.evaluate(() => window.ready('Screen test', 'listen', '', true));
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
+    for (const width of [320, 375, 393, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const buttons = await page.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { id: el.dataset.rtc, x: r.x, y: r.y + r.height / 2, w: r.width };
+        })
+      );
+      assert.deepEqual(
+        buttons.map((b) => b.id),
+        ['mic', 'camera', 'display', 'hand', 'invite', 'leave']
+      );
+      assert(
+        buttons.every(
+          (b, i) =>
+            b.w >= 44 &&
+            b.x >= 0 &&
+            b.x + b.w <= width &&
+            Math.abs(b.y - buttons[0].y) < 1 &&
+            (!i || b.x >= buttons[i - 1].x + buttons[i - 1].w - 0.1)
+        )
+      );
+    }
     const frame = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 320;
@@ -94,10 +118,6 @@ async function exercise(engine, origin) {
     });
     const start = async () => {
       const old = await page.evaluate(() => window.displayTest.last);
-      if (!(await display.isVisible())) {
-        await page.click('[data-rtc=settings]');
-        await page.click('[data-pane=more]');
-      }
       await display.click();
       await page.waitForFunction((value) => window.displayTest.last > value, old);
       return page.evaluate(() => window.displayTest.last);
@@ -124,10 +144,6 @@ async function exercise(engine, origin) {
     assert(await page.locator('.rtc-sharing').isVisible());
     assert.equal(await page.locator('.rtc-screens video').count(), 0);
     assert.equal(await page.evaluate(() => window.displayTest.media.some((m) => m.mic || m.camera)), false);
-    if (!(await display.isVisible())) {
-      await page.click('[data-rtc=settings]');
-      await page.click('[data-pane=more]');
-    }
     await display.click();
     await page.waitForFunction(
       () => window.displayTest.stops === 3 && !window.displayTest.media.at(-1)?.screen

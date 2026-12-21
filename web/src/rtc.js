@@ -293,7 +293,6 @@ function coronaRoom(host, options) {
        <button class="rtc-row" aria-label="${tr('Quality')}" data-rtc="saver" aria-pressed="false">${tr('Quality')}<span>${tr('Auto')}</span></button>
       </div>
       <div data-section="more" hidden>
-       <div class="rtc-shortcuts"></div>
        <div class="rtc-more">
         <button data-pane="video">${tr('Devices and audio')}</button>
         <button data-pane="network">${tr('Connection')}</button>
@@ -348,15 +347,8 @@ function coronaRoom(host, options) {
   }
   const compact = matchMedia('(max-width:620px)');
   function arrangeControls() {
-    const tray = $('.rtc-shortcuts');
     if (!compact.matches) button('camera').after(button('flip'));
     else if ($('.rtc-faces [data-local=true]')) $('.rtc-faces [data-local=true]').append(button('flip'));
-    for (const id of ['display', 'hand']) {
-      const b = button(id);
-      if (!b) continue;
-      if (compact.matches) tray.append(b);
-      else button('invite').before(b);
-    }
   }
   compact.addEventListener('change', arrangeControls);
   arrangeControls();
@@ -2016,7 +2008,6 @@ function coronaRoom(host, options) {
       return;
     }
     if (!active) return;
-    if (compact.matches && (id === 'display' || id === 'hand')) showDetails(false);
     if (id === 'hand') return meeting.hand();
     if (id === 'invite') return meeting.contacts();
     if (id === 'sound') {
