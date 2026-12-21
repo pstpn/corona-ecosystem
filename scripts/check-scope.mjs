@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 
 const documentPath =
-  /^(?:[A-Z][A-Z0-9_-]*(?:\.[a-z]{2})?\.md|(?:android|ios|bench)\/[^/]+\.md|docs\/.*\.(?:md|txt|svg|jpe?g|png|webp)|manual\/.*\.(?:js|css|html|json|txt|woff2|webp))$/;
+  /^(?:[A-Z][A-Z0-9_-]*(?:\.[a-z]{2})?\.md|(?:android|ios|bench|desktop)\/[^/\n]+\.md|docs\/.*\.(?:md|txt|svg|jpe?g|png|webp)|manual\/.*\.(?:js|css|html|json|txt|woff2|webp))$/;
 const sitePath = /^site\/.*\.(?:html|css|js|png|svg|jpe?g|webp)$/;
 const validRevision = (sha) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha);
 

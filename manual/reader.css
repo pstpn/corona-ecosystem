@@ -84,6 +84,12 @@
   --deep: #406825;
   --turn: -119deg;
 }
+:root[data-page='notifications'],
+[data-target='notifications'] {
+  --tint: #b7e5cd;
+  --deep: #175c45;
+  --turn: -55deg;
+}
 :root[data-page='relay'],
 [data-target='relay'] {
   --tint: #9cbaff;

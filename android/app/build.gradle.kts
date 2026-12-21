@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// The ordinary self-hosted build has no Google runtime dependencies.
+val withPush = providers.gradleProperty("coronaPush").orNull == "true"
+val coronaVersion = Properties().apply {
+    rootDir.resolve("../release/version.properties").inputStream().use { load(it) }
 }
 
 android {
@@ -10,8 +18,8 @@ android {
         applicationId = "org.pstpn.corona"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.9.0"
+        versionCode = coronaVersion.getProperty("CORONA_BUILD").toInt()
+        versionName = coronaVersion.getProperty("CORONA_VERSION")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -21,9 +29,21 @@ android {
         compose = true
         buildConfig = true
     }
+    androidResources.noCompress.add("wav")
+    sourceSets.getByName("main") {
+        assets.srcDir("../../web/assets/tones")
+        kotlin.directories.add(if (withPush) "src/push/kotlin" else "src/local/kotlin")
+        if (withPush) res.directories.add("src/push/res")
+    }
+    if (withPush) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant).manifest.srcFile("src/push/AndroidManifest.xml")
+        }
+    }
 }
 
 dependencies {
+    if (withPush) implementation("com.google.firebase:firebase-messaging:26.0.3")
     testImplementation("junit:junit:4.13.2")
 
     implementation("androidx.activity:activity-compose:1.13.0")

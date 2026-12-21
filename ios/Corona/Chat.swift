@@ -10,27 +10,7 @@ struct Chat: View {
       .toolbarBackground(.regularMaterial, for: .navigationBar)
       .toolbarBackground(.visible, for: .navigationBar)
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Menu {
-            if !h.direct {
-              RoomChoices(rooms: h.group?.rooms ?? [], selected: h.room) { h.showRoom($0) }
-              Divider()
-              Button(localCopy("New channel"), systemImage: "plus") { h.sheet = .channel }
-            }
-            Button(localCopy("Members"), systemImage: "person.2") { h.sheet = .members }
-            ForEach(h.groups.filter { ($0.peer ?? 0) != 0 && $0.id != h.group?.space.id }) { g in
-              Button(g.name) { h.run { try await h.reload(g.id) } }
-            }
-          } label: {
-            HStack(spacing: 5) {
-              Text(
-                h.direct ? (h.group?.space.name ?? localCopy("Chat")) : "# " + (h.current?.name ?? localCopy("Chat"))
-              ).lineLimit(1).fontWeight(.medium)
-              Image(systemName: "chevron.down").font(.caption)
-            }.frame(maxWidth: 150, alignment: .leading)
-          }
-          .disabled(h.group == nil)
-        }
+        ToolbarItem(placement: .topBarLeading) { SpaceButton(chat: true) }
         ToolbarItemGroup(placement: .topBarTrailing) {
           Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }
             .disabled(h.group == nil)
@@ -87,7 +67,7 @@ private struct MessageHistory: View {
           if !confirmed && lastReadID == layout.lastID { lastReadID = 0 }
         }
       }
-    } else if scrollingHistory && !layout.near {
+    } else if (scrollingHistory && !layout.near) || (highlighted != nil && !incoming && !resized) {
       followingLatest = false
     } else if followingLatest && (resized || incoming || old?.active != true) {
       scroll.scrollTo("end", anchor: .bottom)
@@ -100,10 +80,10 @@ private struct MessageHistory: View {
       GeometryReader { viewport in
         let latest = h.messages.last?.id ?? 0
         let active =
-          phase == .active && h.tab == 1 && h.call == nil && h.sheet == nil && !h.find
+          phase == .active && h.tab == 1 && (h.call == nil || h.minimized) && h.sheet == nil && !h.find && !h.switching
           && h.locate == nil && h.historyEnd == nil && h.online
-        // The parent already excludes the keyboard, tab bar and composer. The scroll
-        // view itself extends under them, so compare both edges in the parent's space.
+        // The composer owns a separate row. Compare both edges in the clipped
+        // viewport, including while search and the keyboard are dismissing.
         let bottom = viewport.size.height
         ScrollView {
           VStack(spacing: 0) {
@@ -212,9 +192,9 @@ private struct MessageHistory: View {
       await Task.yield()
       guard !Task.isCancelled, h.channel == path, h.locate == target else { return }
       followingLatest = target.id == h.messages.last?.id && h.historyEnd == nil
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) {
-        scroll.scrollTo(target.id, anchor: .center)
-      }
+      // A centered jump can briefly expose the end before settling higher.
+      // Don't let that intermediate frame hide the jump-to-latest button.
+      scroll.scrollTo(target.id, anchor: .center)
       highlighted = target.id
     } catch { h.report(error) }
   }
@@ -348,13 +328,9 @@ extension View {
   }
 
   @ViewBuilder fileprivate func messageBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-    if #available(iOS 26, *) {
-      self.safeAreaBar(edge: .bottom, spacing: 0, content: bar)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
-    } else {
-      self.safeAreaInset(edge: .bottom, spacing: 0) {
-        bar().background(.ultraThinMaterial)
-      }
+    VStack(spacing: 0) {
+      self
+      bar().fixedSize(horizontal: false, vertical: true)
     }
   }
 }
@@ -370,11 +346,11 @@ private struct PostRow: View {
       Avatar(name: post.name, id: post.user)
       VStack(alignment: .leading, spacing: 5) {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-          Text(post.name).font(.subheadline.weight(.semibold))
+          Text(post.name).font(.body.weight(.semibold)).lineLimit(1)
           Text(Date(timeIntervalSince1970: post.created / 1000), style: .time)
-            .font(.caption).foregroundStyle(Color.quiet)
+            .font(.footnote).foregroundStyle(Color.quiet)
           if (post.edited ?? 0) > 0 {
-            Text(localCopy("Edited")).font(.caption).foregroundStyle(Color.quiet)
+            Text(localCopy("Edited")).font(.footnote).foregroundStyle(Color.quiet)
           }
         }
         if let reply = post.reply, let author = post.replyName {
@@ -398,10 +374,10 @@ private struct PostRow: View {
         if let file = h.group?.files.first(where: { $0.id == post.file }) {
           if file.image {
             Button {
-              h.run { try await h.download(h.base + "/files/\(file.id)", name: file.name) }
+              h.openFile(file)
             } label: {
               FileImage(file: file).frame(maxWidth: 420).frame(height: 164)
-            }.accessibilityLabel(file.name)
+            }.buttonStyle(TouchFeedback()).accessibilityLabel(file.name).accessibilityHint(localCopy("View photo"))
           } else {
             FileRow(file: file)
           }

@@ -4,6 +4,18 @@ const vm = require('node:vm');
 const scope = vm.createContext({});
 vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
 
+assert.equal(scope.coronaVoiceLevel(0), 0);
+assert.equal(scope.coronaVoiceLevel(0.001), 0);
+assert(scope.coronaVoiceLevel(0.003) > 0.18);
+assert.equal(scope.coronaVoiceLevel(0.5), 1);
+assert(scope.coronaVoiceLevel(0, 0.8) < 0.8 && scope.coronaVoiceLevel(0, 0.8) > 0);
+assert.equal(scope.coronaVolume([0, 0]), 0);
+assert.equal(scope.coronaVolume([-0.25, 0.25]), 0.25);
+assert.equal(scope.coronaMeterScale(0), 0);
+assert.equal(scope.coronaMeterScale(1), 1);
+assert.equal(scope.coronaMeterScale(1.2), 1);
+assert.ok(scope.coronaMeterScale(0.01) > 0.3, 'quiet speech should move the level bar');
+
 for (const [connectionState, iceConnectionState, ready] of [
   ['connecting', 'connected', false],
   ['new', 'completed', false],
@@ -77,6 +89,14 @@ const fixture = new Map([
 ]);
 const stats = scope.coronaMetrics(fixture);
 assert.equal(stats.route, 'TURN');
+fixture.delete('right');
+assert.equal(
+  scope.coronaMetrics(fixture).route,
+  '',
+  'do not infer a direct route if a browser hides a candidate'
+);
+fixture.set('right', { type: 'remote-candidate', candidateType: 'srflx' });
+assert.equal(scope.coronaMetrics(fixture).route, 'direct');
 assert.equal(stats.rtt, 0.01);
 assert.equal(stats.available, 1500000);
 assert.equal(stats.frames, 13);
@@ -87,6 +107,15 @@ assert(stats.limited);
 console.log('Call policy, quality recovery and route counters passed.');
 
 for (let links = 1; links <= 5; links++) {
+  for (const sharing of [false, true]) {
+    for (const saving of [false, true]) {
+      const target = scope.coronaCapturePlan(links, saving, sharing);
+      const budget = scope.coronaVideoPlan(links, saving ? 2 : 0, sharing, true, saving);
+      assert.equal(target.height.ideal, budget.video.height);
+      assert.equal(target.frameRate.ideal, budget.video.fps);
+      assert.equal(target.width.ideal / target.height.ideal, 16 / 9);
+    }
+  }
   for (const tier of [0, 1, 2]) {
     const plan = scope.coronaVideoPlan(links, tier, true, true, false);
     assert.equal(plan.video.bitrate + plan.display.bitrate, plan.total);

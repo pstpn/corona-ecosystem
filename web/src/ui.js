@@ -7,6 +7,7 @@ const esc = (value) =>
     (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
   );
 const paths = {
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/>',
   usage: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.5.7c0 2-2.8 2.2-2.8 4.1M12 17v.2"/>',
   connect: '<path d="M7 3v5m5-5v5M5 8h9v2a4.5 4.5 0 0 1-9 0zm4.5 6.5V17a4 4 0 0 0 8 0v-3m-2-2h4v2h-4z"/>',
@@ -167,9 +168,11 @@ function show(title, html, style = '', chapter = '') {
   disposeDialog = null;
   clearPlacement();
   modal.className = style;
+  const incoming = $('#incoming-call');
   if ($('#toast', modal)) document.body.append($('#toast', modal));
   modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${chapter ? helpLink(chapter) : ''}${tool('close', tr('Close'), 'close')}</header><div class="modal-body">${html}</div>`;
   if (!modal.open) modal.showModal();
+  if (incoming) modal.append(incoming);
   modal.scrollTop = 0;
   if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
 }
@@ -179,6 +182,8 @@ function closeModal() {
   const owner = popoverOwner;
   clearPlacement();
   if ($('#toast', modal)) document.body.append($('#toast', modal));
+  const incoming = $('#incoming-call', modal);
+  if (incoming) document.body.append(incoming);
   if (modal.open) modal.close();
   modal.replaceChildren();
   if (owner?.isConnected) owner.focus({ preventScroll: true });

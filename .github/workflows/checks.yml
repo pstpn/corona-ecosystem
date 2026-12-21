@@ -149,9 +149,15 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: ./node_modules/.bin/playwright install --with-deps chromium webkit firefox
-      - name: Build the previous release and the last single-video client
+      - name: Provide a virtual speaker for WebKit audio
         run: |
-          for tag in v0.8.0 v0.6.0; do
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=corona_test rate=48000
+          pactl set-default-sink corona_test
+      - name: Build the release fixtures and last single-video client
+        run: |
+          for tag in v0.9.0 v0.8.0 v0.6.0; do
             mkdir -p "$RUNNER_TEMP/$tag"
             git archive "$tag" | tar -xf - -C "$RUNNER_TEMP/$tag"
             (cd "$RUNNER_TEMP/$tag" && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-$tag" .)
@@ -159,9 +165,14 @@ jobs:
       - name: Check server, API, upgrades, offline guide and media
         env:
           RACE: '1'
-          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.8.0
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.9.0
           LEGACY_CALLS_BINARY: ${{ runner.temp }}/corona-v0.6.0
         run: bash scripts/check.sh --browsers
+      - name: Verify the direct upgrade from 0.8
+        env:
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.8.0
+          CORONA_BINARY: build/corona
+        run: node tests/upgrade.cjs
       - name: Verify the Pages build without publishing
         run: npm run pages:deploy -- --dry-run
 
@@ -185,11 +196,11 @@ jobs:
           cache-dependency-path: |
             go.mod
             go.sum
-            scripts/servers.sh
+            release/servers.sh
       - name: Build and verify six server archives
         run: |
-          bash scripts/servers.sh dist
-          python3 scripts/packages.py dist
+          bash release/servers.sh dist
+          python3 release/packages.py dist
       - name: Run a private container and check HTTP readiness
         run: |
           docker compose config --quiet
@@ -216,13 +227,26 @@ jobs:
           cache-dependency-path: |
             go.mod
             go.sum
-            scripts/mac-app.sh
+            release/mac-app.sh
       - run: xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac
-      - run: bash scripts/mac-app.sh dist
+      - run: bash release/mac-app.sh dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check voice before camera with Apple WebKit
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install webkit
+          CORONA_BINARY=dist/Corona.app/Contents/MacOS/corona-server node tests/voice.cjs --webkit
       - name: Build the simulator client without signing
         run: |
           xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Debug \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Verify the optional PushKit and CallKit configuration
+        run: |
+          xcodebuild -project ios/Corona.xcodeproj -scheme Corona -configuration Release \
+            -destination 'generic/platform=iOS' -xcconfig ios/config/push.xcconfig CODE_SIGNING_ALLOWED=NO build
 
   android:
     needs: scope
@@ -245,3 +269,47 @@ jobs:
             android/gradle/wrapper/gradle-wrapper.properties
       - run: ./gradlew --no-daemon --build-cache :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
         working-directory: android
+      - name: Build the optional Firebase client without credentials
+        run: ./gradlew --no-daemon --build-cache -PcoronaPush=true :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        working-directory: android
+
+  desktop:
+    needs: scope
+    if: needs.scope.outputs.kind == 'full'
+    name: Desktop on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix desktop --ignore-scripts
+      - run: npm test --prefix desktop
+      - run: npm run package --prefix desktop
+      - name: Test the packaged client on a disposable profile
+        shell: bash
+        env:
+          SOFTWARE_PREVIEW: '1'
+          CORONA_PACKAGED: '1'
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a node tests/desktop.cjs
+          else
+            node tests/desktop.cjs
+          fi

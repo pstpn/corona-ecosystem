@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import WebKit
 
@@ -15,31 +16,66 @@ struct LiveRoom: Decodable, Identifiable {
   let room, space: Int
   let label: String
   let peers: [Person]
+  let incoming: CallOffer?
 }
-struct Roster: Decodable { let calls: [LiveRoom] }
+struct Roster: Decodable {
+  let calls: [LiveRoom]
+  let ringEnabled: Bool?
+  let missed: [MissedCall]?
+  let now: Double?
+}
 struct CallDestination: Identifiable {
   let id: Int
   let name: String
   let endpoint: String
   let transport: Service
-  var mode: String = ""
+  var mode: String = "audio"
+  var invite: String?
 }
 extension Hub {
+  func cancelIncoming(_ id: String) {
+    guard incoming?.incoming?.id == id else { return }
+    callRevision += 1
+    incoming = nil
+    alerts?.silence()
+  }
   func getCalls() async {
-    guard group != nil else {
+    // A lock-screen answer can arrive before the first space finishes loading.
+    guard session != nil else {
       calls = []
       return
     }
-    let route = base
-    guard let roster: Roster = try? await api.fetch("/calls"), route == base else { return }
+    callRevision += 1
+    let revision = callRevision
+    let client = api
+    guard let roster: Roster = try? await client.fetch("/calls"), revision == callRevision,
+      session?.token == client.token
+    else { return }
     calls = roster.calls
+    serverRings = roster.ringEnabled ?? (roster.missed != nil)
+    missed = roster.missed ?? []
+    let now = roster.now ?? Date().timeIntervalSince1970 * 1000
+    let next = call == nil && alerts?.ringing != false ? calls.first(where: { ($0.incoming?.expires ?? 0) > now }) : nil
+    if incoming?.incoming?.id != next?.incoming?.id {
+      incoming = next
+      alerts?.ring(next, now: now)
+    } else if next != nil {
+      alerts?.resumeRinging()
+    }
+    alerts?.updateSystemCall(roster)
   }
-  func openCall(_ room: Room, mode: String = "") {
+  func openCall(_ room: Room, mode: String = "audio") {
+    if call != nil {
+      minimized = false
+      return
+    }
     if paused {
       error = localCopy("Resume the conversation to start a call.")
       return
     }
     let title = direct ? group?.space.name ?? room.name : "#" + room.name
+    incoming = nil
+    alerts?.silence()
     call = CallDestination(
       id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api, mode: mode)
   }
@@ -64,14 +100,110 @@ struct RoomChoices: View {
   }
 }
 
+// The same four harmonics used by the web and Android call header.
+private struct CallRibbon: View {
+  let active: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.scenePhase) private var phase
+  @State private var visible = false
+  private static let palette = [
+    Color(red: 0.47, green: 0.76, blue: 1), Color(red: 0.36, green: 0.62, blue: 0.95),
+    Color(red: 0.85, green: 0.92, blue: 1), Color(red: 0.71, green: 0.68, blue: 1),
+    Color(red: 0.63, green: 0.56, blue: 0.93),
+  ]
+  private func endpoint(_ name: String, _ color: Color) -> some View {
+    Image(systemName: name).font(.system(size: 19, weight: .regular))
+      .foregroundStyle(color).frame(width: 44, height: 44)
+      .background(Color(red: 0.085, green: 0.105, blue: 0.16), in: Circle())
+      .overlay(Circle().strokeBorder(color.opacity(0.35), lineWidth: 0.8))
+  }
+  var body: some View {
+    let animate = active && visible && phase == .active && !reduced
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { clock in
+      Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+        let time = animate ? clock.date.timeIntervalSinceReferenceDate * 0.75 : 0.1
+        Self.draw(context: &context, size: size, time: time)
+      }
+    }.overlay {
+      HStack {
+        endpoint("iphone", Self.palette[0])
+        Spacer()
+        endpoint("laptopcomputer", Self.palette[3])
+      }
+    }
+    .background(
+      RadialGradient(colors: [Self.palette[1].opacity(0.10), .clear], center: .center, startRadius: 1, endRadius: 150)
+    )
+    .frame(maxWidth: 580).aspectRatio(3.1, contentMode: .fit)
+    .onAppear { visible = true }.onDisappear { visible = false }.accessibilityHidden(true)
+  }
+  private struct Column {
+    let x, y, a, b, c, k: Double
+    func point(_ weight: SIMD4<Double>) -> CGPoint {
+      let offset = SIMD4(a, b, c, k) * weight
+      return CGPoint(x: x, y: y + offset.sum())
+    }
+  }
+  private static func draw(context: inout GraphicsContext, size: CGSize, time t: Double) {
+    let w = Double(size.width)
+    let h = Double(size.height)
+    let tau = 2 * Double.pi
+    let length = w - 44
+    let peak = min(h * 0.395, length * 0.36)
+    guard length > 0, h > 0 else { return }
+    let steps = min(120, max(56, Int(length / 4)))
+    var cols = [Column]()
+    cols.reserveCapacity(steps + 1)
+    for i in 0...steps {
+      let u = Double(i) / Double(steps)
+      let flow = tau * u - t * 0.84
+      let spread = pow(max(0, sin(Double.pi * u)), 0.73) * peak
+      let theta = tau * u * 1.55 + 1.13 * sin(flow * 0.88 + t * 0.38) + t * 0.63 + 0.52 * sin(10.2 * u - t * 0.64)
+      let bend = 2.5 * theta - t * 0.35
+      let amp = spread * (0.67 + 0.16 * cos(17 * u - t * 0.78) + 0.09 * sin(u * 9 + t * 0.58))
+      let y = h * 0.5 + spread * 0.134 * sin(flow * 1.6)
+      let a = amp * 0.8 * sin(theta)
+      let b = amp * (0.8 * cos(theta) + 0.114 * sin(bend))
+      let c = amp * (0.133 * sin(2.6 * theta + t * 0.28) + 0.114 * cos(bend))
+      cols.append(Column(x: 22 + u * length, y: y, a: a, b: b, c: c, k: amp * 0.165 * cos(u * 11.4 + t * 0.81)))
+    }
+    let fill = GraphicsContext.Shading.linearGradient(
+      Gradient(colors: palette), startPoint: .zero, endPoint: CGPoint(x: w, y: 0))
+    context.blendMode = .plusLighter
+    for j in 0...28 {
+      let n = Double(j) / 28
+      let phase = n * tau + 0.3 * sin(n * tau * 2 - t * 0.32) + t * 0.29
+      let weights = SIMD4(cos(phase), sin(phase), sin(phase * 3.1), 2 * n - 1)
+      var path = Path()
+      path.move(to: cols[0].point(weights))
+      for q in cols.dropFirst() { path.addLine(to: q.point(weights)) }
+      let light = 0.5 + 0.5 * cos(n * 4 * Double.pi + t * 0.55)
+      context.opacity = 0.16 + 0.30 * light * light * light
+      context.stroke(path, with: fill, lineWidth: 0.9)
+      if j % 8 == 2 {
+        let p = (t * 0.095 + Double(j) * 0.47).truncatingRemainder(dividingBy: 1) * Double(steps)
+        let i = Int(p)
+        let a = cols[i].point(weights)
+        let b = cols[i + 1].point(weights)
+        let f = p - Double(i)
+        let center = CGPoint(x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y))
+        context.opacity = sin(p / Double(steps) * Double.pi)
+        context.fill(
+          Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16)),
+          with: .radialGradient(
+            Gradient(colors: [.white, palette[0].opacity(0.2), .clear]), center: center, startRadius: 0, endRadius: 8))
+      }
+    }
+  }
+}
+
 struct PhoneCalls: View {
   @EnvironmentObject var h: Hub
   @State private var choice: Int?
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        Glow(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(height: 146).accessibilityHidden(
-          true)
+        CallRibbon(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(maxWidth: .infinity)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
           if h.direct || group.rooms.count == 1 {
@@ -86,44 +218,46 @@ struct PhoneCalls: View {
               }.frame(minHeight: 44)
             }
           }
+          if let ringing = h.serverRings {
+            Text(
+              localCopy(
+                ringing
+                  ? (h.direct
+                    ? "Only your contact will ring." : "Anyone in the channel can join. Invite someone to ring them.")
+                  : "Others must join from Calls. Update the server to ring them.")
+            )
+            .font(.subheadline).foregroundStyle(Color.quiet)
+          }
           VStack(spacing: 8) {
-            HStack(spacing: 10) {
-              Button {
-                h.openCall(room, mode: "audio")
-              } label: {
-                Label(localCopy("Audio only"), systemImage: "phone.fill")
-                  .frame(maxWidth: .infinity, minHeight: 40)
-              }
-              .buttonStyle(.borderedProminent).foregroundStyle(Color.coal)
-              Button {
-                h.openCall(room, mode: "video")
-              } label: {
-                Label(localCopy("With video"), systemImage: "video.fill")
-                  .frame(maxWidth: .infinity, minHeight: 40)
-              }.buttonStyle(.bordered)
-            }
-            .font(.callout.weight(.semibold))
-            .buttonBorderShape(.roundedRectangle(radius: 16))
-            .lineLimit(1).minimumScaleFactor(0.82)
+            Button {
+              h.openCall(room)
+            } label: {
+              Label(localCopy("Call"), systemImage: "phone.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 42)
+            }.buttonStyle(.borderedProminent)
+              .tint(Color.coronaPearl).foregroundStyle(Color.coal)
+              .buttonBorderShape(.roundedRectangle(radius: 18))
             Button {
               h.openCall(room, mode: "listen")
             } label: {
               Text(localCopy("Listen only")).frame(maxWidth: .infinity, minHeight: 44)
             }.foregroundStyle(Color.quiet)
           }.disabled(h.paused)
+          Button(localCopy("Check camera and mic"), systemImage: "waveform") { h.openCall(room, mode: "check") }.font(
+            .subheadline
+          ).frame(minHeight: 44).disabled(h.paused)
           Divider()
           Text(localCopy("Live now")).font(.title2.weight(.semibold))
           if h.calls.isEmpty { Text(localCopy("No active calls")).foregroundStyle(Color.quiet) }
           ForEach(h.calls) { live in
             Button {
-              h.call = CallDestination(
-                id: live.room, name: live.label,
-                endpoint: "/spaces/\(live.space)/rooms/\(live.room)/call", transport: h.api)
+              h.selectCall(live)
             } label: {
               HStack {
                 VStack(alignment: .leading) {
                   Text(live.label).bold()
-                  Text(live.peers.map(\.name).joined(separator: ", ")).font(.caption)
+                  Text(live.peers.map(\.name).joined(separator: ", ")).font(.subheadline)
                     .foregroundStyle(Color.quiet)
                 }
                 Spacer()
@@ -131,27 +265,33 @@ struct PhoneCalls: View {
               }.frame(minHeight: 48)
             }
           }
+          RecentCalls()
           ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
         } else {
           Text(localCopy("Join a space to start calling.")).foregroundStyle(Color.quiet)
         }
       }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle(localCopy("Calls")).task { await h.getCalls() }.refreshable {
+    }.background(Color.coal).navigationTitle(localCopy("Calls")).toolbar {
+      ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+    }.task { await h.getCalls() }.refreshable {
       await h.getCalls()
     }
   }
 }
 struct RoomPage: UIViewRepresentable {
   let route: CallDestination
+  @Binding var minimized: Bool
   let exit: () -> Void
-  func makeCoordinator() -> Coordinator { Coordinator(route: route, exit: exit) }
+  func makeCoordinator() -> Coordinator { Coordinator(route: route, minimize: { minimized = true }, exit: exit) }
   func makeUIView(context: Context) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.allowsInlineMediaPlayback = true
+    config.allowsPictureInPictureMediaPlayback = true
     config.mediaTypesRequiringUserActionForPlayback = []
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(context.coordinator, name: "corona")
     let view = WKWebView(frame: .zero, configuration: config)
+    context.coordinator.bind(view)
     view.uiDelegate = context.coordinator
     view.navigationDelegate = context.coordinator
     view.isOpaque = false
@@ -164,7 +304,14 @@ struct RoomPage: UIViewRepresentable {
     }
     return view
   }
-  func updateUIView(_ uiView: WKWebView, context: Context) {}
+  func updateUIView(_ uiView: WKWebView, context: Context) {
+    if context.coordinator.hidden != minimized {
+      context.coordinator.hidden = minimized
+      uiView.isUserInteractionEnabled = !minimized
+      uiView.accessibilityElementsHidden = minimized
+      uiView.evaluateJavaScript(minimized ? "window.collapseCall?.()" : "window.resumeCall?.()")
+    }
+  }
   static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
     coordinator.close()
     webView.configuration.userContentController.removeScriptMessageHandler(forName: "corona")
@@ -175,10 +322,15 @@ struct RoomPage: UIViewRepresentable {
   final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     let route: CallDestination
     let exit: () -> Void
+    let minimize: () -> Void
+    var hidden = false
     var leave: [String: Any]?
+    private var camera: CallCamera?
+    private var display: CallDisplay?
     var ended = false
-    init(route: CallDestination, exit: @escaping () -> Void) {
+    init(route: CallDestination, minimize: @escaping () -> Void, exit: @escaping () -> Void) {
       self.route = route
+      self.minimize = minimize
       self.exit = exit
     }
     func webView(
@@ -193,8 +345,14 @@ struct RoomPage: UIViewRepresentable {
     }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
+      if ["audio", "video", "listen"].contains(route.mode) { try? startAudio() }
       view.callAsyncJavaScript(
-        "ready(title, mode)", arguments: ["title": route.name, "mode": route.mode],
+        "ready(title, mode, invite, canShare, origin, cameraSupport)",
+        arguments: [
+          "cameraSupport": CallCamera.supported,
+          "origin": route.transport.nearby ? "" : route.transport.origin, "title": route.name, "mode": route.mode,
+          "invite": route.invite ?? "", "canShare": DisplaySupport.available,
+        ],
         in: nil, in: .page, completionHandler: nil
       )
     }
@@ -209,10 +367,172 @@ struct RoomPage: UIViewRepresentable {
         decisionHandler(.deny)
         return
       }
-      decisionHandler(.prompt)
+      // Only the bundled top frame can ask. Let the OS obtain consent for
+      // each device instead of a second permission prompt for a synthetic host.
+      let kinds: [AVMediaType]
+      switch type {
+      case .microphone: kinds = [.audio]
+      case .camera: kinds = [.video]
+      case .cameraAndMicrophone: kinds = [.audio, .video]
+      @unknown default:
+        decisionHandler(.deny)
+        return
+      }
+      Task { @MainActor [weak self] in
+        for kind in kinds {
+          if AVCaptureDevice.authorizationStatus(for: kind) == .authorized { continue }
+          guard self?.ended == false, await AVCaptureDevice.requestAccess(for: kind) else {
+            decisionHandler(.deny)
+            return
+          }
+        }
+        if self?.ended == false && kinds.contains(.audio) { try? self?.startAudio() }
+        decisionHandler(self?.ended == false ? .grant : .deny)
+      }
+    }
+    // WebKit can throttle timers while a call is audible in the background.
+    // The native session renews only an existing peer. It never rejoins for the user.
+    private weak var roomView: WKWebView?
+    private var renewal: Task<Void, Never>?
+    private var lastPoll = ContinuousClock.now
+    private var hasAudioSession = false
+    private var choseRoute = false
+
+    private var nativeHeartbeat = false
+
+    func bind(_ webView: WKWebView) {
+      roomView = webView
+      let center = NotificationCenter.default
+      center.addObserver(
+        self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
+      center.addObserver(
+        self, selector: #selector(interruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+      center.addObserver(
+        self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+    private func startAudio() throws {
+      let session = AVAudioSession.sharedInstance()
+      if session.category != .playAndRecord || session.mode != .voiceChat {
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+      }
+      try session.setActive(true)
+      hasAudioSession = true
+      // Use hands-free audio for a new call only when the system has selected
+      // the built-in receiver. Never override an accessory or a manual choice.
+      if !choseRoute, session.currentRoute.outputs.first?.portType == .builtInReceiver,
+        session.currentRoute.inputs.allSatisfy({ $0.portType == .builtInMic })
+      {
+        try session.overrideOutputAudioPort(.speaker)
+      }
+    }
+    @objc private func interruption(_ notice: Notification) {
+      guard let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+        type == AVAudioSession.InterruptionType.ended.rawValue,
+        let options = notice.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
+        AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+      else { return }
+      resume()
+    }
+    @objc private func resume() {
+      guard !ended, leave != nil else { return }
+      try? startAudio()
+      roomView?.evaluateJavaScript("window.resumeCall?.()")
+    }
+    @objc private func routeChanged() {
+      guard !ended, leave != nil else { return }
+      roomView?.evaluateJavaScript("window.resumeCall?.()")
+    }
+    private func devices(_ selection: String?, output: String?, gain: Float?) throws -> [String: Any] {
+      guard leave != nil else { return [:] }
+      let session = AVAudioSession.sharedInstance()
+      let inputs = session.availableInputs ?? []
+      if let selection {
+        choseRoute = true
+        let input = inputs.first(where: { $0.uid == selection })
+        guard selection.isEmpty || input != nil else {
+          throw AppIssue(localCopy("Device unavailable. Choose another way to join."))
+        }
+        if input?.portType != .builtInMic && session.currentRoute.outputs.first?.portType == .builtInSpeaker {
+          try session.overrideOutputAudioPort(.none)
+        }
+        try session.setPreferredInput(input)
+      }
+      if let output {
+        choseRoute = true
+        try session.overrideOutputAudioPort(output == "speaker" ? .speaker : .none)
+      }
+      if let gain {
+        guard session.isInputGainSettable, (0...1).contains(gain) else {
+          throw AppIssue(localCopy("This microphone uses automatic gain."))
+        }
+        try session.setInputGain(gain)
+      }
+      var list = [["deviceId": "", "label": localCopy("System default")]]
+      for input in inputs {
+        list.append([
+          "deviceId": input.uid, "label": input.portType == .builtInMic ? localCopy("Built-in") : input.portName,
+        ])
+      }
+      let current = session.currentRoute
+      let speaker = current.outputs.first?.portType == .builtInSpeaker
+      let outputs = [
+        [
+          "deviceId": "",
+          "label": speaker
+            ? localCopy("System default") : current.outputs.first?.portName ?? localCopy("System default"),
+        ], ["deviceId": "speaker", "label": localCopy("Speakerphone")],
+      ]
+      var response: [String: Any] = [
+        "devices": list, "selected": current.inputs.first?.uid ?? "", "outputs": outputs,
+        "output": speaker ? "speaker" : "",
+      ]
+      if session.isInputGainSettable { response["gain"] = session.inputGain }
+      return response
+    }
+    private func renewWhileNeeded() {
+      renewal?.cancel()
+      renewal = Task { [weak self] in
+        while !Task.isCancelled {
+          do { try await Task.sleep(for: .seconds(10)) } catch { return }
+          guard let self, var message = self.leave, !self.ended else { return }
+          guard ContinuousClock.now - self.lastPoll >= .seconds(17) else { continue }
+          message["action"] = self.nativeHeartbeat ? "keepalive" : "poll"
+          // Old servers return an immediate read-only snapshot for an unknown version.
+          if !self.nativeHeartbeat {
+            message["version"] = -1
+            message["after"] = 0
+          }
+          do {
+            try await self.route.transport.send(self.route.endpoint, message)
+          } catch let error as AppIssue where [401, 403, 404, 410].contains(error.status ?? 0) {
+            if !self.ended {
+              self.close()
+              self.exit()
+            }
+            return
+          } catch { continue }
+        }
+      }
+    }
+    private func releaseAudio() {
+      camera?.stop()
+      camera = nil
+      display?.stop()
+      display = nil
+      renewal?.cancel()
+      renewal = nil
+      if hasAudioSession {
+        let session = AVAudioSession.sharedInstance()
+        try? session.overrideOutputAudioPort(.none)
+        try? session.setPreferredInput(nil)
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        hasAudioSession = false
+      }
     }
     func close() {
       ended = true
+      NotificationCenter.default.removeObserver(self)
+      releaseAudio()
       if let payload = leave {
         leave = nil
         let route = route
@@ -234,7 +554,103 @@ struct RoomPage: UIViewRepresentable {
         exit()
         return
       }
-      guard ["join", "signal", "media", "poll", "leave"].contains(action) else { return }
+      if action == "minimize" {
+        if leave != nil { minimize() }
+        view.callAsyncJavaScript(
+          "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        return
+      }
+      if action == "cameraStart" || action == "cameraStop" {
+        var accepted = false
+        if let token = body["token"] as? Int, token > 0 {
+          if action == "cameraStop" {
+            if camera?.token == token {
+              camera?.stop()
+              camera = nil
+            }
+            accepted = true
+          } else if leave != nil, UIApplication.shared.applicationState == .active, CallCamera.supported {
+            camera?.stop()
+            let source = CallCamera(view: view, token: token)
+            camera = source
+            source.start(front: body["facing"] as? String != "environment")
+            accepted = true
+          }
+        }
+        view.callAsyncJavaScript(
+          "complete(id,{data:accepted})", arguments: ["id": id, "accepted": accepted], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "screenStart" || action == "screenStop" {
+        var accepted = false
+        if let token = body["token"] as? Int, token > 0 {
+          if action == "screenStop" {
+            if display?.token == token {
+              display?.stop()
+              display = nil
+            }
+            accepted = true
+          } else if leave != nil, UIApplication.shared.applicationState == .active,
+            let source = DisplaySupport.source(for: view, token: token)
+          {
+            display?.stop()
+            display = source
+            source.present()
+            accepted = true
+          }
+        }
+        view.callAsyncJavaScript(
+          "complete(id, {data: accepted})", arguments: ["id": id, "accepted": accepted], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "copyLink", leave != nil, let link = body["link"] as? String,
+        link.hasPrefix(route.transport.origin + "/guest.html#")
+      {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": link]], options: [.localOnly: true])
+        view.callAsyncJavaScript(
+          "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        return
+      }
+      if action == "activateAudio" {
+        var activated = false
+        if leave != nil {
+          do {
+            try startAudio()
+            activated = true
+          } catch { activated = false }
+        }
+        view.callAsyncJavaScript(
+          "complete(id,{data:active})", arguments: ["id": id, "active": activated], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "audioDevices" {
+        var response: [String: Any]
+        do {
+          response = [
+            "data": try devices(
+              body["selected"] as? String, output: body["output"] as? String,
+              gain: (body["gain"] as? NSNumber)?.floatValue)
+          ]
+        } catch {
+          response = ["error": error.localizedDescription]
+        }
+        view.callAsyncJavaScript(
+          "complete(id,response)", arguments: ["id": id, "response": response], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
+      if action == "poll" { lastPoll = .now }
+      guard
+        [
+          "join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring", "link", "admit", "revoke",
+          "transfer",
+        ].contains(action)
+      else {
+        return
+      }
       Task { [weak view] in
         var answer: [String: Any]
         do {
@@ -248,11 +664,20 @@ struct RoomPage: UIViewRepresentable {
               close()
               return
             }
+            nativeHeartbeat = info["keepalive"] as? Bool == true
+            lastPoll = .now
+            try? startAudio()
+            renewWhileNeeded()
           }
-          if action == "leave" { leave = nil }
+          if action == "leave" {
+            leave = nil
+            releaseAudio()
+          }
           answer = ["data": payload]
         } catch {
-          answer = ["error": error.localizedDescription, "code": (error is AppIssue ? 410 : 0)]
+          let status =
+            (error as? AppIssue)?.status ?? ((error as? URLError)?.code == .userAuthenticationRequired ? 401 : 0)
+          answer = ["error": error.localizedDescription, "code": status]
         }
         guard !ended else { return }
         view?.callAsyncJavaScript(

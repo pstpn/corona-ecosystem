@@ -93,7 +93,12 @@ const play = require('playwright');
         }),
         'Clear space between art and introduction'
       );
-      assert.equal(await page.locator('article').count(), 40);
+      assert.equal(await page.locator('article').count(), 42);
+      for (const language of ['en', 'ru']) {
+        const push = page.locator('article[lang=' + language + '][data-slug=notifications]');
+        assert.equal(await push.locator('section[data-jump]').count(), 6);
+        assert.match(await push.textContent(), /CORONA_PUSH_CONFIG/);
+      }
       for (const language of ['en', 'ru']) {
         const install = page.locator('article[lang=' + language + '][data-slug=install]');
         const uninstall = page.locator('article[lang=' + language + '][data-slug=uninstall]');
@@ -225,7 +230,7 @@ const play = require('playwright');
       await page.waitForSelector('dialog[open]', { state: 'hidden' });
       await page.goto(url + '#ru/structure/database/messages');
       const model = page.locator('article:visible .schema');
-      assert.equal(await model.locator('option').count(), 16);
+      assert.equal(await model.locator('option').count(), 17);
       await model.locator('.schema-ref[data-table=rooms]').first().click();
       assert.equal(await model.locator('select').inputValue(), 'rooms');
       await page.click('#language');
@@ -377,6 +382,19 @@ const play = require('playwright');
       assert.equal(await page.locator('.transfer').count(), steps + 1);
       await page.click('.trace-field [data-variant=direct]');
       assert.equal(await page.locator('.transfer').count(), steps);
+      await go('ru/trace/search');
+      await page.evaluate(() => document.fonts.ready);
+      const layout = () =>
+        page.evaluate(() =>
+          ['.search-stage .query-word', '.search-stage .hit-count', '.playback', '.trace-info'].map(
+            (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top + scrollY)
+          )
+        );
+      const coordinates = await layout();
+      for (let i = 1; i <= 5; i++) {
+        await page.fill('.trace-cursor', String(i));
+        assert.deepEqual(await layout(), coordinates, 'Search diagram moved on step ' + i + ' at ' + w);
+      }
       await go('en/api/sendMessage');
       await shot('api');
       await page.fill('.json-input textarea', '{');

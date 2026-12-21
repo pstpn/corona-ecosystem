@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node scripts/room.mjs --check
-node scripts/api.mjs --check
+node release/manage.mjs check
+node --test tests/release.cjs
 node bench/guide.cjs --check
 go mod verify
 go vet ./...
@@ -16,12 +17,16 @@ CGO_ENABLED=0 go build -trimpath -o build/corona .
 export CORONA_BINARY="$PWD/build/corona"
 node tests/call-policy.cjs
 node tests/usage.cjs
+node tests/notifications.cjs
 node tests/contract.cjs
 node tests/latency.cjs
 if [[ -n "${PREVIOUS_CORONA_BINARY:-}" ]]; then
   node tests/upgrade.cjs
 fi
 if [[ "${1:-}" = "--browsers" ]]; then
+  node tests/voice.cjs
+  node tests/guest-call.cjs
+  node tests/hangup.cjs
   go test -c -o build/fixture .
   node scripts/site.mjs build/site
   "$CORONA_BINARY" manual | cmp build/site/docs/index.html -
@@ -48,6 +53,8 @@ if [[ "${1:-}" = "--browsers" ]]; then
   node tests/offline.cjs
   node tests/sound.cjs
   FULL_CALL=1 node tests/calls.cjs
+  node tests/call-features.cjs
+  node tests/mobile-display.cjs
   RELAY=1 node tests/calls.cjs
   RELAY=1 TCP_ONLY=1 node tests/calls.cjs
   GUEST=webkit node tests/guest.cjs

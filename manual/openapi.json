@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Corona HTTP API",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "One server per origin. All timestamps are Unix milliseconds. Use a session cookie in the browser or a bearer token in native applications.",
     "license": {
       "name": "Apache-2.0",
@@ -46,6 +46,10 @@
     {
       "name": "Calls",
       "x-ru": "Звонки"
+    },
+    {
+      "name": "Notifications",
+      "x-ru": "Уведомления"
     },
     {
       "name": "Integrations",
@@ -1203,6 +1207,29 @@
                     },
                     "relayConfigured": {
                       "type": "boolean"
+                    },
+                    "searchIndexes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "searchLimit": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "pushConfigured": {
+                      "type": "boolean"
+                    },
+                    "pushAccepted": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "pushFailed": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "pushDropped": {
+                      "type": "integer",
+                      "format": "int64"
                     }
                   },
                   "required": [
@@ -1221,7 +1248,13 @@
                     "events",
                     "calls",
                     "participants",
-                    "relayConfigured"
+                    "relayConfigured",
+                    "searchIndexes",
+                    "searchLimit",
+                    "pushConfigured",
+                    "pushAccepted",
+                    "pushFailed",
+                    "pushDropped"
                   ]
                 }
               }
@@ -3033,6 +3066,168 @@
         "x-interactive": true
       }
     },
+    "/call-guest": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "operationId": "callGuest",
+        "summary": "Join a single call as a guest",
+        "description": "Use the link ticket and a private random claim. Knock with a name, then join after admission. The claim is bound to this call only.",
+        "x-ru": {
+          "summary": "Гостевой вход в один звонок",
+          "description": "Передайте ticket из ссылки и случайный claim. Сначала отправьте knock с именем, после допуска — join. Доступ ограничен звонком."
+        },
+        "x-source": "guest_call.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "knock",
+                      "join",
+                      "poll",
+                      "signal",
+                      "media",
+                      "hand",
+                      "leave",
+                      "keepalive"
+                    ]
+                  },
+                  "invite": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "raised": {
+                    "type": "boolean"
+                  },
+                  "switchRoute": {
+                    "type": "boolean"
+                  },
+                  "preferRelay": {
+                    "type": "boolean"
+                  },
+                  "device": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "platform": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "approval": {
+                    "type": "boolean"
+                  },
+                  "peer": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object"
+                  },
+                  "after": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "mic": {
+                    "type": "boolean"
+                  },
+                  "camera": {
+                    "type": "boolean"
+                  },
+                  "screen": {
+                    "type": "boolean"
+                  },
+                  "splitVideo": {
+                    "type": "boolean"
+                  },
+                  "screenDetail": {
+                    "type": "boolean"
+                  },
+                  "room": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "claim": {
+                    "type": "string"
+                  },
+                  "ticket": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "room",
+                  "ticket",
+                  "claim"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/spaces/{space}/rooms/{room}/call": {
       "post": {
         "tags": [
@@ -3078,12 +3273,80 @@
                 "schema": {
                   "oneOf": [
                     {
+                      "type": "object",
+                      "properties": {
+                        "ticket": {
+                          "type": "string"
+                        },
+                        "room": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "host": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "ticket",
+                        "room",
+                        "host"
+                      ]
+                    },
+                    {
                       "$ref": "#/components/schemas/Success"
                     },
                     {
                       "type": "object",
                       "properties": {
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "minimum": 1
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "handle": {
+                                "type": "string"
+                              },
+                              "joined": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "Unix milliseconds"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "handle",
+                              "joined"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "members"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
                         "id": {
+                          "type": "string"
+                        },
+                        "ringEnabled": {
+                          "type": "boolean"
+                        },
+                        "keepalive": {
+                          "type": "boolean"
+                        },
+                        "outgoing": {
                           "type": "string"
                         },
                         "relayOnly": {
@@ -3119,6 +3382,9 @@
                       },
                       "required": [
                         "id",
+                        "ringEnabled",
+                        "keepalive",
+                        "outgoing",
                         "relayOnly",
                         "peer",
                         "key",
@@ -3140,6 +3406,9 @@
                           "items": {
                             "$ref": "#/components/schemas/Peer"
                           }
+                        },
+                        "outgoing": {
+                          "type": "string"
                         },
                         "signals": {
                           "type": "array",
@@ -3168,6 +3437,7 @@
                       "required": [
                         "version",
                         "peers",
+                        "outgoing",
                         "signals"
                       ]
                     }
@@ -3218,13 +3488,51 @@
                       "poll",
                       "media",
                       "signal",
-                      "leave"
+                      "leave",
+                      "contacts",
+                      "keepalive",
+                      "ring",
+                      "hand",
+                      "decline",
+                      "dismiss",
+                      "link",
+                      "admit",
+                      "revoke",
+                      "transfer",
+                      "route"
                     ]
+                  },
+                  "invite": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "raised": {
+                    "type": "boolean"
+                  },
+                  "switchRoute": {
+                    "type": "boolean"
+                  },
+                  "preferRelay": {
+                    "type": "boolean"
                   },
                   "device": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "platform": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "approval": {
+                    "type": "boolean"
                   },
                   "peer": {
                     "type": "string"
@@ -3257,6 +3565,9 @@
                   },
                   "splitVideo": {
                     "type": "boolean"
+                  },
+                  "screenDetail": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -3270,6 +3581,237 @@
                 "camera": false,
                 "screen": false,
                 "splitVideo": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "notificationOptions",
+        "summary": "Check push support",
+        "description": "Available providers and public application server key. Empty values mean foreground delivery only.",
+        "x-ru": {
+          "summary": "Проверить поддержку уведомлений",
+          "description": "Доступные службы и открытый ключ сервера. Без них оповещения работают в открытом приложении."
+        },
+        "x-source": "notifications.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "web": {
+                      "type": "string"
+                    },
+                    "apns": {
+                      "type": "boolean"
+                    },
+                    "fcm": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "web",
+                    "apns",
+                    "fcm"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "registerNotifications",
+        "summary": "Enable push notifications",
+        "description": "Register this installation for the current session. Send subscription for web, fid for Android or token for Apple.",
+        "x-ru": {
+          "summary": "Включить уведомления",
+          "description": "Привяжите устройство к текущему сеансу. Передайте subscription для браузера, fid для Android или token для iOS."
+        },
+        "x-source": "notifications.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "apns",
+                      "voip",
+                      "web",
+                      "fcm"
+                    ]
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "fid": {
+                    "type": "string"
+                  },
+                  "subscription": {
+                    "type": "object",
+                    "properties": {
+                      "endpoint": {
+                        "type": "string"
+                      },
+                      "keys": {
+                        "type": "object",
+                        "properties": {
+                          "p256dh": {
+                            "type": "string"
+                          },
+                          "auth": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "p256dh",
+                          "auth"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "endpoint",
+                      "keys"
+                    ]
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "ru"
+                    ]
+                  },
+                  "calls": {
+                    "type": "boolean"
+                  },
+                  "messages": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "device",
+                  "platform",
+                  "language",
+                  "calls",
+                  "messages"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "removeNotifications",
+        "summary": "Remove a notification device",
+        "description": "Remove subscriptions for this device and session. Signing out also removes them.",
+        "x-ru": {
+          "summary": "Отключить уведомления",
+          "description": "Удалите подписки этого устройства в текущем сеансе. При выходе они удаляются автоматически."
+        },
+        "x-source": "notifications.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "device"
+                ]
               }
             }
           }
@@ -4985,8 +5527,7 @@
           },
           "user": {
             "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "format": "int64"
           },
           "mic": {
             "type": "boolean"
@@ -4999,6 +5540,18 @@
           },
           "splitVideo": {
             "type": "boolean"
+          },
+          "screenDetail": {
+            "type": "boolean"
+          },
+          "raised": {
+            "type": "boolean"
+          },
+          "switchRoute": {
+            "type": "boolean"
+          },
+          "preferRelay": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -5008,7 +5561,42 @@
           "mic",
           "camera",
           "screen",
-          "splitVideo"
+          "splitVideo",
+          "screenDetail",
+          "raised",
+          "switchRoute",
+          "preferRelay"
+        ]
+      },
+      "IncomingCall": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "video": {
+            "type": "boolean"
+          },
+          "expires": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "name",
+          "video",
+          "expires"
         ]
       },
       "Roster": {
@@ -5017,6 +5605,54 @@
           "limit": {
             "type": "integer",
             "format": "int64"
+          },
+          "ringEnabled": {
+            "type": "boolean"
+          },
+          "now": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix milliseconds"
+          },
+          "missed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "room": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                },
+                "space": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                },
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Unix milliseconds"
+                }
+              },
+              "required": [
+                "id",
+                "room",
+                "space",
+                "label",
+                "name",
+                "at"
+              ]
+            }
           },
           "calls": {
             "type": "array",
@@ -5049,6 +5685,9 @@
                   "items": {
                     "$ref": "#/components/schemas/Peer"
                   }
+                },
+                "incoming": {
+                  "$ref": "#/components/schemas/IncomingCall"
                 }
               },
               "required": [
@@ -5064,6 +5703,9 @@
         },
         "required": [
           "limit",
+          "ringEnabled",
+          "now",
+          "missed",
           "calls"
         ]
       }

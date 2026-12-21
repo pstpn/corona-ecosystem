@@ -93,9 +93,10 @@ function shell() {
         )
         .join('')}</nav>
       <div class="top-actions">
+        ${window.coronaDesktop ? tool('switch-server', tr('Switch server'), 'computer', '', 'switch-server') : ''}
         ${sp ? `<button class="lens-button" aria-keyshortcuts="Control+k Meta+k" aria-label="${tr('Search')} ${shortcut} · ${tr('Search this space')}" title="${tr('Search this space')}" data-action="lens">${icon('search', 18)}<span class="rail-text">${tr('Search')}</span><kbd>${shortcut}</kbd></button>` : ''}
         ${S.info.demo ? `<span class="demo-label">${tr('Demo')}</span>` : ''}
-        ${sp ? `<button class="switch" data-action="switch">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span>${icon('down', 15)}</button>` : button('switch', tr('Spaces'), 'spaces', 'bare')}
+        ${sp ? `<button class="switch" data-action="switch" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+k Meta+Shift+k" title="${tr('Switch space')}">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span>${icon('down', 15)}</button>` : button('switch', tr('Spaces'), 'spaces', 'bare')}
         ${helpLink(S.app, 'rail')}
         <button data-action="settings" class="user" title="${tr('Account settings')}">${avatar(S.user, 34)} <span class="rail-text trim">${esc(S.user.name)}</span><span class="account-purpose"> ${tr('Account settings')}</span>${icon('dots', 18)}</button>
       </div>
@@ -113,11 +114,57 @@ function noSpace() {
   );
 }
 function switcher() {
-  show(
-    tr('Your spaces'),
-    `<div class="picker">${S.spaces.map((sp) => `<button data-action="switch-to" data-id="${sp.id}">${tag(sp.color, sp.name)}<span class="grow"><b>${esc(sp.name)}</b><small>${sp.peer ? tr('Direct conversation') : number(sp.count, 'member')}</small></span>${statusBadge(sp.unread)}${sp.id === S.sid ? icon('check') : ''}</button>`).join('')}</div>
-  <div class="inline">${button('new-space', tr('Create space'), 'plus', 'primary')}${button('join', tr('Join a space'), 'link')}</div>`
+  const current = S.sid;
+  const spaces = [...S.spaces].sort(
+    (a, b) => Number(b.id === current) - Number(a.id === current) || Number(!!b.unread) - Number(!!a.unread)
   );
+  show(
+    tr('Switch space'),
+    `
+    <label class="space-filter">${icon('search', 18)}<input type="search" aria-label="${tr('Find a space or person')}" placeholder="${tr('Find a space or person')}" autocomplete="off" /></label>
+    <div id="switch-options"></div>
+    <div class="space-actions">${button('new-space', tr('Create space'), 'plus', 'bare')}${button('join', tr('Join a space'), 'link', 'bare')}</div>`,
+    'space-chooser'
+  );
+  const input = $('.space-filter input'),
+    options = $('#switch-options');
+  function filter() {
+    const q = input.value.trim().toLocaleLowerCase();
+    const found = spaces.filter((sp) => sp.name.toLocaleLowerCase().includes(q));
+    options.innerHTML =
+      [false, true]
+        .map((direct) => {
+          const list = found.filter((sp) => !!sp.peer === direct);
+          if (!list.length) return '';
+          return `<h3>${direct ? tr('Direct messages') : tr('Spaces')}</h3><div class="picker">${list
+            .map((sp) => {
+              const active = sp.id === current;
+              return `<button data-action="switch-to" data-id="${sp.id}" ${active ? 'aria-current="true"' : ''}>
+          ${direct ? avatar({ id: sp.peer, name: sp.name }, 35) : tag(sp.color, sp.name)}
+          <span class="trim grow"><b class="trim">${esc(sp.name)}</b></span>
+          ${statusBadge(sp.unread)}${active ? icon('check') : ''}</button>`;
+            })
+            .join('')}</div>`;
+        })
+        .join('') || '<p class="quiet">' + tr('No matching spaces or people') + '</p>';
+  }
+  filter();
+  input.oninput = filter;
+  const keys = (e) => {
+    const list = $$('button', options),
+      i = list.indexOf(document.activeElement);
+    if (e.key === 'Enter' && e.target === input) {
+      e.preventDefault();
+      list[0]?.click();
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = i + (e.key === 'ArrowDown' ? 1 : -1);
+      (list[next] || (i === -1 ? list.at(-1) : input))?.focus();
+    }
+  };
+  modal.addEventListener('keydown', keys);
+  disposeDialog = () => modal.removeEventListener('keydown', keys);
 }
 function groupForm(edit = false) {
   const current = edit ? S.space : { color: S.spaces.length % 6 };
@@ -144,7 +191,9 @@ function settings() {
       ${button('rename', tr('Edit display name'), 'edit', 'bare')}
       ${button('password', tr('Change password'), 'lock', 'bare')}
       ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', tr('Local network'), 'wifi', 'bare') : ''}
-      ${canAlert() ? button('alerts', alertOn() ? tr('Turn off alerts') : tr('Turn on browser alerts'), 'bell', 'bare') : ''}
+      ${button('ring-sound', ringingOn() ? tr('Mute incoming calls') : tr('Unmute incoming calls'), 'calls', 'bare')}
+      ${canAlert() ? button('alerts', alertOn() ? tr('Turn off alerts') : window.coronaDesktop ? tr('Turn on desktop alerts') : tr('Turn on browser alerts'), 'bell', 'bare') : ''}
+      ${alertOn() ? `<small class="muted" id="alert-delivery" role="status">${alertDelivery()}</small>` : ''}
       ${S.nearby ? button('show-pair', tr('Connect another device'), 'globe', 'bare') : ''}
       <a class="current-help" href="/docs#${lang}/${S.app}" target="_blank" rel="noopener noreferrer">${icon('help', 18)} ${tr('Help')} · ${products[S.app]}</a>
       ${button('logout', tr('Sign out'), 'logout', 'bare')}
@@ -188,7 +237,7 @@ function spaceScreen() {
         ${sp.about ? `<p>${esc(sp.about)}</p>` : ''}
         <div class="inline group-actions">
           ${button('room', tr('Open chat'), 'chat', 'primary', S.rid)}
-          ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Audio call'), 'calls')}
+          ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Call'), 'calls')}
           ${S.info.localDesktop && S.user.id === 1 ? '<div id="lan-control">' + networkButton() + '</div>' : ''}
         </div>
         <div class="roster"><button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>${isOwner() ? tool('integrations', tr('Integrations'), 'connect') : ''}</div>

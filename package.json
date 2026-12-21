@@ -5,14 +5,21 @@
     "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "scripts": {
-    "lint": "node scripts/lint.mjs && stylelint \"{web,manual,site}/*.css\" && npm run format:check",
+    "lint": "node scripts/lint.mjs && stylelint \"{web,manual,site,desktop}/*.css\" && npm run format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "bash scripts/check.sh",
     "test:browsers": "bash scripts/check.sh --browsers",
     "site": "node scripts/site.mjs dist/site --web",
-    "release:draft": "node scripts/publish.mjs draft",
-    "pages:deploy": "node scripts/publish.mjs pages"
+    "release:status": "node release/manage.mjs status",
+    "release:feature": "node release/manage.mjs feature",
+    "release:fix": "node release/manage.mjs fix",
+    "release:check": "node release/manage.mjs check",
+    "package:desktop": "npm run package --prefix desktop --",
+    "package:servers": "bash release/servers.sh dist && python3 release/packages.py dist",
+    "package:mac": "bash release/mac-app.sh dist",
+    "release:draft": "node release/publish.mjs draft",
+    "pages:deploy": "node release/publish.mjs pages"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

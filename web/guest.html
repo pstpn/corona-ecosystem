@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Corona</title>
+    <link rel="stylesheet" href="/rtc.css" />
+    <script defer src="/src/locale.js"></script>
+    <script defer src="/src/light.js"></script>
+    <script defer src="/src/motion.js"></script>
+    <script defer src="/src/meeting.js"></script>
+    <script defer src="/src/rtc.js"></script>
+    <script defer src="/src/guest-call.js"></script>
+  </head>
+  <body class="guest-call">
+    <main class="rtc">
+      <form class="rtc-lobby">
+        <img width="55" height="55" src="/assets/mark.svg" alt="Corona" />
+        <h2></h2>
+        <p role="status"></p>
+        <input required maxlength="40" autocomplete="off" />
+        <div class="rtc-start"><button type="submit"></button></div>
+      </form>
+    </main>
+  </body>
+</html>

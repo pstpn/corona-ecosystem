@@ -78,7 +78,7 @@ const { once } = require('node:events');
     ]);
     await visit.goto(origin + '/docs/#ru/structure/database');
     await visit.waitForSelector('article:visible .schema select');
-    assert.equal(await visit.locator('article:visible .schema option').count(), 16);
+    assert.equal(await visit.locator('article:visible .schema option').count(), 17);
     // The guide itself has a no-network CSP and reads its specification inline.
     assert.equal(
       await visit.evaluate(() => JSON.parse(document.getElementById('spec').textContent).openapi),

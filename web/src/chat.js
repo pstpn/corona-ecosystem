@@ -96,7 +96,7 @@ function chatPanel() {
   <div class="conversation">
     <header class="chat-head">
       <button class="room-title" data-action="rooms">${icon(S.space.peer ? 'lock' : 'hash')}<h1 class="trim">${esc(S.space.peer ? S.space.name : current.name)}</h1>${icon('down', 15)}</button>
-      <div class="inline">${tool('audio', tr('Start audio call'), 'calls')}${tool('video', tr('Start video call'), 'video')}${tool('search-chat', tr('Search this channel'), 'search')}${tool('new-event', tr('Plan an event'), 'events')}${tool('members', tr('Show members'), 'people')}</div>
+      <div class="inline">${tool('audio', tr('Call'), 'calls')}${tool('search-chat', tr('Search this channel'), 'search')}${tool('new-event', tr('Plan an event'), 'events')}${tool('members', tr('Show members'), 'people')}</div>
     </header>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="${tr('Search messages')}" placeholder="${lang === 'ru' ? 'Поиск в' : 'Search in'} #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">${tr('Search')}</button>${tool('clear-search', tr('Close search'), 'close')}</form></div>
     <div id="log" tabindex="0" role="log" aria-label="${tr('Channel messages')}"></div>

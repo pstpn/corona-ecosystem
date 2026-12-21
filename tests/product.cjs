@@ -154,10 +154,23 @@ const assert = require('node:assert/strict');
         await page.waitForSelector('html[data-app="' + app + '"]');
         await take(app);
       }
+      const checkCover = async () => {
+        const [text, art] = await Promise.all(
+          ['.call-copy', '.voice-art'].map((selector) => page.locator(selector).boundingBox())
+        );
+        assert(text && art && art.width > 0 && art.height > 0);
+        assert(
+          art.x >= text.x + text.width - 1 || art.y + art.height <= text.y + 1,
+          'call text must stay outside the wave'
+        );
+        assert.equal(await page.locator('.voice-art svg').count(), 2);
+      };
+      await checkCover();
       await act('settings');
       await take('settings');
       await act('language');
       await page.waitForSelector('html[lang=en] .calls-cover');
+      await checkCover();
       assert.equal(await page.locator('.calls-cover h1').innerText(), 'Calls');
       assert.deepEqual(errors, []);
       console.log(w, 'English / Russian, MCP, revoke, ICS, GitHub and last app passed');

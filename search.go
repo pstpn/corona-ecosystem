@@ -24,16 +24,18 @@ var lens []byte
 // Each space has an isolated module. Only one copy of the instructions is
 // compiled. A content change invalidates that space before the next search.
 type searchPool struct {
-	encode   encoder
-	life     context.Context
-	stop     context.CancelFunc
-	mu       sync.Mutex
-	epochs   sync.Map
-	runtime  wazero.Runtime
-	compiled wazero.CompiledModule
-	spaces   map[int64]*searchSlot
-	building chan struct{}
-	closed   bool
+	capacity  int
+	available chan struct{}
+	encode    encoder
+	life      context.Context
+	stop      context.CancelFunc
+	mu        sync.Mutex
+	epochs    sync.Map
+	runtime   wazero.Runtime
+	compiled  wazero.CompiledModule
+	spaces    map[int64]*searchSlot
+	building  chan struct{}
+	closed    bool
 }
 
 type record struct {
@@ -77,6 +79,10 @@ func (p *searchPool) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true
+	if p.available != nil {
+		close(p.available)
+		p.available = nil
+	}
 	if p.stop != nil {
 		p.stop()
 	}
@@ -89,49 +95,88 @@ func (p *searchPool) close() {
 
 // Pin before waiting for a module. Eviction never closes a module that a
 // reader is using. Only work on the same space shares a gate.
-func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(), error) {
+const defaultSearchIndexes = 4
+
+func (p *searchPool) limit() int {
+	if p.capacity > 0 {
+		return p.capacity
+	}
+	return defaultSearchIndexes
+}
+
+func (p *searchPool) usage() (int, int) {
 	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return nil, nil, context.Canceled
-	}
-	if p.spaces == nil {
-		p.life, p.stop = context.WithCancel(context.Background())
-		p.spaces = map[int64]*searchSlot{}
-		p.building = make(chan struct{}, 2)
-	}
-	slot := p.spaces[sid]
-	if slot == nil {
-		if len(p.spaces) >= 4 {
-			var victim int64
-			var oldest *searchSlot
-			for id, other := range p.spaces {
-				if other.refs == 0 && (oldest == nil || other.accessed.Before(oldest.accessed)) {
-					victim, oldest = id, other
-				}
-			}
-			if oldest == nil {
-				p.mu.Unlock()
-				return nil, nil, fail(503, "Search is busy. Try again shortly.")
-			}
-			if oldest.item != nil {
-				oldest.item.vectors.stop()
-				_ = oldest.item.module.Close(context.Background())
-			}
-			delete(p.spaces, victim)
+	defer p.mu.Unlock()
+	return len(p.spaces), p.limit()
+}
+
+func (p *searchPool) acquire(ctx context.Context, sid int64) (*searchSlot, func(), error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
 		}
-		slot = &searchSlot{gate: make(chan struct{}, 1)}
-		p.spaces[sid] = slot
-	}
-	slot.refs++
-	p.mu.Unlock()
-	unpin := func() { p.mu.Lock(); slot.refs--; slot.accessed = time.Now(); p.mu.Unlock() }
-	select {
-	case <-ctx.Done():
-		unpin()
-		return nil, nil, ctx.Err()
-	case slot.gate <- struct{}{}:
-		return slot, func() { <-slot.gate; unpin() }, nil
+		p.mu.Lock()
+		if p.closed {
+			p.mu.Unlock()
+			return nil, nil, context.Canceled
+		}
+		if p.spaces == nil {
+			p.life, p.stop = context.WithCancel(context.Background())
+			p.spaces = map[int64]*searchSlot{}
+			p.building = make(chan struct{}, 2)
+		}
+		slot := p.spaces[sid]
+		if slot == nil {
+			if len(p.spaces) >= p.limit() {
+				var victim int64
+				var oldest *searchSlot
+				for id, other := range p.spaces {
+					if other.refs == 0 && (oldest == nil || other.accessed.Before(oldest.accessed)) {
+						victim, oldest = id, other
+					}
+				}
+				if oldest == nil {
+					// Wait for an unpinned slot. The request deadline bounds the wait.
+					if p.available == nil {
+						p.available = make(chan struct{})
+					}
+					wait := p.available
+					p.mu.Unlock()
+					select {
+					case <-ctx.Done():
+						return nil, nil, ctx.Err()
+					case <-wait:
+						continue
+					}
+				}
+				if oldest.item != nil {
+					oldest.item.vectors.stop()
+					_ = oldest.item.module.Close(context.Background())
+				}
+				delete(p.spaces, victim)
+			}
+			slot = &searchSlot{gate: make(chan struct{}, 1)}
+			p.spaces[sid] = slot
+		}
+		slot.refs++
+		p.mu.Unlock()
+		unpin := func() {
+			p.mu.Lock()
+			slot.refs--
+			slot.accessed = time.Now()
+			if slot.refs == 0 && p.available != nil {
+				close(p.available)
+				p.available = nil
+			}
+			p.mu.Unlock()
+		}
+		select {
+		case <-ctx.Done():
+			unpin()
+			return nil, nil, ctx.Err()
+		case slot.gate <- struct{}{}:
+			return slot, func() { <-slot.gate; unpin() }, nil
+		}
 	}
 }
 

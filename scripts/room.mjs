@@ -6,7 +6,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (source) => fs.readFileSync(path.join(root, source), 'utf8');
 const html =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; base-uri 'none'\">" +
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'\">" +
   '<style>html,body{min-height:100vh;height:100vh;padding:0;margin:0;background:#09090e;overflow:hidden}' +
   read('web/rtc.css') +
   '</style></head>' +
@@ -17,7 +17,11 @@ const html =
   '\n' +
   read('web/src/motion.js') +
   '\n' +
+  read('web/src/meeting.js') +
+  '\n' +
   read('web/src/rtc.js') +
+  '\n' +
+  read('mobile/screen.js') +
   '\n' +
   read('mobile/entry.js') +
   '</script></body></html>';

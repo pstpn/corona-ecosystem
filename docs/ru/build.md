@@ -22,6 +22,8 @@ go build -trimpath -o build/corona .
 | iOS | [Сеанс](../../ios/Corona/Hub.swift) · [Переписка](../../ios/Corona/Chat.swift) · [Поле ввода и черновики](../../ios/Corona/MessageComposer.swift) |
 | Android | [Навигация](../../android/app/src/main/java/org/pstpn/corona/Workspace.kt) · [История сообщений](../../android/app/src/main/java/org/pstpn/corona/ChatHistory.kt) · [Черновики](../../android/app/src/main/java/org/pstpn/corona/MessageDraft.kt) |
 | Mac | [Окно и меню](../../mac/HostView.swift) · [Локальный сервер](../../mac/Host.swift) · [Проверки приложения](../../mac/HostVerification.swift) |
+| Corona Desktop | [Запуск и сборка](../../desktop/readme.ru.md) · [Разрешения](../../desktop/main.cjs) |
+| Уведомления | [Приглашения в звонок](../../ring.go) · [Доставка](../../notifications.go) · [Настройка](notifications.md) |
 | Звонки | [Установка соединения](../../calls.go) · [Звук и видео](../../web/src/rtc.js) · [Связь с мобильным приложением](../../mobile/entry.js) · [TURN](../../relay.go) |
 | Поиск и интеграции | [Индекс на Rust](../../search/lib.rs) · [Ранжирование](../../search.go) · [Векторный поиск](../../vectors.go) · [MCP](../../mcp.go) |
 | Сайт и справка | [Главная страница](../../site/index.html) · [Демонстрация](../../site/product.js) · [Список глав](../../internal/guide/render.go) · [Ссылки на разделы](../../manual/tools.js) |
@@ -80,8 +82,8 @@ npm run site
 В системе с оболочкой POSIX, утилитой `zip` и Python 3.10 или новее выполните две команды. Первая создаёт шесть архивов, вторая проверяет содержимое каждого.
 
 ```sh
-bash scripts/servers.sh dist
-python3 scripts/packages.py dist
+bash release/servers.sh dist
+python3 release/packages.py dist
 ```
 
 Контрольные суммы сохранятся в `dist/sha256sums.txt`. Если вы также собрали `dist/corona-mac.zip`, добавьте ко второй команде параметр `--mac`. Схема архитектуры входит в автономное руководство.
@@ -91,11 +93,11 @@ python3 scripts/packages.py dist
 Установите Xcode. Убедитесь, что в папке `dist` ещё нет `Corona.app`.
 
 ```sh
-bash scripts/mac-app.sh dist
+bash release/mac-app.sh dist
 codesign --verify --deep --strict dist/Corona.app
 ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
 ```
 
-По умолчанию скрипт собирает приложение для запуска на этом Mac. Если у вас есть сертификат Developer ID Application и профиль для `notarytool` в связке ключей, [отдельный скрипт](../../scripts/notarize-mac.sh) может подписать сборку для распространения и отправить её на проверку в Apple.
+По умолчанию скрипт собирает приложение для запуска на этом Mac. Если у вас есть сертификат Developer ID Application и профиль для `notarytool` в связке ключей, [отдельный скрипт](../../release/notarize-mac.sh) может подписать сборку для распространения и отправить её на проверку в Apple.
 
 Инструкции для мобильных приложений находятся в разделах [iOS](../../ios/readme.md) и [Android](../../android/readme.md).

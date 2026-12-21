@@ -27,25 +27,55 @@ function bridge(body) {
     }
   });
 }
-let requested = false;
-function ready(name, mode = '') {
+let requested = false,
+  roomTitle = '',
+  serverOrigin = '',
+  useCamera = false;
+function ready(name, mode = '', invite = '', canShare = false, origin = '', cameraSupport = false) {
+  useCamera = cameraSupport;
+  roomTitle = name;
+  serverOrigin = origin;
   if (instance) {
+    const display = document.querySelector('[data-rtc="display"]');
+    if (display) display.hidden = !canShare;
     const label = document.querySelector('.rtc-top strong');
     if (label) label.textContent = name;
-    if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+    if (!requested && mode === 'check') {
       requested = true;
-      instance.join(mode);
+      document.querySelector('[data-rtc="preview"]').click();
+    } else if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
+      requested = true;
+      instance.join(mode, invite);
     }
     return;
   }
   instance = coronaRoom(document.querySelector('.rtc'), {
     name,
     native: true,
+    systemEcho: !!window.webkit?.messageHandlers?.corona,
+    activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
+    minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
+    screenSource: nativeDisplay,
+    cameraSource: () => (useCamera ? nativeCamera : null),
+    title: () => roomTitle,
+    origin: () => serverOrigin,
+    copy: (link) => bridge({ action: 'copyLink', link }),
+    androidPip: window.CoronaAndroid ? () => bridge({ action: 'picture' }) : null,
+    audioDevices: (selected, gain, output) => bridge({ action: 'audioDevices', selected, gain, output }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });
 }
+window.pictureMode = (active) => {
+  document.querySelector('.rtc')?.classList.toggle('rtc-system-pip', active);
+  if (!active) instance?.endPip();
+};
 window.endCall = () => instance?.leave();
+window.resumeCall = () => {
+  instance?.collapse(false);
+  instance?.resume();
+};
+window.collapseCall = () => instance?.collapse(true);
 function fitRoom() {
   const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
   if (!height) return;

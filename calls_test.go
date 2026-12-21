@@ -24,6 +24,9 @@ func TestCalls(t *testing.T) {
 	run(owner, obj{"action": "leave", "peer": tab["peer"], "key": tab["key"]}, 200)
 	b := run(visitor, obj{"action": "join", "device": "second"}, 200)
 	roster := api(t, h, "GET", "/spaces/1/calls", owner, nil, 200)
+	if roster["ringEnabled"] != true {
+		t.Fatal("clients need to know whether invitations can ring before joining")
+	}
 	raw, _ := json.Marshal(roster)
 	if strings.Contains(string(raw), a["key"].(string)) || len(roster["calls"].([]any)) != 1 {
 		t.Fatal("call roster contained private session data")
@@ -50,6 +53,50 @@ func TestCalls(t *testing.T) {
 	if len(api(t, h, "GET", "/spaces/1/calls", owner, nil, 200)["calls"].([]any)) != 0 {
 		t.Fatal("disconnected device remained active")
 	}
+}
+
+func TestCallKeepalive(t *testing.T) {
+	s, h := fixture(t)
+	mac := setup(t, h)
+	phone := api(t, h, "POST", "/login", "", signup("owner", ""), 200)["token"].(string)
+	const path = "/spaces/1/rooms/1/call"
+	run := func(key string, data obj, code int) obj { return api(t, h, "POST", path, key, data, code) }
+	a := run(mac, obj{"action": "join", "device": "first"}, 200)
+	b := run(phone, obj{"action": "join", "device": "phone"}, 200)
+	if b["keepalive"] != true {
+		t.Fatal("join did not advertise background lease renewal")
+	}
+	run(mac, obj{"action": "signal", "peer": a["peer"], "key": a["key"], "to": b["peer"], "data": obj{"restart": true}}, 200)
+	// Force one pending offer to outlive a suspended WebView's poll timer.
+	s.calls.mu.Lock()
+	peer := s.calls.rooms[1].peers[b["peer"].(string)]
+	last := time.Now().Add(-20 * time.Second)
+	peer.last = last
+	s.calls.mu.Unlock()
+	heartbeat := obj{"action": "keepalive", "peer": b["peer"], "key": b["key"], "after": 1}
+	run(mac, heartbeat, 410)
+	s.calls.mu.Lock()
+	changed := !peer.last.Equal(last)
+	s.calls.mu.Unlock()
+	if changed {
+		t.Fatal("a different session renewed this device")
+	}
+	reply := run(phone, heartbeat, 200)
+	s.calls.mu.Lock()
+	renewed := peer.last.After(last)
+	s.calls.mu.Unlock()
+	if !renewed || reply["ok"] != true || len(reply) != 1 {
+		t.Fatal("keepalive must only renew the existing device")
+	}
+	poll := obj{"action": "poll", "peer": b["peer"], "key": b["key"], "version": -1, "after": 0}
+	// A 0.9-compatible heartbeat is an immediate snapshot without a cursor.
+	for range 2 {
+		if len(run(phone, poll, 200)["signals"].([]any)) != 1 {
+			t.Fatal("background renewal consumed a WebRTC signal")
+		}
+	}
+	run(phone, obj{"action": "leave", "peer": b["peer"], "key": b["key"]}, 200)
+	run(phone, heartbeat, 410)
 }
 
 func TestSameAccountCalls(t *testing.T) {

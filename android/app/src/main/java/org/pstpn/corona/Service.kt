@@ -180,7 +180,7 @@ class Service(val origin: String, val token: String = "") {
     suspend fun api(path: String, method: String = "GET", data: Obj = Obj()): Obj =
         withContext(Dispatchers.IO) {
             val payload =
-                if (method == "GET" || method == "DELETE") null
+                if (method == "GET" || (method == "DELETE" && data.length() == 0)) null
                 else data.toString().toRequestBody(contentType)
             request(path, method, payload).execute().use { Obj(body(it).string()) }
         }

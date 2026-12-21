@@ -1,16 +1,70 @@
 // Cache static UI only. Account data, conversations, invitations and uploads never enter this cache.
-const cacheName = 'corona-ui-v17';
+const cacheName = 'corona-ui-v22';
+const destinations = new Map([
+  ['message', 'chat'],
+  ['events', 'events'],
+  ['files', 'drive'],
+  ['ring', 'calls'],
+]);
+function validRoute({ kind, space, room }) {
+  return destinations.has(kind) && [space, room].every((id) => Number.isSafeInteger(id) && id > 0);
+}
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  let data;
+  try {
+    data = event.data.json();
+  } catch {
+    return;
+  }
+  if (!data || typeof data !== 'object') return;
+  const { kind, id, body } = data,
+    space = Number(data.space),
+    room = Number(data.room),
+    expires = Number(data.expires);
+  if (kind === 'end' && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) {
+    event.waitUntil(
+      self.registration
+        .getNotifications({ tag: 'corona-ring-' + id })
+        .then((list) => list.forEach((item) => item.close()))
+    );
+    return;
+  }
+  if (!validRoute({ kind, space, room }) || !Number.isSafeInteger(expires) || expires <= Date.now()) return;
+  if (kind === 'ring' && (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id))) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window' });
+      if (
+        windows.some(
+          (w) => w.focused && /^\/(chat|calls|spaces|drive|events)$/.test(new URL(w.url).pathname)
+        ) &&
+        kind !== 'ring'
+      )
+        return;
+      await self.registration.showNotification('Corona', {
+        body: typeof body === 'string' ? body.slice(0, 120) : 'Corona',
+        tag: kind === 'ring' ? 'corona-ring-' + id : 'corona-' + space + '-' + room,
+        icon: '/assets/app-192.png',
+        data: { space, room, kind },
+      });
+    })()
+  );
+});
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { space, room } = event.notification.data || {};
-  if (!Number.isSafeInteger(space) || !Number.isSafeInteger(room)) return;
-  const path = '/chat?space=' + space + '&room=' + room;
+  const { space, room, kind } = event.notification.data || {};
+  if (!validRoute({ kind, space, room })) return;
+  const section = destinations.get(kind);
+  const path = '/' + section + '?space=' + space + '&room=' + room;
   event.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((list) => {
-      const target = list.find(
-        (w) => new URL(w.url).pathname === '/chat' && new URL(w.url).search === path.slice(5)
-      );
-      return target ? target.focus() : self.clients.openWindow(path);
+      const target =
+        list.find((w) => new URL(w.url).pathname === '/' + section) ||
+        list.find((w) => /^\/(chat|calls|spaces|drive|events)$/.test(new URL(w.url).pathname));
+      if (!target) return self.clients.openWindow(path);
+      target.postMessage({ type: 'open-alert', space, room, kind });
+      return target.focus();
     })
   );
 });
@@ -28,7 +82,10 @@ const shell = [
   '/rtc.css',
   '/spectrum.css',
   '/src/rtc.js',
+  '/src/meeting.js',
   '/src/calls.js',
+  '/src/alerts.js',
+  '/assets/tones/dialogue.wav',
   '/assets/manrope.woff2',
   '/assets/cyrillic.woff2',
   '/assets/mark.svg',

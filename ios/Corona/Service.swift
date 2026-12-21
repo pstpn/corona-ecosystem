@@ -109,7 +109,8 @@ struct Ticket: Decodable { let invite: String }
 struct Problem: Decodable { let error: String }
 struct Change: Decodable {
   let kind: String
-  let space, room: Int?
+  let endedInvite: String?
+  let space, room, actor: Int?
 }
 
 // MARK: - Session storage
@@ -126,7 +127,7 @@ enum Credential {
     kSecAttrAccount as String: fixture ? "test" : "current",
   ]
   static func get() -> Session? {
-    if fixture { clear() }
+    if fixture && !CommandLine.arguments.contains("--resume-fixture") { clear() }
     var q = query
     q[kSecReturnData as String] = true
     var item: CFTypeRef?

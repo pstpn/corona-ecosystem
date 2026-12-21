@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -134,5 +135,50 @@ func TestIndependentCatalogs(t *testing.T) {
 	stop()
 	if _, err := s.queryCatalog(canceled, 1, "вечер", 0, 0); err == nil {
 		t.Fatal("waiter did not cancel")
+	}
+}
+
+func TestSearchCacheLimitAndBackpressure(t *testing.T) {
+	var p searchPool
+	p.capacity = 7
+	defer p.close()
+	var handles []func()
+	for sid := int64(1); sid <= 7; sid++ {
+		_, release, err := p.acquire(t.Context(), sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handles = append(handles, release)
+	}
+	if n, limit := p.usage(); n != 7 || limit != 7 {
+		t.Fatalf("cached %d, limit %d", n, limit)
+	}
+	deadline, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := p.acquire(deadline, 8); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline, got %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, release, err := p.acquire(t.Context(), 8)
+		if err == nil {
+			release()
+		}
+		done <- err
+	}()
+	handles[0]()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting search did not resume")
+	}
+	for _, release := range handles[1:] {
+		release()
+	}
+	if _, exists := p.spaces[1]; exists || len(p.spaces) != 7 {
+		t.Fatal("did not evict only the idle index")
 	}
 }

@@ -117,6 +117,15 @@ function checkLocalExamples() {
     session = (await run('demo')).token;
     assert(session);
     await run('me');
+    const options = await run('notificationOptions');
+    assert.deepEqual(options, { web: '', apns: false, fcm: false });
+    await run(
+      'registerNotifications',
+      {},
+      { device: 'fixture-device', platform: 'web', language: 'en', calls: true, messages: true },
+      409
+    );
+    await run('removeNotifications', {}, { device: 'fixture-device' });
     await run('snapshot');
     await run('profile');
     await run('liveCalls');

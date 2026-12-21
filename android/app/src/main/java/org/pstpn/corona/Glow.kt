@@ -9,15 +9,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -183,10 +187,7 @@ private class RingFrame {
                         drawCircle(
                             ink.copy(alpha = .53f),
                             ((.22 + phase * phase * .42) * density).toFloat(),
-                            Offset(
-                                (x + fuzz * d).toFloat(),
-                                (y + sin(v + j * 7 + t) * d).toFloat(),
-                            ),
+                            Offset((x + fuzz * d).toFloat(), (y + sin(v + j * 7 + t) * d).toFloat()),
                         )
                     }
                 }
@@ -282,6 +283,159 @@ fun Glow(height: Int = 218, active: Boolean = true) {
     ) {
         displayed.value?.let { image ->
             drawImage(image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        }
+    }
+}
+
+// Columns carry the four harmonics shared with the web and iOS call header.
+@Composable
+internal fun CallRibbon(active: Boolean) {
+    val context = LocalContext.current
+    var foreground by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        foreground = true
+        onPauseOrDispose { foreground = false }
+    }
+    val reduced =
+        remember(foreground) {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }
+    var time by remember { mutableDoubleStateOf(0.1) }
+    LaunchedEffect(active, foreground, reduced) {
+        if (!active || !foreground || reduced) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            if (now - last < 32_000_000L) continue
+            if (last != 0L) time += min(0.066, (now - last) * 1e-9) * 0.75
+            last = now
+        }
+    }
+    val palette = remember {
+        listOf(
+            Color(0xff79c3ff),
+            Color(0xff5b9ef3),
+            Color(0xffd8eaff),
+            Color(0xffb5adff),
+            Color(0xffa18fee),
+        )
+    }
+    val cols = remember { DoubleArray(121 * 5) }
+    val line = remember { androidx.compose.ui.graphics.Path() }
+    val brush = remember { Brush.horizontalGradient(palette) }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth(),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Canvas(Modifier.widthIn(max = 580.dp).fillMaxWidth().aspectRatio(3.1f)) {
+            val t = time
+            val tau = PI * 2
+            val radius = 22.dp.toPx()
+            val length = size.width - radius * 2
+            if (length <= 0) return@Canvas
+            val steps = (length / (4.dp.toPx())).toInt().coerceIn(56, 120)
+            val peak = min(size.height * .395, length * .36)
+            for (i in 0..steps) {
+                val u = i.toDouble() / steps
+                val flow = tau * u - t * .84
+                val spread = max(0.0, sin(PI * u)).pow(.73) * peak
+                val theta =
+                    tau * u * 1.55 +
+                        1.13 * sin(flow * .88 + t * .38) +
+                        t * .63 +
+                        .52 * sin(10.2 * u - t * .64)
+                val bend = 2.5 * theta - t * .35
+                val amp = spread * (.67 + .16 * cos(17 * u - t * .78) + .09 * sin(u * 9 + t * .58))
+                val index = i * 5
+                cols[index] = size.height * .5 + spread * .134 * sin(flow * 1.6)
+                cols[index + 1] = amp * .8 * sin(theta)
+                cols[index + 2] = amp * (.8 * cos(theta) + .114 * sin(bend))
+                cols[index + 3] = amp * (.133 * sin(2.6 * theta + t * .28) + .114 * cos(bend))
+                cols[index + 4] = amp * .165 * cos(u * 11.4 + t * .81)
+            }
+            val stroke = Stroke(width = .9.dp.toPx())
+            for (j in 0..28) {
+                val n = j / 28.0
+                val phase = n * tau + .3 * sin(n * tau * 2 - t * .32) + t * .29
+                val a = cos(phase)
+                val b = sin(phase)
+                val c = sin(phase * 3.1)
+                val k = 2 * n - 1
+                fun height(i: Int): Double {
+                    val index = i * 5
+                    return cols[index] +
+                        cols[index + 1] * a +
+                        cols[index + 2] * b +
+                        cols[index + 3] * c +
+                        cols[index + 4] * k
+                }
+                line.reset()
+                line.moveTo(radius, height(0).toFloat())
+                for (i in 1..steps) line.lineTo(radius + length * i / steps, height(i).toFloat())
+                val light = .5 + .5 * cos(n * 4 * PI + t * .55)
+                drawPath(
+                    line,
+                    brush,
+                    alpha = (.16 + .3 * light.pow(3)).toFloat(),
+                    style = stroke,
+                    blendMode = BlendMode.Plus,
+                )
+                if (j % 8 == 2) {
+                    val u = (t * .095 + j * .47) % 1
+                    val p = u * steps
+                    val i = p.toInt()
+                    val point =
+                        Offset(
+                            radius + length * u.toFloat(),
+                            (height(i) + (height(i + 1) - height(i)) * (p - i)).toFloat(),
+                        )
+                    val r = 8.dp.toPx()
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(Color.White, palette[0].copy(alpha = .2f), Color.Transparent),
+                            point,
+                            r,
+                        ),
+                        r,
+                        point,
+                        alpha = sin(PI * u).toFloat(),
+                    )
+                }
+            }
+            for (left in listOf(true, false)) {
+                val x = if (left) radius else size.width - radius
+                val y = size.height / 2
+                val ink = if (left) Color(0xffbfdbff) else Color(0xffc6bbff)
+                drawCircle(Color(0xff151c29), radius, Offset(x, y))
+                drawCircle(
+                    ink.copy(alpha = .36f),
+                    radius - .5.dp.toPx(),
+                    Offset(x, y),
+                    style = Stroke(.8.dp.toPx()),
+                )
+                val dx = if (left) 5.dp.toPx() else 9.dp.toPx()
+                val dy = if (left) 9.dp.toPx() else 6.dp.toPx()
+                drawRoundRect(
+                    ink,
+                    Offset(x - dx, y - dy),
+                    Size(2 * dx, 2 * dy),
+                    CornerRadius(1.7.dp.toPx()),
+                    style = Stroke(1.3.dp.toPx()),
+                )
+                val part = if (left) 1.6.dp.toPx() else 11.dp.toPx()
+                val bottom = if (left) y + dy - 3.dp.toPx() else y + dy + 1.dp.toPx()
+                drawLine(
+                    ink,
+                    Offset(x - part, bottom),
+                    Offset(x + part, bottom),
+                    1.3.dp.toPx(),
+                    StrokeCap.Round,
+                )
+            }
         }
     }
 }

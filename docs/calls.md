@@ -1,39 +1,66 @@
 # Calls
 
-Select a channel in **Calls** and choose **Audio call** or **Video call**. For a one-to-one call, open a direct chat and use its phone or camera button.
+Open **Calls** and pick a channel, or use the phone button in a direct chat. Up to six devices can join. Two devices on the same account can join the same call or different ones.
 
 ## Join a call
 
-On iPhone and Android, select a channel and choose your mode directly in **Calls**.
+1. Sign in to the same server. You can use different networks. Use HTTPS for a remote server.
+2. Select **Call** and allow microphone access. **Answer** also starts with audio only. Use the camera button in the call to send video. **Check camera and mic** opens a private preview.
+3. For an ongoing call, choose **Join** under **Live now**. **Listen only** needs no microphone or camera.
 
-Under **Live now**, select **Join**. Choose **Audio only**, **With video** or **Listen only**. Listening requires no microphone or camera access.
+## Ring someone
 
-You can use the same account on two devices. Choose the same channel to join the current call, or another channel to start a separate call. Leaving on one device keeps the other connected.
+A direct call rings the other person. Starting a channel call quietly updates **Live now**. To ring someone in a channel, open **Invite to call** and choose **Ring** beside their name.
 
-Each device takes one of six places in a call. If both devices are nearby, use headphones or mute one device to avoid echo. Keep Corona open on your phone. Incoming calls do not ring in the background.
+- On a 0.9 server the other person joins from **Live now**. Update the server to enable ringing, invitations and missed calls. The browser and Desktop load the remote server’s interface.
+- **Decline** dismisses the invitation on your other devices too.
+- An invitation lasts 35 seconds. **Missed calls** lists up to 12 unanswered calls for 24 hours or until the server restarts. Select a name to call back.
+- **Account** shows notification status. Keep Corona open to receive new calls until [push](notifications.md) is configured. On Desktop keep the application running.
+- An active conversation can use background audio on mobile. Locking the phone may stop video. If needed, turn the camera back on when you return. Quitting the app ends the call.
+
+## Move a call
+
+1. On a second device, sign in with the same account and join the same call with the microphone on. This needs one free seat.
+2. Select **Move call here**. Corona verifies outgoing audio packets from the new device before disconnecting the first. If the check fails, the first device stays connected.
+3. Select **Keep both** to continue on both devices.
+
+## Invite one guest
+
+1. Start a call on an HTTPS server the guest can reach. The first device hosts the call. Select **Invite to call**.
+2. Choose a duration. Keep **Ask me before joining** on to check the name before admission. Turning it off lets the first person who submits a name join automatically.
+3. Select **Create link**, then **Copy link** and send it privately. Guests supply their own names.
+4. The guest opens the link in a browser and selects **Join**. If approval is enabled, choose **Admit** in the invite panel. Access covers only this call, including shared screens. Chat and Drive stay private.
+5. **Revoke link** disconnects the guest. Access also ends when time runs out or the guest or host leaves. Create another link for the next guest.
 
 ## Control the conversation
 
-Mute the microphone or turn off the camera using the controls below the call. Select the expand icon on a participant’s video to enlarge it. Press **Esc** to return to the grid.
+Use **Raise hand** in the bottom bar to signal that you want to speak. Select it again to lower your hand.
 
-In a browser, **Minimize call** lets you use [Chat](chat.md) or [Drive](drive.md) during a conversation. Choose **Return to call** to reopen the grid.
+With the call in focus, press **M** for the microphone, **V** for video or **H** for your hand. Hold **Space** while muted to speak until you release it. These shortcuts leave text fields alone.
+
+Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). **Return to call** opens the grid again.
+
+To keep video above other apps, select **Picture in Picture** on another person's video or screen when supported by the system and player.
 
 ## Share your screen
 
-Choose **Share screen** in a desktop browser and select a window, tab or display. Several people can present at once. Your camera stays on until you turn it off.
-
-Screens appear above the camera strip. Expand any screen for a closer look. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
-
-Phones can watch shared screens. Participants using an older client see the screen in place of the presenter’s camera.
+1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
+2. On Android or iOS 27 and later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On older iOS versions you can watch.
+3. Keep the camera on if you like. Several people can share at once.
+4. Expand a screen to see it in detail. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
 
 ## Change a device
 
-Select the channel name at the top of the call to open **Call details**. With the microphone or camera on, you can select another input if the browser lists more than one.
+Open **Call settings** with the sliders at the top.
 
-On a phone, use **Switch camera** to change between front and rear cameras.
+1. Choose **Microphone** and **Speaker**. Available choices depend on your device. Selecting a headset may switch both. To speed up unmuting, Corona keeps a disabled audio track for up to 20 seconds.
+2. Select **Mirror** to change your own preview. **Quality** switches between **Auto** and **Save data**. Choose **More actions** → **Devices and audio** for camera and processing options.
+3. **Connection** shows the path to each person. **Direct link** sends media between devices. The server still sets up the call. **Via TURN** means a relay forwards the encrypted stream.
+
+Echo cancellation keeps your speaker from feeding the other person’s voice back to them. On iPhone the system manages this processing.
 
 ## If video breaks up
 
-Choose the signal bars to enable **Data saver**. For a camera alone, it targets 270p at 14 frames per second. During a presentation, it reduces camera detail first to keep shared text legible. Turn it off to restore automatic quality. For an unstable connection, turn off video and continue by voice.
-
-**Call details** shows each connection and the available delay, packet loss and outgoing resolution measurements. If **Reconnect** appears, choose it to retry the affected link. If this happens on different networks, ask the operator to [check TURN](relay.md).
+1. Tap the channel name, then **Network details** to inspect delay and loss.
+2. Use **Quality** → **Save data** to reduce camera detail first and keep shared text readable. Or turn the camera off.
+3. Use **Reconnect** for a failed connection. If a direct path is unreliable, try **Retry via TURN**. It requires a [configured relay](relay.md) and compatible clients.

@@ -2,6 +2,8 @@
 
 We tested Corona 0.7 with Chromium on a Linux server with eight virtual CPUs. Clients and servers shared the same machine. The [full results](https://github.com/pstpn/corona-ecosystem/blob/main/bench/0.7.md) include all configurations and the earlier release.
 
+[New call tests](https://github.com/pstpn/corona-ecosystem/blob/main/bench/call-delivery.md) cover notifications, server work per room and concurrent presentations.
+
 ## Video calls
 
 Choose a room size to compare upload, resolution and time to first media. One participant sent a moving 720p test image and synthetic audio. Every listener received both streams in all 45 trials. Each configuration ran three times. The chart shows medians and excludes server egress.

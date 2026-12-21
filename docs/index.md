@@ -37,6 +37,8 @@ The first related search starts indexing in the background. Word search still wo
 | Space | 30,000 records or about 8 MiB of input |
 | Text attachment | First 32 KiB |
 | Pictures and PDFs | Metadata only |
-| Index cache | Four spaces, two concurrent builds |
+| Index cache | Recent spaces, two concurrent builds |
+
+Set `CORONA_SEARCH_INDEXES=8` or `-search-indexes 8` to cache eight spaces instead of the default four. This limits memory use, not the number of groups. Each WebAssembly module can grow to 192 MiB, plus records and optional vectors. Slots are allocated on demand. A new search reuses the oldest idle slot or waits for a busy slot. Check **Account → Server usage → Search indexes**.
 
 Corona flags partial indexes. Very common terms can exceed the normal shard size. See [verification](checks.md) for a comparison with exhaustive search.

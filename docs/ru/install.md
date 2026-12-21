@@ -12,6 +12,8 @@
 
 ## Установить приложение на Mac
 
+Для Windows, Linux и macOS можно [собрать Corona Desktop](https://github.com/pstpn/corona-ecosystem/blob/main/desktop/readme.ru.md) из исходного кода. В архиве для Mac ниже находится прежнее приложение со встроенным сервером.
+
 1. Скачайте [corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip). Приложение работает на Mac с процессорами Apple и Intel под управлением macOS 14 или новее.
 2. Распакуйте архив и перетащите **Corona** в папку **Программы**.
 3. Запустите Corona. Чтобы подключиться к серверу группы, нажмите **Войти**. Чтобы создать группу на этом Mac, нажмите **Открыть Corona**.

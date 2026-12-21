@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import plistlib
-import re
 import stat
 from pathlib import Path
 from zipfile import ZipFile
@@ -21,7 +20,7 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def verify_archive(path, version):
+def verify_archive(path, version, build):
     mac = path.name == MAC
     if mac:
         folder = "Corona.app/Contents/"
@@ -72,6 +71,7 @@ def verify_archive(path, version):
         if mac:
             bundle = plistlib.loads(archive.read(folder + "Info.plist"))
             require(bundle["CFBundleShortVersionString"] == version, "Wrong Mac version")
+            require(bundle["CFBundleVersion"] == build, "Wrong Mac build number")
     print(f"{path.name} passed")
 
 
@@ -83,7 +83,11 @@ def main():
     )
     parser.add_argument("--android", action="store_true", help="Include the verified Android APK")
     args = parser.parse_args()
-    version = re.search(r'const version = "([\d.]+)"', (ROOT / "main.go").read_text())[1]
+    fields = dict(
+        line.split(" = ", 1)
+        for line in (ROOT / "release" / "version.properties").read_text().splitlines()
+    )
+    version = fields["CORONA_VERSION"]
     files = {GUIDE, SPEC}
     if args.android:
         files.add("corona-android.apk")
@@ -96,7 +100,7 @@ def main():
         path = args.folder / name
         require(path.is_file() and not path.is_symlink(), f"Missing or linked package: {name}")
         if name.endswith(".zip"):
-            verify_archive(path, version)
+            verify_archive(path, version, fields["CORONA_BUILD"])
     require(
         json.loads((args.folder / SPEC).read_text())["info"]["version"] == version,
         "Wrong API version",

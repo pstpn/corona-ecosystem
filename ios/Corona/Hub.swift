@@ -19,7 +19,27 @@ import SwiftUI
   }
   @Published var messages: [Post] = []
   @Published var calls: [LiveRoom] = []
-  @Published var call: CallDestination?
+  @Published var serverRings: Bool?
+  @Published var call: CallDestination? {
+    didSet { if call == nil { minimized = false } }
+  }
+  @Published var minimized = false
+  @Published private(set) var resolvedSpaces = false
+  @Published var incoming: LiveRoom?
+  @Published var missed: [MissedCall] = []
+  @Published var switching = false
+  weak var alerts: PhoneAlerts?
+  var callRevision = 0
+  private var pickerNext: Sheet?
+  private var savedRooms: [Int: Int] = [:]
+  func leavePicker(for next: Sheet) {
+    pickerNext = next
+    switching = false
+  }
+  func finishPicker() {
+    if let next = pickerNext, session != nil, call == nil { sheet = next }
+    pickerNext = nil
+  }
   @Published var find = false
   @Published var locate: MessageTarget?
   @Published var earlier = false
@@ -31,7 +51,12 @@ import SwiftUI
   @Published var sheet: Sheet?
   private var drafts: [Int: MessageDraft] = [:]
   private(set) var draft = MessageDraft()
-  @Published var shareURL: URL?
+  let thumbnails = PhotoThumbnails()
+  @Published var photo: OpenPhoto? {
+    didSet {
+      if let oldValue, oldValue.id != photo?.id { removeDownload(oldValue.url) }
+    }
+  }
   @Published var busy = false
   var revision = 0
   var chatRevision = 0
@@ -103,6 +128,16 @@ import SwiftUI
   }
 
   func forget() {
+    resolvedSpaces = false
+    thumbnails.clear()
+    photo = nil
+    alerts?.reset()
+    callRevision += 1
+    switching = false
+    pickerNext = nil
+    savedRooms.removeAll()
+    incoming = nil
+    missed = []
     revision += 1
     chatRevision += 1
     pendingSpace = nil
@@ -118,6 +153,7 @@ import SwiftUI
     online = true
     session = nil
     calls = []
+    serverRings = nil
     call = nil
     find = false
     locate = nil
@@ -129,20 +165,37 @@ import SwiftUI
   }
   // MARK: - Spaces and channels
 
-  func reload(_ selected: Int? = nil) async throws {
+  func reload(_ selected: Int? = nil, fromPicker: Bool = false) async throws {
     // Joining emits a membership event. A refresh triggered by that event can
     // supersede this request, but must keep the requested space until it loads.
     if let selected { pendingSpace = selected }
     revision += 1
     let ticket = revision
-    let result: Me = try await api.fetch("/me")
-    guard revision == ticket, session != nil else { return }
-    groups = result.spaces
+    // On cold launch request the last space alongside the membership list.
+    // Never publish that result until the list and the session still match.
     let preferred = pendingSpace ?? group?.space.id ?? UserDefaults.standard.integer(forKey: key)
+    let client = api
+    let restoring = group == nil && preferred > 0 && !resolvedSpaces
+    async let previous: SpaceContents? =
+      restoring ? client.fetch("/spaces/\(preferred)") : nil
+    // The picker already has the list. Fetch just the selected space, whose
+    // endpoint performs a fresh membership check before returning any data.
+    let quickSwitch = fromPicker && groups.contains { $0.id == selected }
+    if !quickSwitch {
+      let result: Me = try await api.fetch("/me")
+      guard revision == ticket, session?.token == client.token else { return }
+      groups = result.spaces
+    }
     guard let target = groups.first(where: { $0.id == preferred }) ?? groups.first else {
+      resolvedSpaces = true
       pendingSpace = nil
       group = nil
+      photo = nil
+      thumbnails.clear()
       calls = []
+      missed = []
+      incoming = nil
+      alerts?.silence()
       call = nil
       find = false
       room = 0
@@ -151,21 +204,44 @@ import SwiftUI
       sheet = nil
       return
     }
-    let snapshot: SpaceContents = try await api.fetch("/spaces/\(target.id)")
-    guard revision == ticket else { return }
+    let snapshot: SpaceContents
+    do {
+      if restoring && target.id == preferred, let saved = try await previous {
+        snapshot = saved
+      } else {
+        snapshot = try await client.fetch("/spaces/\(target.id)")
+      }
+    } catch {
+      if revision == ticket { pendingSpace = nil }
+      throw error
+    }
+    guard revision == ticket, session?.token == client.token else { return }
     pendingSpace = nil
     if group?.space.id != target.id {
+      thumbnails.clear()
+      photo = nil
+      if let previous = group?.space.id, room != 0 { savedRooms[previous] = room }
       messages = []
       room = 0
       earlier = false
       sheet = nil
     }
     group = snapshot
+    resolvedSpaces = true
     lastGroupSync = Date()
-    if paused { call = nil }
-    async let callsUpdated: Void = getCalls()
+    if paused && call?.endpoint.hasPrefix(base + "/") == true { call = nil }
     UserDefaults.standard.set(target.id, forKey: key)
-    if !snapshot.rooms.contains(where: { $0.id == room }) { room = snapshot.rooms.first?.id ?? 0 }
+    if !snapshot.rooms.contains(where: { $0.id == room }) {
+      room = snapshot.rooms.first(where: { $0.id == savedRooms[target.id] })?.id ?? snapshot.rooms.first?.id ?? 0
+    }
+    if quickSwitch {
+      // Dismiss immediately. The global call roster doesn't change on a
+      // space switch and incoming call events keep it up to date.
+      switching = false
+      if direct && tab != 1 { tab = 1 } else if tab == 1 { try await refreshChat() }
+      return
+    }
+    async let callsUpdated: Void = getCalls()
     if tab == 1 { try await refreshChat() }
     await callsUpdated
   }
@@ -305,10 +381,17 @@ import SwiftUI
           guard line.hasPrefix("data: "), let data = String(line.dropFirst(6)).data(using: .utf8),
             let event = try? JSONDecoder().decode(Change.self, from: data)
           else { continue }
-          if event.kind == "ready" { continue }
-          if event.kind == "call" {
+          if event.kind == "ready" {
             await getCalls()
             continue
+          }
+          if event.kind == "call" || event.kind == "ring" {
+            if let ended = event.endedInvite { cancelIncoming(ended) }
+            await getCalls()
+            continue
+          }
+          if event.actor != me && ["message", "events", "files"].contains(event.kind) {
+            alerts?.activity(event)
           }
           if event.kind == "message" && tab == 1 && event.space == group?.space.id
             && event.room == room
@@ -344,21 +427,27 @@ import SwiftUI
     _ = try await api.raw(path, "POST", bytes: data)
     try await reload()
   }
-  func download(_ path: String, name: String) async throws {
-    let req = try api.request(path)
-    let (source, response) = try await api.network.download(for: req)
+  func openFile(_ file: SharedFile, sharing: Bool = false) {
+    guard !busy else { return }
+    let path = base + "/files/\(file.id)"
+    busy = true
+    run {
+      defer { self.busy = false }
+      try await self.download(path, name: file.name, preview: file.image && !sharing)
+    }
+  }
+
+  func download(_ path: String, name: String, preview: Bool = false) async throws {
+    let client = api
+    let space = base
+    let req = try client.request(path)
+    let (source, response) = try await client.network.download(for: req)
+    defer { try? FileManager.default.removeItem(at: source) }
+    guard !Task.isCancelled, client.token == session?.token, base == space else { return }
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
       throw AppIssue(localCopy("Could not download this item."))
     }
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let safe = URL(fileURLWithPath: name).lastPathComponent
-    guard !["", ".", "..", "/"].contains(safe) else { throw AppIssue("Check the file name.") }
-    let target = folder.appendingPathComponent(safe)
-    try FileManager.default.moveItem(at: source, to: target)
-    try FileManager.default.setAttributes(
-      [.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
-    sheet = .share(target)
+    let target = try prepareDownload(source, name: name)
+    if preview { photo = OpenPhoto(url: target) } else { sheet = .share(target) }
   }
 }

@@ -32,7 +32,7 @@ const audioStats = async (page) =>
 async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
-  assert(seconds >= 3 && seconds <= 60);
+  assert(Number.isInteger(seconds) && seconds >= 3 && seconds <= 600);
   const counters = () =>
     viewer.evaluate(async () => {
       const streams = [];
@@ -61,8 +61,27 @@ async function measureShares(viewer, participants) {
     });
   await viewer.waitForTimeout(1400);
   const start = await counters();
-  await viewer.waitForTimeout(seconds * 1000);
-  const end = await counters();
+  // A start/end sample alone can hide a stalled or replaced stream. Long runs
+  // also cover idle timeouts and the two-minute regression reported on mobile.
+  let end = start;
+  let audio = await audioStats(viewer);
+  for (let elapsed = 0; elapsed < seconds; elapsed += 10) {
+    await viewer.waitForTimeout(Math.min(10, seconds - elapsed) * 1000);
+    const sample = await counters();
+    assert.equal(sample.length, 4);
+    for (const track of sample) {
+      const old = end.find((other) => other.id === track.id);
+      assert(old && track.frames > old.frames, track.role + ' stopped decoding');
+    }
+    const next = await audioStats(viewer);
+    assert.equal(next.length, participants - 1);
+    for (const [i, streams] of next.entries()) {
+      const bytes = (list) => list.find(([kind]) => kind === 'audio')?.[1] || 0;
+      assert(bytes(streams) > bytes(audio[i]), 'inbound audio stopped');
+    }
+    end = sample;
+    audio = next;
+  }
   assert.equal(end.length, 4);
   const rows = end.map((to) => {
     const from = start.find((ref) => ref.id === to.id);
@@ -207,10 +226,12 @@ async function waitForMedia(page, count, video) {
     await a.waitForTimeout(500);
     await shot(a, 'calls');
     await shot(b, 'calls-phone');
-    await a.click('[data-action=video]');
+    assert.equal(await a.locator('[data-action=video]').count(), 0);
+    await a.click('[data-action=audio]');
+    await a.waitForSelector('[data-rtc=camera][aria-pressed=false]');
+    await click(a, 'camera');
     await a.waitForSelector('.rtc-tile.rtc-visible');
     await b.waitForSelector('.live-row');
-    await b.click('.live-row');
     // Simulate a denied mobile permission, followed by a device that can
     // only satisfy the browser's default audio constraints.
     await b.evaluate(() => {
@@ -225,7 +246,7 @@ async function waitForMedia(page, count, video) {
         return original(constraints);
       };
     });
-    await click(b, 'audio');
+    await b.click('.live-row');
     await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
     assert.equal(await b.evaluate(() => window.attempts.length), 1);
     await click(b, 'audio');
@@ -254,7 +275,10 @@ async function waitForMedia(page, count, video) {
     const tiles = await b
       .locator('.rtc-tile')
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-    assert.ok(tiles[1].top > tiles[0].bottom && tiles[0].width > 320, 'stack two feeds on phones');
+    assert.ok(
+      tiles[1].width > 320 && tiles[1].height > 500 && tiles[0].width === 0,
+      'remote fills the stage while local camera is off'
+    );
     await b.click('.rtc-visible .rtc-focus');
     await b.waitForSelector('.rtc-featured .rtc-focus[aria-pressed=true]');
     await b.keyboard.press('Escape');
@@ -314,20 +338,23 @@ async function waitForMedia(page, count, video) {
       assert.equal(await leader.evaluate(() => window.restarts), 1);
       await waitForMedia(b, 1, true);
       console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
-      const inputs = a.locator('.rtc-inputs select');
-      await click(a, 'details');
-      await a.waitForFunction(() => document.querySelector('.rtc-inputs select')?.options.length > 1);
-      const selection = await inputs.first().evaluate((s) => (s.selectedIndex === 0 ? 1 : 0));
-      await inputs.first().selectOption({ index: selection });
-      await a.waitForFunction(
-        (target) =>
-          document.querySelector('.rtc-inputs select')?.selectedIndex === target &&
-          !document.querySelector('.rtc-inputs select')?.disabled,
-        selection
-      );
+      const mic = a.locator('.rtc-device').first();
+      await click(a, 'settings');
+      await shot(a, 'audio-settings');
+      await a.waitForSelector('.rtc-device:enabled');
+      const prior = await mic.getAttribute('data-index');
+      const list = await mic.getAttribute('aria-haspopup');
+      await mic.click();
+      if (list) await a.locator('.rtc-option[aria-pressed=false]').first().click();
+      await a.waitForFunction((old) => {
+        const el = document.querySelector('.rtc-device');
+        return el && !el.disabled && el.dataset.index !== old;
+      }, prior);
       await a.keyboard.press('Escape');
       await waitForMedia(b, 1, true);
     }
+    await click(a, 'settings');
+
     await click(a, 'saver');
     await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
     const maxRate = (p) =>
@@ -350,6 +377,7 @@ async function waitForMedia(page, count, video) {
         .getSenders()
         .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 1350000)
     );
+    await a.keyboard.press('Escape');
     console.log('Camera caps changed from 300 kbit/s to 1.35 Mbit/s');
     await click(b, 'camera');
     await waitForMedia(a, 1, true);
@@ -377,8 +405,7 @@ async function waitForMedia(page, count, video) {
     assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
     console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
     assert.equal(await a.evaluate(() => window.testCapture.getTracks()[0].readyState), 'ended');
-    await c.click('.live-row');
-    await click(c, 'listen');
+    await c.click('[data-action=listen]');
     await waitForMedia(c, 2, false);
     await a.waitForSelector('.rtc-stage[data-total="3"]');
     await shot(a, 'call-grid');
@@ -463,7 +490,7 @@ async function waitForMedia(page, count, video) {
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) {
         await p.click('.live-row');
-        await click(p, 'audio');
+        await p.waitForSelector('[data-rtc=leave]:visible', { timeout: 24000 });
       }
       for (const p of pages) {
         await p.waitForFunction(
@@ -491,8 +518,44 @@ async function waitForMedia(page, count, video) {
           null,
           { timeout: 20000 }
         );
+        const controls = await p.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
+          nodes.map((button) => {
+            const rect = button.getBoundingClientRect();
+            return { y: Math.round(rect.top + rect.height / 2), width: rect.width, height: rect.height };
+          })
+        );
+        assert(
+          controls.every(({ width, height }) => width >= 44 && height >= 44),
+          'Call controls need touch-sized targets'
+        );
+        if (controls.length <= 6)
+          assert.equal(new Set(controls.map((c) => c.y)).size, 1, 'Keep hang up on the same row');
       }
+      // The grid needs two smaller slides. Enlarging one must leave the
+      // other alone, without replacing the call or losing the camera strip.
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
       await measureShares(c, 6);
+      await c.locator('.rtc-screens .rtc-focus').first().click();
+      await c.waitForFunction(
+        () =>
+          document.querySelector('.rtc-featured video')?.videoHeight >= 720 &&
+          document.querySelector('.rtc-screens .rtc-tile:not(.rtc-featured) video')?.videoHeight <= 540,
+        null,
+        { timeout: 16000 }
+      );
+      await c.keyboard.press('Escape');
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
+      console.log('Selected screen restored 720p independently and returned to the grid');
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
       await Promise.all([a, b].map((p) => click(p, 'display')));
@@ -553,16 +616,20 @@ async function waitForMedia(page, count, video) {
     try {
       const { id } = await rpc(a, api + '/spaces/1/rooms', { name: 'studio' });
       await rpc(second, api + '/login', { handle: 'Ada', password: 'a local test password' });
-      await b.click('[data-action=video]');
+      await b.click('[data-action=audio]');
+      await click(b, 'camera');
       await b.waitForSelector('.rtc-tile.rtc-visible');
       await second.goto(origin + '/calls?space=1');
       await second.click('.live-row');
-      await click(second, 'video');
+      await second.waitForSelector('[data-rtc=leave]:visible');
+      await click(second, 'camera');
       for (const device of [b, second]) {
         await device.waitForSelector('.rtc-stage[data-total="2"]');
         await device.locator('.rtc-label b').getByText('Your other device').waitFor();
         await device.waitForFunction(() =>
-          [...document.querySelectorAll('.rtc-visible video')].some((el) => !el.muted && el.videoWidth > 0)
+          [...document.querySelectorAll('.rtc-visible[data-local="false"] video')].some(
+            (el) => el.muted && el.videoWidth > 0
+          )
         );
       }
       await click(second, 'leave');

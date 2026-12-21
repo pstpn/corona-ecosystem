@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
@@ -30,7 +32,8 @@ data class CallTarget(
     val path: String,
     val name: String,
     val service: Service,
-    val mode: String = "",
+    val mode: String = "audio",
+    val invite: String = "",
 )
 
 @Composable
@@ -45,13 +48,12 @@ fun Calls(hub: Hub) {
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         item {
-            Glow(
-                146,
+            CallRibbon(
                 active =
                     hub.tab == Destination.Calls &&
                         hub.screen.isEmpty() &&
                         !hub.searching &&
-                        hub.callTarget == null,
+                        hub.callTarget == null
             )
             Box {
                 TextButton(onClick = { menu = true }) {
@@ -76,31 +78,29 @@ fun Calls(hub: Hub) {
         }
         item {
             val enabled = !hub.paused && current != null
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { current?.let { hub.call(it, "audio") } },
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = Iris,
-                            contentColor = Color.Black,
-                        ),
-                    contentPadding = PaddingValues(10.dp),
-                    enabled = enabled,
-                ) {
-                    Icon(Icons.Outlined.Phone, null, Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(localCopy("Audio only"))
-                }
-                OutlinedButton(
-                    onClick = { current?.let { hub.call(it, "video") } },
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Iris),
-                    contentPadding = PaddingValues(10.dp),
-                    enabled = enabled,
-                ) {
-                    Text(localCopy("With video"))
-                }
+            hub.serverRings?.let { available ->
+                val hint =
+                    when {
+                        !available -> "Others must join from Calls. Update the server to ring them."
+                        hub.direct -> "Only your contact will ring."
+                        else -> "Anyone in the channel can join. Invite someone to ring them."
+                    }
+                Text(
+                    localCopy(hint),
+                    color = Quiet,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            }
+            Button(
+                onClick = { current?.let { hub.call(it) } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Pearl, contentColor = Coal),
+                enabled = enabled,
+            ) {
+                Icon(Icons.Outlined.Phone, null, Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(localCopy("Call"))
             }
             TextButton(
                 onClick = { current?.let { hub.call(it, "listen") } },
@@ -108,6 +108,13 @@ fun Calls(hub: Hub) {
                 enabled = enabled,
             ) {
                 Text(localCopy("Listen only"), color = Quiet)
+            }
+            TextButton(
+                onClick = { current?.let { hub.call(it, "check") } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = enabled,
+            ) {
+                Text(localCopy("Check camera and mic"))
             }
         }
         item {
@@ -121,7 +128,8 @@ fun Calls(hub: Hub) {
             Row(
                 Modifier.fillMaxWidth()
                     .clickable {
-                        hub.callTarget = CallTarget(route, call.text("label"), hub.client)
+                        hub.callTarget =
+                            CallTarget(route, call.text("label"), hub.client, invite = call.offerId)
                     }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +141,9 @@ fun Calls(hub: Hub) {
                 Text(localCopy("Join"), color = Iris)
             }
         }
+        if (hub.missed.isNotEmpty())
+            item { Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge) }
+        items(hub.missed) { call -> MissedCallRow(hub, call) }
         items(hub.events.filter { it.end > System.currentTimeMillis() }.take(2)) {
             EventRow(hub, it)
         }
@@ -143,11 +154,67 @@ private const val ROOM_URL = "https://room.corona.invalid/"
 
 private class Signals(val hub: Hub, val route: CallTarget) {
     var view: WebView? = null
+    val display = ScreenShare { view }
+    var activity: MainActivity? = null
     private var leave: Obj? = null
     private val ended = AtomicBoolean(false)
+    private var renewal: Job? = null
+    private var lastPoll = 0L
+    private val audio = CallAudio(hub.getApplication()) { finish() }
+
+    fun resume() {
+        if (ended.get() || leave == null) return
+        audio.resume()
+        view?.evaluateJavascript("window.resumeCall?.()", null)
+    }
+
+    fun back() {
+        if (leave == null) finish() else hub.minimized = true
+    }
+
+    private fun finish() {
+        close()
+        if (hub.callTarget === route) hub.callTarget = null
+    }
+
+    // Keep an existing peer alive if the WebView pauses its JavaScript
+    // timers. Never acknowledge queued signaling on behalf of the WebView.
+    private fun renewIfIdle(heartbeat: Boolean) {
+        renewal?.cancel()
+        lastPoll = SystemClock.elapsedRealtime()
+        renewal =
+            hub.viewModelScope.launch {
+                while (isActive) {
+                    delay(10_000)
+                    val peer = leave ?: break
+                    if (SystemClock.elapsedRealtime() - lastPoll < 17_000) continue
+                    val message = Obj(peer.toString())
+                    if (heartbeat) message.put("action", "keepalive")
+                    else message.put("action", "poll").put("version", -1).put("after", 0)
+                    try {
+                        route.service.api(route.path, "POST", message)
+                    } catch (e: ServiceError) {
+                        if (e.code in setOf(401, 403, 404, 410) && isActive) {
+                            finish()
+                            break
+                        }
+                    } catch (_: java.io.IOException) {
+                        // Retry at the next interval while connectivity recovers.
+                    }
+                }
+            }
+    }
+
+    private fun releaseAudio() {
+        display.stop()
+        renewal?.cancel()
+        renewal = null
+        audio.close()
+    }
 
     fun close() {
         if (ended.getAndSet(true)) return
+        releaseAudio()
         leave?.let { payload ->
             hub.viewModelScope.launch {
                 runCatching { route.service.api(route.path, "POST", payload) }
@@ -157,21 +224,93 @@ private class Signals(val hub: Hub, val route: CallTarget) {
     }
 
     @android.webkit.JavascriptInterface
+    fun displayResult(token: Int, ok: Boolean) {
+        if (!ended.get()) hub.viewModelScope.launch { display.complete(token, ok) }
+    }
+
+    @android.webkit.JavascriptInterface
     fun request(raw: String) {
         if (raw.length > 68000 || ended.get()) return
         val packet = runCatching { Obj(raw) }.getOrNull() ?: return
         val id = packet.optInt("id")
         val params = packet.optJSONObject("body") ?: return
         val action = params.text("action")
-        if (action !in setOf("join", "signal", "media", "poll", "leave", "close")) return
+        if (
+            action !in
+                setOf(
+                    "join",
+                    "signal",
+                    "media",
+                    "poll",
+                    "leave",
+                    "close",
+                    "ring",
+                    "contacts",
+                    "link",
+                    "admit",
+                    "revoke",
+                    "transfer",
+                    "copyLink",
+                    "screenStart",
+                    "screenStop",
+                    "picture",
+                    "hand",
+                    "route",
+                    "audioDevices",
+                    "minimize",
+                )
+        )
+            return
         hub.viewModelScope.launch {
+            if (ended.get()) return@launch
             if (action == "close") {
-                hub.callTarget = null
+                finish()
                 return@launch
             }
+            if (action == "screenStart" || action == "screenStop") {
+                val token = params.optInt("token")
+                val accepted =
+                    if (action == "screenStart")
+                        leave != null && !hub.minimized && display.start(token)
+                    else {
+                        display.stop(token)
+                        true
+                    }
+                view?.evaluateJavascript("complete($id,{data:$accepted})", null)
+                return@launch
+            }
+            if (action == "minimize") {
+                if (leave != null && hub.callTarget === route) hub.minimized = true
+                view?.evaluateJavascript("complete($id,{data:true})", null)
+                return@launch
+            }
+            if (action == "poll") lastPoll = SystemClock.elapsedRealtime()
             val answer =
                 try {
-                    val result = route.service.api(route.path, "POST", params)
+                    val result =
+                        if (action == "picture") {
+                            check(
+                                leave != null &&
+                                    activity?.enterPictureInPictureMode(
+                                        android.app.PictureInPictureParams.Builder().build()
+                                    ) == true
+                            )
+                            json("ok" to true)
+                        } else if (action == "copyLink") {
+                            val link = params.text("link")
+                            check(
+                                leave != null &&
+                                    link.startsWith(route.service.origin + "/guest.html#")
+                            )
+                            hub.getApplication<android.app.Application>()
+                                .getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(
+                                    android.content.ClipData.newPlainText("Corona", link)
+                                )
+                            json("ok" to true)
+                        } else if (action == "audioDevices") {
+                            audio.devices(params.opt("selected") as? String)
+                        } else route.service.api(route.path, "POST", params)
                     if (action == "join") {
                         leave =
                             json(
@@ -183,8 +322,15 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                             runCatching { route.service.api(route.path, "POST", leave!!) }
                             return@launch
                         }
+                        renewIfIdle(result.optBoolean("keepalive"))
                     }
-                    if (action == "leave") leave = null
+                    if (!ended.get() && leave != null && (action == "join" || action == "media")) {
+                        audio.update(params.optBoolean("mic"))
+                    }
+                    if (action == "leave") {
+                        leave = null
+                        releaseAudio()
+                    }
                     json("data" to result)
                 } catch (e: Exception) {
                     json(
@@ -222,9 +368,8 @@ private fun authorize(ctx: Context, p: PermissionRequest, ask: ((Array<String>) 
             }
         }
     }
-    val missing = required.filter {
-        ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-    }
+    val missing =
+        required.filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     if (missing.isEmpty()) p.grant(p.resources)
     else if (ask != null) ask(missing.toTypedArray()) else p.deny()
 }
@@ -240,9 +385,43 @@ fun CallSurface(hub: Hub, d: CallTarget) {
             permission?.let { authorize(ctx, it, null) }
             permission = null
         }
-    BackHandler { hub.callTarget = null }
+    key(bridge) {
+        val picker =
+            rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                result ->
+                bridge.display.result(result.resultCode, result.data)
+            }
+        DisposableEffect(bridge) {
+            bridge.display.showPicker = { picker.launch(it) }
+            onDispose { bridge.display.showPicker = null }
+        }
+    }
+    BackHandler(enabled = !hub.minimized) { bridge.back() }
+    LaunchedEffect(hub.minimized) {
+        if (hub.minimized) bridge.view?.evaluateJavascript("window.collapseCall?.()", null)
+        else bridge.resume()
+    }
+    LifecycleResumeEffect(bridge) {
+        bridge.resume()
+        onPauseOrDispose {}
+    }
     DisposableEffect(bridge) {
+        val activity =
+            generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<MainActivity>()
+                .firstOrNull()
+        bridge.activity = activity
+        val listener =
+            androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { info ->
+                bridge.view?.evaluateJavascript(
+                    "window.pictureMode?.(" + info.isInPictureInPictureMode + ")",
+                    null,
+                )
+            }
+        activity?.addOnPictureInPictureModeChangedListener(listener)
         onDispose {
+            activity?.removeOnPictureInPictureModeChangedListener(listener)
+            bridge.activity = null
             permission?.deny()
             permission = null
             val old = bridge.view
@@ -293,6 +472,14 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                                             JSONObject.quote(d.name) +
                                             "," +
                                             JSONObject.quote(d.mode) +
+                                            "," +
+                                            JSONObject.quote(d.invite) +
+                                            ",true," +
+                                            JSONObject.quote(
+                                                if (d.service.origin.startsWith("https://"))
+                                                    d.service.origin
+                                                else ""
+                                            ) +
                                             ")",
                                         null,
                                     )

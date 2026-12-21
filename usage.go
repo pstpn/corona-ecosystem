@@ -29,6 +29,8 @@ type usageTotals struct {
 
 type usageSnapshot struct {
 	usageTotals
+	SearchIndexes   int    `json:"searchIndexes"`
+	SearchLimit     int    `json:"searchLimit"`
 	UptimeMs        int64  `json:"uptimeMs"`
 	CPUMs           *int64 `json:"cpuMs"`
 	MemoryBytes     int64  `json:"memoryBytes"`
@@ -39,6 +41,10 @@ type usageSnapshot struct {
 	Calls           int    `json:"calls"`
 	Participants    int    `json:"participants"`
 	RelayConfigured bool   `json:"relayConfigured"`
+	PushConfigured  bool   `json:"pushConfigured"`
+	PushAccepted    uint64 `json:"pushAccepted"`
+	PushFailed      uint64 `json:"pushFailed"`
+	PushDropped     uint64 `json:"pushDropped"`
 }
 
 // Only the account that initialized the server has server-level access.
@@ -91,6 +97,13 @@ func (s *server) serverUsage(c request) error {
 		Connected:       s.connectedAccounts(),
 	}
 	snapshot.Calls, snapshot.Participants = s.calls.counts()
+	snapshot.SearchIndexes, snapshot.SearchLimit = s.searches.usage()
+	if p := s.push; p != nil {
+		snapshot.PushConfigured = true
+		snapshot.PushAccepted = p.accepted.Load()
+		snapshot.PushFailed = p.failed.Load()
+		snapshot.PushDropped = p.dropped.Load()
+	}
 	snapshot.resources(s.dir)
 	if snapshot.MemoryBytes == 0 {
 		sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}

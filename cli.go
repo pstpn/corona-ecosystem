@@ -31,6 +31,11 @@ func runCommand(args []string) bool {
 		if _, err = os.Stdout.Write(doc.data); err != nil {
 			log.Fatal(err)
 		}
+	case "push-config":
+		if err := createPushConfig(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "setup-code":
 		if err := printSetupCode(os.Stdout, args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -51,6 +56,7 @@ func runCommand(args []string) bool {
 }
 
 type serverOptions struct {
+	searchIndexes                 string
 	listen, publicURL, dataDir    string
 	proxy, allowHTTP, openBrowser bool
 	certFile, keyFile             string
@@ -66,6 +72,7 @@ type serverOptions struct {
 
 func parseServerFlags() serverOptions {
 	var options serverOptions
+	flag.StringVar(&options.searchIndexes, "search-indexes", os.Getenv("CORONA_SEARCH_INDEXES"), "Search indexes to keep in memory (default 4)")
 	flag.StringVar(&options.vectorSocket, "vector-socket", os.Getenv("CORONA_VECTOR_SOCKET"), "Optional private Unix socket for local multilingual search")
 	flag.StringVar(&options.publicURL, "public-url", os.Getenv("CORONA_PUBLIC_URL"), "Canonical HTTPS origin for shared links")
 	flag.StringVar(&options.listen, "listen", "127.0.0.1:7474", "HTTP listen address or unix:/absolute/path for a private SSH tunnel")
@@ -94,6 +101,7 @@ func parseServerFlags() serverOptions {
   corona -demo -open  Try a temporary group on this computer
   corona check [URL]  Test readiness and print the connection link
   corona setup-code   Print the first-owner code for corona.service (Linux, sudo)
+  corona push-config  Create a new private Web Push configuration (FILE CONTACT)
   corona manual       Write the offline guide to stdout
   corona openapi      Write the OpenAPI specification to stdout
   corona mcp          Run the read-only stdio connector

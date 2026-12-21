@@ -25,8 +25,26 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     val client
         get() = service ?: error(localCopy("Sign in first."))
 
+    internal val alerts = CallInbox(app, this)
     var calls by mutableStateOf(listOf<Obj>())
-    var callTarget by mutableStateOf<CallTarget?>(null)
+    var serverRings by mutableStateOf<Boolean?>(null)
+        private set
+
+    var missed by mutableStateOf(listOf<Obj>())
+    private var rosterRevision = 0
+    var spacesReady by mutableStateOf(false)
+        private set
+
+    var minimized by mutableStateOf(false)
+    private var currentCall by mutableStateOf<CallTarget?>(null)
+    var callTarget: CallTarget?
+        get() = currentCall
+        set(value) {
+            // A second tap restores the current call without replacing its WebView.
+            if (value == null || currentCall == null) currentCall = value
+            minimized = false
+        }
+
     var searching by mutableStateOf(false)
     var me by mutableStateOf(Obj())
     var spaces by mutableStateOf(listOf<Obj>())
@@ -147,10 +165,15 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         stop()
         revision++
         pendingSpace = null
+        spacesReady = false
         history.clear()
         lastRead.clear()
+        rosterRevision++
+        alerts.reset()
+        missed = emptyList()
         vault.clear()
         calls = emptyList()
+        serverRings = null
         callTarget = null
         searching = false
         service = null
@@ -170,7 +193,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
     }
 
-    fun call(target: Obj, mode: String = "") {
+    fun call(target: Obj, mode: String = "audio") {
         if (paused) {
             problem = localCopy("Resume this conversation to call.")
             return
@@ -185,62 +208,70 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun getCalls() {
-        if (space.id == 0L) {
-            calls = emptyList()
-            return
-        }
-        val route = path
-        val result = runCatching { client.api("/calls").list("calls") }.getOrNull() ?: return
-        if (route == path) calls = result
+        val current = service ?: return
+        val stamp = ++rosterRevision
+        val result = runCatching { current.api("/calls") }.getOrNull() ?: return
+        if (current !== service || stamp != rosterRevision) return
+        calls = result.list("calls")
+        serverRings = result.optBoolean("ringEnabled", result.has("missed"))
+        missed = result.list("missed")
+        alerts.offer(calls, result.optLong("now", System.currentTimeMillis()))
     }
 
     fun begin() {
         if (service == null || watch?.isActive == true) return
         val current = client
-        watch = viewModelScope.launch {
-            var backoff = 1800L
-            while (isActive && current === service) {
-                try {
-                    reload()
-                    val call = current.request("/watch")
-                    live = call
-                    withContext(Dispatchers.IO) {
-                        call.execute().use { result ->
-                            val source = current.body(result).source()
-                            withContext(Dispatchers.Main) {
-                                online = true
-                                backoff = 1800L
-                            }
-                            while (isActive) {
-                                val line = source.readUtf8Line() ?: break
-                                if (!line.startsWith("data: ")) continue
-                                val evt = Obj(line.substring(6))
+        alerts.sync()
+        watch =
+            viewModelScope.launch {
+                var backoff = 1800L
+                while (isActive && current === service) {
+                    try {
+                        reload()
+                        val call = current.request("/watch")
+                        live = call
+                        withContext(Dispatchers.IO) {
+                            call.execute().use { result ->
+                                val source = current.body(result).source()
                                 withContext(Dispatchers.Main) {
-                                    if (evt.text("kind") == "call") getCalls()
-                                    else if (
-                                        evt.text("kind") == "message" &&
-                                            evt.optLong("space") == space.id &&
-                                            evt.optLong("room") == rid &&
-                                            tab == Destination.Chat
-                                    )
-                                        refresh(HistoryUpdate.Newer)
-                                    else if (evt.text("kind") != "ready") reload()
+                                    online = true
+                                    backoff = 1800L
+                                }
+                                while (isActive) {
+                                    val line = source.readUtf8Line() ?: break
+                                    if (!line.startsWith("data: ")) continue
+                                    val evt = Obj(line.substring(6))
+                                    withContext(Dispatchers.Main) {
+                                        if (current !== service) return@withContext
+                                        if (evt.has("endedInvite"))
+                                            alerts.cancelOffer(evt.text("endedInvite"))
+                                        alerts.activity(evt)
+                                        if (evt.text("kind") in setOf("call", "ring", "ready"))
+                                            getCalls()
+                                        else if (
+                                            evt.text("kind") == "message" &&
+                                                evt.optLong("space") == space.id &&
+                                                evt.optLong("room") == rid &&
+                                                tab == Destination.Chat
+                                        )
+                                            refresh(HistoryUpdate.Newer)
+                                        else reload()
+                                    }
                                 }
                             }
                         }
+                    } catch (e: Exception) {
+                        if (!isActive || current !== service) break
+                        if (e is ServiceError && e.code == 401) {
+                            issue(e)
+                            return@launch
+                        }
+                        online = false
                     }
-                } catch (e: Exception) {
-                    if (!isActive || current !== service) break
-                    if (e is ServiceError && e.code == 401) {
-                        issue(e)
-                        return@launch
-                    }
-                    online = false
+                    delay(backoff)
+                    backoff = minOf(backoff * 17 / 10, 25000L)
                 }
-                delay(backoff)
-                backoff = minOf(backoff * 17 / 10, 25000L)
             }
-        }
     }
 
     fun stop() {
@@ -265,8 +296,11 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         val id = pendingSpace ?: space.id.takeIf { it != 0L } ?: local.getLong(key, 0)
         val new = spaces.firstOrNull { it.id == id } ?: spaces.firstOrNull()
         if (new == null) {
+            spacesReady = true
             callTarget = null
             calls = emptyList()
+            missed = emptyList()
+            alerts.offer(emptyList(), 0)
             searching = false
             snapshot = Obj()
             history.selectRoom(0)
@@ -280,10 +314,16 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (new.id != space.id) screen = ""
         pendingSpace = null
         snapshot = update
+        spacesReady = true
         lastGroupSync = android.os.SystemClock.elapsedRealtime()
-        if (paused) callTarget = null
+        if (paused && callTarget?.path?.startsWith("$path/") == true) callTarget = null
         local.edit { putLong(key, new.id) }
-        if (rooms.none { it.id == rid }) history.selectRoom(rooms.firstOrNull()?.id ?: 0)
+        if (rooms.none { it.id == rid }) {
+            val remembered = local.getLong("$key/room/" + new.id, 0)
+            history.selectRoom(
+                rooms.firstOrNull { it.id == remembered }?.id ?: rooms.firstOrNull()?.id ?: 0
+            )
+        }
         coroutineScope {
             launch { getCalls() }
             if (tab == Destination.Chat) refresh()
@@ -302,6 +342,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openRoom(id: Long, message: Long? = null) {
+        if (rooms.none { it.id == id }) return
+        local.edit { putLong("$key/room/" + space.id, id) }
         history.selectRoom(id)
         history.target = message?.let { MessageTarget(it, MessageSource.Search) }
         screen = ""
