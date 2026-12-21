@@ -402,6 +402,8 @@ const translations = {
   Off: 'Выкл',
   'Built-in': 'Встроенный',
   'More actions': 'Ещё',
+  'Stop sharing': 'Завершить показ',
+  'You are sharing your screen': 'Вы показываете экран',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',
@@ -638,7 +640,6 @@ const translations = {
   'Start audio call': 'Аудиозвонок',
   'Start video call': 'Видеозвонок',
   'Still connecting': 'Подключаемся',
-  'Stop sharing': 'Завершить показ',
   Su: 'Вс',
   'Subscribe to calendar': 'Подписаться на календарь',
   'Switch camera': 'Сменить камеру',
@@ -736,7 +737,6 @@ const translations = {
   'Input gain': 'Усиление микрофона',
   'Mirror my preview': 'Отразить своё видео',
   dB: 'дБ',
-  'You are sharing your screen': 'Вы показываете экран',
   'Cancel screen sharing': 'Отменить показ',
   'This device controls audio processing.': 'Устройство управляет обработкой звука.',
   'Reduces the sound your speaker sends back to others.':

@@ -2083,6 +2083,8 @@ const translations = {
   Off: 'Выкл',
   'Built-in': 'Встроенный',
   'More actions': 'Ещё',
+  'Stop sharing': 'Завершить показ',
+  'You are sharing your screen': 'Вы показываете экран',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',
@@ -2319,7 +2321,6 @@ const translations = {
   'Start audio call': 'Аудиозвонок',
   'Start video call': 'Видеозвонок',
   'Still connecting': 'Подключаемся',
-  'Stop sharing': 'Завершить показ',
   Su: 'Вс',
   'Subscribe to calendar': 'Подписаться на календарь',
   'Switch camera': 'Сменить камеру',
@@ -2417,7 +2418,6 @@ const translations = {
   'Input gain': 'Усиление микрофона',
   'Mirror my preview': 'Отразить своё видео',
   dB: 'дБ',
-  'You are sharing your screen': 'Вы показываете экран',
   'Cancel screen sharing': 'Отменить показ',
   'This device controls audio processing.': 'Устройство управляет обработкой звука.',
   'Reduces the sound your speaker sends back to others.':
@@ -5467,7 +5467,7 @@ function coronaRoom(host, options) {
 
 'use strict';
 
-// Frames come from the system picker in the signed iOS client. The only
+// Frames come from the system picker in the native mobile client. The only
 // outbound path is the room's existing WebRTC presentation track.
 function createDisplaySource() {
   let nextToken = 0;
@@ -5542,7 +5542,8 @@ function createDisplaySource() {
 }
 
 const nativeDisplay =
-  window.webkit?.messageHandlers?.corona && HTMLCanvasElement.prototype.captureStream
+  (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) &&
+  HTMLCanvasElement.prototype.captureStream
     ? createDisplaySource()
     : null;
 

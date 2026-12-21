@@ -156,6 +156,7 @@ private const val ROOM_URL = "https://room.corona.invalid/"
 
 private class Signals(val hub: Hub, val route: CallTarget) {
     var view: WebView? = null
+    val display = ScreenShare { view }
     var activity: MainActivity? = null
     private var leave: Obj? = null
     private val ended = AtomicBoolean(false)
@@ -207,6 +208,7 @@ private class Signals(val hub: Hub, val route: CallTarget) {
     }
 
     private fun releaseAudio() {
+        display.stop()
         renewal?.cancel()
         renewal = null
         audio.close()
@@ -221,6 +223,11 @@ private class Signals(val hub: Hub, val route: CallTarget) {
             }
         }
         view = null
+    }
+
+    @android.webkit.JavascriptInterface
+    fun displayResult(token: Int, ok: Boolean) {
+        if (!ended.get()) hub.viewModelScope.launch { display.complete(token, ok) }
     }
 
     @android.webkit.JavascriptInterface
@@ -246,6 +253,8 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                     "revoke",
                     "transfer",
                     "copyLink",
+                    "screenStart",
+                    "screenStop",
                     "picture",
                     "hand",
                     "route",
@@ -258,6 +267,18 @@ private class Signals(val hub: Hub, val route: CallTarget) {
             if (ended.get()) return@launch
             if (action == "close") {
                 finish()
+                return@launch
+            }
+            if (action == "screenStart" || action == "screenStop") {
+                val token = params.optInt("token")
+                val accepted =
+                    if (action == "screenStart")
+                        leave != null && !hub.minimized && display.start(token)
+                    else {
+                        display.stop(token)
+                        true
+                    }
+                view?.evaluateJavascript("complete($id,{data:$accepted})", null)
                 return@launch
             }
             if (action == "minimize") {
@@ -367,6 +388,17 @@ fun CallSurface(hub: Hub, d: CallTarget) {
             permission?.let { authorize(ctx, it, null) }
             permission = null
         }
+    key(bridge) {
+        val picker =
+            rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                result ->
+                bridge.display.result(result.resultCode, result.data)
+            }
+        DisposableEffect(bridge) {
+            bridge.display.showPicker = { picker.launch(it) }
+            onDispose { bridge.display.showPicker = null }
+        }
+    }
     BackHandler(enabled = !hub.minimized) { bridge.back() }
     LaunchedEffect(hub.minimized) {
         if (hub.minimized) bridge.view?.evaluateJavascript("window.collapseCall?.()", null)
@@ -445,7 +477,7 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                                             JSONObject.quote(d.mode) +
                                             "," +
                                             JSONObject.quote(d.invite) +
-                                            ",false," +
+                                            ",true," +
                                             JSONObject.quote(
                                                 if (d.service.origin.startsWith("https://"))
                                                     d.service.origin

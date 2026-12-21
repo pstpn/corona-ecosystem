@@ -45,7 +45,7 @@ To keep video above other apps, select **Picture in Picture** on another person'
 ## Share your screen
 
 1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
-2. On iOS 27 or later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On Android and older iOS versions you can watch.
+2. On Android or iOS 27 and later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On older iOS versions you can watch.
 3. Keep the camera on if you like. Several people can share at once.
 4. Expand a screen to see it in detail. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
 

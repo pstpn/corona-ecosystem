@@ -1,6 +1,6 @@
 'use strict';
 
-// Frames come from the system picker in the signed iOS client. The only
+// Frames come from the system picker in the native mobile client. The only
 // outbound path is the room's existing WebRTC presentation track.
 function createDisplaySource() {
   let nextToken = 0;
@@ -75,6 +75,7 @@ function createDisplaySource() {
 }
 
 const nativeDisplay =
-  window.webkit?.messageHandlers?.corona && HTMLCanvasElement.prototype.captureStream
+  (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) &&
+  HTMLCanvasElement.prototype.captureStream
     ? createDisplaySource()
     : null;

@@ -19,7 +19,7 @@ async function exercise(engine, origin) {
     page.setDefaultTimeout(7500);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => {
+    await page.addInitScript((android) => {
       const stats = (window.displayTest = { last: 0, stops: 0, media: [], tracks: [] });
       const capture = HTMLCanvasElement.prototype.captureStream;
       HTMLCanvasElement.prototype.captureStream = function (...args) {
@@ -57,10 +57,12 @@ async function exercise(engine, origin) {
           queueMicrotask(() => window.complete(id, { data }));
         },
       };
-      Object.defineProperty(window, 'webkit', {
-        configurable: true,
-        value: { messageHandlers: { corona: handler } },
-      });
+      if (android) window.CoronaAndroid = { request: (raw) => handler.postMessage(raw) };
+      else
+        Object.defineProperty(window, 'webkit', {
+          configurable: true,
+          value: { messageHandlers: { corona: handler } },
+        });
       Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
         value: {
@@ -79,7 +81,7 @@ async function exercise(engine, origin) {
           },
         },
       });
-    });
+    }, engine === chromium);
     await page.goto(origin);
     await page.evaluate(() => window.ready('Screen test', 'listen', '', true));
     const display = page.locator('[data-rtc=display]');
@@ -162,7 +164,10 @@ async function exercise(engine, origin) {
     await page.click('[data-rtc=flip]');
     await page.waitForSelector('.rtc-mirror[data-local=true]');
     await page.click('[data-rtc=settings]');
-    assert.equal(await page.locator('[data-processing=echoCancellation]').count(), 0);
+    assert.equal(
+      await page.locator('[data-processing=echoCancellation]').count(),
+      engine === chromium ? 1 : 0
+    );
 
     await page.uncheck('.rtc-mirror-choice');
     await page.click('[data-rtc=dismiss]');

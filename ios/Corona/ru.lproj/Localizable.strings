@@ -450,6 +450,7 @@
 "Stop Corona" = "Остановить Corona";
 "Stop Wi-Fi sharing" = "Отключить Wi-Fi доступ";
 "Stop local network" = "Отключить локальную сеть";
+"Stop sharing" = "Завершить показ";
 "Stopped." = "Остановлено.";
 "Stopping…" = "Остановка…";
 "Streaming unavailable." = "Не удалось получать обновления в реальном времени.";
@@ -538,6 +539,7 @@
 "With video" = "С видео";
 "Write a message up to 8,000 characters." = "Введите сообщение длиной до 8 000 символов.";
 "You already belong to this space." = "Вы уже состоите в этой группе.";
+"You are sharing your screen" = "Вы показываете экран";
 "You do not have access to this item." = "Нет доступа к этому элементу.";
 "You have a new message." = "Новое сообщение.";
 "You left the space." = "Вы вышли из группы.";
