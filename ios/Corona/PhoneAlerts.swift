@@ -486,12 +486,14 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     let session = AVAudioSession.sharedInstance()
     player = try AVAudioPlayer(contentsOf: url)
     player.numberOfLoops = -1
+    player.volume = 0
     try session.setCategory(.ambient, mode: .default, options: [])
     try session.setActive(true)
     guard player.prepareToPlay(), player.play() else {
       try? session.setActive(false, options: .notifyOthersOnDeactivation)
       throw CocoaError(.fileReadUnknown)
     }
+    player.setVolume(1, fadeDuration: 0.09)
   }
 
   func stop() {

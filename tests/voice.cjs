@@ -94,6 +94,27 @@ async function checkDirection(sender, receiver, returnTone, outboundTone) {
       { timeout: 8500 }
     );
     await hear(sender, returnTone);
+    // Each side sees only the other person's audio on the large portrait.
+    await Promise.all(
+      [
+        [sender, false],
+        [receiver, true],
+      ].map(([side, localSpeaks]) =>
+        side.waitForFunction(
+          (expected) => {
+            const mic = document.querySelector('[data-rtc=mic]');
+            const remote = document.querySelector('.rtc-tile[data-local=false]');
+            return (
+              mic?.classList.contains('rtc-speaking') === expected &&
+              remote?.classList.contains('rtc-speaking') === !expected &&
+              !document.querySelector('.rtc-tile[data-local=true].rtc-speaking')
+            );
+          },
+          localSpeaks,
+          { timeout: 4500 }
+        )
+      )
+    );
   } finally {
     await sender.evaluate(() => {
       window.toneGain.gain.value = 0.08;

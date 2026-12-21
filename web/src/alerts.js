@@ -197,7 +197,11 @@ async function playChime() {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.connect(context.destination);
+    const level = context.createGain();
+    level.gain.setValueAtTime(0, context.currentTime);
+    level.gain.linearRampToValueAtTime(1, context.currentTime + 0.09);
+    source.connect(level);
+    level.connect(context.destination);
     source.start();
   } catch {
     if (!context || chime === context) silenceChime();

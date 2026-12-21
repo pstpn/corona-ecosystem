@@ -137,6 +137,10 @@ test('one continuous in-app ringtone stops on answer, including a late download'
   assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
   assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 4.1);
   // Both channels must wrap without a click or an abrupt loudness step.
+  assert.equal(wav.readUInt32LE(24), 48000);
+  let peak = 0;
+  for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+  assert(peak < 8192 && peak > 4000, 'ringtone has headroom on small speakers');
   const stride = wav.readUInt16LE(32);
   assert.equal(stride, 4);
   for (const start of [44, 46]) {
@@ -161,6 +165,21 @@ test('one continuous in-app ringtone stops on answer, including a late download'
     async decodeAudioData(bytes) {
       assert.equal(bytes, wav);
       return {};
+    }
+    currentTime = 0;
+    createGain() {
+      return {
+        connect() {},
+        gain: {
+          setValueAtTime(start) {
+            assert.equal(start, 0);
+          },
+          linearRampToValueAtTime(end, at) {
+            assert.equal(end, 1);
+            assert(at > 0 && at < 0.2);
+          },
+        },
+      };
     }
     createBufferSource() {
       return {

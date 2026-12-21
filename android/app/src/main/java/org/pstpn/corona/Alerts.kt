@@ -77,7 +77,17 @@ internal fun IncomingCall(hub: Hub, room: Obj) {
                     )
                     context.assets.openFd("dialogue.wav").use { sound.setDataSource(it) }
                     sound.isLooping = true
-                    sound.setOnPreparedListener { it.start() }
+                    sound.setOnPreparedListener { player ->
+                        val fade =
+                            android.media.VolumeShaper.Configuration.Builder()
+                                .setDuration(90L)
+                                .setCurve(floatArrayOf(0f, 1f), floatArrayOf(0f, 1f))
+                                .build()
+                        runCatching {
+                            player.createVolumeShaper(fade).apply(android.media.VolumeShaper.Operation.PLAY)
+                        }
+                        player.start()
+                    }
                     sound.prepareAsync()
                     sound
                 } catch (_: Exception) {

@@ -30,62 +30,65 @@ struct CoronaApp: App {
   @UIApplicationDelegateAdaptor(PhoneAlerts.self) private var alerts
   @StateObject private var hub = Hub()
   @Environment(\.scenePhase) private var phase
+  private var activityID: String { (phase == .active ? "1" : "0") + (hub.session?.token ?? "") }
+  private var showingError: Binding<Bool> {
+    Binding<Bool>(get: { hub.error != nil && hub.sheet == nil }, set: { visible in if !visible { hub.error = nil } })
+  }
+  // Recover a missed invitation even if the event stream is stalled.
+  @MainActor private func checkIncoming() async {
+    guard phase == .active, hub.session != nil else { return }
+    while !Task.isCancelled {
+      do { try await Task.sleep(for: .seconds(6)) } catch { return }
+      if hub.call == nil && alerts.ringing { await hub.getCalls() }
+    }
+  }
+  @ViewBuilder private var content: some View {
+    Group {
+      if hub.session == nil {
+        SignIn()
+      } else if !hub.online && hub.group == nil {
+        VStack(alignment: .leading, spacing: 18) {
+          Brand()
+          Spacer()
+          Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaPearl)
+          Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
+          Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
+          Text(
+            localCopy(
+              "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
+            )
+          ).foregroundStyle(Color.quiet)
+          Spacer()
+          Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
+        }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
+      } else if !hub.resolvedSpaces && hub.group == nil && hub.call == nil {
+        VStack(spacing: 20) {
+          Brand()
+          ProgressView(localCopy("Connecting…")).tint(Color.coronaPearl)
+          Text(hub.api.endpoint).font(.subheadline).foregroundStyle(Color.quiet)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.coal)
+      } else {
+        Products()
+      }
+    }
+  }
   var body: some Scene {
     WindowGroup {
-      Group {
-        if hub.session == nil {
-          SignIn()
-        } else if !hub.online && hub.group == nil {
-          VStack(alignment: .leading, spacing: 18) {
-            Brand()
-            Spacer()
-            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaPearl)
-            Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
-            Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
-            Text(
-              localCopy(
-                "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
-              )
-            ).foregroundStyle(Color.quiet)
-            Spacer()
-            Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
-          }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
-        } else if !hub.resolvedSpaces && hub.group == nil && hub.call == nil {
-          VStack(spacing: 20) {
-            Brand()
-            ProgressView(localCopy("Connecting…")).tint(Color.coronaPearl)
-            Text(hub.api.endpoint).font(.subheadline).foregroundStyle(Color.quiet)
-          }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.coal)
-        } else {
-          Products()
+      content
+        .environmentObject(hub)
+        .environmentObject(alerts)
+        .tint(.coronaPearl).preferredColorScheme(.dark)
+        .task(id: activityID) {
+          alerts.attach(hub)
+          if phase != .active { alerts.stopChime() }
+          if phase == .active { await hub.stream() }
         }
-      }
-      .environmentObject(hub)
-      .environmentObject(alerts)
-      .tint(.coronaPearl).preferredColorScheme(.dark)
-      .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
-        alerts.attach(hub)
-        if phase != .active { alerts.stopChime() }
-        if phase == .active { await hub.stream() }
-      }
-      .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
-        // A dropped event stream must not hide an entire incoming invitation.
-        guard phase == .active, hub.session != nil else { return }
-        while !Task.isCancelled {
-          do { try await Task.sleep(for: .seconds(6)) } catch { return }
-          if hub.call == nil && alerts.ringing { await hub.getCalls() }
+        .task(id: activityID) { await checkIncoming() }
+        .alert("Corona", isPresented: showingError) {
+          Button("OK") {}
+        } message: {
+          Text(hub.error ?? "")
         }
-      }
-      .alert(
-        "Corona",
-        isPresented: Binding(
-          get: { hub.error != nil && hub.sheet == nil },
-          set: { if !$0 { Task { @MainActor in hub.error = nil } } })
-      ) {
-        Button("OK") {}
-      } message: {
-        Text(hub.error ?? "")
-      }
     }
   }
 }

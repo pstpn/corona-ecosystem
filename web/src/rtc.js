@@ -147,8 +147,8 @@ function coronaCapturePlan(links, saving, presenting) {
   };
 }
 
-// Share the curve geometry between everyone in a call. A quiet tile doesn't
-// need a separate animation loop; voice volume drives its CSS envelope.
+// All avatars share the trigonometry table, but each remote track has its
+// own envelope. A silent participant keeps the last still frame.
 function voiceSilk(host) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const visible = new Set();
@@ -165,21 +165,35 @@ function voiceSilk(host) {
       Math.sin(3 * a),
     ];
   });
-  const image = document.createElement('canvas');
-  image.width = image.height = 492;
-  const ctx = image.getContext('2d');
+  const states = new WeakMap();
+  const byTile = new WeakMap();
   let frame = 0,
     last = -Infinity,
     collapsed = false;
   function paint(time) {
     frame = 0;
-    if (!ctx || collapsed || document.hidden || !visible.size || !host.isConnected) return;
+    if (collapsed || document.hidden || !visible.size || !host.isConnected) return;
     const still = reduced.matches;
-    if (still || time - last >= 32) {
-      last = time;
-      const t = still ? 0 : time / 1000;
-      // The silk curve is shared. Only the envelope responds to each voice.
-      const breath = still ? 0 : ((Math.sin(t * 5) + Math.cos(t * 9) + Math.sin(t * 2.7) + 3) / 6) ** 2;
+    let moving = false;
+    const dt = Math.min(0.06, (time - last) / 1000);
+    if (!still && dt < 0.032) {
+      frame = requestAnimationFrame(paint);
+      return;
+    }
+    last = time;
+    for (const canvas of visible) {
+      const state = states.get(canvas);
+      if (!state) continue;
+      if (!state.dirty && (still || state.level === 0)) continue;
+      const ctx = state.context;
+      if (!ctx) continue;
+      state.dirty = false;
+      const breath = still ? 0 : state.level;
+      if (breath > 0) {
+        moving = true;
+        state.phase += dt * (0.7 + breath * 1.6);
+      }
+      const t = state.phase;
       ctx.setTransform(1.5, 0, 0, 1.5, 246, 246);
       ctx.clearRect(-164, -164, 328, 328);
       ctx.strokeStyle = 'rgba(186,193,253,' + (0.13 + breath * 0.16) + ')';
@@ -202,17 +216,15 @@ function voiceSilk(host) {
         ctx.closePath();
         ctx.stroke();
       }
-      for (const canvas of visible) {
-        const copy = canvas.getContext('2d');
-        if (!copy) continue;
-        copy.globalCompositeOperation = 'copy';
-        copy.drawImage(image, 0, 0);
-      }
     }
-    if (!still) frame = requestAnimationFrame(paint);
+    if (moving) frame = requestAnimationFrame(paint);
   }
   function refresh() {
     cancelAnimationFrame(frame);
+    for (const canvas of visible) {
+      const state = states.get(canvas);
+      if (state) state.dirty = true;
+    }
     last = -Infinity;
     paint(performance.now());
   }
@@ -228,16 +240,31 @@ function voiceSilk(host) {
   return {
     add(avatar) {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = image.width;
+      canvas.width = canvas.height = 492;
+      states.set(canvas, { context: canvas.getContext('2d'), level: 0, phase: 0, dirty: true });
+      byTile.set(avatar.closest('.rtc-tile'), canvas);
       canvas.className = 'rtc-voice';
       canvas.setAttribute('aria-hidden', 'true');
       avatar.before(canvas);
       watcher.observe(canvas);
     },
+    level(view, value) {
+      const canvas = byTile.get(view);
+      const state = states.get(canvas);
+      if (!state || reduced.matches) return;
+      const level = value > 0.08 ? value : 0;
+      if (level === state.level) return;
+      state.level = level;
+      state.dirty = true;
+      if (!frame && visible.has(canvas) && !collapsed && !document.hidden)
+        frame = requestAnimationFrame(paint);
+    },
     remove(view) {
       const canvas = view.querySelector('.rtc-voice');
       if (canvas) {
         watcher.unobserve(canvas);
+        states.delete(canvas);
+        byTile.delete(view);
         visible.delete(canvas);
       }
     },
@@ -1140,7 +1167,15 @@ function coronaRoom(host, options) {
     return latestLevel;
   }
   const meters = new Map();
+  function setVoice(id, value) {
+    const target = id === session?.peer ? button('mic') : tiles.get(id);
+    if (!target) return;
+    target.style.setProperty('--level', value.toFixed(2));
+    target.classList.toggle('rtc-speaking', value > 0.08);
+    if (id !== session?.peer) silk.level(target, value);
+  }
   function dropMeter(id) {
+    setVoice(id, 0);
     const old = meters.get(id);
     if (!old) return;
     old.node.disconnect();
@@ -1161,12 +1196,21 @@ function coronaRoom(host, options) {
   function levels() {
     if (document.hidden || !host.getClientRects().length) return;
     const showing = !panel.hidden && selectedPane === 'audio' && live(audio);
-    if (showing && !meters.has(session.peer)) showLevel(senderLevel());
+    if (live(audio) && !meters.has(session.peer)) {
+      const rms = senderLevel();
+      if (showing) showLevel(rms);
+      setVoice(session.peer, coronaVoiceLevel(rms || 0));
+    }
     for (const [id, m] of meters) {
       const view = tiles.get(id);
       if (!view) continue;
       m.analyzer.getFloatTimeDomainData(m.buf);
-      const rms = analyzerContext.state === 'running' ? coronaVolume(m.buf) : 0;
+      const rms =
+        analyzerContext.state === 'running'
+          ? coronaVolume(m.buf)
+          : id === session.peer
+            ? senderLevel() || 0
+            : 0;
       if (showing && id === session.peer)
         showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
       const volume = view.classList.contains('rtc-muted') ? 0 : coronaVoiceLevel(rms, m.envelope);
@@ -1174,8 +1218,7 @@ function coronaRoom(host, options) {
       const levelText = volume.toFixed(2);
       if (m.last === levelText) continue;
       m.last = levelText;
-      view.style.setProperty('--level', levelText);
-      view.classList.toggle('rtc-speaking', volume > 0.08);
+      setVoice(id, volume);
     }
   }
   function updateLayout() {
@@ -1269,8 +1312,7 @@ function coronaRoom(host, options) {
       if (audio) meter(info.id, audio);
       else {
         dropMeter(info.id);
-        cameraView.style.setProperty('--level', 0);
-        cameraView.classList.remove('rtc-speaking');
+        setVoice(info.id, 0);
       }
     }
     connectTile(cameraView, local, local ? camera : peer?.remote, status.camera || legacy);

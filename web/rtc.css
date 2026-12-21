@@ -398,6 +398,30 @@
   max-width: 492px;
   opacity: 1;
 }
+.rtc .rtc-bottom button[data-rtc='mic'] {
+  position: relative;
+  isolation: isolate;
+}
+.rtc .rtc-bottom button[data-rtc='mic']::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 2px solid #99e2cc;
+  opacity: 0;
+}
+.rtc .rtc-bottom button[data-rtc='mic'][aria-pressed='true'].rtc-speaking::before {
+  opacity: calc(0.54 + 0.46 * var(--level, 0));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc .rtc-bottom button[data-rtc='mic']::before {
+    transform: scale(calc(0.94 + var(--level, 0) * 0.13));
+    transition:
+      transform 0.1s ease-out,
+      opacity 0.12s;
+  }
+}
 .rtc-speaking .rtc-label:before {
   content: '';
   width: 7px;
