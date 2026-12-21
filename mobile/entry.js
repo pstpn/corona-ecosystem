@@ -27,8 +27,12 @@ function bridge(body) {
     }
   });
 }
-let requested = false;
-function ready(name, mode = '', invite = '', canShare = false) {
+let requested = false,
+  roomTitle = '',
+  serverOrigin = '';
+function ready(name, mode = '', invite = '', canShare = false, origin = '') {
+  roomTitle = name;
+  serverOrigin = origin;
   if (instance) {
     const display = document.querySelector('[data-rtc="display"]');
     if (display) display.hidden = !canShare;
@@ -50,10 +54,18 @@ function ready(name, mode = '', invite = '', canShare = false) {
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
     screenSource: nativeDisplay,
-    audioDevices: (selected, gain) => bridge({ action: 'audioDevices', selected, gain }),
+    title: () => roomTitle,
+    origin: () => serverOrigin,
+    copy: (link) => bridge({ action: 'copyLink', link }),
+    androidPip: window.CoronaAndroid ? () => bridge({ action: 'picture' }) : null,
+    audioDevices: (selected, gain, output) => bridge({ action: 'audioDevices', selected, gain, output }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });
 }
+window.pictureMode = (active) => {
+  document.querySelector('.rtc')?.classList.toggle('rtc-system-pip', active);
+  if (!active) instance?.endPip();
+};
 window.endCall = () => instance?.leave();
 window.resumeCall = () => {
   instance?.collapse(false);

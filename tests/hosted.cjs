@@ -215,7 +215,13 @@ async function conference([a, b, c]) {
   await b.click('.live-row');
   await b.waitForSelector('[data-rtc=leave]:visible');
   await b.click('[data-rtc=camera]');
-  for (const p of [a, b]) await p.click('[data-rtc=display]');
+  for (const p of [a, b]) {
+    if (!(await p.locator('[data-rtc=display]').isVisible())) {
+      await p.click('[data-rtc=settings]');
+      await p.click('[data-pane=more]');
+    }
+    await p.click('[data-rtc=display]');
+  }
   await c.click('[data-action=listen]');
   await c.waitForFunction(
     async () => {

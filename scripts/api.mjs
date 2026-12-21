@@ -229,7 +229,7 @@ const peer = schema(
   obj({
     id: str,
     name: str,
-    user: id,
+    user: int,
     mic: bool,
     camera: bool,
     screen: bool,
@@ -899,6 +899,10 @@ const signal = obj(
       'hand',
       'decline',
       'dismiss',
+      'link',
+      'admit',
+      'revoke',
+      'transfer',
       'route'
     ),
     invite: str,
@@ -907,6 +911,9 @@ const signal = obj(
     switchRoute: bool,
     preferRelay: bool,
     device: text(80),
+    platform: str,
+    minutes: int,
+    approval: bool,
     peer: str,
     key: str,
     to: str,
@@ -923,6 +930,7 @@ const signal = obj(
 );
 const callReply = {
   oneOf: [
+    obj({ ticket: str, room: id, host: type('object') }),
     ok,
     obj({ members: array(obj({ id, name: str, handle: str, joined: time })) }),
     obj({
@@ -946,6 +954,31 @@ const callReply = {
     }),
   ],
 };
+post(
+  '/call-guest',
+  'callGuest',
+  'Join a single call as a guest',
+  'Гостевой вход в один звонок',
+  'Use the link ticket and a private random claim. Knock with a name, then join after admission. The claim is bound to this call only.',
+  'Передайте ticket из ссылки и случайный claim. Сначала отправьте knock с именем, после допуска — join. Доступ ограничен звонком.',
+  'guest_call.go',
+  type('object'),
+  body(
+    obj(
+      {
+        ...signal.properties,
+        action: opts('knock', 'join', 'poll', 'signal', 'media', 'hand', 'leave', 'keepalive'),
+        room: id,
+        name: str,
+        claim: str,
+        ticket: str,
+      },
+      ['action', 'room', 'ticket', 'claim']
+    ),
+    undefined,
+    { security: publicAccess, errors: [403, 409, 410, 429] }
+  )
+);
 post(
   room + '/call',
   'call',

@@ -28,6 +28,7 @@ type mediaState struct {
 type participant struct {
 	ID           string `json:"id"`
 	User         int64  `json:"user"`
+	Platform     string `json:"platform,omitempty"`
 	Name         string `json:"name"`
 	SplitVideo   bool   `json:"splitVideo"`
 	ScreenDetail bool   `json:"screenDetail"`
@@ -58,6 +59,8 @@ type conversation struct {
 	peers                       map[string]*phone
 	changed                     chan struct{}
 	rings                       map[int64]callRing
+	organizer                   string
+	link                        *guestLink
 }
 
 type callDirectory struct {
@@ -79,6 +82,11 @@ type callInput struct {
 	SwitchRoute                   bool   `json:"switchRoute"`
 	PreferRelay                   bool   `json:"preferRelay"`
 	directTarget                  int64
+	guest                         bool
+	Room                          int64
+	Name, Ticket, Claim, Platform string
+	Approval                      bool
+	Minutes                       int
 	mediaState
 }
 
@@ -159,6 +167,7 @@ func (v *conversation) roster() []participant {
 }
 
 func (s *server) callChange(v *conversation, uid int64) {
+	s.cleanGuest(v, time.Now())
 	s.expireRings(v, time.Now())
 	v.notify()
 	if len(v.peers) == 0 {
@@ -195,7 +204,7 @@ func (s *server) collectRoom(v *conversation, now time.Time, space, user int64, 
 			changed = true
 		}
 	}
-	if changed {
+	if s.cleanGuest(v, now) || changed {
 		s.callChange(v, 0)
 	}
 	s.expireRings(v, now)
@@ -318,6 +327,17 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		s.collectRoom(current, now, 0, 0, "")
 	}
 	v := d.rooms[rid]
+	if in.guest {
+		if v == nil {
+			return nil, fail(410, "Call ended.")
+		}
+		reply, err := v.authorizeGuest(in)
+		if err != nil || reply != nil {
+			return reply, err
+		}
+		c.sid, c.uid = v.space, -1
+		session, name = v.link.claim, v.link.name
+	}
 	if v != nil && v.space != c.sid {
 		return nil, forbidden()
 	}
@@ -361,7 +381,17 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			},
 			key: secret(24), device: in.Device, session: session, last: now,
 		}
+		switch in.Platform {
+		case "Mac", "Windows", "Android", "iPhone", "Browser":
+			p.Platform = in.Platform
+		}
 		v.peers[p.ID] = p
+		if fresh {
+			v.organizer = p.ID
+		}
+		if in.guest {
+			v.link.peer = p.ID
+		}
 		s.finishRing(v, c.uid, false)
 		if fresh && in.directTarget != 0 {
 			s.startRing(v, p, in.directTarget, now)
@@ -378,6 +408,19 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	}
 	p.last = now
 	switch in.Action {
+	case "link", "admit", "revoke":
+		return s.manageLink(v, p, in, now)
+	case "transfer":
+		old := v.peers[in.To]
+		if old == nil || old.User != p.User || old == p || !p.Mic || in.Version != v.version {
+			return nil, fail(409, "Cannot move this call.")
+		}
+		if v.organizer == old.ID {
+			v.organizer = p.ID
+		}
+		s.activeRelay().revoke(old.ID)
+		delete(v.peers, old.ID)
+		s.callChange(v, p.User)
 	case "keepalive":
 		// Native clients can renew the lease while a WebView timer is suspended.
 		// Never acknowledge or consume WebRTC signals on this path.
@@ -462,7 +505,11 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 				return nil, c.r.Context().Err()
 			}
 		}
-		return obj{"version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}, nil
+		s.collectRoom(v, time.Now(), 0, 0, "")
+		if v.peers[p.ID] != p {
+			return nil, fail(410, "Call ended.")
+		}
+		return obj{"host": v.hostState(p), "version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}, nil
 	default:
 		return nil, invalid("Unknown call operation.")
 	}
@@ -484,8 +531,18 @@ func (s *server) hasRelay() bool {
 
 func (s *server) joinData(v *conversation, p *phone) obj {
 	ice := s.iceFor(p.User)
+	if p.User < 0 && os.Getenv("CORONA_TURN_SECRET") == "" {
+		// Never expose the server's long-lived TURN login to a guest.
+		safe := ice[:0]
+		for _, opt := range ice {
+			if !opt.hasTURN() && opt.Credential == "" {
+				safe = append(safe, opt)
+			}
+		}
+		ice = safe
+	}
 	if relay := s.activeRelay(); relay != nil {
 		ice = append(ice, relay.permit(v.id, p.ID))
 	}
-	return obj{"keepalive": true, "ringEnabled": true, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
+	return obj{"host": v.hostState(p), "keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
 }

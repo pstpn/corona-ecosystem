@@ -205,6 +205,8 @@ function displayCalls() {
 function openCall(id, mode, invite = '') {
   if (liveWindow) {
     liveWindow.showModal();
+    liveRoom.collapse(false);
+    liveRoom.resume();
     $('#return-call')?.remove();
     return;
   }
@@ -226,6 +228,7 @@ function openCall(id, mode, invite = '') {
   document.body.append(liveWindow);
   liveWindow.showModal();
   const minimize = () => {
+    liveRoom.collapse(true);
     liveWindow.close();
     document.dispatchEvent(new Event('corona-resume'));
     const back = document.createElement('button');

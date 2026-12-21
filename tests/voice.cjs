@@ -75,10 +75,11 @@ async function hear(page, frequency) {
 }
 
 async function checkDirection(sender, receiver, returnTone, outboundTone) {
-  // Silence one oscillator without changing the track or its signaling.
+  // Silence one source and disable its track without renegotiating.
   // Verify a sustained gap at the opposite end while return audio continues.
   await sender.evaluate(() => {
     window.toneGain.gain.value = 0;
+    window.toneTrack.enabled = false;
   });
   try {
     await receiver.waitForFunction(
@@ -96,6 +97,7 @@ async function checkDirection(sender, receiver, returnTone, outboundTone) {
   } finally {
     await sender.evaluate(() => {
       window.toneGain.gain.value = 0.08;
+      window.toneTrack.enabled = true;
     });
   }
   await hear(receiver, outboundTone);
@@ -138,6 +140,7 @@ async function pair(engine, origin) {
               sink = ctx.createMediaStreamDestination();
             source.frequency.value = freq;
             window.toneGain = gain;
+            window.toneTrack = sink.stream.getAudioTracks()[0];
             gain.gain.value = 0.08;
             source.connect(gain).connect(sink);
             source.start();

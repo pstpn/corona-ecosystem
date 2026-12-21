@@ -106,23 +106,27 @@ async function run() {
   assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
   assert.equal(await button(b, 'mic').getAttribute('aria-pressed'), 'true');
   await button(b, 'settings').click();
-  await b.waitForSelector('.rtc-inputs select:visible');
+  await b.waitForSelector('.rtc-device:visible');
   await b.waitForFunction(
     () => Number(document.querySelector('.rtc-meter').getAttribute('aria-valuenow')) > 0
   );
   await b.waitForSelector('.rtc-path:visible');
   assert.equal(await b.locator('.rtc-path').textContent(), 'Напрямую');
   await photo(b, 'mic-phone');
-  await b.keyboard.press('ArrowRight');
-  assert.equal(await b.locator('[role=tab][aria-selected=true]').getAttribute('data-pane'), 'video');
+  assert(await b.locator('[data-rtc=saver]').isVisible());
+  assert.equal(await b.locator('.rtc-device:visible').count(), 2);
   assert.equal(await b.locator('.rtc-mirror').count(), 0);
   await b.check('.rtc-mirror-choice');
   assert.equal(await b.locator('.rtc-mirror').count(), 1);
   assert.equal(await a.locator('.rtc-mirror').count(), 0);
   await b.uncheck('.rtc-mirror-choice');
-  await b.focus('[data-pane=video]');
+  await b.click('[data-pane=more]');
+  await b.click('[data-pane=video]');
+  await b.waitForSelector('[data-devices=video] .rtc-device');
+  await b.click('[data-pane=audio]');
   assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
-  await b.keyboard.press('ArrowRight');
+  await b.click('[data-pane=more]');
+  await b.click('[data-pane=network]');
   await b.waitForSelector('.rtc-links li span');
   assert.equal(await b.locator('.rtc-metrics').isVisible(), false);
   await b.click('.rtc-network-more summary');

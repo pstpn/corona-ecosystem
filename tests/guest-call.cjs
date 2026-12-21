@@ -1,0 +1,120 @@
+// Isolated browser contexts. Only the two member devices share a session.
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const assert = require('node:assert/strict');
+
+async function run() {
+  const server = spawn(process.env.CORONA_BINARY || 'build/corona', ['-demo', '-listen', '127.0.0.1:0'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let browser;
+  try {
+    const [line] = await once(server.stdout, 'data');
+    const host = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    browser = await chromium.launch({
+      channel: process.env.CHROME_CHANNEL || undefined,
+      args: [
+        '--disable-webgl',
+        '--mute-audio',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+      ],
+    });
+    const page = async (width, storageState) => {
+      const p = await browser.newPage({
+        viewport: { width, height: 820 },
+        storageState,
+        serviceWorkers: 'block',
+        reducedMotion: 'reduce',
+      });
+      p.setDefaultTimeout(14000);
+      p.on('pageerror', (e) => console.error(e.message));
+      return p;
+    };
+    const phone = await page(393);
+    assert.equal((await phone.request.post(host + '/api/v1/demo', { data: {} })).status(), 200);
+    const mac = await page(1200, await phone.context().storageState());
+    await phone.goto(host + '/calls?space=1');
+    await phone.click('[data-action=audio]');
+    await phone.click('[data-rtc=invite]');
+    const box = phone.locator('.rtc-guests');
+    await box.getByText('Guest link').click();
+    await box.getByText('Create link').click();
+    const url = await box.locator('[readonly]').inputValue();
+    const guest = await page(390);
+    await guest.goto(url);
+    assert.equal(await guest.evaluate(() => location.hash), '');
+    await guest.fill('input', 'Rain');
+    await guest.click('[type=submit]');
+    await guest.getByText('Waiting for the host').waitFor();
+    assert.equal(await guest.locator('.rtc-stage').count(), 0);
+    await box.getByText('Admit').click();
+    await guest.waitForSelector('.rtc-state.is-online');
+    assert.equal((await guest.request.get(host + '/api/v1/me')).status(), 401);
+    assert.equal(await guest.locator('[data-rtc=invite]:visible').count(), 0);
+    await phone.click('[data-meeting=done]');
+    await phone.click('[data-rtc=camera]');
+    await guest.waitForSelector('[data-local=false].rtc-visible video');
+    if (await guest.evaluate(() => document.pictureInPictureEnabled)) {
+      const pip = guest.locator('.rtc-visible .rtc-pip');
+      await pip.click();
+      await guest.waitForFunction(() => !!document.pictureInPictureElement);
+      await pip.click();
+      await guest.waitForFunction(() => !document.pictureInPictureElement);
+      console.log('Entered and exited camera Picture in Picture');
+    }
+    const small = await phone.locator('[data-local=true].rtc-visible').boundingBox();
+    const big = await phone.locator('[data-local=false]').boundingBox();
+    assert(small.width < big.width / 3 && small.x > big.x + big.width / 2);
+    await phone.click('[data-rtc=settings]');
+
+    await phone.click('[data-rtc=saver]');
+    assert.equal(
+      await phone.locator('[data-rtc=saver]').evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgba(0, 0, 0, 0)'
+    );
+    await phone.click('[data-rtc=dismiss]');
+    await mac.goto(host + '/calls?space=1');
+    await mac.click('.live-row');
+    await mac.waitForSelector('.rtc-stage[data-total="3"]');
+    await phone.waitForSelector('.rtc-stage[data-total="3"]');
+    const widths = await phone
+      .locator('.rtc-faces .rtc-tile')
+      .evaluateAll((nodes) => nodes.map((el) => el.offsetWidth));
+    assert.equal(widths.length, 3);
+    assert(Math.max(...widths) - Math.min(...widths) < 2);
+    await mac.waitForFunction(() =>
+      document.querySelector('.rtc-state').textContent.includes('Connected · 3')
+    );
+    const move = mac.getByText('Move call here');
+    await mac.click('[data-rtc=mic]');
+    await move.click();
+    await mac.locator('.rtc-notice').getByText('Turn on microphone').waitFor();
+    assert(await phone.locator('[data-rtc=leave]').isVisible());
+    await mac.click('[data-rtc=mic]');
+    await mac.waitForFunction(
+      () => document.querySelector('[data-rtc=mic]').getAttribute('aria-pressed') === 'true'
+    );
+    await guest.waitForSelector('[data-local=false]:not(.rtc-muted)');
+    for (let n = 0; n < 12 && (await move.isVisible()); n++) {
+      await move.click();
+      await mac.waitForTimeout(300);
+    }
+    await phone.waitForSelector('.rtc-stage', { state: 'detached' });
+    await mac.waitForSelector('.rtc-stage[data-total="2"]');
+    await mac.click('[data-rtc=invite]');
+    await mac.getByText('Revoke link').click();
+    await guest.waitForSelector('.rtc-stage', { state: 'detached' });
+    await mac.waitForSelector('.rtc-stage[data-total="1"]');
+    await mac.click('[data-rtc=leave]');
+    console.log('Guest approval, portrait layout, mute guard, handoff and live revocation passed');
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+}
+run().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

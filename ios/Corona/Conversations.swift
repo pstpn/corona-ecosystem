@@ -182,6 +182,7 @@ struct RoomPage: UIViewRepresentable {
   func makeUIView(context: Context) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.allowsInlineMediaPlayback = true
+    config.allowsPictureInPictureMediaPlayback = true
     config.mediaTypesRequiringUserActionForPlayback = []
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(context.coordinator, name: "corona")
@@ -240,9 +241,10 @@ struct RoomPage: UIViewRepresentable {
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
       view.callAsyncJavaScript(
-        "ready(title, mode, invite, canShare)",
+        "ready(title, mode, invite, canShare, origin)",
         arguments: [
-          "title": route.name, "mode": route.mode, "invite": route.invite ?? "", "canShare": DisplaySupport.available,
+          "origin": route.transport.nearby ? "" : route.transport.origin, "title": route.name, "mode": route.mode,
+          "invite": route.invite ?? "", "canShare": DisplaySupport.available,
         ],
         in: nil, in: .page, completionHandler: nil
       )
@@ -271,6 +273,7 @@ struct RoomPage: UIViewRepresentable {
       }
       Task { @MainActor [weak self] in
         for kind in kinds {
+          if AVCaptureDevice.authorizationStatus(for: kind) == .authorized { continue }
           guard self?.ended == false, await AVCaptureDevice.requestAccess(for: kind) else {
             decisionHandler(.deny)
             return
@@ -285,7 +288,7 @@ struct RoomPage: UIViewRepresentable {
     private var renewal: Task<Void, Never>?
     private var lastPoll = ContinuousClock.now
     private var hasAudioSession = false
-    private var prefersSpeaker = false
+
     private var nativeHeartbeat = false
 
     func bind(_ webView: WKWebView) {
@@ -323,23 +326,22 @@ struct RoomPage: UIViewRepresentable {
       guard !ended, leave != nil else { return }
       roomView?.evaluateJavaScript("window.resumeCall?.()")
     }
-    private func devices(_ selection: String?, gain: Float?) throws -> [String: Any] {
+    private func devices(_ selection: String?, output: String?, gain: Float?) throws -> [String: Any] {
       guard leave != nil else { return [:] }
       let session = AVAudioSession.sharedInstance()
       let inputs = session.availableInputs ?? []
       if let selection {
-        if selection == "speaker" {
-          try session.overrideOutputAudioPort(.speaker)
-          prefersSpeaker = true
-        } else {
-          let input = inputs.first(where: { $0.uid == selection })
-          guard selection.isEmpty || input != nil else {
-            throw AppIssue(localCopy("Device unavailable. Choose another way to join."))
-          }
-          try session.overrideOutputAudioPort(.none)
-          try session.setPreferredInput(input)
-          prefersSpeaker = false
+        let input = inputs.first(where: { $0.uid == selection })
+        guard selection.isEmpty || input != nil else {
+          throw AppIssue(localCopy("Device unavailable. Choose another way to join."))
         }
+        if input?.portType != .builtInMic && session.currentRoute.outputs.first?.portType == .builtInSpeaker {
+          try session.overrideOutputAudioPort(.none)
+        }
+        try session.setPreferredInput(input)
+      }
+      if let output {
+        try session.overrideOutputAudioPort(output == "speaker" ? .speaker : .none)
       }
       if let gain {
         guard session.isInputGainSettable, (0...1).contains(gain) else {
@@ -348,11 +350,24 @@ struct RoomPage: UIViewRepresentable {
         try session.setInputGain(gain)
       }
       var list = [["deviceId": "", "label": localCopy("System default")]]
-      for input in inputs { list.append(["deviceId": input.uid, "label": input.portName]) }
-      list.append(["deviceId": "speaker", "label": localCopy("Speaker")])
-      let speaker = session.currentRoute.outputs.contains(where: { $0.portType == .builtInSpeaker })
-      let active = (prefersSpeaker && speaker) ? "speaker" : session.preferredInput?.uid ?? ""
-      var response: [String: Any] = ["devices": list, "selected": active]
+      for input in inputs {
+        list.append([
+          "deviceId": input.uid, "label": input.portType == .builtInMic ? localCopy("Built-in") : input.portName,
+        ])
+      }
+      let current = session.currentRoute
+      let speaker = current.outputs.first?.portType == .builtInSpeaker
+      let outputs = [
+        [
+          "deviceId": "",
+          "label": speaker
+            ? localCopy("System default") : current.outputs.first?.portName ?? localCopy("System default"),
+        ], ["deviceId": "speaker", "label": localCopy("Speakerphone")],
+      ]
+      var response: [String: Any] = [
+        "devices": list, "selected": current.inputs.first?.uid ?? "", "outputs": outputs,
+        "output": speaker ? "speaker" : "",
+      ]
       if session.isInputGainSettable { response["gain"] = session.inputGain }
       return response
     }
@@ -448,10 +463,22 @@ struct RoomPage: UIViewRepresentable {
           completionHandler: nil)
         return
       }
+      if action == "copyLink", leave != nil, let link = body["link"] as? String,
+        link.hasPrefix(route.transport.origin + "/guest.html#")
+      {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": link]], options: [.localOnly: true])
+        view.callAsyncJavaScript(
+          "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        return
+      }
       if action == "audioDevices" {
         var response: [String: Any]
         do {
-          response = ["data": try devices(body["selected"] as? String, gain: (body["gain"] as? NSNumber)?.floatValue)]
+          response = [
+            "data": try devices(
+              body["selected"] as? String, output: body["output"] as? String,
+              gain: (body["gain"] as? NSNumber)?.floatValue)
+          ]
         } catch {
           response = ["error": error.localizedDescription]
         }
@@ -461,7 +488,12 @@ struct RoomPage: UIViewRepresentable {
         return
       }
       if action == "poll" { lastPoll = .now }
-      guard ["join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring"].contains(action) else {
+      guard
+        [
+          "join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring", "link", "admit", "revoke",
+          "transfer",
+        ].contains(action)
+      else {
         return
       }
       Task { [weak view] in

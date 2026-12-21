@@ -132,7 +132,146 @@ function meetingControls(host, room) {
       if (request === contactsGeneration) list.textContent = error.message;
     }
   }
-  function sync() {
+  const guestBox = find('.rtc-guests'),
+    transfer = find('.rtc-transfer');
+  let currentLink,
+    lastHost,
+    lastDevices,
+    creating = false;
+  function actionButton(label, run) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.textContent = label;
+    el.onclick = async () => {
+      el.disabled = true;
+      try {
+        await run();
+      } catch (error) {
+        tell(error.message);
+      } finally {
+        el.disabled = false;
+      }
+    };
+    return el;
+  }
+  function guestControls(state) {
+    const origin = room.origin();
+    const signature = JSON.stringify(state);
+    if (signature === lastHost) return;
+    lastHost = signature;
+    guestBox.hidden = !state || !/^https?:\/\//.test(origin);
+    guestBox.replaceChildren();
+    button('invite').classList.toggle('rtc-waiting', !!state?.waiting);
+    if (guestBox.hidden) {
+      currentLink = null;
+      return;
+    }
+    const title = document.createElement('b');
+    title.textContent = tr('Guest link');
+    guestBox.append(title);
+    if (!state.id) {
+      currentLink = null;
+      const durations = [15, 30, 60];
+      let minutes = durations[0];
+      const duration = actionButton(minutes + ' ' + tr('min'), () => {
+        minutes = durations[(durations.indexOf(minutes) + 1) % durations.length];
+        duration.textContent = minutes + ' ' + tr('min');
+      });
+      duration.className = 'rtc-duration';
+      duration.title = tr('Duration');
+      const approval = document.createElement('input');
+      approval.type = 'checkbox';
+      approval.checked = true;
+      const label = document.createElement('label');
+      label.className = 'rtc-row';
+      label.append(tr('Ask me before joining'), approval);
+      const create = actionButton(tr('Create link'), async () => {
+        creating = true;
+        try {
+          const reply = await send('link', { minutes, approval: approval.checked });
+          if (!room.active()) return;
+          currentLink = origin + '/guest.html#' + reply.room + '.' + reply.ticket;
+          lastHost = undefined;
+          guestControls(reply.host);
+        } finally {
+          creating = false;
+        }
+      });
+      const open = actionButton(tr('Guest link'), () => {
+        guestBox.replaceChildren(title, duration, label, create);
+        duration.focus({ preventScroll: true });
+      });
+      guestBox.replaceChildren(open);
+      return;
+    }
+    const note = document.createElement('span');
+    note.textContent =
+      (state.name ? state.name + ' · ' : '') +
+      tr('Until') +
+      ' ' +
+      new Date(state.expires).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+    guestBox.append(note);
+    if (state.waiting) {
+      if (!creating) tell(tr('Guest waiting') + ' · ' + state.name);
+      guestBox.append(
+        actionButton(tr('Admit'), async () => {
+          await send('admit', { to: state.id });
+        })
+      );
+    } else if (!state.name && currentLink) {
+      const input = document.createElement('input');
+      input.readOnly = true;
+      input.value = currentLink;
+      input.setAttribute('aria-label', tr('Guest link'));
+      input.onclick = () => input.select();
+      guestBox.append(
+        input,
+        actionButton(tr('Copy link'), async () => {
+          try {
+            if (room.copy) await room.copy(input.value);
+            else await navigator.clipboard.writeText(input.value);
+            tell(tr('Copied'));
+          } catch {
+            input.focus();
+            input.select();
+          }
+        })
+      );
+    }
+    guestBox.append(
+      actionButton(tr('Revoke link'), async () => {
+        await send('revoke', { to: state.id });
+      })
+    );
+  }
+  function otherDevices(peer) {
+    const devices = room.roster().filter((p) => p.id !== peer && p.user > 0 && p.user === room.local()?.user);
+    const signature = devices.map((p) => p.id).join(',');
+    if (signature === lastDevices) return;
+    lastDevices = signature;
+    transfer.replaceChildren();
+    transfer.hidden = !devices.length;
+    for (const [index, other] of devices.entries()) {
+      const label =
+        tr('Move call here') +
+        (devices.length > 1 ? ' · ' + (other.platform || tr('Device')) + ' ' + (index + 1) : '');
+      transfer.append(
+        actionButton(label, async () => {
+          await room.move(other.id);
+          tell(tr('Call moved'));
+        })
+      );
+    }
+    if (devices.length)
+      transfer.append(
+        actionButton(tr('Keep both'), () => {
+          transfer.hidden = true;
+        })
+      );
+  }
+  function sync(state, peer) {
+    guestControls(state);
+    otherDevices(peer);
     const raised = !!room.local()?.raised;
     const label = raised ? tr('Lower hand') : tr('Raise hand');
     button('hand').setAttribute('aria-pressed', String(raised));

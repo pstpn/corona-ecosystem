@@ -3066,6 +3066,168 @@
         "x-interactive": true
       }
     },
+    "/call-guest": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "operationId": "callGuest",
+        "summary": "Join a single call as a guest",
+        "description": "Use the link ticket and a private random claim. Knock with a name, then join after admission. The claim is bound to this call only.",
+        "x-ru": {
+          "summary": "Гостевой вход в один звонок",
+          "description": "Передайте ticket из ссылки и случайный claim. Сначала отправьте knock с именем, после допуска — join. Доступ ограничен звонком."
+        },
+        "x-source": "guest_call.go",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "knock",
+                      "join",
+                      "poll",
+                      "signal",
+                      "media",
+                      "hand",
+                      "leave",
+                      "keepalive"
+                    ]
+                  },
+                  "invite": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "raised": {
+                    "type": "boolean"
+                  },
+                  "switchRoute": {
+                    "type": "boolean"
+                  },
+                  "preferRelay": {
+                    "type": "boolean"
+                  },
+                  "device": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "platform": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "approval": {
+                    "type": "boolean"
+                  },
+                  "peer": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object"
+                  },
+                  "after": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "mic": {
+                    "type": "boolean"
+                  },
+                  "camera": {
+                    "type": "boolean"
+                  },
+                  "screen": {
+                    "type": "boolean"
+                  },
+                  "splitVideo": {
+                    "type": "boolean"
+                  },
+                  "screenDetail": {
+                    "type": "boolean"
+                  },
+                  "room": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "claim": {
+                    "type": "string"
+                  },
+                  "ticket": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "room",
+                  "ticket",
+                  "claim"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/spaces/{space}/rooms/{room}/call": {
       "post": {
         "tags": [
@@ -3110,6 +3272,27 @@
               "application/json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ticket": {
+                          "type": "string"
+                        },
+                        "room": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "host": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "ticket",
+                        "room",
+                        "host"
+                      ]
+                    },
                     {
                       "$ref": "#/components/schemas/Success"
                     },
@@ -3312,6 +3495,10 @@
                       "hand",
                       "decline",
                       "dismiss",
+                      "link",
+                      "admit",
+                      "revoke",
+                      "transfer",
                       "route"
                     ]
                   },
@@ -3336,6 +3523,16 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "platform": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "approval": {
+                    "type": "boolean"
                   },
                   "peer": {
                     "type": "string"
@@ -5330,8 +5527,7 @@
           },
           "user": {
             "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "format": "int64"
           },
           "mic": {
             "type": "boolean"

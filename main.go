@@ -113,6 +113,7 @@ func (s *server) routes() http.Handler {
 	route("POST", "/preview", false, s.preview)
 	route("GET", "/watch", true, s.watch)
 	route("GET", "/calls", true, s.liveCalls)
+	route("POST", "/call-guest", false, s.guestCall)
 	route("GET", "/notifications", true, s.notificationOptions)
 	route("POST", "/notifications", true, s.registerNotifications)
 	route("DELETE", "/notifications", true, s.removeNotifications)

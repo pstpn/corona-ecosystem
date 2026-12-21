@@ -155,12 +155,15 @@ final class CoronaUITests: XCTestCase {
     func control(_ title: String) -> XCUIElement {
       app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
     }
-    XCTAssertTrue(control("Звук").waitForExistence(timeout: 6))
-    XCTAssertTrue(app.staticTexts["Микрофон выключен"].waitForExistence(timeout: 5))
+    XCTAssertTrue(control("Настройки").waitForExistence(timeout: 6))
+    XCTAssertTrue(control("Зеркало").waitForExistence(timeout: 5))
     XCTAssertFalse(control("Подавление эха").exists)
     capture("Audio-ru")
-    control("Камера").tap()
-    XCTAssertTrue(control("Экономия трафика").waitForExistence(timeout: 4))
+    let quality = control("Качество")
+    XCTAssertTrue(quality.waitForExistence(timeout: 4))
+    quality.tap()
+    capture("Quality-ru")
+    control("Ещё").tap()
     control("Связь").tap()
     XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
     control("Закрыть").tap()

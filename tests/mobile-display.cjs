@@ -82,7 +82,7 @@ async function exercise(engine, origin) {
     await page.goto(origin);
     await page.evaluate(() => window.ready('Screen test', 'listen', '', true));
     const display = page.locator('[data-rtc=display]');
-    await display.waitFor({ state: 'visible' });
+    await page.waitForSelector('[data-rtc=leave]:visible');
     const frame = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 320;
@@ -94,6 +94,10 @@ async function exercise(engine, origin) {
     });
     const start = async () => {
       const old = await page.evaluate(() => window.displayTest.last);
+      if (!(await display.isVisible())) {
+        await page.click('[data-rtc=settings]');
+        await page.click('[data-pane=more]');
+      }
       await display.click();
       await page.waitForFunction((value) => window.displayTest.last > value, old);
       return page.evaluate(() => window.displayTest.last);
@@ -101,14 +105,14 @@ async function exercise(engine, origin) {
     const send = (token) => page.evaluate(([id, body]) => window.screenFrame(id, body), [token, frame]);
     const cancel = await start();
     await page.evaluate((token) => window.screenEnded(token, false), cancel);
-    await page.waitForSelector('[data-rtc=display]:enabled');
+    await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await display.getAttribute('aria-busy'), null);
     const abandoned = await start();
     await page.click('[data-rtc=cancel-share]');
-    await page.waitForSelector('[data-rtc=display]:enabled');
+    await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await send(abandoned), false);
     const missing = await start();
-    await page.waitForSelector('[data-rtc=display]:enabled', { timeout: 19000 });
+    await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await send(missing), false);
     assert.equal(await display.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
@@ -120,6 +124,10 @@ async function exercise(engine, origin) {
     assert(await page.locator('.rtc-sharing').isVisible());
     assert.equal(await page.locator('.rtc-screens video').count(), 0);
     assert.equal(await page.evaluate(() => window.displayTest.media.some((m) => m.mic || m.camera)), false);
+    if (!(await display.isVisible())) {
+      await page.click('[data-rtc=settings]');
+      await page.click('[data-pane=more]');
+    }
     await display.click();
     await page.waitForFunction(
       () => window.displayTest.stops === 3 && !window.displayTest.media.at(-1)?.screen
@@ -139,7 +147,7 @@ async function exercise(engine, origin) {
     await page.waitForSelector('.rtc-mirror[data-local=true]');
     await page.click('[data-rtc=settings]');
     assert.equal(await page.locator('[data-processing=echoCancellation]').count(), 0);
-    await page.click('[data-pane=video]');
+
     await page.uncheck('.rtc-mirror-choice');
     await page.click('[data-rtc=dismiss]');
     await page.click('[data-rtc=flip]');

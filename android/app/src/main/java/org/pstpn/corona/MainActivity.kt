@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.*
 import androidx.activity.compose.*
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +15,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
@@ -108,6 +112,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             hub.callTarget?.let { route ->
+                                val folded by
+                                    animateFloatAsState(
+                                        targetValue = if (hub.minimized) 1f else 0f,
+                                        animationSpec =
+                                            tween(
+                                                390,
+                                                easing = CubicBezierEasing(.16f, .88f, .25f, 1f),
+                                            ),
+                                        label = "Call",
+                                    )
                                 Box(
                                     Modifier.fillMaxSize()
                                         .then(
@@ -118,10 +132,17 @@ class MainActivity : ComponentActivity() {
                                             val content = measurable.measure(constraints)
                                             layout(content.width, content.height) {
                                                 content.place(
-                                                    if (hub.minimized) content.width else 0,
+                                                    if (hub.minimized && folded >= 1f) content.width
+                                                    else 0,
                                                     0,
                                                 )
                                             }
+                                        }
+                                        .graphicsLayer {
+                                            alpha = 1f - folded
+                                            scaleX = 1f - .07f * folded
+                                            scaleY = scaleX
+                                            translationY = -42.dp.toPx() * folded
                                         }
                                 ) {
                                     CallSurface(hub, route)

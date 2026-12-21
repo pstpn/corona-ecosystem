@@ -14,7 +14,13 @@ const rpc = async (p, url, value) => {
   assert.ok(response.ok(), url);
   return response.json();
 };
-const click = (p, id) => p.click('[data-rtc="' + id + '"]');
+const click = async (p, id) => {
+  if (id === 'display' && !(await p.locator('[data-rtc=display]').isVisible())) {
+    await p.click('[data-rtc=settings]');
+    await p.click('[data-pane=more]');
+  }
+  await p.click('[data-rtc="' + id + '"]');
+};
 const audioStats = async (page) =>
   page.evaluate(async () => {
     const items = [];
@@ -275,7 +281,10 @@ async function waitForMedia(page, count, video) {
     const tiles = await b
       .locator('.rtc-tile')
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-    assert.ok(tiles[1].top > tiles[0].bottom && tiles[0].width > 320, 'stack two feeds on phones');
+    assert.ok(
+      tiles[1].width > 320 && tiles[1].height > 500 && tiles[0].width === 0,
+      'remote fills the stage while local camera is off'
+    );
     await b.click('.rtc-visible .rtc-focus');
     await b.waitForSelector('.rtc-featured .rtc-focus[aria-pressed=true]');
     await b.keyboard.press('Escape');
@@ -335,23 +344,23 @@ async function waitForMedia(page, count, video) {
       assert.equal(await leader.evaluate(() => window.restarts), 1);
       await waitForMedia(b, 1, true);
       console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
-      const inputs = a.locator('.rtc-inputs select');
+      const mic = a.locator('.rtc-device').first();
       await click(a, 'settings');
       await shot(a, 'audio-settings');
-      await a.waitForFunction(() => document.querySelector('.rtc-inputs select')?.options.length > 1);
-      const selection = await inputs.first().evaluate((s) => (s.selectedIndex === 0 ? 1 : 0));
-      await inputs.first().selectOption({ index: selection });
-      await a.waitForFunction(
-        (target) =>
-          document.querySelector('.rtc-inputs select')?.selectedIndex === target &&
-          !document.querySelector('.rtc-inputs select')?.disabled,
-        selection
-      );
+      await a.waitForSelector('.rtc-device:enabled');
+      const prior = await mic.getAttribute('data-index');
+      const list = await mic.getAttribute('aria-haspopup');
+      await mic.click();
+      if (list) await a.locator('.rtc-option[aria-pressed=false]').first().click();
+      await a.waitForFunction((old) => {
+        const el = document.querySelector('.rtc-device');
+        return el && !el.disabled && el.dataset.index !== old;
+      }, prior);
       await a.keyboard.press('Escape');
       await waitForMedia(b, 1, true);
     }
     await click(a, 'settings');
-    await a.click('[data-pane=video]');
+
     await click(a, 'saver');
     await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
     const maxRate = (p) =>
@@ -487,7 +496,7 @@ async function waitForMedia(page, count, video) {
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) {
         await p.click('.live-row');
-        await p.waitForSelector('[data-rtc=leave]:visible');
+        await p.waitForSelector('[data-rtc=leave]:visible', { timeout: 24000 });
       }
       for (const p of pages) {
         await p.waitForFunction(

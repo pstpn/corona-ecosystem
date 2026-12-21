@@ -32,7 +32,7 @@ const sectionIds = {
   chat: ['channels', 'send', 'reply', 'attach', 'event', 'edit'],
   drive: ['upload', 'find', 'share', 'delete'],
   events: ['create', 'respond', 'share', 'calendar', 'edit'],
-  calls: ['join', 'ring', 'controls', 'screen', 'devices', 'quality'],
+  calls: ['join', 'ring', 'transfer', 'guest', 'controls', 'screen', 'devices', 'quality'],
   search: ['matches', 'related', 'files', 'guide'],
   account: ['profile', 'alerts', 'devices', 'password', 'usage'],
   relay: ['routes', 'relay', 'systemd', 'compose', 'external', 'budgets', 'adapt'],

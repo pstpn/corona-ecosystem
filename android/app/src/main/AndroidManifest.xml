@@ -19,7 +19,7 @@
         <receiver android:name=".DeclineCall" android:exported="false"/>
         <service android:name=".ActiveCallService" android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" android:stopWithTask="true"/>
-        <activity android:name=".MainActivity" android:launchMode="singleTop" android:exported="true"
+        <activity android:supportsPictureInPicture="true" android:name=".MainActivity" android:launchMode="singleTop" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

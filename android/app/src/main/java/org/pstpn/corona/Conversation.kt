@@ -156,6 +156,7 @@ private const val ROOM_URL = "https://room.corona.invalid/"
 
 private class Signals(val hub: Hub, val route: CallTarget) {
     var view: WebView? = null
+    var activity: MainActivity? = null
     private var leave: Obj? = null
     private val ended = AtomicBoolean(false)
     private var renewal: Job? = null
@@ -240,6 +241,12 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                     "close",
                     "ring",
                     "contacts",
+                    "link",
+                    "admit",
+                    "revoke",
+                    "transfer",
+                    "copyLink",
+                    "picture",
                     "hand",
                     "route",
                     "audioDevices",
@@ -262,7 +269,27 @@ private class Signals(val hub: Hub, val route: CallTarget) {
             val answer =
                 try {
                     val result =
-                        if (action == "audioDevices") {
+                        if (action == "picture") {
+                            check(
+                                leave != null &&
+                                    activity?.enterPictureInPictureMode(
+                                        android.app.PictureInPictureParams.Builder().build()
+                                    ) == true
+                            )
+                            json("ok" to true)
+                        } else if (action == "copyLink") {
+                            val link = params.text("link")
+                            check(
+                                leave != null &&
+                                    link.startsWith(route.service.origin + "/guest.html#")
+                            )
+                            hub.getApplication<android.app.Application>()
+                                .getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(
+                                    android.content.ClipData.newPlainText("Corona", link)
+                                )
+                            json("ok" to true)
+                        } else if (action == "audioDevices") {
                             audio.devices(params.opt("selected") as? String)
                         } else route.service.api(route.path, "POST", params)
                     if (action == "join") {
@@ -350,7 +377,22 @@ fun CallSurface(hub: Hub, d: CallTarget) {
         onPauseOrDispose {}
     }
     DisposableEffect(bridge) {
+        val activity =
+            generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<MainActivity>()
+                .firstOrNull()
+        bridge.activity = activity
+        val listener =
+            androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { info ->
+                bridge.view?.evaluateJavascript(
+                    "window.pictureMode?.(" + info.isInPictureInPictureMode + ")",
+                    null,
+                )
+            }
+        activity?.addOnPictureInPictureModeChangedListener(listener)
         onDispose {
+            activity?.removeOnPictureInPictureModeChangedListener(listener)
+            bridge.activity = null
             permission?.deny()
             permission = null
             val old = bridge.view
@@ -403,6 +445,12 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                                             JSONObject.quote(d.mode) +
                                             "," +
                                             JSONObject.quote(d.invite) +
+                                            ",false," +
+                                            JSONObject.quote(
+                                                if (d.service.origin.startsWith("https://"))
+                                                    d.service.origin
+                                                else ""
+                                            ) +
                                             ")",
                                         null,
                                     )

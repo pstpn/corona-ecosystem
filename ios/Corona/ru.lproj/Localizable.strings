@@ -36,6 +36,7 @@
 "Back" = "Назад";
 "Back up…" = "Сделать копию…";
 "Backup saved." = "Резервная копия сохранена.";
+"Built-in" = "Встроенный";
 "Call" = "Позвонить";
 "Call back" = "Перезвонить";
 "Call channel" = "Канал звонка";
@@ -51,6 +52,7 @@
 "Cancel reply" = "Отменить ответ";
 "Cancel this event for everyone?" = "Отменить событие для всех?";
 "Cancel this event?" = "Отменить событие?";
+"Cannot move this call." = "Не удалось перенести звонок";
 "Cannot read the file." = "Не удалось прочитать файл.";
 "Cannot save the file." = "Не удалось сохранить файл.";
 "Can’t go" = "Не пойду";
@@ -78,7 +80,9 @@
 "Checking notifications…" = "Проверяем уведомления…";
 "Choose Invite in Spaces and send the link privately." = "В группе нажмите «Пригласить» и отправьте ссылку лично.";
 "Choose a Corona invite file." = "Выберите файл приглашения Corona.";
+"Choose a duration." = "Выберите срок действия";
 "Choose a file up to 64 MB." = "Выберите файл до 64 МБ.";
+"Choose a name." = "Введите имя";
 "Choose a passphrase with at least 10 characters and at most 512 bytes." = "Пароль должен содержать не менее 10 символов и не более 512 байт.";
 "Choose a response." = "Выберите вариант ответа.";
 "Choose a sharing action." = "Выберите действие для общего доступа.";
@@ -266,6 +270,7 @@
 "Missing delivery ID." = "В уведомлении нет идентификатора доставки.";
 "Missing device ID." = "Не удалось определить устройство. Подключитесь заново.";
 "Missing negotiation data." = "Не получены параметры звонка. Подключитесь заново.";
+"More actions" = "Ещё";
 "More options" = "Другие действия";
 "Mute incoming calls" = "Выключить звук звонков";
 "Name your first space." = "Введите название первой группы.";
@@ -281,6 +286,7 @@
 "No events" = "Нет событий";
 "No files yet" = "Пока нет файлов";
 "No files yet." = "Пока нет файлов.";
+"No guest waiting." = "Нет заявок на вход";
 "No matches" = "Ничего не найдено";
 "No matching files." = "Файлы не найдены.";
 "No matching spaces or people" = "Нет подходящих групп или людей";
@@ -289,7 +295,7 @@
 "Nothing planned here yet." = "Планов пока нет.";
 "Notifications" = "Уведомления";
 "Notifications while open" = "Пока приложение открыто";
-"Off" = "Выкл.";
+"Off" = "Выкл";
 "One space, read only. The token expires in 90 days." = "Одна группа, только чтение. Токен действует 90 дней.";
 "Ongoing call" = "Идёт звонок";
 "Only a space owner can invite someone." = "Приглашать может только владелец группы.";
@@ -370,6 +376,7 @@
 "Retry" = "Повторить";
 "Return to call" = "К звонку";
 "Revoke an integration first." = "Сначала отключите одну из интеграций.";
+"Revoke the current link first." = "Сначала отзовите действующую ссылку";
 "Revoke unused invites" = "Отозвать приглашения";
 "Ring" = "Позвонить";
 "Route switching is unavailable." = "Нельзя изменить маршрут.";
@@ -432,6 +439,7 @@
 "Space settings" = "Настройки группы";
 "Spaces" = "Группы";
 "Speaker" = "Динамик";
+"Speakerphone" = "Громкая связь";
 "Start a space" = "Создать группу";
 "Start local network" = "Включить локальную сеть";
 "Start the conversation" = "Начните разговор";

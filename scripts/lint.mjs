@@ -15,6 +15,9 @@ const entries = {
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
     ([, file]) => 'web/' + file
   ),
+  guest: [...read('web/guest.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
+    ([, file]) => 'web/' + file
+  ),
   mobile: [
     'web/src/locale.js',
     'web/src/light.js',
