@@ -33,6 +33,12 @@ struct CallDestination: Identifiable {
   var invite: String?
 }
 extension Hub {
+  func cancelIncoming(_ id: String) {
+    guard incoming?.incoming?.id == id else { return }
+    callRevision += 1
+    incoming = nil
+    alerts?.silence()
+  }
   func getCalls() async {
     // A lock-screen answer can arrive before the first space finishes loading.
     guard session != nil else {
@@ -94,14 +100,110 @@ struct RoomChoices: View {
   }
 }
 
+// The same four harmonics used by the web and Android call header.
+private struct CallRibbon: View {
+  let active: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.scenePhase) private var phase
+  @State private var visible = false
+  private static let palette = [
+    Color(red: 0.47, green: 0.76, blue: 1), Color(red: 0.36, green: 0.62, blue: 0.95),
+    Color(red: 0.85, green: 0.92, blue: 1), Color(red: 0.71, green: 0.68, blue: 1),
+    Color(red: 0.63, green: 0.56, blue: 0.93),
+  ]
+  private func endpoint(_ name: String, _ color: Color) -> some View {
+    Image(systemName: name).font(.system(size: 19, weight: .regular))
+      .foregroundStyle(color).frame(width: 44, height: 44)
+      .background(Color(red: 0.085, green: 0.105, blue: 0.16), in: Circle())
+      .overlay(Circle().strokeBorder(color.opacity(0.35), lineWidth: 0.8))
+  }
+  var body: some View {
+    let animate = active && visible && phase == .active && !reduced
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { clock in
+      Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+        let time = animate ? clock.date.timeIntervalSinceReferenceDate * 0.75 : 0.1
+        Self.draw(context: &context, size: size, time: time)
+      }
+    }.overlay {
+      HStack {
+        endpoint("iphone", Self.palette[0])
+        Spacer()
+        endpoint("laptopcomputer", Self.palette[3])
+      }
+    }
+    .background(
+      RadialGradient(colors: [Self.palette[1].opacity(0.10), .clear], center: .center, startRadius: 1, endRadius: 150)
+    )
+    .frame(maxWidth: 580).aspectRatio(3.1, contentMode: .fit)
+    .onAppear { visible = true }.onDisappear { visible = false }.accessibilityHidden(true)
+  }
+  private struct Column {
+    let x, y, a, b, c, k: Double
+    func point(_ weight: SIMD4<Double>) -> CGPoint {
+      let offset = SIMD4(a, b, c, k) * weight
+      return CGPoint(x: x, y: y + offset.sum())
+    }
+  }
+  private static func draw(context: inout GraphicsContext, size: CGSize, time t: Double) {
+    let w = Double(size.width)
+    let h = Double(size.height)
+    let tau = 2 * Double.pi
+    let length = w - 44
+    let peak = min(h * 0.395, length * 0.36)
+    guard length > 0, h > 0 else { return }
+    let steps = min(120, max(56, Int(length / 4)))
+    var cols = [Column]()
+    cols.reserveCapacity(steps + 1)
+    for i in 0...steps {
+      let u = Double(i) / Double(steps)
+      let flow = tau * u - t * 0.84
+      let spread = pow(max(0, sin(Double.pi * u)), 0.73) * peak
+      let theta = tau * u * 1.55 + 1.13 * sin(flow * 0.88 + t * 0.38) + t * 0.63 + 0.52 * sin(10.2 * u - t * 0.64)
+      let bend = 2.5 * theta - t * 0.35
+      let amp = spread * (0.67 + 0.16 * cos(17 * u - t * 0.78) + 0.09 * sin(u * 9 + t * 0.58))
+      let y = h * 0.5 + spread * 0.134 * sin(flow * 1.6)
+      let a = amp * 0.8 * sin(theta)
+      let b = amp * (0.8 * cos(theta) + 0.114 * sin(bend))
+      let c = amp * (0.133 * sin(2.6 * theta + t * 0.28) + 0.114 * cos(bend))
+      cols.append(Column(x: 22 + u * length, y: y, a: a, b: b, c: c, k: amp * 0.165 * cos(u * 11.4 + t * 0.81)))
+    }
+    let fill = GraphicsContext.Shading.linearGradient(
+      Gradient(colors: palette), startPoint: .zero, endPoint: CGPoint(x: w, y: 0))
+    context.blendMode = .plusLighter
+    for j in 0...28 {
+      let n = Double(j) / 28
+      let phase = n * tau + 0.3 * sin(n * tau * 2 - t * 0.32) + t * 0.29
+      let weights = SIMD4(cos(phase), sin(phase), sin(phase * 3.1), 2 * n - 1)
+      var path = Path()
+      path.move(to: cols[0].point(weights))
+      for q in cols.dropFirst() { path.addLine(to: q.point(weights)) }
+      let light = 0.5 + 0.5 * cos(n * 4 * Double.pi + t * 0.55)
+      context.opacity = 0.16 + 0.30 * light * light * light
+      context.stroke(path, with: fill, lineWidth: 0.9)
+      if j % 8 == 2 {
+        let p = (t * 0.095 + Double(j) * 0.47).truncatingRemainder(dividingBy: 1) * Double(steps)
+        let i = Int(p)
+        let a = cols[i].point(weights)
+        let b = cols[i + 1].point(weights)
+        let f = p - Double(i)
+        let center = CGPoint(x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y))
+        context.opacity = sin(p / Double(steps) * Double.pi)
+        context.fill(
+          Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16)),
+          with: .radialGradient(
+            Gradient(colors: [.white, palette[0].opacity(0.2), .clear]), center: center, startRadius: 0, endRadius: 8))
+      }
+    }
+  }
+}
+
 struct PhoneCalls: View {
   @EnvironmentObject var h: Hub
   @State private var choice: Int?
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
-        Glow(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(height: 146).accessibilityHidden(
-          true)
+        CallRibbon(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(maxWidth: .infinity)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
           if h.direct || group.rooms.count == 1 {

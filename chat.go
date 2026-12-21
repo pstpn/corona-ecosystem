@@ -14,6 +14,7 @@ import (
 // Updates contain opaque IDs only. Every fetch of the content checks membership.
 type update struct {
 	MetadataOnly bool   `json:"-"`
+	EndedInvite  string `json:"endedInvite,omitempty"`
 	Kind         string `json:"kind"`
 	Space        int64  `json:"space"`
 	Room         int64  `json:"room,omitempty"`

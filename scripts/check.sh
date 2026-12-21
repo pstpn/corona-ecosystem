@@ -26,6 +26,7 @@ fi
 if [[ "${1:-}" = "--browsers" ]]; then
   node tests/voice.cjs
   node tests/guest-call.cjs
+  node tests/hangup.cjs
   go test -c -o build/fixture .
   node scripts/site.mjs build/site
   "$CORONA_BINARY" manual | cmp build/site/docs/index.html -

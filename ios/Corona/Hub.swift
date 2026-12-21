@@ -386,6 +386,7 @@ import SwiftUI
             continue
           }
           if event.kind == "call" || event.kind == "ring" {
+            if let ended = event.endedInvite { cancelIncoming(ended) }
             await getCalls()
             continue
           }

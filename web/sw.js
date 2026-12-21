@@ -22,6 +22,14 @@ self.addEventListener('push', (event) => {
     space = Number(data.space),
     room = Number(data.room),
     expires = Number(data.expires);
+  if (kind === 'end' && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) {
+    event.waitUntil(
+      self.registration
+        .getNotifications({ tag: 'corona-ring-' + id })
+        .then((list) => list.forEach((item) => item.close()))
+    );
+    return;
+  }
   if (!validRoute({ kind, space, room }) || !Number.isSafeInteger(expires) || expires <= Date.now()) return;
   if (kind === 'ring' && (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id))) return;
   event.waitUntil(

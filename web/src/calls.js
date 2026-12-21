@@ -15,7 +15,9 @@ function callsScreen() {
   const target = S.rooms.find((r) => r.id === S.rid) || S.rooms[0];
   return `<div class="page calls-page">
    <div class="calls-cover">
-    <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
+    <div class="voice-art" aria-hidden="true"><canvas></canvas>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 19h4"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4 17V6q0-2 2-2h12q2 0 2 2v11M1 18h22"/></svg></div>
     <div class="call-copy"><h1>${tr('Calls')}</h1>
      <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="${tr('Call channel')}">
       ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
@@ -52,14 +54,15 @@ function drawWaves() {
   let frozen = reduced.matches,
     frame,
     previous = 0,
+    visible = true,
     time = 0.1;
   function paint(now) {
-    if (!canvas.isConnected || document.hidden || liveWindow?.open) return;
-    if (!frozen && now - previous < 40) {
+    if (!visible || !canvas.isConnected || document.hidden || liveWindow?.open) return;
+    if (!frozen && now - previous < 32) {
       frame = requestAnimationFrame(paint);
       return;
     }
-    time += Math.min(0.066, (now - previous) / 1000);
+    if (!frozen) time += Math.min(0.066, (now - previous) / 1000) * 0.75;
     previous = now;
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
@@ -71,29 +74,68 @@ function drawWaves() {
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'lighter';
-    const strands = w < 520 ? 56 : 101;
-    const steps = Math.max(80, Math.min(190, Math.ceil(w / 4)));
-    for (let j = 0; j < strands; j++) {
-      const f = j / (strands - 1);
-      ctx.beginPath();
-      for (let i = 0; i <= steps; i++) {
-        const x = i / steps,
-          k = x * 9.8 + time * 0.72,
-          v = f * 2.7;
-        const env = Math.pow(Math.sin(Math.PI * x), 1.25);
-        const y =
-          0.5 +
-          env *
-            (0.26 * Math.sin(k + v) +
-              0.15 * Math.cos(k * 1.6 - v * 0.84 - time * 0.28) +
-              0.09 * (f - 0.5) +
-              0.043 * Math.sin(9 * v + k * 3 - time));
-        ctx.lineTo(x * w, y * h);
-      }
-      ctx.lineWidth = 0.85;
-      ctx.strokeStyle = `rgba(${110 + f * 124},${92 + Math.round(65 * Math.cos(f * 5.7))},255,${16 / strands})`;
-      ctx.stroke();
+    const tau = Math.PI * 2;
+    const inset = Math.min(w * 0.09, 36);
+    const length = w - inset * 2;
+    const steps = Math.max(56, Math.min(152, Math.ceil(length / 5)));
+    const peak = Math.min(h * 0.395, length * 0.36);
+    const colors = ctx.createLinearGradient(0, 0, w, 0);
+    ['#79c3ff', '#5b9ef3', '#d8eaff', '#b5adff', '#a18fee'].forEach((color, index) =>
+      colors.addColorStop(index / 4, color)
+    );
+    ctx.strokeStyle = colors;
+    // Resolve the changing cross-section once per column, not per thread.
+    const cols = new Float32Array((steps + 1) * 5);
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps,
+        flow = tau * u - time * 0.84,
+        spread = Math.sin(Math.PI * u) ** 0.73 * peak;
+      const theta =
+        tau * u * 1.55 +
+        1.13 * Math.sin(flow * 0.88 + time * 0.38) +
+        time * 0.63 +
+        0.52 * Math.sin(10.2 * u - time * 0.64);
+      const bend = 2.5 * theta - time * 0.35;
+      const amp =
+        spread * (0.67 + 0.16 * Math.cos(17 * u - time * 0.78) + 0.09 * Math.sin(u * 9 + time * 0.58));
+      const k = i * 5;
+      cols[k] = h * 0.5 + spread * 0.134 * Math.sin(flow * 1.6);
+      cols[k + 1] = amp * 0.8 * Math.sin(theta);
+      cols[k + 2] = amp * (0.8 * Math.cos(theta) + 0.114 * Math.sin(bend));
+      cols[k + 3] = amp * (0.133 * Math.sin(2.6 * theta + time * 0.28) + 0.114 * Math.cos(bend));
+      cols[k + 4] = amp * 0.165 * Math.cos(u * 11.4 + time * 0.81);
     }
+    const count = w < 520 ? 29 : 41;
+    for (let j = 0; j < count; j++) {
+      const n = j / (count - 1),
+        phase = n * tau + 0.3 * Math.sin(n * tau * 2 - time * 0.32) + time * 0.29;
+      const a = Math.cos(phase),
+        b = Math.sin(phase),
+        c = Math.sin(phase * 3.1),
+        k = 2 * n - 1;
+      const at = (i) =>
+        cols[i * 5] + cols[i * 5 + 1] * a + cols[i * 5 + 2] * b + cols[i * 5 + 3] * c + cols[i * 5 + 4] * k;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) ctx.lineTo(inset + (length * i) / steps, at(i));
+      ctx.lineWidth = 0.92;
+      ctx.globalAlpha = 0.16 + 0.3 * (0.5 + 0.5 * Math.cos(n * 4 * Math.PI + time * 0.55)) ** 3;
+      ctx.stroke();
+      if (j % 8 === 2) {
+        const position = ((time * 0.095 + j * 0.47) % 1) * steps,
+          i = Math.floor(position);
+        const x = inset + (length * position) / steps,
+          y = at(i) + (at(i + 1) - at(i)) * (position - i);
+        const glint = ctx.createRadialGradient(x, y, 0, x, y, 9);
+        glint.addColorStop(0, '#fff');
+        glint.addColorStop(0.21, '#badaffb5');
+        glint.addColorStop(1, '#80aaff00');
+        ctx.fillStyle = glint;
+        ctx.globalAlpha = Math.sin((position / steps) * Math.PI);
+        ctx.fillRect(x - 9, y - 9, 18, 18);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     if (!frozen) frame = requestAnimationFrame(paint);
   }
   const resize = new ResizeObserver(() => {
@@ -105,6 +147,11 @@ function drawWaves() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(paint);
   };
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    resume();
+  });
+  visibility.observe(canvas);
   document.addEventListener('corona-resume', resume);
   document.addEventListener('visibilitychange', resume);
   const onMotion = () => {
@@ -118,6 +165,7 @@ function drawWaves() {
       document.removeEventListener('corona-resume', resume);
       document.removeEventListener('visibilitychange', resume);
       resize.disconnect();
+      visibility.disconnect();
       cancelAnimationFrame(frame);
     },
   };
@@ -324,7 +372,7 @@ const callActions = {
       await loadIdentity();
       await go('calls', active.space, id);
     }
-    if (active && S.sid === active.space) openCall(id, 'audio');
+    if (active && S.sid === active.space) openCall(id, 'audio', active.incoming?.id);
   },
   'call-ignore': (id) => {
     const found = activeCalls.find((a) => a.room === id);

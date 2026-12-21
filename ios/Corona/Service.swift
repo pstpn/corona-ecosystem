@@ -109,6 +109,7 @@ struct Ticket: Decodable { let invite: String }
 struct Problem: Decodable { let error: String }
 struct Change: Decodable {
   let kind: String
+  let endedInvite: String?
   let space, room, actor: Int?
 }
 

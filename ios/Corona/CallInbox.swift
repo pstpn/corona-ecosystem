@@ -25,7 +25,7 @@ extension Hub {
       return
     }
     guard call == nil, session != nil else { return }
-    let invite = answering ? room.incoming?.id : nil
+    let invite = room.incoming?.id
     if answering && invite == nil { return }
     sheet = nil
     switching = false

@@ -233,7 +233,7 @@ func (p *pushService) recipients(ctx context.Context, db *sql.DB, a alert) ([]de
  LEFT JOIN direct d ON m.space=d.space
  WHERE s.expires>? AND m.joined<=? AND coalesce(d.loPaused OR d.hiPaused,0)=0
  AND ((?<>0 AND s.user=? AND p.calls=1) OR (?=0 AND s.user<>? AND p.messages=1))
- AND ((?='ring' AND p.platform IN ('voip','web','fcm')) OR (?='end' AND p.platform IN ('apns','fcm')) OR (?=0 AND p.platform<>'voip'))`,
+ AND ((?='ring' AND p.platform IN ('voip','web','fcm')) OR (?='end' AND p.platform IN ('apns','fcm','web')) OR (?=0 AND p.platform<>'voip'))`,
 		a.Space, millis(), a.created, a.Target, a.Target, a.Target, a.Actor, a.Kind, a.Kind, a.Target)
 	if err != nil {
 		return nil, err

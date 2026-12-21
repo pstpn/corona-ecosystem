@@ -59,6 +59,7 @@ type conversation struct {
 	peers                       map[string]*phone
 	changed                     chan struct{}
 	rings                       map[int64]callRing
+	answeredDirect              bool
 	organizer                   string
 	link                        *guestLink
 }
@@ -169,6 +170,26 @@ func (v *conversation) roster() []participant {
 
 func (s *server) callChange(v *conversation, uid int64) {
 	s.cleanGuest(v, time.Now())
+	// A direct conversation ends when the last device belonging to either
+	// person leaves. Channels and calls with an admitted guest stay independent.
+	if v.answeredDirect && (v.link == nil || v.link.peer == "") {
+		var remaining int64
+		alone := true
+		for _, peer := range v.peers {
+			if remaining != 0 && remaining != peer.User {
+				alone = false
+				break
+			}
+			remaining = peer.User
+		}
+		if alone {
+			for key := range v.peers {
+				s.activeRelay().revoke(key)
+				delete(v.peers, key)
+			}
+			v.link = nil
+		}
+	}
 	s.expireRings(v, time.Now())
 	v.notify()
 	if len(v.peers) == 0 {
@@ -398,6 +419,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			present := false
 			for _, other := range v.peers {
 				if other.User == in.directTarget {
+					v.answeredDirect = true
 					present = true
 				}
 			}
@@ -427,6 +449,13 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		old := v.peers[in.To]
 		if old == nil || old.User != p.User || old == p || !p.Mic || in.Version != v.version {
 			return nil, fail(409, "Cannot move this call.")
+		}
+		for target, ring := range v.rings {
+			if ring.peer == old.ID {
+				ring.peer = p.ID
+				v.rings[target] = ring
+				p.inviteStatus = "ringing"
+			}
 		}
 		if v.organizer == old.ID {
 			v.organizer = p.ID

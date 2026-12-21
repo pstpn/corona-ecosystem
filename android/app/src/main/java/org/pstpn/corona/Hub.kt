@@ -222,52 +222,56 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (service == null || watch?.isActive == true) return
         val current = client
         alerts.sync()
-        watch = viewModelScope.launch {
-            var backoff = 1800L
-            while (isActive && current === service) {
-                try {
-                    reload()
-                    val call = current.request("/watch")
-                    live = call
-                    withContext(Dispatchers.IO) {
-                        call.execute().use { result ->
-                            val source = current.body(result).source()
-                            withContext(Dispatchers.Main) {
-                                online = true
-                                backoff = 1800L
-                            }
-                            while (isActive) {
-                                val line = source.readUtf8Line() ?: break
-                                if (!line.startsWith("data: ")) continue
-                                val evt = Obj(line.substring(6))
+        watch =
+            viewModelScope.launch {
+                var backoff = 1800L
+                while (isActive && current === service) {
+                    try {
+                        reload()
+                        val call = current.request("/watch")
+                        live = call
+                        withContext(Dispatchers.IO) {
+                            call.execute().use { result ->
+                                val source = current.body(result).source()
                                 withContext(Dispatchers.Main) {
-                                    if (current !== service) return@withContext
-                                    alerts.activity(evt)
-                                    if (evt.text("kind") in setOf("call", "ring", "ready")) getCalls()
-                                    else if (
-                                        evt.text("kind") == "message" &&
-                                            evt.optLong("space") == space.id &&
-                                            evt.optLong("room") == rid &&
-                                            tab == Destination.Chat
-                                    )
-                                        refresh(HistoryUpdate.Newer)
-                                    else reload()
+                                    online = true
+                                    backoff = 1800L
+                                }
+                                while (isActive) {
+                                    val line = source.readUtf8Line() ?: break
+                                    if (!line.startsWith("data: ")) continue
+                                    val evt = Obj(line.substring(6))
+                                    withContext(Dispatchers.Main) {
+                                        if (current !== service) return@withContext
+                                        if (evt.has("endedInvite"))
+                                            alerts.cancelOffer(evt.text("endedInvite"))
+                                        alerts.activity(evt)
+                                        if (evt.text("kind") in setOf("call", "ring", "ready"))
+                                            getCalls()
+                                        else if (
+                                            evt.text("kind") == "message" &&
+                                                evt.optLong("space") == space.id &&
+                                                evt.optLong("room") == rid &&
+                                                tab == Destination.Chat
+                                        )
+                                            refresh(HistoryUpdate.Newer)
+                                        else reload()
+                                    }
                                 }
                             }
                         }
+                    } catch (e: Exception) {
+                        if (!isActive || current !== service) break
+                        if (e is ServiceError && e.code == 401) {
+                            issue(e)
+                            return@launch
+                        }
+                        online = false
                     }
-                } catch (e: Exception) {
-                    if (!isActive || current !== service) break
-                    if (e is ServiceError && e.code == 401) {
-                        issue(e)
-                        return@launch
-                    }
-                    online = false
+                    delay(backoff)
+                    backoff = minOf(backoff * 17 / 10, 25000L)
                 }
-                delay(backoff)
-                backoff = minOf(backoff * 17 / 10, 25000L)
             }
-        }
     }
 
     fun stop() {

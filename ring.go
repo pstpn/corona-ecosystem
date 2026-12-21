@@ -103,7 +103,12 @@ func (s *server) startRing(v *conversation, p *phone, target int64, now time.Tim
 }
 
 func (s *server) ringUpdate(v *conversation, target int64, ring callRing, kind string) {
-	s.broadcast(update{Kind: "ring", Space: v.space, Room: v.room, Target: target, MetadataOnly: true})
+	event := update{Kind: "ring", Space: v.space, Room: v.room, Target: target, MetadataOnly: true}
+	if kind == "end" {
+		event.EndedInvite = ring.ID
+		ring.Expires = millis() + ringDuration.Milliseconds()
+	}
+	s.broadcast(event)
 	s.queueAlert(alert{Kind: kind, Space: v.space, Room: v.room, Target: target, Actor: ring.From, ID: ring.ID, Expires: ring.Expires, Video: ring.Video})
 }
 

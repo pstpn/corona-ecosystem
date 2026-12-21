@@ -1609,6 +1609,9 @@ dialog > header .topic-link:hover {
   color: var(--paper);
 }
 .calls-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  gap: clamp(20px, 3vw, 54px);
   min-height: clamp(300px, 40vh, 480px);
   padding: 38px 0 30px;
 }
@@ -1617,8 +1620,59 @@ dialog > header .topic-link:hover {
   letter-spacing: -0.04em;
   margin-bottom: 24px;
 }
+.calls-cover .call-copy {
+  grid-area: 1/1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .calls-cover .voice-art {
-  width: 59%;
+  position: relative;
+  grid-area: 1/2;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3.1;
+  inset: auto;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 32% 50%, #366fc11c, transparent 58%),
+    radial-gradient(ellipse at 70% 50%, #7356b617, transparent 60%);
+}
+.voice-art svg {
+  box-sizing: border-box;
+  position: relative;
+  width: min(14%, 60px);
+  padding: min(3.9%, 17px);
+  border: 1px solid #54667f;
+  background: #151c29;
+  border-radius: 50%;
+  color: #bfdcff;
+}
+.voice-art svg:last-child {
+  color: #c6bbff;
+  background: #1a1b2b;
+  border-color: #626078;
+}
+.calls-cover .call-hint {
+  max-width: 37ch;
+  line-height: 1.55;
+}
+@container (max-width:680px) {
+  .calls-cover {
+    grid-template-columns: 1fr;
+  }
+  .calls-cover .call-copy {
+    grid-area: 2/1;
+  }
+  .calls-cover .voice-art {
+    grid-area: 1/1;
+  }
+}
+.calls-page {
+  container-type: inline-size;
 }
 @media (max-width: 780px) {
   #incoming-call {
@@ -1632,12 +1686,18 @@ dialog > header .topic-link:hover {
   }
   .calls-cover {
     min-height: 0;
+    grid-template-columns: 1fr;
+    gap: 14px;
     padding-top: 32px;
     padding-bottom: 18px;
   }
   .calls-cover .voice-art {
-    width: 50%;
-    height: 142px;
+    grid-area: 1/1;
+    max-width: 520px;
+    justify-self: center;
+  }
+  .calls-cover .call-copy {
+    grid-area: 2/1;
   }
   .call-copy h1 {
     margin-bottom: 18px;
@@ -1671,11 +1731,9 @@ dialog > header .topic-link:hover {
     margin-inline: auto;
   }
   .calls-cover .voice-art {
-    top: 12px;
-    left: auto;
-    right: 0;
-    width: 44%;
-    height: 98px;
+    height: clamp(98px, 34vw, 158px);
+    width: 100%;
+    inset: auto;
   }
 }
 @media (max-width: 360px) {

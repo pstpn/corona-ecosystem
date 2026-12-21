@@ -77,7 +77,62 @@ func TestDirectRedialAfterAnswer(t *testing.T) {
 		}
 		other := api(t, h, "POST", path, receiver, obj{"action": "join", "device": "other"}, 200)
 		api(t, h, "POST", path, receiver, obj{"action": "leave", "peer": other["peer"], "key": other["key"]}, 200)
-		api(t, h, "POST", path, caller, obj{"action": "leave", "peer": phone["peer"], "key": phone["key"]}, 200)
+		api(t, h, "POST", path, caller, obj{"action": "poll", "peer": phone["peer"], "key": phone["key"]}, 410)
+	}
+}
+
+func TestCallerHangup(t *testing.T) {
+	s, h := fixture(t)
+	caller := setup(t, h)
+	target := addMember(t, h, caller)
+	api(t, h, "POST", "/spaces/1/direct", caller, obj{"user": 2}, 200)
+	const path = "/spaces/2/rooms/2/call"
+	listener := make(chan update, 32)
+	s.listenersMu.Lock()
+	s.listeners[listener] = 2
+	s.listenersMu.Unlock()
+	join := func(user, device string) obj {
+		return api(t, h, "POST", path, user, obj{"action": "join", "device": device}, 200)
+	}
+	request := func(user string, who obj, action string, code int) obj {
+		return api(t, h, "POST", path, user, obj{"action": action, "peer": who["peer"], "key": who["key"]}, code)
+	}
+	first := join(caller, "first")
+	incoming := api(t, h, "GET", "/calls", target, nil, 200)["calls"].([]any)[0].(obj)["incoming"].(obj)["id"].(string)
+	request(caller, first, "leave", 200)
+	if len(api(t, h, "GET", "/calls", target, nil, 200)["calls"].([]any)) != 0 {
+		t.Fatal("cancelled call still active")
+	}
+	seen := 0
+	for len(listener) > 0 {
+		if e := <-listener; e.EndedInvite == incoming && e.Target == 2 {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatal("expected one targeted cancellation", seen)
+	}
+	api(t, h, "POST", path, target, obj{"action": "join", "device": "late", "invite": incoming}, 410)
+	s.calls.mu.Lock()
+	s.collectCalls(time.Now().Add(time.Minute), 0, 0, "")
+	s.calls.mu.Unlock()
+	first = join(caller, "first")
+	second := join(caller, "second")
+	answered := join(target, "target")
+	request(caller, first, "leave", 200)
+	if len(request(target, answered, "poll", 200)["peers"].([]any)) != 2 {
+		t.Fatal("leaving one device ended the other device")
+	}
+	request(caller, second, "leave", 200)
+	request(target, answered, "poll", 410)
+	request(target, answered, "keepalive", 410)
+	// Ordinary channel calls stay available while somebody remains.
+	const channel = "/spaces/1/rooms/1/call"
+	group := api(t, h, "POST", channel, caller, obj{"action": "join", "device": "a"}, 200)
+	api(t, h, "POST", channel, target, obj{"action": "join", "device": "b"}, 200)
+	api(t, h, "POST", channel, caller, obj{"action": "leave", "peer": group["peer"], "key": group["key"]}, 200)
+	if len(api(t, h, "GET", "/calls", target, nil, 200)["calls"].([]any)) != 1 {
+		t.Fatal("channel closed on first leave")
 	}
 }
 

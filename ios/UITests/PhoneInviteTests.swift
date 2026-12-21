@@ -100,6 +100,19 @@ final class PhoneInviteTests: XCTestCase {
     let poll = try await server.request(path, ["action": "poll", "peer": peer, "key": key], token: guestKey)
     XCTAssertEqual(poll["outgoing"] as? String, "declined")
     _ = try await server.request(path, ["action": "leave", "peer": peer, "key": key], token: guestKey)
+
+    // Cancelling in another space must remove the offer on the receiving phone.
+    try await Task.sleep(for: .seconds(4.2))
+    let retry = try await server.request(path, ["action": "join", "device": "caller-2"], token: guestKey)
+    let retryPeer = try XCTUnwrap(retry["peer"] as? String)
+    let retryKey = try XCTUnwrap(retry["key"] as? String)
+    _ = try await server.request(
+      path, ["action": "ring", "peer": retryPeer, "key": retryKey, "user": 1], token: guestKey)
+    XCTAssertTrue(decline.waitForExistence(timeout: 8))
+    _ = try await server.request(path, ["action": "leave", "peer": retryPeer, "key": retryKey], token: guestKey)
+    XCTAssertTrue(decline.waitForNonExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Answer"].exists)
+    XCTAssertTrue(app.staticTexts["Cycling"].exists)
   }
 
   func testScanAndJoin() throws {

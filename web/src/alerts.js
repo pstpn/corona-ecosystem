@@ -9,6 +9,7 @@ let activeInvite,
   releaseSound,
   chimeRequest,
   ringDeadline,
+  ringRefresh,
   pushActive = false;
 
 function canAlert() {
@@ -209,6 +210,7 @@ async function playChime() {
 }
 function clearCallAlerts() {
   clearTimeout(ringDeadline);
+  clearTimeout(ringRefresh);
   silenceChime();
   $('#incoming-call')?.remove();
   const id = activeInvite?.id;
@@ -280,6 +282,14 @@ function presentIncoming(calls, now) {
       id: invitation.id,
     }).catch(() => {});
   }
+  const verify = async () => {
+    if (activeInvite?.id !== invitation.id) return;
+    try {
+      await refreshCalls();
+    } catch {}
+    if (activeInvite?.id === invitation.id) ringRefresh = setTimeout(verify, 1500);
+  };
+  ringRefresh = setTimeout(verify, 1500);
   ringDeadline = setTimeout(
     () => {
       clearCallAlerts();

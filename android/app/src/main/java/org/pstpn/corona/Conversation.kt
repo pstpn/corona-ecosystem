@@ -48,13 +48,12 @@ fun Calls(hub: Hub) {
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         item {
-            Glow(
-                146,
+            CallRibbon(
                 active =
                     hub.tab == Destination.Calls &&
                         hub.screen.isEmpty() &&
                         !hub.searching &&
-                        hub.callTarget == null,
+                        hub.callTarget == null
             )
             Box {
                 TextButton(onClick = { menu = true }) {
@@ -129,7 +128,8 @@ fun Calls(hub: Hub) {
             Row(
                 Modifier.fillMaxWidth()
                     .clickable {
-                        hub.callTarget = CallTarget(route, call.text("label"), hub.client)
+                        hub.callTarget =
+                            CallTarget(route, call.text("label"), hub.client, invite = call.offerId)
                     }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -142,9 +142,7 @@ fun Calls(hub: Hub) {
             }
         }
         if (hub.missed.isNotEmpty())
-            item {
-                Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge)
-            }
+            item { Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge) }
         items(hub.missed) { call -> MissedCallRow(hub, call) }
         items(hub.events.filter { it.end > System.currentTimeMillis() }.take(2)) {
             EventRow(hub, it)
@@ -370,9 +368,8 @@ private fun authorize(ctx: Context, p: PermissionRequest, ask: ((Array<String>) 
             }
         }
     }
-    val missing = required.filter {
-        ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-    }
+    val missing =
+        required.filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     if (missing.isEmpty()) p.grant(p.resources)
     else if (ask != null) ask(missing.toTypedArray()) else p.deny()
 }

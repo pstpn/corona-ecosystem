@@ -16,6 +16,7 @@ internal val Obj.offerId
 internal class CallInbox(app: Application, private val hub: Hub) {
     private val phone = PhoneNotifications(app)
     private var timeout: Job? = null
+    private var verifyRing: Job? = null
     private var answerId: String? = null
     private val updates = Mutex()
     var enabled by mutableStateOf(phone.enabled)
@@ -125,11 +126,21 @@ internal class CallInbox(app: Application, private val hub: Hub) {
         }
     }
 
+    fun cancelOffer(id: String) {
+        if (id.isBlank()) return
+        phone.dismiss(id)
+        if (incoming?.offerId != id) return
+        timeout?.cancel()
+        incoming = null
+    }
+
     fun offer(rooms: List<Obj>, now: Long) {
         timeout?.cancel()
-        val open = rooms.filter {
-            it.offerId.isNotBlank() && it.getJSONObject("incoming").optLong("expires") > now
-        }
+        verifyRing?.cancel()
+        val open =
+            rooms.filter {
+                it.offerId.isNotBlank() && it.getJSONObject("incoming").optLong("expires") > now
+            }
         val answer = answerId
         answerId = null
         if (hub.callTarget != null || !ringing) {
@@ -144,6 +155,13 @@ internal class CallInbox(app: Application, private val hub: Hub) {
             accept(next, "audio")
             return
         }
+        verifyRing =
+            hub.viewModelScope.launch {
+                while (incoming?.offerId == next.offerId) {
+                    delay(1500)
+                    if (incoming?.offerId == next.offerId) hub.getCalls()
+                }
+            }
         val left = next.getJSONObject("incoming").optLong("expires") - now
         timeout =
             hub.viewModelScope.launch {

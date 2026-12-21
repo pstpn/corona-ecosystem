@@ -65,6 +65,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   private var ringDeadline: ContinuousClock.Instant?
   private var ringID: String?
   private var retryChime: Task<Void, Never>?
+  private var verifyRing: Task<Void, Never>?
   private lazy var provider: CXProvider = {
     let config = CXProviderConfiguration()
     config.supportsVideo = true
@@ -309,11 +310,22 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     ringID = ring.id
     if ringing && systemID == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     resumeRinging()
+    // Reconcile only while an invitation is visible. A stalled /watch stream
+    // must not leave the local player looping until the invitation expires.
+    verifyRing = Task { [weak self] in
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
+        guard let self, self.ringID == ring.id, let hub = self.hub, hub.incoming?.incoming?.id == ring.id else {
+          return
+        }
+        await hub.getCalls()
+      }
+    }
     timeout = Task {
-      try? await Task.sleep(for: interval)
-      guard !Task.isCancelled, hub?.incoming?.incoming?.id == ring.id else { return }
+      do { try await Task.sleep(for: interval) } catch { return }
+      guard ringID == ring.id else { return }
       stopChime()
-      hub?.incoming = nil
+      if hub?.incoming?.incoming?.id == ring.id { hub?.incoming = nil }
       await hub?.getCalls()
     }
   }
@@ -339,6 +351,8 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     ringID = nil
     ringDeadline = nil
     timeout?.cancel()
+    verifyRing?.cancel()
+    verifyRing = nil
     stopChime()
   }
   func stopChime() {
@@ -389,9 +403,10 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void
   ) {
     if let packet = payload["corona"] as? [String: String], packet["kind"] == "end", packet["device"] == device,
-      let id = UUID(uuidString: packet["id"] ?? ""), id == systemID, answering == nil
+      let id = UUID(uuidString: packet["id"] ?? "")
     {
-      ended()
+      hub?.cancelIncoming(packet["id"] ?? "")
+      if id == systemID && answering == nil { ended() }
     }
     completion(.noData)
   }

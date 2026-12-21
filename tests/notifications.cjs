@@ -14,7 +14,13 @@ function worker(windows = []) {
       handlers[type] = cb;
     },
     clients: { matchAll: async () => windows, openWindow: (path) => opened.push(path) },
-    registration: { showNotification: async (title, options) => notifications.push({ title, options }) },
+    registration: {
+      getNotifications: async ({ tag }) =>
+        notifications
+          .filter((n) => n.options.tag === tag)
+          .map((n) => ({ close: () => notifications.splice(notifications.indexOf(n), 1) })),
+      showNotification: async (title, options) => notifications.push({ title, options }),
+    },
   };
   vm.runInNewContext(fs.readFileSync('web/sw.js', 'utf8'), { self, URL });
   const send = async (type, options) => {
@@ -39,6 +45,17 @@ const invite = {
   body: 'Incoming call',
 };
 
+test('hangup clears only the notification for that incoming invitation', async () => {
+  const w = worker();
+  const next = { ...invite, id: randomUUID() };
+  await w.push(invite);
+  await w.push(next);
+  await w.push({ ...invite, kind: 'end' });
+  assert.equal(w.notifications.length, 1);
+  assert.equal(w.notifications[0].options.tag, 'corona-ring-' + next.id);
+  await w.push({ ...invite, kind: 'end' });
+  assert.equal(w.notifications.length, 1);
+});
 test('only fresh call offers with valid destinations appear', async () => {
   const w = worker();
   for (const item of [

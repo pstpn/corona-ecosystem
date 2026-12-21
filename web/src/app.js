@@ -97,6 +97,8 @@ function listen() {
       }
       return;
     }
+    if (update.kind === 'ring' && update.endedInvite && activeInvite?.id === update.endedInvite)
+      clearCallAlerts();
     if (update.kind === 'call' || update.kind === 'ring') {
       refreshCalls().catch(report);
       return;

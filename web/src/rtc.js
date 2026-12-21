@@ -2067,6 +2067,10 @@ function coronaRoom(host, options) {
     } catch (error) {
       clearCapture();
       if (destroyed) return;
+      if (error.code === 410 && invite) {
+        leave(tr('Call ended.'));
+        return;
+      }
       $('.rtc-lobby').hidden = false;
       $('.rtc-state').textContent = tr('Not connected');
       $('.rtc-lobby p').textContent = errorText(error, mode);
