@@ -381,7 +381,10 @@ import SwiftUI
           guard line.hasPrefix("data: "), let data = String(line.dropFirst(6)).data(using: .utf8),
             let event = try? JSONDecoder().decode(Change.self, from: data)
           else { continue }
-          if event.kind == "ready" { continue }
+          if event.kind == "ready" {
+            await getCalls()
+            continue
+          }
           if event.kind == "call" || event.kind == "ring" {
             await getCalls()
             continue

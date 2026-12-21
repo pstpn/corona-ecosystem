@@ -62,6 +62,9 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   private var synced = Set<String>()
   private var checking = false
   private var chime: CallChime?
+  private var ringDeadline: ContinuousClock.Instant?
+  private var ringID: String?
+  private var retryChime: Task<Void, Never>?
   private lazy var provider: CXProvider = {
     let config = CXProviderConfiguration()
     config.supportsVideo = true
@@ -301,24 +304,45 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   func ring(_ live: LiveRoom?, now: Double) {
     silence()
     guard let ring = live?.incoming else { return }
-    if ringing && systemID == nil {
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-      if UIApplication.shared.applicationState == .active && !Credential.fixture {
-        chime = try? CallChime()
-      }
-    }
+    let interval = Duration.milliseconds(min(35000, max(0, ring.expires - now)))
+    ringDeadline = ContinuousClock.now.advanced(by: interval)
+    ringID = ring.id
+    if ringing && systemID == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    resumeRinging()
     timeout = Task {
-      try? await Task.sleep(for: .milliseconds(min(35000, max(0, ring.expires - now))))
+      try? await Task.sleep(for: interval)
       guard !Task.isCancelled, hub?.incoming?.incoming?.id == ring.id else { return }
+      stopChime()
       hub?.incoming = nil
       await hub?.getCalls()
     }
   }
+  func resumeRinging(retry: Bool = true) {
+    guard ringing, let ringID, hub?.incoming?.incoming?.id == ringID,
+      let ringDeadline, ContinuousClock.now < ringDeadline, hub?.call == nil,
+      systemID == nil, UIApplication.shared.applicationState == .active, !Credential.fixture,
+      chime?.playing != true
+    else { return }
+    chime?.stop()
+    do { chime = try CallChime() } catch {
+      chime = nil
+      if retry {
+        retryChime?.cancel()
+        retryChime = Task { [weak self] in
+          do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+          self?.resumeRinging(retry: false)
+        }
+      }
+    }
+  }
   func silence() {
+    ringID = nil
+    ringDeadline = nil
     timeout?.cancel()
     stopChime()
   }
   func stopChime() {
+    retryChime?.cancel()
     chime?.stop()
     chime = nil
   }
@@ -453,16 +477,26 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
 // In-app ringing respects silent mode. The lock-screen ringtone belongs to CallKit.
 @MainActor private final class CallChime {
   private let player: AVAudioPlayer
+  var playing: Bool { player.isPlaying }
 
   init() throws {
     guard let url = Bundle.main.url(forResource: "dialogue", withExtension: "wav") else {
       throw CocoaError(.fileNoSuchFile)
     }
-    try AVAudioSession.sharedInstance().setCategory(.ambient)
+    let session = AVAudioSession.sharedInstance()
     player = try AVAudioPlayer(contentsOf: url)
     player.numberOfLoops = -1
-    player.play()
+    try session.setCategory(.ambient, mode: .default, options: [])
+    try session.setActive(true)
+    guard player.prepareToPlay(), player.play() else {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+      throw CocoaError(.fileReadUnknown)
+    }
   }
 
-  func stop() { player.stop() }
+  func stop() {
+    player.stop()
+    let session = AVAudioSession.sharedInstance()
+    if session.category == .ambient { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
+  }
 }

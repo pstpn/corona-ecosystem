@@ -29,8 +29,10 @@ function bridge(body) {
 }
 let requested = false,
   roomTitle = '',
-  serverOrigin = '';
-function ready(name, mode = '', invite = '', canShare = false, origin = '') {
+  serverOrigin = '',
+  useCamera = false;
+function ready(name, mode = '', invite = '', canShare = false, origin = '', cameraSupport = false) {
+  useCamera = cameraSupport;
   roomTitle = name;
   serverOrigin = origin;
   if (instance) {
@@ -51,9 +53,11 @@ function ready(name, mode = '', invite = '', canShare = false, origin = '') {
     name,
     native: true,
     systemEcho: !!window.webkit?.messageHandlers?.corona,
+    activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
     screenSource: nativeDisplay,
+    cameraSource: () => (useCamera ? nativeCamera : null),
     title: () => roomTitle,
     origin: () => serverOrigin,
     copy: (link) => bridge({ action: 'copyLink', link }),

@@ -1,4 +1,5 @@
-import AVFoundation
+@preconcurrency import AVFoundation
+import AVKit
 import CoreImage
 import WebKit
 
@@ -149,7 +150,14 @@ import WebKit
       if let raw = info?[.status] as? Int, let state = SCFrameStatus(rawValue: raw) {
         switch state {
         case .idle: return
-        case .blank, .suspended, .stopped:
+        case .blank, .suspended:
+          // Clear protected or paused content without discarding the user's
+          // grant. Only an explicit stop or delegate error ends the stream.
+          if ready.wait(timeout: .now()) == .success {
+            Task { @MainActor [deliver, ready] in deliver("") { ready.signal() } }
+          }
+          return
+        case .stopped:
           Task { @MainActor [deliver] in deliver(nil, {}) }
           return
         default: break
@@ -176,3 +184,181 @@ import WebKit
     }
   }
 #endif
+
+// The camera is started only by the call's camera control. Use a single
+// AVFoundation session for the outgoing track and the system video-call window.
+// Without multitasking support the room uses WebKit's normal camera path.
+@MainActor private final class CameraPreview: UIView {
+  override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+}
+@MainActor final class CallCamera: NSObject, @preconcurrency AVPictureInPictureControllerDelegate {
+  static let supported: Bool = {
+    #if targetEnvironment(simulator)
+      return false
+    #else
+      return AVPictureInPictureController.isPictureInPictureSupported()
+        && AVCaptureSession().isMultitaskingCameraAccessSupported
+    #endif
+  }()
+  let token: Int
+  private weak var view: WKWebView?
+  private var stopped = false
+  private var pip: AVPictureInPictureController?
+  private var preview: CameraPreview?
+  private var frames: CameraFrames?
+  private var orientation: AVCaptureDevice.RotationCoordinator?
+  private var rotation: NSKeyValueObservation?
+  private var session: AVCaptureSession?
+  private static let queue = DispatchQueue(label: "org.pstpn.corona.camera.session", qos: .userInitiated)
+  init(view: WKWebView, token: Int) {
+    self.view = view
+    self.token = token
+  }
+  func start(front: Bool) {
+    Task { [weak self] in
+      let granted = await AVCaptureDevice.requestAccess(for: .video)
+      guard let self, !self.stopped else { return }
+      guard granted, UIApplication.shared.applicationState == .active, let view = self.view,
+        let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back),
+        let input = try? AVCaptureDeviceInput(device: device)
+      else {
+        self.stop(failed: true)
+        return
+      }
+      let session = AVCaptureSession()
+      session.automaticallyConfiguresApplicationAudioSession = false
+      guard session.isMultitaskingCameraAccessSupported else {
+        self.stop(failed: true)
+        return
+      }
+      session.isMultitaskingCameraAccessEnabled = true
+      if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
+      let output = AVCaptureVideoDataOutput()
+      output.alwaysDiscardsLateVideoFrames = true
+      guard session.canAddInput(input) else {
+        self.stop(failed: true)
+        return
+      }
+      session.addInput(input)
+      guard session.canAddOutput(output) else {
+        self.stop(failed: true)
+        return
+      }
+      session.addOutput(output)
+      self.session = session
+      let frames = CameraFrames { [weak self] data, done in
+        guard let self, !self.stopped, let view = self.view else {
+          done()
+          return
+        }
+        view.callAsyncJavaScript(
+          "return await window.cameraFrame(token,jpeg)", arguments: ["token": self.token, "jpeg": data], in: nil,
+          in: .page
+        ) { [weak self] result in
+          done()
+          guard case .success(let value) = result, value as? Bool == true else {
+            self?.stop(failed: true)
+            return
+          }
+        }
+      }
+      self.frames = frames
+      output.setSampleBufferDelegate(frames, queue: frames.queue)
+      let controller = AVPictureInPictureVideoCallViewController()
+      let preview = CameraPreview(frame: controller.view.bounds)
+      preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      guard let layer = preview.layer as? AVCaptureVideoPreviewLayer else {
+        self.stop(failed: true)
+        return
+      }
+      layer.session = session
+      self.preview = preview
+      layer.videoGravity = .resizeAspectFill
+      controller.preferredContentSize = CGSize(width: 360, height: 480)
+      controller.view.addSubview(preview)
+      let orientation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+      self.orientation = orientation
+      self.rotation = orientation.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]) {
+        [weak output] coordinator, _ in
+        let angle = coordinator.videoRotationAngleForHorizonLevelCapture
+        if let connection = output?.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
+          connection.videoRotationAngle = angle
+        }
+      }
+      let source = AVPictureInPictureController.ContentSource(
+        activeVideoCallSourceView: view, contentViewController: controller)
+      let pip = AVPictureInPictureController(contentSource: source)
+      pip.canStartPictureInPictureAutomaticallyFromInline = true
+      pip.delegate = self
+      self.pip = pip
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(self.interrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(self.captureFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
+      Self.queue.async {
+        if device.activeFormat.videoSupportedFrameRateRanges.contains(where: {
+          $0.minFrameRate <= 24 && $0.maxFrameRate >= 24
+        }), (try? device.lockForConfiguration()) != nil {
+          let duration = CMTime(value: 1, timescale: 24)
+          device.activeVideoMinFrameDuration = duration
+          device.activeVideoMaxFrameDuration = duration
+          device.unlockForConfiguration()
+        }
+        session.startRunning()
+      }
+    }
+  }
+  @objc private func interrupted() {
+    guard !stopped else { return }
+    view?.evaluateJavaScript("window.cameraFrame?.(\(token),'')")
+  }
+  @objc private func captureFailed() { stop(failed: true) }
+  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    if UIApplication.shared.applicationState == .background { stop() }
+  }
+  func stop(failed: Bool = false) {
+    guard !stopped else { return }
+    stopped = true
+    NotificationCenter.default.removeObserver(self)
+    rotation = nil
+    orientation = nil
+    pip?.delegate = nil
+    pip?.stopPictureInPicture()
+    pip = nil
+    preview?.removeFromSuperview()
+    preview = nil
+    frames = nil
+    if let session { Self.queue.async { session.stopRunning() } }
+    session = nil
+    view?.callAsyncJavaScript(
+      "window.cameraEnded(token,failed)", arguments: ["token": token, "failed": failed], in: nil, in: .page,
+      completionHandler: nil)
+  }
+}
+
+private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+  let queue = DispatchQueue(label: "org.pstpn.corona.camera.frames", qos: .userInitiated)
+  private let ready = DispatchSemaphore(value: 1)
+  private let context = CIContext(options: [.cacheIntermediates: false])
+  private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+  private var last = -Double.infinity
+  private let deliver: @MainActor (String, @escaping () -> Void) -> Void
+  init(_ deliver: @escaping @MainActor (String, @escaping () -> Void) -> Void) { self.deliver = deliver }
+  func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection)
+  {
+    let now = ProcessInfo.processInfo.systemUptime
+    guard now - last >= 1 / 25.0, let pixel = sample.imageBuffer, ready.wait(timeout: .now()) == .success else {
+      return
+    }
+    last = now
+    let image = CIImage(cvPixelBuffer: pixel)
+    let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+    guard
+      let jpeg = context.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.76])?.base64EncodedString()
+    else {
+      ready.signal()
+      return
+    }
+    Task { @MainActor [ready, deliver] in deliver(jpeg) { ready.signal() } }
+  }
+}

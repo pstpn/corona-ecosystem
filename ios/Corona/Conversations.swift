@@ -53,6 +53,8 @@ extension Hub {
     if incoming?.incoming?.id != next?.incoming?.id {
       incoming = next
       alerts?.ring(next, now: now)
+    } else if next != nil {
+      alerts?.resumeRinging()
     }
     alerts?.updateSystemCall(roster)
   }
@@ -221,6 +223,7 @@ struct RoomPage: UIViewRepresentable {
     let minimize: () -> Void
     var hidden = false
     var leave: [String: Any]?
+    private var camera: CallCamera?
     private var display: CallDisplay?
     var ended = false
     init(route: CallDestination, minimize: @escaping () -> Void, exit: @escaping () -> Void) {
@@ -240,9 +243,11 @@ struct RoomPage: UIViewRepresentable {
     }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
       guard !ended else { return }
+      if ["audio", "video", "listen"].contains(route.mode) { try? startAudio() }
       view.callAsyncJavaScript(
-        "ready(title, mode, invite, canShare, origin)",
+        "ready(title, mode, invite, canShare, origin, cameraSupport)",
         arguments: [
+          "cameraSupport": CallCamera.supported,
           "origin": route.transport.nearby ? "" : route.transport.origin, "title": route.name, "mode": route.mode,
           "invite": route.invite ?? "", "canShare": DisplaySupport.available,
         ],
@@ -279,6 +284,7 @@ struct RoomPage: UIViewRepresentable {
             return
           }
         }
+        if self?.ended == false && kinds.contains(.audio) { try? self?.startAudio() }
         decisionHandler(self?.ended == false ? .grant : .deny)
       }
     }
@@ -288,6 +294,7 @@ struct RoomPage: UIViewRepresentable {
     private var renewal: Task<Void, Never>?
     private var lastPoll = ContinuousClock.now
     private var hasAudioSession = false
+    private var choseRoute = false
 
     private var nativeHeartbeat = false
 
@@ -308,6 +315,13 @@ struct RoomPage: UIViewRepresentable {
       }
       try session.setActive(true)
       hasAudioSession = true
+      // Use hands-free audio for a new call only when the system has selected
+      // the built-in receiver. Never override an accessory or a manual choice.
+      if !choseRoute, session.currentRoute.outputs.first?.portType == .builtInReceiver,
+        session.currentRoute.inputs.allSatisfy({ $0.portType == .builtInMic })
+      {
+        try session.overrideOutputAudioPort(.speaker)
+      }
     }
     @objc private func interruption(_ notice: Notification) {
       guard let type = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -331,6 +345,7 @@ struct RoomPage: UIViewRepresentable {
       let session = AVAudioSession.sharedInstance()
       let inputs = session.availableInputs ?? []
       if let selection {
+        choseRoute = true
         let input = inputs.first(where: { $0.uid == selection })
         guard selection.isEmpty || input != nil else {
           throw AppIssue(localCopy("Device unavailable. Choose another way to join."))
@@ -341,6 +356,7 @@ struct RoomPage: UIViewRepresentable {
         try session.setPreferredInput(input)
       }
       if let output {
+        choseRoute = true
         try session.overrideOutputAudioPort(output == "speaker" ? .speaker : .none)
       }
       if let gain {
@@ -397,6 +413,8 @@ struct RoomPage: UIViewRepresentable {
       }
     }
     private func releaseAudio() {
+      camera?.stop()
+      camera = nil
       display?.stop()
       display = nil
       renewal?.cancel()
@@ -440,6 +458,28 @@ struct RoomPage: UIViewRepresentable {
           "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
         return
       }
+      if action == "cameraStart" || action == "cameraStop" {
+        var accepted = false
+        if let token = body["token"] as? Int, token > 0 {
+          if action == "cameraStop" {
+            if camera?.token == token {
+              camera?.stop()
+              camera = nil
+            }
+            accepted = true
+          } else if leave != nil, UIApplication.shared.applicationState == .active, CallCamera.supported {
+            camera?.stop()
+            let source = CallCamera(view: view, token: token)
+            camera = source
+            source.start(front: body["facing"] as? String != "environment")
+            accepted = true
+          }
+        }
+        view.callAsyncJavaScript(
+          "complete(id,{data:accepted})", arguments: ["id": id, "accepted": accepted], in: nil, in: .page,
+          completionHandler: nil)
+        return
+      }
       if action == "screenStart" || action == "screenStop" {
         var accepted = false
         if let token = body["token"] as? Int, token > 0 {
@@ -469,6 +509,19 @@ struct RoomPage: UIViewRepresentable {
         UIPasteboard.general.setItems([["public.utf8-plain-text": link]], options: [.localOnly: true])
         view.callAsyncJavaScript(
           "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        return
+      }
+      if action == "activateAudio" {
+        var activated = false
+        if leave != nil {
+          do {
+            try startAudio()
+            activated = true
+          } catch { activated = false }
+        }
+        view.callAsyncJavaScript(
+          "complete(id,{data:active})", arguments: ["id": id, "active": activated], in: nil, in: .page,
+          completionHandler: nil)
         return
       }
       if action == "audioDevices" {

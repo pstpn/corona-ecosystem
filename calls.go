@@ -64,10 +64,11 @@ type conversation struct {
 }
 
 type callDirectory struct {
-	mu       sync.Mutex
-	rooms    map[int64]*conversation
-	recent   map[int64][]missedCall
-	lastRing map[ringPair]time.Time
+	mu         sync.Mutex
+	rooms      map[int64]*conversation
+	recent     map[int64][]missedCall
+	lastRing   map[ringPair]time.Time
+	ringBursts map[int64][]time.Time
 }
 
 type callInput struct {
@@ -393,8 +394,20 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			v.link.peer = p.ID
 		}
 		s.finishRing(v, c.uid, false)
-		if fresh && in.directTarget != 0 {
-			s.startRing(v, p, in.directTarget, now)
+		if in.directTarget != 0 {
+			present := false
+			for _, other := range v.peers {
+				if other.User == in.directTarget {
+					present = true
+				}
+			}
+			if !present {
+				if _, ringing := v.rings[in.directTarget]; ringing {
+					p.inviteStatus = "ringing"
+				} else if !s.startRing(v, p, in.directTarget, now) {
+					p.inviteStatus = "cooldown"
+				}
+			}
 		}
 		s.callChange(v, c.uid)
 		return s.joinData(v, p), nil

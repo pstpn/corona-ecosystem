@@ -58,6 +58,29 @@ func TestDirectRingLifecycle(t *testing.T) {
 	api(t, h, "POST", path, receiver, obj{"action": "join", "device": "second"}, 200)
 }
 
+func TestDirectRedialAfterAnswer(t *testing.T) {
+	_, h := fixture(t)
+	caller := setup(t, h)
+	receiver := addMember(t, h, caller)
+	api(t, h, "POST", "/spaces/1/direct", caller, obj{"user": 2}, 200)
+	const path = "/spaces/2/rooms/2/call"
+	for attempt := 0; attempt < callLimit; attempt++ {
+		phone := api(t, h, "POST", path, caller, obj{"action": "join", "device": "first"}, 200)
+		if attempt == callLimit-1 {
+			if phone["outgoing"] != "cooldown" {
+				t.Fatal("redial quota did not survive successful calls")
+			}
+			return
+		}
+		if phone["outgoing"] != "ringing" {
+			t.Fatal("a completed call suppressed the next incoming offer")
+		}
+		other := api(t, h, "POST", path, receiver, obj{"action": "join", "device": "other"}, 200)
+		api(t, h, "POST", path, receiver, obj{"action": "leave", "peer": other["peer"], "key": other["key"]}, 200)
+		api(t, h, "POST", path, caller, obj{"action": "leave", "peer": phone["peer"], "key": phone["key"]}, 200)
+	}
+}
+
 func TestGroupRingsAndMissedCalls(t *testing.T) {
 	s, h := fixture(t)
 	owner := setup(t, h)

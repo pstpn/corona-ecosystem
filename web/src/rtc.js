@@ -21,8 +21,13 @@ function coronaMeterScale(rms) {
   return Math.min(1, Math.max(0, 1 + Math.log10(rms) / 3));
 }
 
-// RTCPeerConnection reports encoder limits even when the path is healthy.
-// Require measured pressure before reducing the browser's own rate target further.
+function coronaVoiceLevel(rms, previous = 0) {
+  // Let quiet speech open the ring, without lighting it up for digital noise.
+  const level = rms > 0.0015 ? Math.min(1, Math.log10(rms / 0.0015) / 1.45) : 0;
+  return Math.max(level, previous * 0.64);
+}
+
+// Require sustained pressure before reducing the camera budget.
 function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   const { rtt, available, limited, cpu } = metrics;
   const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
@@ -537,6 +542,7 @@ function coronaRoom(host, options) {
     selected[kind] = id;
     if (kind === 'audio') audio = next;
     else {
+      if (id) options.cameraSource?.()?.stop();
       camera = next;
       syncMirror(camera);
     }
@@ -985,9 +991,12 @@ function coronaRoom(host, options) {
     if (failed) status = tr('Reconnect');
     else if (peers.length === 1)
       status =
-        { ringing: tr('Ringing…'), declined: tr('Call declined'), missed: tr('No answer') }[
-          session.outgoing
-        ] || tr('Waiting for others');
+        {
+          ringing: tr('Ringing…'),
+          declined: tr('Call declined'),
+          cooldown: tr('Call limit reached. Try again shortly.'),
+          missed: tr('No answer'),
+        }[session.outgoing] || tr('Waiting for others');
     else if (connected === peers.length - 1) status = tr('Connected ·') + ' ' + peers.length;
     else if (connected) {
       status = tr('Connecting ·') + ' ' + (connected + 1) + (lang === 'ru' ? ' из ' : ' of ') + peers.length;
@@ -1004,10 +1013,75 @@ function coronaRoom(host, options) {
     )
       tell('');
   }
+  // A connected transport alone does not guarantee that WebKit has started
+  // its encoder. Only rebind if the same active sender still has zero packets.
+  function checkSender(peer) {
+    const mic = audio;
+    if (!live(mic) || peer.sendCheck || peer.closed) return;
+    peer.sendCheck = setTimeout(async () => {
+      peer.sendCheck = null;
+      const sender = peer.sources.audio;
+      const unchanged = () =>
+        active &&
+        !peer.closed &&
+        mic === audio &&
+        live(mic) &&
+        sender?.track === mic &&
+        coronaTransportConnected(peer.pc);
+      if (!unchanged() || document.hidden) return;
+      try {
+        const stats = await peer.pc.getStats();
+        let sending = false;
+        stats.forEach((r) => {
+          if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'audio' && r.packetsSent > 0)
+            sending = true;
+        });
+        if (sending || !unchanged()) return;
+        await queue(peer, async () => {
+          if (!unchanged()) return;
+          await sender.replaceTrack(null);
+          if (active && !peer.closed) await bind(peer);
+        });
+      } catch {
+        /* Stats are optional on older mobile WebViews. */
+      }
+    }, 1800);
+  }
+  function ensureAudio(peer) {
+    const player = peer.playback;
+    if (!player?.srcObject || !active || peer.closed) return;
+    const track = player.srcObject.getAudioTracks()[0];
+    if (!track || track.readyState === 'ended') return;
+    if (player.paused) play(player);
+    if (!native || peer.audioProbe || peer.recovered) return;
+    let last = player.currentTime,
+      attempt = 0;
+    // Some mobile players resolve play() but leave the audio clock stopped.
+    // Retry a bounded number of times, never opening another capture device.
+    const check = () => {
+      peer.audioProbe = null;
+      if (!active || peer.closed || !player.srcObject || track.readyState === 'ended' || document.hidden)
+        return;
+      if (!coronaTransportConnected(peer.pc) || track.muted) {
+        if (++attempt < 8) peer.audioProbe = setTimeout(check, 450);
+        return;
+      }
+      if (!player.paused && player.currentTime > last + 0.03) return;
+      if (++attempt > 8) return;
+      options.activateAudio?.().catch(() => {});
+      if (!player.paused) {
+        peer.recovered = true;
+        player.srcObject = new MediaStream([track]);
+      }
+      play(player);
+      last = player.currentTime;
+      if (!peer.recovered) peer.audioProbe = setTimeout(check, 650);
+    };
+    peer.audioProbe = setTimeout(check, 650);
+  }
   function resumePlayback() {
     if (analyzerContext?.state !== 'running') analyzerContext?.resume().catch(() => {});
-    for (const { playback } of connections.values())
-      if (playback?.srcObject && playback.paused) play(playback);
+    for (const peer of connections.values()) ensureAudio(peer);
     for (const view of tiles.values()) {
       const el = view.querySelector('video');
       if (el.srcObject && el.paused) play(el);
@@ -1095,13 +1169,13 @@ function coronaRoom(host, options) {
       const rms = analyzerContext.state === 'running' ? coronaVolume(m.buf) : 0;
       if (showing && id === session.peer)
         showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
-      const level = Math.min(1, rms * 5);
-      const volume = view.classList.contains('rtc-muted') ? 0 : level;
+      const volume = view.classList.contains('rtc-muted') ? 0 : coronaVoiceLevel(rms, m.envelope);
+      m.envelope = volume;
       const levelText = volume.toFixed(2);
       if (m.last === levelText) continue;
       m.last = levelText;
       view.style.setProperty('--level', levelText);
-      view.classList.toggle('rtc-speaking', volume > 0.13);
+      view.classList.toggle('rtc-speaking', volume > 0.08);
     }
   }
   function updateLayout() {
@@ -1270,6 +1344,8 @@ function coronaRoom(host, options) {
     peer.transport?.removeEventListener('selectedcandidatepairchange', peer.refreshRoute);
     dropMeter(peer.id);
     clearTimeout(peer.timer);
+    clearTimeout(peer.audioProbe);
+    clearTimeout(peer.sendCheck);
     clearTimeout(peer.hint);
     peer.pc.onicecandidate =
       peer.pc.ontrack =
@@ -1344,7 +1420,7 @@ function coronaRoom(host, options) {
           if (track.readyState === 'ended') {
             output.srcObject = null;
             dropMeter(other.id);
-          } else if (!track.muted) play(output);
+          } else ensureAudio(peer);
         };
         track.onunmute = track.onended = resume;
         meter(other.id, track);
@@ -1434,7 +1510,17 @@ function coronaRoom(host, options) {
           peer.transport = ice;
           ice.addEventListener('selectedcandidatepairchange', peer.refreshRoute);
         }
-        if (peer.playback?.srcObject && peer.playback.paused) play(peer.playback);
+        ensureAudio(peer);
+        if (!peer.startedAudio) {
+          peer.startedAudio = true;
+          checkSender(peer);
+          options
+            .activateAudio?.()
+            .then(() => {
+              if (active && !peer.closed) resumePlayback();
+            })
+            .catch(() => {});
+        }
         if (!peer.route) linkMetrics(peer).catch(() => {});
         if (
           !Array.from(connections.values()).some((p) => p.failed) &&
@@ -1452,7 +1538,9 @@ function coronaRoom(host, options) {
     };
     if (peer.leader) {
       for (const kind of ['audio', 'video'])
-        peer.sources[kind] = pc.addTransceiver(kind, { direction: 'sendrecv' }).sender;
+        peer.sources[kind] = pc.addTransceiver(kind === 'audio' && live(audio) ? audio : kind, {
+          direction: 'sendrecv',
+        }).sender;
       if (peer.split) peer.sources.display = pc.addTransceiver('video', { direction: 'sendrecv' }).sender;
       queue(peer, () => offer(peer, false));
     }
@@ -1794,6 +1882,15 @@ function coronaRoom(host, options) {
     }
   }
   async function capture(kind, deviceId = selected[kind]) {
+    const source = kind === 'video' && active && !deviceId && options.cameraSource?.();
+    if (source) {
+      const track = await source.start(facing);
+      if (!track) {
+        if (!destroyed) throw Error(tr('Device unavailable. Choose another way to join.'));
+        return null;
+      }
+      return own(track);
+    }
     const input = await userMedia(
       kind === 'audio'
         ? { audio: deviceId ? { ...audioConstraints, deviceId: { exact: deviceId } } : audioConstraints }
@@ -1838,6 +1935,11 @@ function coronaRoom(host, options) {
     lobby = null;
     $('.rtc-state').textContent = tr('Connecting…');
     try {
+      if (options.systemEcho && navigator.audioSession) {
+        try {
+          navigator.audioSession.type = 'play-and-record';
+        } catch {}
+      }
       if (!analyzerContext)
         try {
           analyzerContext = new AudioContext();
@@ -1909,7 +2011,7 @@ function coronaRoom(host, options) {
       };
       tick();
       clock = setInterval(tick, 1000);
-      levelTimer = setInterval(levels, 145);
+      levelTimer = setInterval(levels, 80);
       let tickNumber = 0;
       qualityTimer = setInterval(() => {
         if (!active || (!camera && !screen) || saver) return;
@@ -1961,12 +2063,17 @@ function coronaRoom(host, options) {
     clearInterval(clock);
     clearTimeout(noticeTimer);
     options.screenSource?.stop();
+    options.cameraSource?.()?.stop();
     clearCapture();
     clearInterval(levelTimer);
     clearInterval(qualityTimer);
     clearInterval(detailTimer);
     for (const id of meters.keys()) dropMeter(id);
     analyzerContext?.close().catch(() => {});
+    if (options.systemEcho && navigator.audioSession)
+      try {
+        navigator.audioSession.type = 'auto';
+      } catch {}
     for (const peer of [...connections.values()]) release(peer);
     if (session) {
       if (beacon && options.onLeave)
@@ -2042,6 +2149,7 @@ function coronaRoom(host, options) {
     if (id === 'camera') {
       if (camera) {
         camera.onended = null;
+        options.cameraSource?.()?.stop();
         camera.stop();
         camera = null;
       } else camera = await capture('video');
@@ -2051,6 +2159,7 @@ function coronaRoom(host, options) {
       facing = (camera?.getSettings?.().facingMode || facing) === 'user' ? 'environment' : 'user';
       if (camera) {
         camera.onended = null;
+        options.cameraSource?.()?.stop();
         camera.stop();
         camera = null;
       }

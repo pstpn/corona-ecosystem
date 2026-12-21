@@ -44,6 +44,14 @@ async function exercise(engine, origin) {
               break;
             case 'poll':
               return;
+            case 'cameraStart':
+              stats.cameras = (stats.cameras || []).concat(body.facing);
+              stats.lastCamera = body.token;
+              queueMicrotask(() => window.cameraFrame(body.token, stats.fixture));
+              break;
+            case 'cameraStop':
+              stats.cameraStops = (stats.cameraStops || 0) + 1;
+              break;
             case 'screenStart':
               stats.last = body.token;
               break;
@@ -83,7 +91,10 @@ async function exercise(engine, origin) {
       });
     }, engine === chromium);
     await page.goto(origin);
-    await page.evaluate(() => window.ready('Screen test', 'listen', '', true));
+    await page.evaluate(
+      (native) => window.ready('Screen test', 'listen', '', true, '', native),
+      engine === webkit
+    );
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
     for (const width of [320, 375, 393, 430]) {
@@ -118,6 +129,9 @@ async function exercise(engine, origin) {
       ctx.fillRect(0, 0, 320, 568);
       return canvas.toDataURL('image/jpeg').split(',')[1];
     });
+    await page.evaluate((jpeg) => {
+      window.displayTest.fixture = jpeg;
+    }, frame);
     const start = async () => {
       const old = await page.evaluate(() => window.displayTest.last);
       await display.click();
@@ -143,6 +157,9 @@ async function exercise(engine, origin) {
     assert(await send(first));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
+    assert(await page.evaluate((token) => window.screenFrame(token, ''), first));
+    assert.equal(await display.getAttribute('aria-pressed'), 'true');
+    assert(await send(first));
     assert(await page.locator('.rtc-sharing').isVisible());
     assert.equal(await page.locator('.rtc-screens video').count(), 0);
     assert.equal(await page.evaluate(() => window.displayTest.media.some((m) => m.mic || m.camera)), false);
@@ -178,6 +195,25 @@ async function exercise(engine, origin) {
     const final = await start();
     assert(await send(final));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
+    if (engine === webkit) {
+      await page.waitForFunction(
+        () => window.displayTest.media.at(-1)?.screen && window.displayTest.media.at(-1)?.camera
+      );
+      const state = await page.evaluate(async () => {
+        const { cameras, cameraStops, lastCamera, fixture } = window.displayTest;
+        const stale = await window.cameraFrame(lastCamera - 1, fixture);
+        const blank = await window.cameraFrame(lastCamera, '');
+        const restored = await window.cameraFrame(lastCamera, fixture);
+        return { cameras, cameraStops, stale, blank, restored };
+      });
+      assert.deepEqual(state, {
+        cameras: ['user', 'environment', 'user', 'environment', 'user'],
+        cameraStops: 4,
+        stale: false,
+        blank: true,
+        restored: true,
+      });
+    }
     await page.click('[data-rtc=leave]');
     assert.equal(
       await page.evaluate(() => window.displayTest.tracks.every((track) => track.readyState === 'ended')),

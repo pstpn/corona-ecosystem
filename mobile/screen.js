@@ -2,7 +2,7 @@
 
 // Frames come from the system picker in the native mobile client. The only
 // outbound path is the room's existing WebRTC presentation track.
-function createDisplaySource() {
+function createDisplaySource(kind = 'screen') {
   let nextToken = 0;
   let current = null;
   function end(token, failed = false) {
@@ -14,14 +14,33 @@ function createDisplaySource() {
     if (source.track) {
       source.track.stop();
       source.track.dispatchEvent(new Event('ended'));
-    } else if (failed) source.reject(Error(tr('Screen sharing is unavailable.')));
+    } else if (failed)
+      source.reject(
+        Error(
+          kind === 'camera'
+            ? tr('Device unavailable. Choose another way to join.')
+            : tr('Screen sharing is unavailable.')
+        )
+      );
     else source.resolve(null);
   }
 
-  window.screenEnded = end;
-  window.screenFrame = async (token, jpeg) => {
+  window[kind + 'Ended'] = end;
+  window[kind + 'Frame'] = async (token, jpeg) => {
     const source = current;
     if (!source || token !== source.token) return false;
+    if (!jpeg) {
+      // A suspended display can return after the home-screen transition.
+      // Wipe the last shared frame so sensitive content cannot stay frozen.
+      const canvas = source.canvas;
+      if (source.track) {
+        const ctx = canvas.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#0b0c11';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        source.track.requestFrame?.();
+      }
+      return true;
+    }
     const image = new Image();
     image.src = 'data:image/jpeg;base64,' + jpeg;
     await image.decode();
@@ -35,7 +54,7 @@ function createDisplaySource() {
     context.drawImage(image, 0, 0);
     if (!source.track) {
       clearTimeout(source.timeout);
-      const [track] = canvas.captureStream(12).getVideoTracks();
+      const [track] = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks();
       if (!track) return false;
       source.track = track;
       context.drawImage(image, 0, 0);
@@ -46,7 +65,7 @@ function createDisplaySource() {
   };
 
   return {
-    start() {
+    start(facing) {
       if (current) return Promise.resolve(null);
       const token = ++nextToken;
       return new Promise((resolve, reject) => {
@@ -55,10 +74,10 @@ function createDisplaySource() {
         const timeout = setTimeout(() => {
           if (current?.token !== token || current.track) return;
           end(token);
-          bridge({ action: 'screenStop', token }).catch(() => {});
+          bridge({ action: kind + 'Stop', token }).catch(() => {});
         }, 15000);
         current = { token, resolve, reject, timeout, canvas: document.createElement('canvas') };
-        bridge({ action: 'screenStart', token })
+        bridge({ action: kind + 'Start', token, facing })
           .then((accepted) => {
             if (!accepted) end(token, true);
           })
@@ -69,7 +88,7 @@ function createDisplaySource() {
       if (!current) return;
       const { token } = current;
       end(token);
-      bridge({ action: 'screenStop', token }).catch(() => {});
+      bridge({ action: kind + 'Stop', token }).catch(() => {});
     },
   };
 }
@@ -78,4 +97,8 @@ const nativeDisplay =
   (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) &&
   HTMLCanvasElement.prototype.captureStream
     ? createDisplaySource()
+    : null;
+const nativeCamera =
+  window.webkit?.messageHandlers?.corona && HTMLCanvasElement.prototype.captureStream
+    ? createDisplaySource('camera')
     : null;

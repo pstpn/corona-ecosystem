@@ -35,6 +35,11 @@ type missedCall struct {
 }
 
 func (d *callDirectory) prune(now time.Time, space, user int64) {
+	for uid, times := range d.ringBursts {
+		if len(times) == 0 || now.Sub(times[len(times)-1]) >= ringDuration {
+			delete(d.ringBursts, uid)
+		}
+	}
 	for pair, at := range d.lastRing {
 		if now.Sub(at) >= ringDuration {
 			delete(d.lastRing, pair)
@@ -68,17 +73,24 @@ func (s *server) startRing(v *conversation, p *phone, target int64, now time.Tim
 	if d.lastRing == nil {
 		d.lastRing = map[ringPair]time.Time{}
 	}
-	// A burst must stay small even if a caller repeatedly leaves and rejoins.
-	sent := 0
-	for pair, at := range d.lastRing {
-		if pair.from == p.User && now.Sub(at) < ringDuration {
-			sent++
-			if (pair.to == target && pair.room == v.room) || sent >= callLimit-1 {
-				return false
-			}
-		}
+	// A quick redial is distinct from a duplicate offer. Count attempts even
+	// when the same pair calls again, so retries cannot evade the burst limit.
+	pair := ringPair{p.User, target, v.room}
+	if at, ok := d.lastRing[pair]; ok && now.Sub(at) < 4*time.Second {
+		return false
 	}
-	d.lastRing[ringPair{p.User, target, v.room}] = now
+	if d.ringBursts == nil {
+		d.ringBursts = map[int64][]time.Time{}
+	}
+	recent := d.ringBursts[p.User]
+	for len(recent) > 0 && now.Sub(recent[0]) >= ringDuration {
+		recent = recent[1:]
+	}
+	if len(recent) >= callLimit-1 {
+		return false
+	}
+	d.ringBursts[p.User] = append(recent, now)
+	d.lastRing[pair] = now
 	if v.rings == nil {
 		v.rings = map[int64]callRing{}
 	}
@@ -108,6 +120,7 @@ func (s *server) finishRing(v *conversation, target int64, missed bool) {
 		}
 		for _, peer := range v.peers {
 			if peer.User == target {
+				delete(s.calls.lastRing, ringPair{ring.From, target, v.room})
 				caller.inviteStatus = ""
 			}
 		}

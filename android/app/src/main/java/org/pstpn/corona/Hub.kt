@@ -243,7 +243,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                 withContext(Dispatchers.Main) {
                                     if (current !== service) return@withContext
                                     alerts.activity(evt)
-                                    if (evt.text("kind") in setOf("call", "ring")) getCalls()
+                                    if (evt.text("kind") in setOf("call", "ring", "ready")) getCalls()
                                     else if (
                                         evt.text("kind") == "message" &&
                                             evt.optLong("space") == space.id &&
@@ -251,7 +251,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                             tab == Destination.Chat
                                     )
                                         refresh(HistoryUpdate.Newer)
-                                    else if (evt.text("kind") != "ready") reload()
+                                    else reload()
                                 }
                             }
                         }

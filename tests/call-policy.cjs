@@ -4,6 +4,11 @@ const vm = require('node:vm');
 const scope = vm.createContext({});
 vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
 
+assert.equal(scope.coronaVoiceLevel(0), 0);
+assert.equal(scope.coronaVoiceLevel(0.001), 0);
+assert(scope.coronaVoiceLevel(0.003) > 0.18);
+assert.equal(scope.coronaVoiceLevel(0.5), 1);
+assert(scope.coronaVoiceLevel(0, 0.8) < 0.8 && scope.coronaVoiceLevel(0, 0.8) > 0);
 assert.equal(scope.coronaVolume([0, 0]), 0);
 assert.equal(scope.coronaVolume([-0.25, 0.25]), 0.25);
 assert.equal(scope.coronaMeterScale(0), 0);

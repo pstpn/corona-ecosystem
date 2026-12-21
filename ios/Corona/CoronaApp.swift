@@ -68,6 +68,14 @@ struct CoronaApp: App {
         if phase != .active { alerts.stopChime() }
         if phase == .active { await hub.stream() }
       }
+      .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
+        // A dropped event stream must not hide an entire incoming invitation.
+        guard phase == .active, hub.session != nil else { return }
+        while !Task.isCancelled {
+          do { try await Task.sleep(for: .seconds(6)) } catch { return }
+          if hub.call == nil && alerts.ringing { await hub.getCalls() }
+        }
+      }
       .alert(
         "Corona",
         isPresented: Binding(

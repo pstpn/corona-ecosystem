@@ -690,7 +690,8 @@
     "On": "Вкл",
     "Save data": "Экономия",
     "Devices and audio": "Камера и звук",
-    "Settings": "Настройки"
+    "Settings": "Настройки",
+    "Call limit reached. Try again shortly.": "Слишком частые звонки. Попробуйте чуть позже."
   },
   "native": {
     "Already joined? Sign in with your existing account. Otherwise, ask for a new invitation.": "Уже в группе? Войдите в свой аккаунт. Если ещё не вступили, попросите новое приглашение.",

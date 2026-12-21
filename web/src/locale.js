@@ -767,5 +767,6 @@ const translations = {
   'Save data': 'Экономия',
   'Devices and audio': 'Камера и звук',
   Settings: 'Настройки',
+  'Call limit reached. Try again shortly.': 'Слишком частые звонки. Попробуйте чуть позже.',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

@@ -1306,8 +1306,8 @@
     transition: transform 0.17s ease;
   }
   .rtc-voice {
-    transform: scale(calc(1 + var(--level, 0) * 0.05));
-    transition: transform 0.175s ease-out;
+    transform: scale(calc(1 + var(--level, 0) * 0.18));
+    transition: transform 0.105s ease-out;
   }
   @keyframes rtc-sheet-in {
     from {
