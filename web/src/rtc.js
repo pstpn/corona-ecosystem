@@ -272,6 +272,9 @@ function coronaRoom(host, options) {
     pip: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
     expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
     restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M5 12h14m-7-7v14"/>',
+    rotate: '<path d="M4 10V4h6M4 10a8.6 8.6 0 1 1 1.5 7"/><rect x="10" y="9" width="6" height="7" rx="1"/>',
   };
   function glyph(id, off = false) {
     return `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[id]}${off ? '<path class="media-off" d="M3 3l18 18"/>' : ''}</svg>`;
@@ -798,6 +801,22 @@ function coronaRoom(host, options) {
     }
   }
   const events = { signal: hidden.signal };
+  // Restoring focus inside a sheet must keep keyboard navigation available.
+  // Pointer users already see the pressed state under their finger.
+  host.addEventListener(
+    'pointerdown',
+    () => {
+      host.dataset.modality = 'pointer';
+    },
+    { ...events, capture: true }
+  );
+  document.addEventListener(
+    'keydown',
+    () => {
+      delete host.dataset.modality;
+    },
+    { ...events, capture: true }
+  );
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -964,11 +983,14 @@ function coronaRoom(host, options) {
   const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
   if (layout) layout.observe(stage);
   else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
+  const movement = callLayoutMotion(stage);
+  const screensView = presentationViewer(stage, glyph, showTile);
   let featured = null;
   function showTile(selected) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
+      movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
       silk.refresh();
       for (const tile of [previous, selected]) {
         if (!tile?.classList.contains('rtc-casting')) continue;
@@ -984,11 +1006,19 @@ function coronaRoom(host, options) {
       const expand = view.querySelector('.rtc-focus');
       const label = enlarged
         ? tr('Return to grid')
-        : tr('Enlarge video for') + ' ' + view.querySelector('.rtc-label b').textContent;
+        : (view.parentElement === screens ? tr('Expand screen') : tr('Enlarge video for')) +
+          ' ' +
+          view.dataset.title;
+      if (expand.title === label && expand.getAttribute('aria-pressed') === String(enlarged)) continue;
       expand.title = label;
       expand.setAttribute('aria-label', label);
       expand.setAttribute('aria-pressed', String(enlarged));
       expand.innerHTML = glyph(enlarged ? 'restore' : 'expand');
+    }
+    screensView.open(featured);
+    if (previous !== selected && !activeSheet) {
+      const entry = selected || (previous?.isConnected ? previous : screens.firstElementChild);
+      entry?.querySelector('.rtc-focus')?.focus({ preventScroll: true });
     }
   }
   host.addEventListener(
@@ -1348,6 +1378,7 @@ function coronaRoom(host, options) {
     const view = tiles.get(key);
     if (!view) return;
     const restore = featured === view;
+    if (active) movement.before();
     const hadFocus = view.contains(document.activeElement);
     view.querySelector('video').srcObject = null;
     exitPicture(view);
@@ -1355,7 +1386,9 @@ function coronaRoom(host, options) {
     view.remove();
     tiles.delete(key);
     if (restore) showTile(null);
-    if (hadFocus) button('mic').focus({ preventScroll: true });
+    else if (featured) screensView.refresh();
+    if (hadFocus && !activeSheet && active && !stage.contains(document.activeElement))
+      button('mic').focus({ preventScroll: true });
     updateLayout();
   }
   function tile(info) {
@@ -1431,8 +1464,18 @@ function coronaRoom(host, options) {
     if (!display && !local) silk.add(avatar);
     view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][Math.abs(info.user) % 6]));
     const who = participantName(info);
-    view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
+    view.dataset.title = who;
+    view.querySelector('.rtc-label b').textContent = who;
+    if (display) {
+      view.querySelector('.rtc-label').insertAdjacentHTML('afterbegin', glyph('display'));
+    } else if (local) {
+      const short = document.createElement('span');
+      short.className = 'rtc-local-name';
+      short.textContent = tr('You');
+      view.querySelector('.rtc-label').append(short);
+    }
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
+    movement.before();
     tiles.set(key, view);
     (display ? screens : faces).append(view);
     updateLayout();
@@ -1893,6 +1936,8 @@ function coronaRoom(host, options) {
   function syncRoster(data) {
     const previous = peers.length;
     const screensBefore = peers.filter((p) => p.screen).length;
+    if (previous !== data.peers.length || screensBefore !== data.peers.filter((p) => p.screen).length)
+      movement.before();
     version = data.version;
     peers = data.peers;
     session.outgoing = data.outgoing;
@@ -2229,6 +2274,8 @@ function coronaRoom(host, options) {
     lobby?.destroy();
     active = false;
     meeting.destroy();
+    movement.destroy();
+    screensView.close();
     silk.destroy();
     layout?.disconnect();
     hidden.abort();
@@ -2526,6 +2573,7 @@ function coronaRoom(host, options) {
     resume: resumeCall,
     collapse(value) {
       minimized = value;
+      if (value) movement.stop();
       silk.collapse(value);
       if (!value && active) levels();
     },

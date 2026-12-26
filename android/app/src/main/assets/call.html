@@ -86,6 +86,17 @@
   outline: 2px solid var(--ice);
   outline-offset: 2px;
 }
+.rtc .rtc-tools button:focus-visible,
+.rtc .rtc-details header button:focus-visible,
+.rtc .rtc-people header button:focus-visible {
+  border-radius: 13px;
+  outline-offset: -3px;
+  outline-color: #b6d2fb;
+}
+.rtc[data-modality='pointer'] button:focus-visible,
+.rtc[data-modality='pointer'] .rtc-mirror-row:focus-within {
+  outline: none;
+}
 .rtc-top,
 .rtc-tools,
 .rtc-bottom,
@@ -147,6 +158,7 @@
 .rtc-stage {
   position: relative;
   isolation: isolate;
+  overflow: clip;
   display: grid;
   min-height: 0;
   flex: 1;
@@ -801,9 +813,6 @@
 }
 .rtc-stage.rtc-stack[data-total='4']:not([data-shares='0']) .rtc-faces {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.rtc-screens .rtc-tile {
-  background: #07070b;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
   font-size: clamp(12px, min(12cqw, 15cqh), 23px);
@@ -1797,6 +1806,329 @@
     right: 0;
   }
 }
+
+/* Presentations keep a separate control rail so the corners of a slide
+   remain readable. The entire image opens the viewer. */
+.rtc-screens .rtc-tile {
+  --rail: 44px;
+  color: #eef2fa;
+  background: #171d28;
+  border-radius: 17px;
+}
+.rtc-screens .rtc-tile:not(.rtc-featured) video {
+  height: calc(100% - var(--rail));
+  background: #090b11;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
+  inset: auto auto 0 15px;
+  padding: 0;
+  gap: 8px;
+  height: var(--rail);
+  max-width: calc(100% - 113px);
+  background: none;
+  border-radius: 0;
+  color: #e7ecfa;
+  pointer-events: none;
+}
+.rtc .rtc-screens .rtc-tile .rtc-label svg {
+  color: #a4dacc;
+  flex: 0 0 17px;
+  height: 17px;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label b {
+  font-size: 14px;
+  font-weight: 580;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border-radius: inherit;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 14px calc((var(--rail) - 19px) / 2);
+  cursor: zoom-in;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+  width: 19px;
+  height: 19px;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
+  inset: auto 44px 0 auto;
+  background: transparent;
+  padding: calc(44px - var(--rail)) 0 0;
+}
+.rtc .rtc-screens .rtc-pip svg {
+  width: 20px;
+  height: 20px;
+}
+.rtc .rtc-screens .rtc-focus:focus-visible,
+.rtc .rtc-faces .rtc-focus:focus-visible {
+  outline-offset: -3px;
+  outline-color: #b6d2fb;
+}
+.rtc .rtc-label .rtc-local-name {
+  display: none;
+}
+.rtc .rtc-screens .rtc-reading-screen {
+  --rail: 46px;
+  background: #090b11;
+  touch-action: none;
+}
+.rtc .rtc-reading-screen .rtc-label {
+  display: none;
+}
+.rtc .rtc-reading-screen video {
+  box-sizing: border-box;
+  padding-block: var(--rail);
+  background: #090b11;
+  object-fit: contain;
+  transform-origin: 50% 50%;
+  touch-action: none;
+  cursor: zoom-in;
+}
+.rtc .rtc-magnified video {
+  cursor: grab;
+}
+.rtc .rtc-magnified video:active {
+  cursor: grabbing;
+}
+.rtc .rtc-reading-screen .rtc-focus,
+.rtc .rtc-reading-screen .rtc-pip {
+  top: 0;
+  right: 4px;
+  left: auto;
+  height: var(--rail);
+  width: 44px;
+  min-height: 44px;
+  background: none;
+  border-radius: 13px;
+  z-index: 2;
+}
+.rtc .rtc-reading-screen .rtc-pip {
+  right: 48px;
+}
+.rtc .rtc-reading-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--rail);
+  background: #171d28;
+  z-index: 1;
+  pointer-events: none;
+}
+.rtc .rtc-presenters,
+.rtc .rtc-zoom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  z-index: 1;
+  height: var(--rail);
+}
+.rtc .rtc-presenters {
+  inset: 0 97px auto 8px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.rtc .rtc-reading-screen:not(:has(.rtc-pip:not([hidden]))) .rtc-presenters {
+  right: 52px;
+}
+.rtc .rtc-presenters strong,
+.rtc .rtc-presenters button {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 10px;
+  color: #c0c8da;
+  font-size: 15px;
+  font-weight: 600;
+  min-width: 44px;
+  border-radius: 10px;
+}
+.rtc .rtc-presenters strong,
+.rtc .rtc-presenters button[aria-pressed='true'] {
+  color: #f1f5ff;
+}
+.rtc .rtc-presenters button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 9px 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #a1e5d0;
+}
+.rtc .rtc-zoom {
+  inset: auto 0 0;
+  justify-content: center;
+  gap: 4px;
+  background: #171d28;
+}
+.rtc .rtc-zoom button {
+  width: 44px;
+  height: var(--rail);
+  min-height: 44px;
+  border-radius: 13px;
+  font-size: 15px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.rtc .rtc-zoom .rtc-zoom-reset {
+  width: 64px;
+  color: #b9eddf;
+}
+.rtc .rtc-zoom .rtc-zoom-rotate {
+  margin-left: 14px;
+}
+.rtc .rtc-zoom button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rtc .rtc-zoom button:focus-visible,
+.rtc .rtc-presenters button:focus-visible {
+  outline-offset: -4px;
+}
+.rtc .rtc-zoom svg {
+  width: 20px;
+  height: 20px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus:hover {
+    background: none;
+    color: #b0ecdb;
+  }
+  .rtc .rtc-reading-screen button:enabled:hover,
+  .rtc .rtc-screens .rtc-tile .rtc-pip:hover {
+    background: #ffffff0d;
+    color: #b3e8da;
+  }
+}
+@media (max-width: 620px) {
+  .rtc .rtc-stage {
+    gap: 8px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
+    --rail: 34px;
+    border-radius: 15px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
+    left: 11px;
+    gap: 7px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label b {
+    font-size: 13px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
+    padding-right: 12px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
+    right: 42px;
+  }
+  .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
+    grid-template-rows: minmax(0, 1fr) clamp(120px, 27%, 196px);
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile[data-local='true']:not(.rtc-featured)
+    .rtc-label
+    b {
+    display: none;
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile[data-local='true']:not(.rtc-featured)
+    .rtc-local-name {
+    display: inline;
+    font-size: 12px;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] {
+    left: 0;
+    top: 0;
+    bottom: auto;
+    transform: none;
+    background: none;
+  }
+  .rtc .rtc-faces .rtc-tile [data-rtc='flip'] {
+    z-index: 1;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] svg {
+    width: 28px;
+    height: 28px;
+    padding: 5px;
+    background: #0b0c19a8;
+    border-radius: 50%;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-pip {
+    display: none;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+    bottom: 4px;
+    left: 5px;
+    max-width: calc(100% - 10px);
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label b {
+    font-size: 12px;
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile:not(.rtc-featured):not(.rtc-visible)
+    .rtc-portrait {
+    bottom: 13px;
+    height: calc(100% - 13px);
+  }
+}
+@media (max-width: 370px) {
+  .rtc .rtc-bottom button[data-rtc='leave'] {
+    margin-left: 5px;
+  }
+  .rtc .rtc-presenters button {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .rtc .rtc-stage:not([data-shares='0']) {
+    grid-template-rows: minmax(0, 1fr) clamp(52px, 27%, 77px);
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
+    --rail: 30px;
+  }
+}
+/* Keep equal seats for three people. A single column in portrait becomes
+   a single row in landscape. With five seats the last row fills the gap. */
+.rtc-stage[data-total='3'][data-shares='0'] .rtc-faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage.rtc-stack[data-total='3'][data-shares='0'] .rtc-faces {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-faces {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-tile {
+  grid-column: span 2;
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-tile:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.rtc-stage.rtc-stack[data-total='5'][data-shares='0'] .rtc-tile {
+  grid-column: span 3;
+}
+.rtc-stage.rtc-stack[data-total='5'][data-shares='0'] .rtc-tile:last-child {
+  grid-column: span 6;
+}
+.rtc-stage[data-shares='0'] .rtc-faces .rtc-tile.rtc-featured {
+  grid-area: auto;
+}
 </style></head><body><div class="rtc"></div><script>'use strict';
 const lang = (() => {
   try {
@@ -2578,6 +2910,14 @@ const translations = {
   'Video quality reduced': 'Видео в пониженном качестве',
   'Find a person': 'Найти участника',
   'Move my preview': 'Переместить моё видео',
+  'Screen zoom': 'Масштаб показа',
+  'Shared screens': 'Демонстрации',
+  'Zoom out': 'Уменьшить',
+  'Zoom in': 'Увеличить',
+  'Fit to window': 'Показать целиком',
+  'Rotate view': 'Повернуть изображение',
+  You: 'Вы',
+  'Expand screen': 'Развернуть экран',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);
 
@@ -3670,6 +4010,398 @@ function voiceSilk(host) {
   };
 }
 
+// Preserve media nodes and their decoders on each layout change. Measure the
+// existing tiles once, then animate only transforms from the old visual boxes.
+function callLayoutMotion(stage) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const animations = new Map();
+  let first,
+    pending = 0,
+    mode = 'grid',
+    target = null;
+  function stop() {
+    if (pending) cancelAnimationFrame(pending);
+    pending = 0;
+    first = null;
+    target = null;
+    mode = 'grid';
+    for (const animation of animations.values()) animation.cancel();
+    animations.clear();
+  }
+  function boxes() {
+    const result = new Map();
+    for (const view of stage.querySelectorAll('.rtc-tile:not([inert])')) {
+      const rect = view.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      result.set(view, {
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        w: rect.width,
+        h: rect.height,
+      });
+    }
+    return result;
+  }
+  function move(el, frames, duration) {
+    if (!el.animate) return;
+    const animation = el.animate(frames, { duration, easing: 'cubic-bezier(.17,.79,.24,1)' });
+    animations.set(el, animation);
+    animation.onfinish = () => {
+      if (animations.get(el) === animation) animations.delete(el);
+    };
+  }
+  function finish() {
+    pending = 0;
+    const from = first,
+      kind = mode,
+      selected = target;
+    first = null;
+    mode = 'grid';
+    target = null;
+    if (!from?.size || !stage.isConnected || document.hidden || reduced.matches) return;
+    const last = boxes();
+    for (const [view, to] of last) {
+      const start = from.get(view);
+      if (!start) {
+        move(view, [{ opacity: 0.08 }, { opacity: 1 }], kind === 'switch' ? 170 : 145);
+        continue;
+      }
+      if (kind !== 'grid' && view !== selected) continue;
+      const dx = start.x - to.x,
+        dy = start.y - to.y;
+      const width = start.w / to.w,
+        height = start.h / to.h;
+      if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
+      const isScreen = view.classList.contains('rtc-casting');
+      const fit = isScreen ? Math.max(0.35, Math.min(2.5, width)) : Math.min(width, height);
+      const scale = kind === 'grid' ? Math.max(0.82, Math.min(1.13, fit)) : fit;
+      // Do not stretch faces, change the text aspect or keep a departing
+      // image alive. Only the chosen tile crosses the stage.
+      const distance = kind === 'grid' ? 0.32 : 1;
+      const transform = 'translate3d(' + dx * distance + 'px,' + dy * distance + 'px,0) scale(' + scale + ')';
+      move(
+        view,
+        [
+          { transform, opacity: kind === 'grid' ? 0.68 : 1 },
+          { transform: 'none', opacity: 1 },
+        ],
+        kind === 'enter' ? 248 : 212
+      );
+    }
+  }
+  function before(kind = 'grid', view = null) {
+    if (document.hidden || reduced.matches || !stage.isConnected) return;
+    if (first) {
+      if (kind !== 'grid') {
+        mode = kind;
+        target = view;
+      }
+      return;
+    }
+    first = boxes();
+    for (const animation of animations.values()) animation.cancel();
+    animations.clear();
+    mode = kind;
+    target = view;
+    pending = requestAnimationFrame(finish);
+  }
+  reduced.addEventListener('change', stop);
+  return {
+    before,
+    stop,
+    destroy() {
+      stop();
+      reduced.removeEventListener('change', stop);
+    },
+  };
+}
+// A shared screen is a live surface. Move the actual video, never a bitmap
+// copy. Zoom, pan and rotation stay local and never change what is sent.
+function presentationViewer(stage, glyph, select) {
+  const toolbar = document.createElement('div'),
+    choices = document.createElement('div');
+  toolbar.className = 'rtc-zoom';
+  choices.className = 'rtc-presenters';
+  toolbar.setAttribute('role', 'group');
+  toolbar.setAttribute('aria-label', tr('Screen zoom'));
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', tr('Shared screens'));
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let tile, video, active;
+  let scale = 1,
+    angle = 0,
+    x = 0,
+    y = 0,
+    geometry,
+    animation;
+  const fingers = new Map();
+  let gesture,
+    lastTap,
+    lastFinger = -Infinity;
+  function action(key, name, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = tr(name);
+    button.setAttribute('aria-label', button.title);
+    button.className = 'rtc-zoom-' + key;
+    button.innerHTML = key === 'reset' ? '1×' : glyph(key);
+    button.onclick = handler;
+    toolbar.append(button);
+    return button;
+  }
+  const smaller = action('minus', 'Zoom out', () => zoom(scale / 1.5));
+  const reset = action('reset', 'Fit to window', () => zoom(1));
+  const larger = action('plus', 'Zoom in', () => zoom(scale * 1.5));
+  action('rotate', 'Rotate view', () => {
+    stopGesture();
+    angle += 90;
+    scale = 1;
+    x = y = 0;
+    measure();
+    render(true);
+  });
+  const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
+  function measure() {
+    if (!video) return;
+    const rect = tile.getBoundingClientRect();
+    const width = tile.clientWidth,
+      height = tile.clientHeight - 2 * toolbar.offsetHeight;
+    if (!width || height < 1) {
+      geometry = null;
+      return;
+    }
+    const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+    const w = Math.min(width, height * aspect),
+      h = w / aspect;
+    const portrait = angle % 180 !== 0;
+    const correction = portrait ? Math.min(width / h, height / w) : 1;
+    geometry = {
+      left: rect.left + rect.width / 2,
+      top: rect.top + rect.height / 2,
+      width,
+      height,
+      correction,
+      imageW: (portrait ? h : w) * correction,
+      imageH: (portrait ? w : h) * correction,
+    };
+  }
+  function render(animated = false) {
+    if (!geometry || !video) return;
+    const { width, height, imageW, imageH, correction } = geometry;
+    x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
+    y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
+    const transform =
+      'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg) scale(' + scale * correction + ')';
+    const old = video.style.transform;
+    // During a gesture only the video layer changes.
+    if (old !== transform) {
+      const from = animation ? getComputedStyle(video).transform : old;
+      animation?.cancel();
+      animation = null;
+      video.style.transform = transform;
+      if (animated && from && from !== 'none' && !motion.matches && video.animate) {
+        const current = video.animate([{ transform: from }, { transform }], {
+          duration: 190,
+          easing: 'cubic-bezier(.16,.88,.25,1)',
+        });
+        animation = current;
+        current.onfinish = () => {
+          if (animation === current) animation = null;
+        };
+      }
+    }
+    const label = Number(scale.toFixed(2)).toLocaleString(lang) + '×';
+    if (reset.textContent !== label) reset.textContent = label;
+    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
+    smaller.disabled = scale <= 1;
+    larger.disabled = scale >= 5;
+    tile.classList.toggle('rtc-magnified', scale > 1);
+  }
+  function zoom(target, dx = 0, dy = 0) {
+    if (!video) return;
+    stopGesture();
+    measure();
+    const next = Math.max(1, Math.min(5, target));
+    x = dx + ((x - dx) * next) / scale;
+    y = dy + ((y - dy) * next) / scale;
+    scale = next;
+    render(true);
+  }
+  function pointers() {
+    const [a, b] = fingers.values();
+    return {
+      cx: b ? (a.x + b.x) / 2 : a.x,
+      cy: b ? (a.y + b.y) / 2 : a.y,
+      d: b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1,
+    };
+  }
+  function start() {
+    gesture = { ...pointers(), scale, x, y, moved: false, pinch: fingers.size > 1 };
+  }
+  function stopGesture() {
+    fingers.clear();
+    gesture = null;
+    lastTap = null;
+  }
+  function press(event) {
+    if (event.button !== 0 || event.target.closest('button') || fingers.size >= 2) return;
+    measure();
+    if (!geometry) return;
+    if (event.pointerType === 'mouse' && scale === 1) return;
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    tile.setPointerCapture?.(event.pointerId);
+    start();
+    if (gesture.pinch) lastTap = null;
+  }
+  function drag(event) {
+    if (!fingers.has(event.pointerId) || !gesture || !geometry) return;
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const { cx, cy, d } = pointers(),
+      initial = gesture;
+    if (!initial.pinch && !initial.moved && Math.hypot(cx - initial.cx, cy - initial.cy) < 5) return;
+    initial.moved = true;
+    const ratio = d / initial.d;
+    scale = Math.max(1, Math.min(5, initial.scale * ratio));
+    x = cx - geometry.left + ((initial.x - initial.cx + geometry.left) * scale) / initial.scale;
+    y = cy - geometry.top + ((initial.y - initial.cy + geometry.top) * scale) / initial.scale;
+    render();
+  }
+  function lift(event) {
+    if (!fingers.delete(event.pointerId)) return;
+    if (fingers.size) {
+      start();
+      gesture.moved = true;
+      return;
+    }
+    const tap = gesture && !gesture.pinch && !gesture.moved && event.type === 'pointerup';
+    gesture = null;
+    if (event.pointerType !== 'mouse') lastFinger = event.timeStamp;
+    if (tap && geometry && event.pointerType !== 'mouse') {
+      const point = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+      if (lastTap && point.t - lastTap.t < 320 && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 36) {
+        zoom(scale > 1 ? 1 : 2.25, point.x - geometry.left, point.y - geometry.top);
+      } else lastTap = point;
+    } else lastTap = null;
+  }
+  function keys(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input')) return;
+    const k = event.key;
+    if (k === '+' || k === '=') zoom(scale * 1.5);
+    else if (k === '-') zoom(scale / 1.5);
+    else if (k === '0') zoom(1);
+    else if (scale > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
+      x += k === 'ArrowLeft' ? 42 : k === 'ArrowRight' ? -42 : 0;
+      y += k === 'ArrowUp' ? 42 : k === 'ArrowDown' ? -42 : 0;
+      render(true);
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function resize() {
+    stopGesture();
+    measure();
+    render();
+  }
+  const observer = window.ResizeObserver ? new ResizeObserver(resize) : null;
+  function close() {
+    active?.abort();
+    observer?.disconnect();
+    animation?.cancel();
+    animation = null;
+    stopGesture();
+    if (video) video.style.removeProperty('transform');
+    tile?.classList.remove('rtc-magnified', 'rtc-reading-screen');
+    toolbar.remove();
+    choices.remove();
+    delete choices.dataset.list;
+    scale = 1;
+    angle = 0;
+    x = y = 0;
+    geometry = null;
+    tile = video = active = null;
+  }
+  function refresh() {
+    if (!tile) return;
+    const items = [...stage.querySelectorAll('.rtc-screens .rtc-tile.rtc-casting')];
+    const current = choices.contains(document.activeElement);
+    const signature = JSON.stringify(
+      items.map((item) => [item.dataset.peer, item === tile, item.dataset.title])
+    );
+    if (signature === choices.dataset.list) return;
+    choices.dataset.list = signature;
+    choices.replaceChildren();
+    for (const item of items) {
+      const label = item.dataset.title;
+      const element = document.createElement(items.length > 1 ? 'button' : 'strong');
+      element.textContent = label;
+      element.title = label;
+      if (items.length > 1) {
+        element.type = 'button';
+        element.setAttribute('aria-pressed', String(item === tile));
+        element.onclick = () => {
+          if (item !== tile) select(item);
+          choices.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        };
+      }
+      choices.append(element);
+    }
+    const selected = choices.querySelector('[aria-pressed=true]');
+    if (selected) {
+      choices.scrollLeft = Math.max(0, selected.offsetLeft + selected.offsetWidth - choices.clientWidth);
+      if (current) selected.focus({ preventScroll: true });
+    }
+  }
+  function open(next) {
+    if (next === tile) {
+      refresh();
+      return;
+    }
+    close();
+    if (!next?.parentElement?.classList.contains('rtc-screens')) return;
+    tile = next;
+    tile.classList.add('rtc-reading-screen');
+    video = tile.querySelector('video');
+    active = new AbortController();
+    const events = { signal: active.signal };
+    tile.append(choices, toolbar);
+    refresh();
+    tile.addEventListener('pointerdown', press, events);
+    tile.addEventListener('pointermove', drag, events);
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      tile.addEventListener(event, lift, events);
+    tile.addEventListener(
+      'dblclick',
+      (e) => {
+        if (
+          !e.target.closest('video') ||
+          e.sourceCapabilities?.firesTouchEvents ||
+          e.timeStamp - lastFinger < 450
+        )
+          return;
+        measure();
+        if (geometry) zoom(scale > 1 ? 1 : 2.25, e.clientX - geometry.left, e.clientY - geometry.top);
+      },
+      events
+    );
+    tile.addEventListener(
+      'wheel',
+      (e) => {
+        if (scale <= 1 || e.ctrlKey || !e.target.closest('video')) return;
+        e.preventDefault();
+        x -= e.deltaX;
+        y -= e.deltaY;
+        render();
+      },
+      { ...events, passive: false }
+    );
+    tile.addEventListener('keydown', keys, events);
+    video.addEventListener('resize', resize, events);
+    observer?.observe(tile);
+    resize();
+  }
+  return { open, close, refresh };
+}
+
 // Shared by the browser and the two native call views. No media starts on page load.
 'use strict';
 
@@ -3944,6 +4676,9 @@ function coronaRoom(host, options) {
     pip: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
     expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
     restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M5 12h14m-7-7v14"/>',
+    rotate: '<path d="M4 10V4h6M4 10a8.6 8.6 0 1 1 1.5 7"/><rect x="10" y="9" width="6" height="7" rx="1"/>',
   };
   function glyph(id, off = false) {
     return `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[id]}${off ? '<path class="media-off" d="M3 3l18 18"/>' : ''}</svg>`;
@@ -4470,6 +5205,22 @@ function coronaRoom(host, options) {
     }
   }
   const events = { signal: hidden.signal };
+  // Restoring focus inside a sheet must keep keyboard navigation available.
+  // Pointer users already see the pressed state under their finger.
+  host.addEventListener(
+    'pointerdown',
+    () => {
+      host.dataset.modality = 'pointer';
+    },
+    { ...events, capture: true }
+  );
+  document.addEventListener(
+    'keydown',
+    () => {
+      delete host.dataset.modality;
+    },
+    { ...events, capture: true }
+  );
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -4636,11 +5387,14 @@ function coronaRoom(host, options) {
   const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
   if (layout) layout.observe(stage);
   else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
+  const movement = callLayoutMotion(stage);
+  const screensView = presentationViewer(stage, glyph, showTile);
   let featured = null;
   function showTile(selected) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
+      movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
       silk.refresh();
       for (const tile of [previous, selected]) {
         if (!tile?.classList.contains('rtc-casting')) continue;
@@ -4656,11 +5410,19 @@ function coronaRoom(host, options) {
       const expand = view.querySelector('.rtc-focus');
       const label = enlarged
         ? tr('Return to grid')
-        : tr('Enlarge video for') + ' ' + view.querySelector('.rtc-label b').textContent;
+        : (view.parentElement === screens ? tr('Expand screen') : tr('Enlarge video for')) +
+          ' ' +
+          view.dataset.title;
+      if (expand.title === label && expand.getAttribute('aria-pressed') === String(enlarged)) continue;
       expand.title = label;
       expand.setAttribute('aria-label', label);
       expand.setAttribute('aria-pressed', String(enlarged));
       expand.innerHTML = glyph(enlarged ? 'restore' : 'expand');
+    }
+    screensView.open(featured);
+    if (previous !== selected && !activeSheet) {
+      const entry = selected || (previous?.isConnected ? previous : screens.firstElementChild);
+      entry?.querySelector('.rtc-focus')?.focus({ preventScroll: true });
     }
   }
   host.addEventListener(
@@ -5020,6 +5782,7 @@ function coronaRoom(host, options) {
     const view = tiles.get(key);
     if (!view) return;
     const restore = featured === view;
+    if (active) movement.before();
     const hadFocus = view.contains(document.activeElement);
     view.querySelector('video').srcObject = null;
     exitPicture(view);
@@ -5027,7 +5790,9 @@ function coronaRoom(host, options) {
     view.remove();
     tiles.delete(key);
     if (restore) showTile(null);
-    if (hadFocus) button('mic').focus({ preventScroll: true });
+    else if (featured) screensView.refresh();
+    if (hadFocus && !activeSheet && active && !stage.contains(document.activeElement))
+      button('mic').focus({ preventScroll: true });
     updateLayout();
   }
   function tile(info) {
@@ -5103,8 +5868,18 @@ function coronaRoom(host, options) {
     if (!display && !local) silk.add(avatar);
     view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][Math.abs(info.user) % 6]));
     const who = participantName(info);
-    view.querySelector('.rtc-label b').textContent = display ? tr('Screen') + ' · ' + who : who;
+    view.dataset.title = who;
+    view.querySelector('.rtc-label b').textContent = who;
+    if (display) {
+      view.querySelector('.rtc-label').insertAdjacentHTML('afterbegin', glyph('display'));
+    } else if (local) {
+      const short = document.createElement('span');
+      short.className = 'rtc-local-name';
+      short.textContent = tr('You');
+      view.querySelector('.rtc-label').append(short);
+    }
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
+    movement.before();
     tiles.set(key, view);
     (display ? screens : faces).append(view);
     updateLayout();
@@ -5565,6 +6340,8 @@ function coronaRoom(host, options) {
   function syncRoster(data) {
     const previous = peers.length;
     const screensBefore = peers.filter((p) => p.screen).length;
+    if (previous !== data.peers.length || screensBefore !== data.peers.filter((p) => p.screen).length)
+      movement.before();
     version = data.version;
     peers = data.peers;
     session.outgoing = data.outgoing;
@@ -5901,6 +6678,8 @@ function coronaRoom(host, options) {
     lobby?.destroy();
     active = false;
     meeting.destroy();
+    movement.destroy();
+    screensView.close();
     silk.destroy();
     layout?.disconnect();
     hidden.abort();
@@ -6198,6 +6977,7 @@ function coronaRoom(host, options) {
     resume: resumeCall,
     collapse(value) {
       minimized = value;
+      if (value) movement.stop();
       silk.collapse(value);
       if (!value && active) levels();
     },

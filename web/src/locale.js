@@ -779,5 +779,13 @@ const translations = {
   'Video quality reduced': 'Видео в пониженном качестве',
   'Find a person': 'Найти участника',
   'Move my preview': 'Переместить моё видео',
+  'Screen zoom': 'Масштаб показа',
+  'Shared screens': 'Демонстрации',
+  'Zoom out': 'Уменьшить',
+  'Zoom in': 'Увеличить',
+  'Fit to window': 'Показать целиком',
+  'Rotate view': 'Повернуть изображение',
+  You: 'Вы',
+  'Expand screen': 'Развернуть экран',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

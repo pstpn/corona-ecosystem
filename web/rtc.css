@@ -86,6 +86,17 @@
   outline: 2px solid var(--ice);
   outline-offset: 2px;
 }
+.rtc .rtc-tools button:focus-visible,
+.rtc .rtc-details header button:focus-visible,
+.rtc .rtc-people header button:focus-visible {
+  border-radius: 13px;
+  outline-offset: -3px;
+  outline-color: #b6d2fb;
+}
+.rtc[data-modality='pointer'] button:focus-visible,
+.rtc[data-modality='pointer'] .rtc-mirror-row:focus-within {
+  outline: none;
+}
 .rtc-top,
 .rtc-tools,
 .rtc-bottom,
@@ -147,6 +158,7 @@
 .rtc-stage {
   position: relative;
   isolation: isolate;
+  overflow: clip;
   display: grid;
   min-height: 0;
   flex: 1;
@@ -801,9 +813,6 @@
 }
 .rtc-stage.rtc-stack[data-total='4']:not([data-shares='0']) .rtc-faces {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.rtc-screens .rtc-tile {
-  background: #07070b;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
   font-size: clamp(12px, min(12cqw, 15cqh), 23px);
@@ -1796,4 +1805,327 @@
     top: 0;
     right: 0;
   }
+}
+
+/* Presentations keep a separate control rail so the corners of a slide
+   remain readable. The entire image opens the viewer. */
+.rtc-screens .rtc-tile {
+  --rail: 44px;
+  color: #eef2fa;
+  background: #171d28;
+  border-radius: 17px;
+}
+.rtc-screens .rtc-tile:not(.rtc-featured) video {
+  height: calc(100% - var(--rail));
+  background: #090b11;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
+  inset: auto auto 0 15px;
+  padding: 0;
+  gap: 8px;
+  height: var(--rail);
+  max-width: calc(100% - 113px);
+  background: none;
+  border-radius: 0;
+  color: #e7ecfa;
+  pointer-events: none;
+}
+.rtc .rtc-screens .rtc-tile .rtc-label svg {
+  color: #a4dacc;
+  flex: 0 0 17px;
+  height: 17px;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label b {
+  font-size: 14px;
+  font-weight: 580;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border-radius: inherit;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 14px calc((var(--rail) - 19px) / 2);
+  cursor: zoom-in;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+  width: 19px;
+  height: 19px;
+}
+.rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
+  inset: auto 44px 0 auto;
+  background: transparent;
+  padding: calc(44px - var(--rail)) 0 0;
+}
+.rtc .rtc-screens .rtc-pip svg {
+  width: 20px;
+  height: 20px;
+}
+.rtc .rtc-screens .rtc-focus:focus-visible,
+.rtc .rtc-faces .rtc-focus:focus-visible {
+  outline-offset: -3px;
+  outline-color: #b6d2fb;
+}
+.rtc .rtc-label .rtc-local-name {
+  display: none;
+}
+.rtc .rtc-screens .rtc-reading-screen {
+  --rail: 46px;
+  background: #090b11;
+  touch-action: none;
+}
+.rtc .rtc-reading-screen .rtc-label {
+  display: none;
+}
+.rtc .rtc-reading-screen video {
+  box-sizing: border-box;
+  padding-block: var(--rail);
+  background: #090b11;
+  object-fit: contain;
+  transform-origin: 50% 50%;
+  touch-action: none;
+  cursor: zoom-in;
+}
+.rtc .rtc-magnified video {
+  cursor: grab;
+}
+.rtc .rtc-magnified video:active {
+  cursor: grabbing;
+}
+.rtc .rtc-reading-screen .rtc-focus,
+.rtc .rtc-reading-screen .rtc-pip {
+  top: 0;
+  right: 4px;
+  left: auto;
+  height: var(--rail);
+  width: 44px;
+  min-height: 44px;
+  background: none;
+  border-radius: 13px;
+  z-index: 2;
+}
+.rtc .rtc-reading-screen .rtc-pip {
+  right: 48px;
+}
+.rtc .rtc-reading-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--rail);
+  background: #171d28;
+  z-index: 1;
+  pointer-events: none;
+}
+.rtc .rtc-presenters,
+.rtc .rtc-zoom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  z-index: 1;
+  height: var(--rail);
+}
+.rtc .rtc-presenters {
+  inset: 0 97px auto 8px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.rtc .rtc-reading-screen:not(:has(.rtc-pip:not([hidden]))) .rtc-presenters {
+  right: 52px;
+}
+.rtc .rtc-presenters strong,
+.rtc .rtc-presenters button {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 10px;
+  color: #c0c8da;
+  font-size: 15px;
+  font-weight: 600;
+  min-width: 44px;
+  border-radius: 10px;
+}
+.rtc .rtc-presenters strong,
+.rtc .rtc-presenters button[aria-pressed='true'] {
+  color: #f1f5ff;
+}
+.rtc .rtc-presenters button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 9px 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #a1e5d0;
+}
+.rtc .rtc-zoom {
+  inset: auto 0 0;
+  justify-content: center;
+  gap: 4px;
+  background: #171d28;
+}
+.rtc .rtc-zoom button {
+  width: 44px;
+  height: var(--rail);
+  min-height: 44px;
+  border-radius: 13px;
+  font-size: 15px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.rtc .rtc-zoom .rtc-zoom-reset {
+  width: 64px;
+  color: #b9eddf;
+}
+.rtc .rtc-zoom .rtc-zoom-rotate {
+  margin-left: 14px;
+}
+.rtc .rtc-zoom button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rtc .rtc-zoom button:focus-visible,
+.rtc .rtc-presenters button:focus-visible {
+  outline-offset: -4px;
+}
+.rtc .rtc-zoom svg {
+  width: 20px;
+  height: 20px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus:hover {
+    background: none;
+    color: #b0ecdb;
+  }
+  .rtc .rtc-reading-screen button:enabled:hover,
+  .rtc .rtc-screens .rtc-tile .rtc-pip:hover {
+    background: #ffffff0d;
+    color: #b3e8da;
+  }
+}
+@media (max-width: 620px) {
+  .rtc .rtc-stage {
+    gap: 8px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
+    --rail: 34px;
+    border-radius: 15px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
+    left: 11px;
+    gap: 7px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label b {
+    font-size: 13px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
+    padding-right: 12px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
+    right: 42px;
+  }
+  .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
+    grid-template-rows: minmax(0, 1fr) clamp(120px, 27%, 196px);
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile[data-local='true']:not(.rtc-featured)
+    .rtc-label
+    b {
+    display: none;
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile[data-local='true']:not(.rtc-featured)
+    .rtc-local-name {
+    display: inline;
+    font-size: 12px;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] {
+    left: 0;
+    top: 0;
+    bottom: auto;
+    transform: none;
+    background: none;
+  }
+  .rtc .rtc-faces .rtc-tile [data-rtc='flip'] {
+    z-index: 1;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] svg {
+    width: 28px;
+    height: 28px;
+    padding: 5px;
+    background: #0b0c19a8;
+    border-radius: 50%;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-pip {
+    display: none;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+    bottom: 4px;
+    left: 5px;
+    max-width: calc(100% - 10px);
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label b {
+    font-size: 12px;
+  }
+  .rtc
+    .rtc-stage:not([data-shares='0'])
+    .rtc-faces
+    .rtc-tile:not(.rtc-featured):not(.rtc-visible)
+    .rtc-portrait {
+    bottom: 13px;
+    height: calc(100% - 13px);
+  }
+}
+@media (max-width: 370px) {
+  .rtc .rtc-bottom button[data-rtc='leave'] {
+    margin-left: 5px;
+  }
+  .rtc .rtc-presenters button {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .rtc .rtc-stage:not([data-shares='0']) {
+    grid-template-rows: minmax(0, 1fr) clamp(52px, 27%, 77px);
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
+    --rail: 30px;
+  }
+}
+/* Keep equal seats for three people. A single column in portrait becomes
+   a single row in landscape. With five seats the last row fills the gap. */
+.rtc-stage[data-total='3'][data-shares='0'] .rtc-faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rtc-stage.rtc-stack[data-total='3'][data-shares='0'] .rtc-faces {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-faces {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-tile {
+  grid-column: span 2;
+}
+.rtc-stage[data-total='5'][data-shares='0'] .rtc-tile:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.rtc-stage.rtc-stack[data-total='5'][data-shares='0'] .rtc-tile {
+  grid-column: span 3;
+}
+.rtc-stage.rtc-stack[data-total='5'][data-shares='0'] .rtc-tile:last-child {
+  grid-column: span 6;
+}
+.rtc-stage[data-shares='0'] .rtc-faces .rtc-tile.rtc-featured {
+  grid-area: auto;
 }
