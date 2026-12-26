@@ -13,18 +13,23 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.util.Base64
+import android.util.Base64OutputStream
 import android.webkit.WebView
 import java.io.ByteArrayOutputStream
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 // Only the foreground call may ask for a new grant. A delayed picker result
 // cannot be reused by a later call, even if its JavaScript token is identical.
 internal class ScreenShare(private val web: () -> WebView?) {
+    private inner class Delivery(val number: Int, val done: (Boolean) -> Unit) : Runnable {
+        override fun run() {
+            if (acknowledge === this) complete(number, false)
+        }
+    }
+
     private var request = ""
-    private var acknowledge: (() -> Unit)? = null
+    private var acknowledge: Delivery? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { if (acknowledge != null) stop(failed = true) }
     private var token = 0
     private var picking = false
     private var service: ProjectionService? = null
@@ -74,44 +79,48 @@ internal class ScreenShare(private val web: () -> WebView?) {
         }
     }
 
-    fun attach(owner: ProjectionService) {
+    fun attach(owner: ProjectionService): Int {
         pending = null
         service = owner
+        return token
     }
 
-    fun frame(jpeg: String, done: () -> Unit) {
-        val view = web()
-        if (token == 0 || view == null) {
-            done()
+    fun frame(number: Int, script: String, done: (Boolean) -> Unit) {
+        if (token == 0 || acknowledge != null) {
+            done(false)
             return
         }
-        // Only one JPEG may be in flight. Drop intervening frames on a busy WebView.
-        val id = token
-        acknowledge = done
-        handler.postDelayed(timeout, 5000)
-        val script =
-            "window.screenFrame($id,'$jpeg').then(ok=>CoronaAndroid.displayResult($id,ok),()=>CoronaAndroid.displayResult($id,false))"
-        view.evaluateJavascript(script, null)
+        val delivery = Delivery(number, done)
+        acknowledge = delivery
+        try {
+            val view = checkNotNull(web())
+            check(handler.postDelayed(delivery, 5000))
+            view.evaluateJavascript(script, null)
+        } catch (_: RuntimeException) {
+            complete(number, false)
+        }
     }
 
-    fun complete(id: Int, ok: Boolean) {
-        if (token != id || id == 0) return
-        handler.removeCallbacks(timeout)
-        val done = acknowledge ?: return
+    fun complete(number: Int, ok: Boolean) {
+        val delivery = acknowledge?.takeIf { it.number == number } ?: return
         acknowledge = null
-        if (ok) done() else stop(id, true)
+        handler.removeCallbacks(delivery)
+        delivery.done(ok)
     }
 
     fun stop(id: Int = token, failed: Boolean = false) {
         if (id != token || id == 0) return
         token = 0
-        handler.removeCallbacks(timeout)
-        acknowledge = null
+        acknowledge?.let { complete(it.number, true) }
         if (pending === this) pending = null
         val owner = service
         service = null
         owner?.finishProjection()
-        web()?.evaluateJavascript("window.screenEnded?.($id,$failed)", null)
+        try {
+            web()?.evaluateJavascript("window.screenEnded?.($id,$failed)", null)
+        } catch (_: RuntimeException) {
+            // The renderer can disappear while a frame is being delivered.
+        }
     }
 
     companion object {
@@ -123,6 +132,64 @@ internal class ScreenShare(private val web: () -> WebView?) {
     }
 }
 
+// Buffers and pacing belong to a single grant and its worker. Cleanup for an
+// old projection must never recycle the next projection's bitmap.
+private class ScreenEncoder(token: Int) {
+    private val thread = HandlerThread("Presentation").apply { start() }
+    val handler = Handler(thread.looper)
+    val slot = ScreenFrameSlot()
+    private val pixels = ScreenPixels()
+    private var bitmap: Bitmap? = null
+    private val prefix = "window.screenFrame($token,'".toByteArray()
+    private val script = ByteArrayOutputStream()
+    private var previous = 0L
+
+    fun copy(image: Image): Bitmap? {
+        val now = SystemClock.elapsedRealtime()
+        if (slot.busy || now - previous < 83) return null
+        val plane = image.planes.first()
+        val width = image.width
+        val height = image.height
+        val buffer = pixels.read(plane.buffer, width, height, plane.pixelStride, plane.rowStride)
+        val frame =
+            bitmap?.takeIf { it.width == width && it.height == height }
+                ?: run {
+                    bitmap?.recycle()
+                    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+                }
+        check(frame.byteCount == buffer.remaining())
+        frame.copyPixelsFromBuffer(buffer)
+        previous = now
+        return frame
+    }
+
+    fun encode(frame: Bitmap, number: Int): String {
+        // Stream JPEG bytes directly into the reusable script buffer. Only the
+        // finished string crosses to the UI thread.
+        script.reset()
+        script.write(prefix)
+        Base64OutputStream(script, Base64.NO_WRAP or Base64.NO_CLOSE).use {
+            check(frame.compress(Bitmap.CompressFormat.JPEG, 76, it))
+        }
+        check(script.size() > prefix.size)
+        script.write(
+            "').then(ok=>CoronaAndroid.displayResult($number,ok),()=>CoronaAndroid.displayResult($number,false))"
+                .toByteArray()
+        )
+        return script.toString("US-ASCII")
+    }
+
+    fun close(source: ImageReader?) {
+        slot.cancel()
+        handler.post {
+            source?.close()
+            bitmap?.recycle()
+            bitmap = null
+        }
+        thread.quitSafely()
+    }
+}
+
 // This private service lives only for the consented display. It never captures
 // system sound or saves images. Android's system stop action revokes the grant.
 class ProjectionService : android.app.Service() {
@@ -131,20 +198,18 @@ class ProjectionService : android.app.Service() {
     private val stopAction = "stop." + UUID.randomUUID()
     private var projection: MediaProjection? = null
     private var surface: VirtualDisplay? = null
-    private var reader: ImageReader? = null
-    private var worker: HandlerThread? = null
-    private val busy = AtomicBoolean(false)
-    private var previous = 0L
-    private var bitmap: Bitmap? = null
-    private val bytes = ByteArrayOutputStream()
-    private val callback =
+    @Volatile private var reader: ImageReader? = null
+    private var encoder: ScreenEncoder? = null
+    private var callback: MediaProjection.Callback? = null
+
+    private fun callbackFor(active: MediaProjection) =
         object : MediaProjection.Callback() {
             override fun onStop() {
-                call?.stop()
+                if (projection === active) call?.stop()
             }
 
             override fun onCapturedContentResize(width: Int, height: Int) {
-                if (projection != null && width > 0 && height > 0)
+                if (projection === active && width > 0 && height > 0)
                     runCatching { resize(width, height) }.onFailure { call?.stop(failed = true) }
             }
         }
@@ -164,7 +229,7 @@ class ProjectionService : android.app.Service() {
             if (call == null) stopSelf(startId)
             return START_NOT_STICKY
         }
-        owner.attach(this)
+        val token = owner.attach(this)
         call = owner
         try {
             val channel = "screen-share"
@@ -194,9 +259,12 @@ class ProjectionService : android.app.Service() {
                 startForeground(43, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             else startForeground(43, notice)
             val manager = getSystemService(MediaProjectionManager::class.java)
-            projection = checkNotNull(manager.getMediaProjection(Activity.RESULT_OK, consent))
-            projection?.registerCallback(callback, main)
-            worker = HandlerThread("Presentation").also { it.start() }
+            val active = checkNotNull(manager.getMediaProjection(Activity.RESULT_OK, consent))
+            projection = active
+            val observer = callbackFor(active)
+            callback = observer
+            active.registerCallback(observer, main)
+            encoder = ScreenEncoder(token)
             val metrics = resources.displayMetrics
             resize(metrics.widthPixels, metrics.heightPixels)
         } catch (_: RuntimeException) {
@@ -211,22 +279,13 @@ class ProjectionService : android.app.Service() {
         val h = maxOf(2, (height * scale).toInt() / 2 * 2)
         if (reader?.width == w && reader?.height == h) return
         val dpi = resources.configuration.densityDpi
-        val handler = Handler(checkNotNull(worker).looper)
+        val frames = checkNotNull(encoder)
         val old = reader
         val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         reader = next
-        next.setOnImageAvailableListener(
-            { source ->
-                try {
-                    source.acquireLatestImage()?.use { sendFrame(it) }
-                } catch (_: RuntimeException) {
-                    main.post { if (reader === source) call?.stop(failed = true) }
-                }
-            },
-            handler,
-        )
         old?.setOnImageAvailableListener(null, null)
-        if (old != null) handler.post { old.close() }
+        if (old != null) frames.handler.post { old.close() }
+        next.setOnImageAvailableListener({ source -> sendFrame(source, frames) }, frames.handler)
         val display = surface
         if (display == null)
             surface =
@@ -248,47 +307,52 @@ class ProjectionService : android.app.Service() {
         }
     }
 
-    private fun sendFrame(image: Image) {
-        val now = SystemClock.elapsedRealtime()
-        if (now - previous < 83 || !busy.compareAndSet(false, true)) return
-        previous = now
-        val plane = image.planes.first()
-        val padded = plane.rowStride / plane.pixelStride
-        val buffer =
-            bitmap?.takeIf { it.width == padded && it.height == image.height }
-                ?: Bitmap.createBitmap(padded, image.height, Bitmap.Config.ARGB_8888).also {
-                    bitmap = it
+    private fun sendFrame(source: ImageReader, frames: ScreenEncoder) {
+        if (reader !== source) return
+        try {
+            val image = source.acquireLatestImage() ?: return
+            val frame =
+                image.use {
+                    check(it.width == source.width && it.height == source.height)
+                    frames.copy(it)
+                } ?: return
+            if (reader !== source) return
+            frames.slot.submit { number ->
+                val script = frames.encode(frame, number)
+                if (reader !== source) return@submit false
+                main.post {
+                    val owner = call
+                    if (owner == null || reader !== source) {
+                        frames.slot.release(number)
+                        return@post
+                    }
+                    owner.frame(number, script) { ok ->
+                        val released = frames.slot.release(number)
+                        if (released && !ok && reader === source) owner.stop(failed = true)
+                    }
                 }
-        buffer.copyPixelsFromBuffer(plane.buffer)
-        val frame =
-            if (padded == image.width) buffer
-            else Bitmap.createBitmap(buffer, 0, 0, image.width, image.height)
-        bytes.reset()
-        frame.compress(Bitmap.CompressFormat.JPEG, 76, bytes)
-        if (frame !== buffer) frame.recycle()
-        val jpeg = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-        main.post { call?.frame(jpeg) { busy.set(false) } }
+            }
+        } catch (_: Exception) {
+            // ImageReader may be retired during a callback. A stream write
+            // failure only ends the grant if this is still the active reader.
+            main.post { if (reader === source) call?.stop(failed = true) }
+        }
     }
 
     fun finishProjection() {
         call = null
-        projection?.unregisterCallback(callback)
-        projection?.stop()
+        val active = projection
         projection = null
-        surface?.release()
-        surface = null
         val source = reader
         reader = null
+        callback?.let { active?.unregisterCallback(it) }
+        callback = null
+        active?.stop()
+        surface?.release()
+        surface = null
         source?.setOnImageAvailableListener(null, null)
-        worker?.let { thread ->
-            Handler(thread.looper).post {
-                source?.close()
-                bitmap?.recycle()
-                bitmap = null
-            }
-            thread.quitSafely()
-        }
-        worker = null
+        encoder?.close(source)
+        encoder = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

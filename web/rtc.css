@@ -12,6 +12,7 @@
   overflow: hidden;
   height: 100%;
   min-height: 0;
+  touch-action: manipulation;
   padding: max(15px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   font:
@@ -58,13 +59,13 @@
 @media (prefers-reduced-motion: no-preference) {
   #rtc-window[open] .rtc,
   #return-call {
-    animation: rtc-restore 0.39s cubic-bezier(0.16, 0.88, 0.25, 1);
-    transform-origin: 50% 0;
+    animation: rtc-restore 0.22s cubic-bezier(0.16, 0.88, 0.25, 1);
+    transform-origin: 50% 50%;
   }
   @keyframes rtc-restore {
     from {
-      transform: translateY(42px) scale(0.93);
-      opacity: 0.33;
+      transform: translateY(12px) scale(0.988);
+      opacity: 0.78;
     }
   }
 }
@@ -75,9 +76,15 @@
   opacity: 0.5;
   cursor: progress;
 }
+.rtc .rtc-button:disabled[aria-busy='true'] {
+  opacity: 1;
+}
+.rtc:focus {
+  outline: none;
+}
 .rtc button:focus-visible {
   outline: 2px solid var(--ice);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .rtc-top,
 .rtc-tools,
@@ -392,7 +399,7 @@
 .rtc-voice {
   position: absolute;
   pointer-events: none;
-  width: min(315%, 100%);
+  width: 100%;
   height: auto;
   aspect-ratio: 1;
   max-width: 492px;
@@ -416,7 +423,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .rtc .rtc-bottom button[data-rtc='mic']::before {
-    transform: scale(calc(0.94 + var(--level, 0) * 0.13));
+    transform: scale(calc(0.97 + var(--level, 0) * 0.095));
     transition:
       transform 0.1s ease-out,
       opacity 0.12s;
@@ -651,17 +658,6 @@
     gap: 5px;
   }
 }
-.rtc .rtc-info:not(:disabled) .rtc-summary::after {
-  content: '';
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  width: 6px;
-  height: 6px;
-  transform: translateY(-2px) rotate(45deg);
-}
-.rtc .rtc-info[aria-expanded='true'] .rtc-summary::after {
-  transform: translateY(1px) rotate(225deg);
-}
 .rtc .rtc-info[aria-expanded='true'] .rtc-summary {
   color: #d5d9e4;
 }
@@ -810,10 +806,9 @@
   background: #07070b;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
-  font-size: clamp(13px, 2.2vh, 23px);
-  outline: none;
-  width: 2.4em;
-  height: 2.4em;
+  font-size: clamp(12px, min(12cqw, 15cqh), 23px);
+  width: min(2.4em, 37cqw, 37cqh);
+  height: auto;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
   left: 6px;
@@ -848,16 +843,13 @@
   .rtc-visible video {
     transition: opacity 150ms ease-out;
   }
-  .rtc .rtc-button {
-    transition:
-      scale 145ms ease-out,
-      background-color 140ms;
-  }
   .rtc .rtc-button svg {
-    transition: transform 110ms ease-out;
+    transition: transform 165ms cubic-bezier(0.18, 0.88, 0.24, 1);
+    pointer-events: none;
   }
-  .rtc .rtc-button:active svg {
-    transform: scale(0.94);
+  .rtc .rtc-button:active:not([data-rtc='leave']) svg {
+    transform: scale(0.93);
+    transition-duration: 75ms;
   }
 }
 
@@ -945,10 +937,6 @@
   height: 36px;
   border-radius: 50%;
 }
-.rtc-bottom button[aria-pressed='true'][data-rtc='hand'] {
-  background: #ffe2a1;
-  color: #241908;
-}
 .rtc [data-rtc='invite'][aria-expanded='true'] {
   background: var(--ice);
   color: #19182a;
@@ -1020,17 +1008,17 @@
 
 /* Keep controls in a quiet strip. Only the speaker's ring follows the audio. */
 
-.rtc .rtc-tools button,
-.rtc button.rtc-focus {
+.rtc .rtc-tools button {
   border: none;
-  background: #e5e9f411;
+  background: transparent;
 }
 .rtc .rtc-tools button[aria-expanded='true'] {
   color: #a7e6d3;
   background: transparent;
 }
 .rtc .rtc-focus {
-  background: #0b0d1799;
+  background: #111622bc;
+  color: #f6f7fb;
 }
 .rtc .rtc-label {
   transition: box-shadow 0.16s ease;
@@ -1287,22 +1275,6 @@
     padding: 5px 9px;
   }
 }
-/* Seven touch targets fit in one row when both camera switching and
-   screen sharing are available. The grid keeps its height during capture. */
-@media (min-width: 360px) and (max-width: 467px) {
-  .rtc .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden])) {
-    gap: clamp(3px, calc((100% - 321px) / 6), 9px);
-  }
-  .rtc .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden])) button {
-    width: 44px;
-    height: 44px;
-  }
-  .rtc
-    .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden]))
-    [data-rtc='leave'] {
-    width: 54px;
-  }
-}
 @media (max-height: 485px) {
   .rtc .rtc-details,
   .rtc .rtc-people {
@@ -1320,18 +1292,13 @@
   .rtc .rtc-bottom button,
   .rtc .rtc-tools button {
     transition:
-      transform 0.175s cubic-bezier(0.16, 0.88, 0.25, 1),
-      background-color 0.15s,
-      color 0.15s;
+      background-color 120ms ease-out,
+      color 120ms ease-out;
   }
 
   .rtc .rtc-row input:before,
   .rtc .rtc-row i:before {
     transition: transform 0.17s ease;
-  }
-  .rtc-voice {
-    transform: scale(calc(1 + var(--level, 0) * 0.18));
-    transition: transform 0.105s ease-out;
   }
   @keyframes rtc-sheet-in {
     from {
@@ -1366,8 +1333,7 @@
   content: '·';
   margin-right: 6px;
 }
-.rtc .rtc-summary .rtc-path::before,
-.rtc .rtc-info:not(:disabled) .rtc-summary::after {
+.rtc .rtc-summary .rtc-path::before {
   display: none;
 }
 .rtc .rtc-summary .rtc-path,
@@ -1449,6 +1415,7 @@
 }
 .rtc .rtc-tile .rtc-pip {
   position: absolute;
+  z-index: 1;
   top: 10px;
   left: 10px;
   width: 44px;
@@ -1586,7 +1553,10 @@
     font-size: 19px;
   }
   .rtc .rtc-tile {
-    border-radius: 25px;
+    border-radius: 23px;
+  }
+  .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) {
+    border-radius: 15px;
   }
   .rtc .rtc-summary {
     font-size: 14px;
@@ -1627,10 +1597,10 @@
   width: min(100cqw, 100cqh, 492px);
 }
 .rtc .rtc-portrait span {
-  max-width: 34cqw;
-  max-height: 34cqh;
-  aspect-ratio: 1;
+  --portrait: min(34cqw, 34cqh);
+  width: min(2.9em, var(--portrait));
   height: auto;
+  aspect-ratio: 1;
 }
 .rtc .rtc-stage[data-total='2'][data-shares='0'] .rtc-portrait span,
 .rtc .rtc-stage[data-total='1'] .rtc-portrait span {
@@ -1739,8 +1709,12 @@
   outline: 2px solid var(--ice);
 }
 .rtc .rtc-bottom button[data-rtc='hand'][aria-pressed='true'] {
-  background: #e2edff;
-  color: #1a2030;
+  background: #f7d598;
+  color: #282114;
+}
+.rtc .rtc-bottom button[data-rtc='display'][aria-pressed='true'] {
+  color: #12282c;
+  background: #a3e6d3;
 }
 .rtc .rtc-people button:disabled {
   cursor: default;

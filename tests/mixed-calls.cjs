@@ -53,7 +53,10 @@ async function test(origin, old, legacyServer) {
         if (legacyServer && filename === '/src/rtc.js') {
           const controls = await p.request.get(old.current + '/src/meeting.js');
           assert(controls.ok());
-          const body = (await controls.text()) + '\n' + (await response.text());
+          const motion = await p.request.get(old.current + '/src/call-motion.js');
+          assert(motion.ok());
+          const body =
+            (await controls.text()) + '\n' + (await motion.text()) + '\n' + (await response.text());
           await p.route(origin + filename, (r) => r.fulfill({ contentType: 'text/javascript', body }));
         } else await p.route(origin + filename, (r) => r.fulfill({ response }));
       }

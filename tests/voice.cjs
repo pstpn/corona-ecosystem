@@ -206,6 +206,20 @@ async function pair(engine, origin) {
       assert.equal(await p.evaluate(() => window.cameraStarts), 0);
     }
     await Promise.all([hear(a, 760), hear(b, 440)]);
+    // On rotation the backing store must follow the actual tile, even when
+    // motion is disabled and the speaker is silent.
+    for (const [width, height] of [
+      [822, 393],
+      [393, 822],
+    ]) {
+      await a.setViewportSize({ width, height });
+      await a.waitForFunction(() => {
+        const ring = document.querySelector('.rtc-tile[data-local=false] canvas.rtc-voice');
+        const size = ring?.getBoundingClientRect().width;
+        return size > 0 && ring.width === ring.height && Math.abs(ring.width - size * devicePixelRatio) <= 1;
+      });
+      assert.equal(await a.locator('.rtc-tile[data-local=true] .rtc-voice').count(), 0);
+    }
     await checkDirection(a, b, 760, 440);
     await checkDirection(b, a, 440, 760);
     for (const p of pages) assert.equal(await p.evaluate(() => window.cameraStarts), 0);

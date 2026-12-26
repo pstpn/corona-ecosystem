@@ -12,6 +12,7 @@
   overflow: hidden;
   height: 100%;
   min-height: 0;
+  touch-action: manipulation;
   padding: max(15px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   font:
@@ -58,13 +59,13 @@
 @media (prefers-reduced-motion: no-preference) {
   #rtc-window[open] .rtc,
   #return-call {
-    animation: rtc-restore 0.39s cubic-bezier(0.16, 0.88, 0.25, 1);
-    transform-origin: 50% 0;
+    animation: rtc-restore 0.22s cubic-bezier(0.16, 0.88, 0.25, 1);
+    transform-origin: 50% 50%;
   }
   @keyframes rtc-restore {
     from {
-      transform: translateY(42px) scale(0.93);
-      opacity: 0.33;
+      transform: translateY(12px) scale(0.988);
+      opacity: 0.78;
     }
   }
 }
@@ -75,9 +76,15 @@
   opacity: 0.5;
   cursor: progress;
 }
+.rtc .rtc-button:disabled[aria-busy='true'] {
+  opacity: 1;
+}
+.rtc:focus {
+  outline: none;
+}
 .rtc button:focus-visible {
   outline: 2px solid var(--ice);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .rtc-top,
 .rtc-tools,
@@ -392,7 +399,7 @@
 .rtc-voice {
   position: absolute;
   pointer-events: none;
-  width: min(315%, 100%);
+  width: 100%;
   height: auto;
   aspect-ratio: 1;
   max-width: 492px;
@@ -416,7 +423,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .rtc .rtc-bottom button[data-rtc='mic']::before {
-    transform: scale(calc(0.94 + var(--level, 0) * 0.13));
+    transform: scale(calc(0.97 + var(--level, 0) * 0.095));
     transition:
       transform 0.1s ease-out,
       opacity 0.12s;
@@ -651,17 +658,6 @@
     gap: 5px;
   }
 }
-.rtc .rtc-info:not(:disabled) .rtc-summary::after {
-  content: '';
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  width: 6px;
-  height: 6px;
-  transform: translateY(-2px) rotate(45deg);
-}
-.rtc .rtc-info[aria-expanded='true'] .rtc-summary::after {
-  transform: translateY(1px) rotate(225deg);
-}
 .rtc .rtc-info[aria-expanded='true'] .rtc-summary {
   color: #d5d9e4;
 }
@@ -810,10 +806,9 @@
   background: #07070b;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
-  font-size: clamp(13px, 2.2vh, 23px);
-  outline: none;
-  width: 2.4em;
-  height: 2.4em;
+  font-size: clamp(12px, min(12cqw, 15cqh), 23px);
+  width: min(2.4em, 37cqw, 37cqh);
+  height: auto;
 }
 .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
   left: 6px;
@@ -848,16 +843,13 @@
   .rtc-visible video {
     transition: opacity 150ms ease-out;
   }
-  .rtc .rtc-button {
-    transition:
-      scale 145ms ease-out,
-      background-color 140ms;
-  }
   .rtc .rtc-button svg {
-    transition: transform 110ms ease-out;
+    transition: transform 165ms cubic-bezier(0.18, 0.88, 0.24, 1);
+    pointer-events: none;
   }
-  .rtc .rtc-button:active svg {
-    transform: scale(0.94);
+  .rtc .rtc-button:active:not([data-rtc='leave']) svg {
+    transform: scale(0.93);
+    transition-duration: 75ms;
   }
 }
 
@@ -945,10 +937,6 @@
   height: 36px;
   border-radius: 50%;
 }
-.rtc-bottom button[aria-pressed='true'][data-rtc='hand'] {
-  background: #ffe2a1;
-  color: #241908;
-}
 .rtc [data-rtc='invite'][aria-expanded='true'] {
   background: var(--ice);
   color: #19182a;
@@ -1020,17 +1008,17 @@
 
 /* Keep controls in a quiet strip. Only the speaker's ring follows the audio. */
 
-.rtc .rtc-tools button,
-.rtc button.rtc-focus {
+.rtc .rtc-tools button {
   border: none;
-  background: #e5e9f411;
+  background: transparent;
 }
 .rtc .rtc-tools button[aria-expanded='true'] {
   color: #a7e6d3;
   background: transparent;
 }
 .rtc .rtc-focus {
-  background: #0b0d1799;
+  background: #111622bc;
+  color: #f6f7fb;
 }
 .rtc .rtc-label {
   transition: box-shadow 0.16s ease;
@@ -1287,22 +1275,6 @@
     padding: 5px 9px;
   }
 }
-/* Seven touch targets fit in one row when both camera switching and
-   screen sharing are available. The grid keeps its height during capture. */
-@media (min-width: 360px) and (max-width: 467px) {
-  .rtc .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden])) {
-    gap: clamp(3px, calc((100% - 321px) / 6), 9px);
-  }
-  .rtc .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden])) button {
-    width: 44px;
-    height: 44px;
-  }
-  .rtc
-    .rtc-bottom:has([data-rtc='flip']:not([hidden])):has([data-rtc='display']:not([hidden]))
-    [data-rtc='leave'] {
-    width: 54px;
-  }
-}
 @media (max-height: 485px) {
   .rtc .rtc-details,
   .rtc .rtc-people {
@@ -1320,18 +1292,13 @@
   .rtc .rtc-bottom button,
   .rtc .rtc-tools button {
     transition:
-      transform 0.175s cubic-bezier(0.16, 0.88, 0.25, 1),
-      background-color 0.15s,
-      color 0.15s;
+      background-color 120ms ease-out,
+      color 120ms ease-out;
   }
 
   .rtc .rtc-row input:before,
   .rtc .rtc-row i:before {
     transition: transform 0.17s ease;
-  }
-  .rtc-voice {
-    transform: scale(calc(1 + var(--level, 0) * 0.18));
-    transition: transform 0.105s ease-out;
   }
   @keyframes rtc-sheet-in {
     from {
@@ -1366,8 +1333,7 @@
   content: '·';
   margin-right: 6px;
 }
-.rtc .rtc-summary .rtc-path::before,
-.rtc .rtc-info:not(:disabled) .rtc-summary::after {
+.rtc .rtc-summary .rtc-path::before {
   display: none;
 }
 .rtc .rtc-summary .rtc-path,
@@ -1449,6 +1415,7 @@
 }
 .rtc .rtc-tile .rtc-pip {
   position: absolute;
+  z-index: 1;
   top: 10px;
   left: 10px;
   width: 44px;
@@ -1586,7 +1553,10 @@
     font-size: 19px;
   }
   .rtc .rtc-tile {
-    border-radius: 25px;
+    border-radius: 23px;
+  }
+  .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) {
+    border-radius: 15px;
   }
   .rtc .rtc-summary {
     font-size: 14px;
@@ -1627,10 +1597,10 @@
   width: min(100cqw, 100cqh, 492px);
 }
 .rtc .rtc-portrait span {
-  max-width: 34cqw;
-  max-height: 34cqh;
-  aspect-ratio: 1;
+  --portrait: min(34cqw, 34cqh);
+  width: min(2.9em, var(--portrait));
   height: auto;
+  aspect-ratio: 1;
 }
 .rtc .rtc-stage[data-total='2'][data-shares='0'] .rtc-portrait span,
 .rtc .rtc-stage[data-total='1'] .rtc-portrait span {
@@ -1739,8 +1709,12 @@
   outline: 2px solid var(--ice);
 }
 .rtc .rtc-bottom button[data-rtc='hand'][aria-pressed='true'] {
-  background: #e2edff;
-  color: #1a2030;
+  background: #f7d598;
+  color: #282114;
+}
+.rtc .rtc-bottom button[data-rtc='display'][aria-pressed='true'] {
+  color: #12282c;
+  background: #a3e6d3;
 }
 .rtc .rtc-people button:disabled {
   cursor: default;
@@ -3460,6 +3434,242 @@ function meetingControls(host, room) {
   };
 }
 
+'use strict';
+
+// Geometry is independent of audio and of the size of an individual call.
+// Share the trigonometry tables between speakers without sharing their level.
+const silkGeometry = new Map();
+
+function silkCircle(points) {
+  if (silkGeometry.has(points)) return silkGeometry.get(points);
+  const circle = new Float32Array(points * 8);
+  for (let i = 0; i < points; i++) {
+    const a = (2 * Math.PI * i) / points;
+    circle.set(
+      [
+        Math.cos(a),
+        Math.sin(a),
+        Math.sin(2 * a),
+        Math.cos(2 * a),
+        Math.cos(5 * a),
+        Math.sin(5 * a),
+        Math.cos(3 * a),
+        Math.sin(3 * a),
+      ],
+      8 * i
+    );
+  }
+  silkGeometry.set(points, circle);
+  return circle;
+}
+
+// Raster density controls the number of distinguishable filaments. Small
+// portraits keep the silhouette and stroke weight of the full-size artwork.
+function silkProfile(width, ratio) {
+  const size = Math.min(492, Math.max(112, Math.ceil(width * Math.min(2, ratio || 1))));
+  const lines = size < 190 ? 12 : size < 310 ? 17 : size < 414 ? 22 : 26;
+  const points = lines <= 12 ? 64 : lines <= 17 ? 80 : 110;
+  const interval = width < 120 ? 50 : width < 240 ? 1000 / 30 : 1000 / 60;
+  return { size, lines, points, interval };
+}
+
+function drawSilk(state) {
+  const { canvas, profile, phase: t, amplitude } = state;
+  const { size, lines, points } = profile;
+  if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+  const ctx = state.context;
+  if (!ctx) return;
+  const scale = size / 328;
+  ctx.setTransform(scale, 0, 0, scale, size / 2, size / 2);
+  ctx.clearRect(-164, -164, 328, 328);
+  const circle = silkCircle(points);
+  const thirdSin = Math.sin(t) * amplitude * 11,
+    thirdCos = Math.cos(t) * amplitude * 11;
+  ctx.lineWidth = Math.max(0.82, Math.min(1.7, 1.05 / scale));
+  // A small number of translucent strokes still needs an edge that can
+  // be seen against both a resting portrait and a live camera strip.
+  const opacity = 0.15 + amplitude * 0.15;
+  for (let i = 0; i < lines; i++) {
+    const q = i / lines,
+      a = t + q * 3,
+      b = q * 5 - t;
+    const s = Math.sin(a) * 15,
+      c = Math.cos(a) * 15,
+      u = Math.sin(b) * 9,
+      v = Math.cos(b) * 9;
+    const edge = 4 * q * (1 - q);
+    ctx.strokeStyle = 'rgba(190,201,255,' + opacity * (1.17 - 0.26 * edge) + ')';
+    ctx.beginPath();
+    for (let k = 0; k < circle.length; k += 8) {
+      const radius =
+        84 +
+        q * 9 +
+        circle[k + 2] * c +
+        circle[k + 3] * s +
+        circle[k + 4] * v -
+        circle[k + 5] * u +
+        circle[k + 6] * thirdSin +
+        circle[k + 7] * thirdCos;
+      ctx.lineTo(circle[k] * radius, circle[k + 1] * radius);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+}
+
+function voiceSilk(host) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const states = new Map();
+  const byTile = new WeakMap();
+  const visible = new Set();
+  let frame = 0,
+    collapsed = false,
+    covered = false,
+    ended = false;
+  const available = (state) =>
+    state && state.profile && !state.view.inert && !state.view.classList.contains('rtc-visible');
+  function schedule() {
+    if (!frame && !ended && !collapsed && !covered && !document.hidden && visible.size)
+      frame = requestAnimationFrame(paint);
+  }
+  function paint(now) {
+    frame = 0;
+    if (ended || collapsed || document.hidden || !host.isConnected) return;
+    const still = reduced.matches;
+    for (const canvas of visible) {
+      const state = states.get(canvas);
+      if (!available(state)) continue;
+      const active = !still && state.level > 0;
+      if (!state.dirty && !active) continue;
+      const elapsed = now - state.last;
+      if (!state.dirty && elapsed + 1 < state.profile.interval) {
+        schedule();
+        continue;
+      }
+      const dt = Math.max(0.001, Math.min(0.075, elapsed * 0.001));
+      state.last = now;
+      state.dirty = false;
+      // The audio meter already provides the release envelope. Smooth the
+      // attack, not the audio track, and hold the last phase during silence.
+      state.amplitude = active
+        ? state.amplitude + (state.level - state.amplitude) * (1 - Math.exp(-dt / 0.045))
+        : 0;
+      if (active) {
+        state.phase += dt * (0.7 + state.amplitude * 1.6);
+        schedule();
+      }
+      drawSilk(state);
+    }
+  }
+  function refresh() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const state of states.values()) {
+      state.dirty = true;
+      state.last = -Infinity;
+    }
+    schedule();
+  }
+  function sizeFor(canvas, width) {
+    const state = states.get(canvas);
+    if (!state || !width) return;
+    const next = silkProfile(width, devicePixelRatio);
+    const previous = state.profile;
+    if (next.size === previous?.size && next.interval === previous?.interval) return;
+    state.profile = next;
+    state.dirty = true;
+    schedule();
+  }
+  const sizes = window.ResizeObserver
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) sizeFor(entry.target, entry.contentRect.width);
+      })
+    : null;
+  const observer = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting, boundingClientRect } of entries) {
+      const state = states.get(target);
+      if (!isIntersecting || !state || !target.isConnected) {
+        visible.delete(target);
+        continue;
+      }
+      visible.add(target);
+      if (!state.profile || !sizes) sizeFor(target, boundingClientRect.width);
+      state.dirty = true;
+      state.last = -Infinity;
+    }
+    schedule();
+  });
+  document.addEventListener('visibilitychange', refresh);
+  reduced.addEventListener('change', refresh);
+  return {
+    add(avatar) {
+      const view = avatar.closest('.rtc-tile');
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      canvas.className = 'rtc-voice';
+      canvas.setAttribute('aria-hidden', 'true');
+      const state = {
+        view,
+        canvas,
+        context: canvas.getContext('2d'),
+        level: 0,
+        amplitude: 0,
+        phase: 0,
+        last: -Infinity,
+        dirty: true,
+      };
+      states.set(canvas, state);
+      byTile.set(view, state);
+      avatar.before(canvas);
+      sizes?.observe(canvas);
+      observer.observe(canvas);
+    },
+    level(view, value) {
+      const state = byTile.get(view);
+      if (!state) return;
+      const next = value > 0.06 ? value : 0;
+      if (next === state.level) return;
+      const crossed = (state.level === 0) !== (next === 0);
+      state.level = next;
+      if (crossed) state.dirty = true;
+      if (!reduced.matches && !covered && visible.has(state.canvas) && available(state)) schedule();
+    },
+    remove(view) {
+      const state = byTile.get(view);
+      if (!state) return;
+      sizes?.unobserve(state.canvas);
+      observer.unobserve(state.canvas);
+      states.delete(state.canvas);
+      visible.delete(state.canvas);
+      byTile.delete(view);
+    },
+    refresh,
+    cover(value) {
+      if (covered === value) return;
+      covered = value;
+      if (covered) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else refresh();
+    },
+    collapse(value) {
+      if (collapsed === value) return;
+      collapsed = value;
+      refresh();
+    },
+    destroy() {
+      ended = true;
+      cancelAnimationFrame(frame);
+      sizes?.disconnect();
+      observer.disconnect();
+      visible.clear();
+      states.clear();
+      reduced.removeEventListener('change', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    },
+  };
+}
+
 // Shared by the browser and the two native call views. No media starts on page load.
 'use strict';
 
@@ -3483,10 +3693,11 @@ function coronaMeterScale(rms) {
   return Math.min(1, Math.max(0, 1 + Math.log10(rms) / 3));
 }
 
-function coronaVoiceLevel(rms, previous = 0) {
+function coronaVoiceLevel(rms, previous = 0, elapsedMs = 80) {
   // Let quiet speech open the ring, without lighting it up for digital noise.
   const level = rms > 0.0015 ? Math.min(1, Math.log10(rms / 0.0015) / 1.45) : 0;
-  return Math.max(level, previous * 0.64);
+  const decay = Math.exp(-Math.max(0, elapsedMs) / 180);
+  return Math.max(level, previous * decay);
 }
 
 // Absence of browser statistics is not evidence that a sender is stuck.
@@ -3654,143 +3865,6 @@ function coronaCapturePlan(links, saving, presenting) {
   };
 }
 
-// All avatars share the trigonometry table, but each remote track has its
-// own envelope. A silent participant keeps the last still frame.
-function voiceSilk(host) {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const visible = new Set();
-  const circle = Array.from({ length: 110 }, (_, i) => {
-    const a = (2 * Math.PI * i) / 110;
-    return [
-      Math.cos(a),
-      Math.sin(a),
-      Math.sin(2 * a),
-      Math.cos(2 * a),
-      Math.cos(5 * a),
-      Math.sin(5 * a),
-      Math.cos(3 * a),
-      Math.sin(3 * a),
-    ];
-  });
-  const states = new WeakMap();
-  const byTile = new WeakMap();
-  let frame = 0,
-    last = -Infinity,
-    collapsed = false;
-  function paint(time) {
-    frame = 0;
-    if (collapsed || document.hidden || !visible.size || !host.isConnected) return;
-    const still = reduced.matches;
-    let moving = false;
-    const dt = Math.min(0.06, (time - last) / 1000);
-    if (!still && dt < 0.032) {
-      frame = requestAnimationFrame(paint);
-      return;
-    }
-    last = time;
-    for (const canvas of visible) {
-      const state = states.get(canvas);
-      if (!state) continue;
-      if (!state.dirty && (still || state.level === 0)) continue;
-      const ctx = state.context;
-      if (!ctx) continue;
-      state.dirty = false;
-      const breath = still ? 0 : state.level;
-      if (breath > 0) {
-        moving = true;
-        state.phase += dt * (0.7 + breath * 1.6);
-      }
-      const t = state.phase;
-      ctx.setTransform(1.5, 0, 0, 1.5, 246, 246);
-      ctx.clearRect(-164, -164, 328, 328);
-      ctx.strokeStyle = 'rgba(186,193,253,' + (0.13 + breath * 0.16) + ')';
-      ctx.lineWidth = 0.8;
-      const thirdSin = Math.sin(t) * breath * 11,
-        thirdCos = Math.cos(t) * breath * 11;
-      for (let i = 0; i < 26; i++) {
-        const q = i / 26,
-          a = t + q * 3,
-          b = q * 5 - t;
-        const s = Math.sin(a) * 15,
-          c = Math.cos(a) * 15,
-          u = Math.sin(b) * 9,
-          v = Math.cos(b) * 9;
-        ctx.beginPath();
-        for (const [x, y, s2, c2, c5, s5, c3, s3] of circle) {
-          const radius = 84 + q * 9 + s2 * c + c2 * s + c5 * v - s5 * u + c3 * thirdSin + s3 * thirdCos;
-          ctx.lineTo(x * radius, y * radius);
-        }
-        ctx.closePath();
-        ctx.stroke();
-      }
-    }
-    if (moving) frame = requestAnimationFrame(paint);
-  }
-  function refresh() {
-    cancelAnimationFrame(frame);
-    for (const canvas of visible) {
-      const state = states.get(canvas);
-      if (state) state.dirty = true;
-    }
-    last = -Infinity;
-    paint(performance.now());
-  }
-  const watcher = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting && entry.target.isConnected) visible.add(entry.target);
-      else visible.delete(entry.target);
-    }
-    refresh();
-  });
-  document.addEventListener('visibilitychange', refresh);
-  reduced.addEventListener('change', refresh);
-  return {
-    add(avatar) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 492;
-      states.set(canvas, { context: canvas.getContext('2d'), level: 0, phase: 0, dirty: true });
-      byTile.set(avatar.closest('.rtc-tile'), canvas);
-      canvas.className = 'rtc-voice';
-      canvas.setAttribute('aria-hidden', 'true');
-      avatar.before(canvas);
-      watcher.observe(canvas);
-    },
-    level(view, value) {
-      const canvas = byTile.get(view);
-      const state = states.get(canvas);
-      if (!state) return;
-      const level = value > 0.08 ? value : 0;
-      if (level === state.level) return;
-      state.level = level;
-      if (reduced.matches) return;
-      state.dirty = true;
-      if (!frame && visible.has(canvas) && !collapsed && !document.hidden)
-        frame = requestAnimationFrame(paint);
-    },
-    remove(view) {
-      const canvas = view.querySelector('.rtc-voice');
-      if (canvas) {
-        watcher.unobserve(canvas);
-        states.delete(canvas);
-        byTile.delete(view);
-        visible.delete(canvas);
-      }
-    },
-    collapse(value) {
-      collapsed = value;
-      refresh();
-    },
-    destroy() {
-      collapsed = true;
-      cancelAnimationFrame(frame);
-      watcher.disconnect();
-      visible.clear();
-      reduced.removeEventListener('change', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    },
-  };
-}
-
 // The self view only floats in a two-person call. Keep the two top corners
 // free for the remote participant's video and picture-in-picture controls.
 function movablePreview(view, stage) {
@@ -3862,6 +3936,7 @@ function coronaRoom(host, options) {
     camera: '<path d="M3 5h12v14H3zM15 10l6-4v12l-6-4"/>',
     flip: '<path d="M20 6h-4l-2-3h-4L8 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-4 5a4 4 0 1 0 0 4m-3-4h3V8"/>',
     display: '<rect x="2" y="3" width="20" height="15" rx="2"/><path d="M12 14V7m-3 3 3-3 3 3M7 21h10"/>',
+    stop: '<rect x="2" y="3" width="20" height="15" rx="3"/><rect x="9" y="7.5" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M7 21h10"/>',
     leave: '<path d="M2 14c0-6 20-6 20 0v2l-5 1-1-3a15 15 0 0 0-8 0l-1 3-5-1Z"/>',
     sound: '<path d="M2 10h4l5-5v14l-5-5H2Zm13-1q3 3 0 6m4-9q5 6 0 12"/>',
     close: '<path d="M5 5l14 14m0-14L5 19"/>',
@@ -4409,6 +4484,7 @@ function coronaRoom(host, options) {
   const paneHistory = [];
   function setSheet(current) {
     activeSheet = current;
+    silk.cover(!!current);
     shade.hidden = !current;
     for (const child of host.children) {
       if (child === shade || child.tagName === 'AUDIO') continue;
@@ -4565,6 +4641,7 @@ function coronaRoom(host, options) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
+      silk.refresh();
       for (const tile of [previous, selected]) {
         if (!tile?.classList.contains('rtc-casting')) continue;
         const peer = connections.get(tile.dataset.peer);
@@ -4638,7 +4715,7 @@ function coronaRoom(host, options) {
     );
     el.title = label;
     el.setAttribute('aria-pressed', String(enabled));
-    el.innerHTML = glyph(id, slashes && !enabled);
+    el.innerHTML = glyph(id === 'display' && enabled ? 'stop' : id, slashes && !enabled);
   }
   function setButtons() {
     const m = media();
@@ -4829,9 +4906,10 @@ function coronaRoom(host, options) {
   function setVoice(id, value) {
     const target = id === session?.peer ? button('mic') : tiles.get(id);
     if (!target) return;
-    target.style.setProperty('--level', value.toFixed(2));
-    target.classList.toggle('rtc-speaking', value > 0.08);
-    if (id !== session?.peer) silk.level(target, value);
+    const speaking = target.classList.contains('rtc-speaking');
+    target.classList.toggle('rtc-speaking', value > (speaking ? 0.055 : 0.09));
+    if (id === session?.peer) target.style.setProperty('--level', value.toFixed(2));
+    else silk.level(target, value);
   }
   function dropMeter(id) {
     setVoice(id, 0);
@@ -4852,8 +4930,10 @@ function coronaRoom(host, options) {
       meters.set(id, { node, track, analyzer, buf: new Float32Array(analyzer.fftSize) });
     } catch {}
   }
+  let minimized = false;
   function levels() {
-    if (document.hidden || !host.getClientRects().length) return;
+    if (minimized || document.hidden || !host.getClientRects().length) return;
+    const sampledAt = performance.now();
     const showing = !panel.hidden && selectedPane === 'audio' && live(audio);
     if (live(audio) && !meters.has(session.peer)) {
       const rms = senderLevel();
@@ -4862,7 +4942,7 @@ function coronaRoom(host, options) {
     }
     for (const [id, m] of meters) {
       const view = tiles.get(id);
-      if (!view) continue;
+      if (!view || (view.inert && id !== session.peer)) continue;
       m.analyzer.getFloatTimeDomainData(m.buf);
       const rms =
         analyzerContext.state === 'running'
@@ -4872,7 +4952,10 @@ function coronaRoom(host, options) {
             : 0;
       if (showing && id === session.peer)
         showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
-      const volume = view.classList.contains('rtc-muted') ? 0 : coronaVoiceLevel(rms, m.envelope);
+      const volume = view.classList.contains('rtc-muted')
+        ? 0
+        : coronaVoiceLevel(rms, m.envelope, sampledAt - (m.sampledAt ?? sampledAt - 80));
+      m.sampledAt = sampledAt;
       m.envelope = volume;
       const levelText = volume.toFixed(2);
       if (m.last === levelText) continue;
@@ -6113,7 +6196,11 @@ function coronaRoom(host, options) {
     leave,
     join,
     resume: resumeCall,
-    collapse: (value) => silk.collapse(value),
+    collapse(value) {
+      minimized = value;
+      silk.collapse(value);
+      if (!value && active) levels();
+    },
     get active() {
       return active;
     },
@@ -6135,11 +6222,13 @@ function createDisplaySource(kind = 'screen') {
     if (!source || token !== source.token) return;
     current = null;
     clearTimeout(source.timeout);
+    source.image.removeAttribute('src');
     source.canvas.width = source.canvas.height = 0;
     if (source.track) {
       source.track.stop();
       source.track.dispatchEvent(new Event('ended'));
-    } else if (failed)
+    }
+    if (failed)
       source.reject(
         Error(
           kind === 'camera'
@@ -6150,43 +6239,65 @@ function createDisplaySource(kind = 'screen') {
     else source.resolve(null);
   }
 
+  function stop(token, failed = false) {
+    if (current?.token !== token) return;
+    end(token, failed);
+    bridge({ action: kind + 'Stop', token }).catch(() => {});
+  }
+
   window[kind + 'Ended'] = end;
-  window[kind + 'Frame'] = async (token, jpeg) => {
+  window[kind + 'Frame'] = async (token, jpeg, generation) => {
     const source = current;
     if (!source || token !== source.token) return false;
-    if (!jpeg) {
-      // A suspended display can return after the home-screen transition.
-      // Wipe the last shared frame so sensitive content cannot stay frozen.
-      const canvas = source.canvas;
-      if (source.track) {
-        const ctx = canvas.getContext('2d', { alpha: false });
-        ctx.fillStyle = '#0b0c11';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        source.track.requestFrame?.();
+    // A clear can overtake both native JPEG encoding and an awaited decode.
+    // Older bridges omit the generation and still invalidate a pending decode.
+    generation ??= source.generation;
+    if (generation < source.generation) return true;
+    const { image, canvas, context } = source;
+    if (!jpeg || generation > source.generation) {
+      source.generation = generation;
+      source.revision++;
+      source.decoding = false;
+      image.removeAttribute('src');
+    }
+    if (source.decoding) return true;
+    const revision = source.revision;
+    try {
+      if (!jpeg) {
+        if (source.track) {
+          context.fillStyle = '#0b0c11';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          source.track.requestFrame?.();
+        }
+        return true;
+      }
+      source.decoding = true;
+      image.src = 'data:image/jpeg;base64,' + jpeg;
+      await image.decode();
+      if (source !== current) return false;
+      if (revision !== source.revision) return true;
+      if (image.width !== canvas.width) canvas.width = image.width;
+      if (image.height !== canvas.height) canvas.height = image.height;
+      const first = !source.track;
+      if (first) {
+        source.track = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks()[0];
+        if (!source.track) throw Error('Missing capture track');
+      }
+      context.drawImage(image, 0, 0);
+      source.track.requestFrame?.();
+      if (first) {
+        clearTimeout(source.timeout);
+        source.resolve(source.track);
       }
       return true;
+    } catch {
+      if (source !== current) return false;
+      if (revision !== source.revision) return true;
+      stop(token, true);
+      return false;
+    } finally {
+      if (revision === source.revision) source.decoding = false;
     }
-    const image = new Image();
-    image.src = 'data:image/jpeg;base64,' + jpeg;
-    await image.decode();
-    if (source !== current) return false;
-    const canvas = source.canvas;
-    if (image.width !== canvas.width || image.height !== canvas.height) {
-      canvas.width = image.width;
-      canvas.height = image.height;
-    }
-    const context = canvas.getContext('2d', { alpha: false });
-    context.drawImage(image, 0, 0);
-    if (!source.track) {
-      clearTimeout(source.timeout);
-      const [track] = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks();
-      if (!track) return false;
-      source.track = track;
-      context.drawImage(image, 0, 0);
-      source.resolve(track);
-    }
-    source.track.requestFrame?.();
-    return true;
   };
 
   return {
@@ -6198,10 +6309,21 @@ function createDisplaySource(kind = 'screen') {
         // Settle pending UI and stop native work even if no frame ever arrives.
         const timeout = setTimeout(() => {
           if (current?.token !== token || current.track) return;
-          end(token);
-          bridge({ action: kind + 'Stop', token }).catch(() => {});
+          stop(token);
         }, 15000);
-        current = { token, resolve, reject, timeout, canvas: document.createElement('canvas') };
+        const canvas = document.createElement('canvas');
+        current = {
+          token,
+          resolve,
+          reject,
+          timeout,
+          canvas,
+          context: canvas.getContext('2d', { alpha: false }),
+          image: new Image(),
+          generation: 0,
+          revision: 0,
+          decoding: false,
+        };
         bridge({ action: kind + 'Start', token, facing })
           .then((accepted) => {
             if (!accepted) end(token, true);
@@ -6210,10 +6332,7 @@ function createDisplaySource(kind = 'screen') {
       });
     },
     stop() {
-      if (!current) return;
-      const { token } = current;
-      end(token);
-      bridge({ action: kind + 'Stop', token }).catch(() => {});
+      if (current) stop(current.token);
     },
   };
 }

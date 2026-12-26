@@ -258,8 +258,7 @@ body {
   border-radius: 26px;
 }
 #rtc-window::backdrop {
-  background: #06050aeb;
-  backdrop-filter: blur(16px);
+  background: #08090efa;
 }
 #rtc-window .rtc {
   --ice: var(--iris);

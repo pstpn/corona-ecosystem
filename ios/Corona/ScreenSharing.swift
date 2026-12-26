@@ -2,6 +2,104 @@
 import AVKit
 import CoreImage
 import WebKit
+import os
+
+// Each capture queue reserves one JPEG through the end of WebKit's decode.
+// A privacy clear bypasses that reservation and invalidates older pixels.
+@MainActor private final class FrameSink {
+  private struct State: Sendable {
+    var generation = 0
+    var nextFrame = 0.0
+    var paused = false
+    var busy = false
+    var closed = false
+
+    mutating func resume() {
+      guard paused else { return }
+      paused = false
+      generation += 1
+    }
+  }
+  private nonisolated let state = OSAllocatedUnfairLock(initialState: State())
+  private weak var view: WKWebView?
+  private let token: Int
+  private let kind: String
+  let end: @MainActor (Bool) -> Void
+
+  init(_ kind: String, view: WKWebView, token: Int, end: @escaping @MainActor (Bool) -> Void) {
+    self.kind = kind
+    self.view = view
+    self.token = token
+    self.end = end
+  }
+
+  nonisolated func reserve(fps: Double, resuming: Bool = false) -> Int? {
+    let now = ProcessInfo.processInfo.systemUptime
+    return state.withLock {
+      guard !$0.closed, !$0.busy, now >= $0.nextFrame, !$0.paused || resuming else { return nil }
+      $0.resume()
+      // Advance the deadline instead of rounding every interval up to the
+      // next input frame. After a stall never catch up in a burst.
+      $0.nextFrame = max($0.nextFrame + 1 / fps, now + 0.5 / fps)
+      $0.busy = true
+      return $0.generation
+    }
+  }
+
+  nonisolated func pause() {
+    let generation: Int? = state.withLock {
+      guard !$0.closed, !$0.paused else { return nil }
+      $0.nextFrame = 0
+      $0.paused = true
+      $0.generation += 1
+      return $0.generation
+    }
+    if let generation { send("", generation) }
+  }
+
+  func resume() { state.withLock { $0.resume() } }
+
+  nonisolated func send(_ jpeg: String?, _ generation: Int) {
+    Task { @MainActor [weak self] in self?.deliver(jpeg, generation) }
+  }
+
+  private func deliver(_ jpeg: String?, _ generation: Int) {
+    guard let view else { return }
+    if jpeg != "" && state.withLock({ $0.generation != generation }) {
+      state.withLock { $0.busy = false }
+      return
+    }
+    guard let jpeg else {
+      end(true)
+      return
+    }
+    let frame = !jpeg.isEmpty
+    // A missing acknowledgement must stop only this source. Reopening its
+    // slot on timeout would keep feeding an unresponsive web process.
+    let timeout = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      guard !Task.isCancelled, self?.view != nil else { return }
+      self?.end(true)
+    }
+    view.callAsyncJavaScript(
+      "return await window.\(kind)Frame(token, jpeg, generation)",
+      arguments: ["token": token, "jpeg": jpeg, "generation": generation], in: nil, in: .page
+    ) { [weak self] result in
+      timeout.cancel()
+      guard let self, self.view != nil else { return }
+      if frame { self.state.withLock { $0.busy = false } }
+      guard case .success(let value) = result, value as? Bool == true else {
+        self.end(true)
+        return
+      }
+    }
+  }
+
+  func close() {
+    state.withLock { $0.closed = true }
+    view = nil
+  }
+}
 
 // The native picker owns consent. Captured frames never enter the signaling
 // transport or a file. The call view turns them into a second WebRTC track.
@@ -61,6 +159,7 @@ import WebKit
     private func end(failed: Bool = false) {
       guard !finished else { return }
       finished = true
+      frames?.sink.close()
       picker.remove(self)
       picker.isActive = false
       stream?.stopCapture(completionHandler: nil)
@@ -90,32 +189,19 @@ import WebKit
     }
 
     private func start(_ filter: SCContentFilter) {
-      guard !finished, stream == nil, view != nil else { return }
+      guard !finished, stream == nil, let view else { return }
       let config = SCStreamConfiguration()
       config.capturesAudio = false
-      let source = SCStream(filter: filter, configuration: config, delegate: self)
-      let sink = DisplayFrames { [weak self] jpeg, done in
-        guard let self, !self.finished, let view = self.view else {
-          done()
-          return
-        }
-        guard let jpeg else {
-          done()
-          self.end()
-          return
-        }
-        view.callAsyncJavaScript(
-          "return await window.screenFrame(token, jpeg)",
-          arguments: ["token": self.token, "jpeg": jpeg], in: nil, in: .page
-        ) { [weak self] result in
-          done()
-          guard let self, !self.finished else { return }
-          guard case .success(let value) = result, value as? Bool == true else {
-            self.end(failed: true)
-            return
-          }
-        }
+      // On iOS the default stream uses the full native pixel dimensions.
+      let size = filter.contentRect.size
+      let scale = min(CGFloat(filter.pointPixelScale), 1280 / max(size.width, size.height))
+      if size.width > 0, size.height > 0, scale.isFinite, scale > 0 {
+        config.width = max(2, Int(size.width * scale) / 2 * 2)
+        config.height = max(2, Int(size.height * scale) / 2 * 2)
       }
+      let source = SCStream(filter: filter, configuration: config, delegate: self)
+      let sink = DisplayFrames(
+        FrameSink("screen", view: view, token: token) { [weak self] failed in self?.end(failed: failed) })
       stream = source
       frames = sink
       do {
@@ -132,15 +218,12 @@ import WebKit
 
   @available(iOS 27, *)
   private final class DisplayFrames: NSObject, SCStreamOutput {
-    typealias Delivery = @MainActor (String?, @escaping () -> Void) -> Void
     let queue = DispatchQueue(label: "org.pstpn.corona.display", qos: .userInitiated)
-    private let deliver: Delivery
+    let sink: FrameSink
     private let processor = CIContext(options: [.cacheIntermediates: false])
     private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
-    private let ready = DispatchSemaphore(value: 1)
-    private var last = -Double.infinity
 
-    init(_ deliver: @escaping Delivery) { self.deliver = deliver }
+    init(_ sink: FrameSink) { self.sink = sink }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
       guard type == .screen, sample.isValid else { return }
@@ -153,23 +236,17 @@ import WebKit
         case .blank, .suspended:
           // Clear protected or paused content without discarding the user's
           // grant. Only an explicit stop or delegate error ends the stream.
-          if ready.wait(timeout: .now()) == .success {
-            Task { @MainActor [deliver, ready] in deliver("") { ready.signal() } }
-          }
+          sink.pause()
           return
         case .stopped:
-          Task { @MainActor [deliver] in deliver(nil, {}) }
+          Task { @MainActor [sink] in sink.end(false) }
           return
         default: break
         }
       }
       // Never queue a backlog behind a busy WebView. Downsample off the UI
       // thread and cap the long edge regardless of display orientation.
-      let now = ProcessInfo.processInfo.systemUptime
-      guard now - last >= 1.0 / 12, let pixel = sample.imageBuffer,
-        ready.wait(timeout: .now()) == .success
-      else { return }
-      last = now
+      guard let pixel = sample.imageBuffer, let generation = sink.reserve(fps: 12, resuming: true) else { return }
       let jpeg: String? = autoreleasepool {
         var image = CIImage(cvPixelBuffer: pixel)
         if let n = info?[.videoOrientation] as? UInt32, let orientation = CGImagePropertyOrientation(rawValue: n) {
@@ -180,7 +257,7 @@ import WebKit
         let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
         return processor.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.78])?.base64EncodedString()
       }
-      Task { @MainActor [deliver, ready] in deliver(jpeg) { ready.signal() } }
+      sink.send(jpeg, generation)
     }
   }
 #endif
@@ -246,22 +323,8 @@ import WebKit
       }
       session.addOutput(output)
       self.session = session
-      let frames = CameraFrames { [weak self] data, done in
-        guard let self, !self.stopped, let view = self.view else {
-          done()
-          return
-        }
-        view.callAsyncJavaScript(
-          "return await window.cameraFrame(token,jpeg)", arguments: ["token": self.token, "jpeg": data], in: nil,
-          in: .page
-        ) { [weak self] result in
-          done()
-          guard case .success(let value) = result, value as? Bool == true else {
-            self?.stop(failed: true)
-            return
-          }
-        }
-      }
+      let frames = CameraFrames(
+        FrameSink("camera", view: view, token: self.token) { [weak self] failed in self?.stop(failed: failed) })
       self.frames = frames
       output.setSampleBufferDelegate(frames, queue: frames.queue)
       let controller = AVPictureInPictureVideoCallViewController()
@@ -294,6 +357,8 @@ import WebKit
       NotificationCenter.default.addObserver(
         self, selector: #selector(self.interrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
       NotificationCenter.default.addObserver(
+        self, selector: #selector(self.resumed), name: AVCaptureSession.interruptionEndedNotification, object: session)
+      NotificationCenter.default.addObserver(
         self, selector: #selector(self.captureFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
       Self.queue.async {
         if device.activeFormat.videoSupportedFrameRateRanges.contains(where: {
@@ -308,17 +373,22 @@ import WebKit
       }
     }
   }
-  @objc private func interrupted() {
-    guard !stopped else { return }
-    view?.evaluateJavaScript("window.cameraFrame?.(\(token),'')")
+  @objc nonisolated private func interrupted() {
+    DispatchQueue.main.async { [weak self] in self?.frames?.sink.pause() }
   }
-  @objc private func captureFailed() { stop(failed: true) }
+  @objc nonisolated private func resumed() {
+    DispatchQueue.main.async { [weak self] in self?.frames?.sink.resume() }
+  }
+  @objc nonisolated private func captureFailed() {
+    DispatchQueue.main.async { [weak self] in self?.stop(failed: true) }
+  }
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     if UIApplication.shared.applicationState == .background { stop() }
   }
   func stop(failed: Bool = false) {
     guard !stopped else { return }
     stopped = true
+    frames?.sink.close()
     NotificationCenter.default.removeObserver(self)
     rotation = nil
     orientation = nil
@@ -338,27 +408,18 @@ import WebKit
 
 private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   let queue = DispatchQueue(label: "org.pstpn.corona.camera.frames", qos: .userInitiated)
-  private let ready = DispatchSemaphore(value: 1)
+  let sink: FrameSink
   private let context = CIContext(options: [.cacheIntermediates: false])
   private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
-  private var last = -Double.infinity
-  private let deliver: @MainActor (String, @escaping () -> Void) -> Void
-  init(_ deliver: @escaping @MainActor (String, @escaping () -> Void) -> Void) { self.deliver = deliver }
+  init(_ sink: FrameSink) { self.sink = sink }
   func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection)
   {
-    let now = ProcessInfo.processInfo.systemUptime
-    guard now - last >= 1 / 25.0, let pixel = sample.imageBuffer, ready.wait(timeout: .now()) == .success else {
-      return
+    guard let pixel = sample.imageBuffer, let generation = sink.reserve(fps: 24) else { return }
+    let jpeg: String? = autoreleasepool {
+      let image = CIImage(cvPixelBuffer: pixel)
+      let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+      return context.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.76])?.base64EncodedString()
     }
-    last = now
-    let image = CIImage(cvPixelBuffer: pixel)
-    let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-    guard
-      let jpeg = context.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.76])?.base64EncodedString()
-    else {
-      ready.signal()
-      return
-    }
-    Task { @MainActor [ready, deliver] in deliver(jpeg) { ready.signal() } }
+    sink.send(jpeg, generation)
   }
 }

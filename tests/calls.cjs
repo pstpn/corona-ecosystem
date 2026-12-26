@@ -552,6 +552,13 @@ async function waitForMedia(page, count, video) {
             (v) => v.videoHeight > 0 && v.videoHeight <= 540
           ).length === 2
       );
+      // A tiny speaking avatar should not allocate a full-size canvas.
+      await c.waitForFunction(() => {
+        const rings = [...document.querySelectorAll('.rtc-faces .rtc-voice')].filter(
+          (el) => el.getBoundingClientRect().width > 0
+        );
+        return rings.length > 0 && rings.every((el) => el.width < 300 && el.width === el.height);
+      });
       await measureShares(c, 6);
       await c.locator('.rtc-screens .rtc-focus').first().click();
       await c.waitForFunction(

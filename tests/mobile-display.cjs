@@ -6,6 +6,43 @@ const fs = require('node:fs');
 const http = require('node:http');
 const { once } = require('node:events');
 
+async function checkInterruptedFrame(page, kind) {
+  const result = await page.evaluate(async (kind) => {
+    const stats = window.displayTest;
+    const token = kind === 'screen' ? stats.last : stats.lastCamera;
+    const send = window[kind + 'Frame'].bind(window, token);
+    const ctx = stats.lastCanvas.getContext('2d');
+    const pixel = () => [...ctx.getImageData(0, 0, 1, 1).data];
+    const original = pixel();
+    const delayed = stats.hold(kind, token, 0);
+    // Neither a duplicate nor an old generation should reach the decoder.
+    const duplicate = await send('broken', 0);
+    const cleared = await send('', 1);
+    const stale = await send(stats.fixture, 0);
+    delayed.resolve();
+    const ignored = await delayed.ack;
+    const blank = pixel();
+    // Older clients can send a clear without a generation. Even a failed
+    // decode from before that clear must leave the resumed track alone.
+    const superseded = stats.hold(kind, token);
+    const legacy = await send('');
+    const resumed = await send(stats.fixture, 2);
+    superseded.reject(new Error('Interrupted'));
+    const discarded = await superseded.ack;
+    const lateClear = await send('', 1);
+    return {
+      accepted: [duplicate, cleared, stale, ignored, legacy, resumed, discarded, lateClear].every(Boolean),
+      original,
+      blank,
+      restored: pixel(),
+    };
+  }, kind);
+  assert(result.accepted);
+  assert.deepEqual(result.blank, [11, 12, 17, 255]);
+  assert.notDeepEqual(result.original, result.blank);
+  assert.deepEqual(result.restored, result.original);
+}
+
 async function exercise(engine, origin) {
   const browser = await engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL || undefined } : {}
@@ -24,8 +61,24 @@ async function exercise(engine, origin) {
       const capture = HTMLCanvasElement.prototype.captureStream;
       HTMLCanvasElement.prototype.captureStream = function (...args) {
         const stream = capture.apply(this, args);
+        stats.lastCanvas = this;
         stats.tracks.push(...stream.getTracks());
         return stream;
+      };
+      stats.hold = (kind, token, generation) => {
+        const decode = HTMLImageElement.prototype.decode;
+        const held = {};
+        const wait = new Promise((resolve, reject) => {
+          held.resolve = resolve;
+          held.reject = reject;
+        });
+        HTMLImageElement.prototype.decode = () => wait;
+        try {
+          held.ack = window[kind + 'Frame'](token, stats.fixture, generation);
+          return held;
+        } finally {
+          HTMLImageElement.prototype.decode = decode;
+        }
       };
       const handler = {
         postMessage(raw) {
@@ -54,6 +107,10 @@ async function exercise(engine, origin) {
               break;
             case 'screenStart':
               stats.last = body.token;
+              if (stats.deny) {
+                stats.deny = false;
+                data = false;
+              }
               break;
             case 'screenStop':
               stats.stops++;
@@ -164,19 +221,41 @@ async function exercise(engine, origin) {
     await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await display.getAttribute('aria-busy'), null);
     const abandoned = await start();
+    await page.evaluate((token) => {
+      window.displayTest.abandoned = window.displayTest.hold('screen', token);
+    }, abandoned);
     await page.click('[data-rtc=cancel-share]');
     await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await send(abandoned), false);
     const missing = await start();
+    assert.equal(
+      await page.evaluate(async () => {
+        const { abandoned } = window.displayTest;
+        abandoned.resolve();
+        return abandoned.ack;
+      }),
+      false
+    );
     await page.waitForSelector('[data-rtc=display]:enabled', { state: 'attached', timeout: 19000 });
     assert.equal(await send(missing), false);
     assert.equal(await display.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
     const first = await start();
     assert.equal(await send(cancel), false);
+    assert(
+      await page.evaluate(async (id) => {
+        const pending = window.displayTest.hold('screen', id);
+        await window.screenFrame(id, '');
+        pending.resolve();
+        return pending.ack;
+      }, first)
+    );
+    assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
+    assert(await page.locator('[data-rtc=cancel-share]').isVisible());
     assert(await send(first));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
+    await checkInterruptedFrame(page, 'screen');
     assert(await page.evaluate((token) => window.screenFrame(token, ''), first));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
     assert(await send(first));
@@ -193,6 +272,36 @@ async function exercise(engine, origin) {
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
     await page.evaluate((token) => window.screenEnded(token, false), second);
     await page.waitForFunction(() => !window.displayTest.media.at(-1)?.screen);
+    await page.evaluate(() => {
+      window.displayTest.deny = true;
+    });
+    const denied = await start();
+    await page.waitForSelector('[data-rtc=display]:enabled');
+    assert.equal(await send(denied), false);
+    for (const fault of ['decode', 'empty', 'throw']) {
+      const current = await start();
+      const acknowledged = await page.evaluate(
+        async ([token, fault]) => {
+          const capture = HTMLCanvasElement.prototype.captureStream;
+          try {
+            if (fault === 'decode') return await window.screenFrame(token, 'broken');
+            HTMLCanvasElement.prototype.captureStream = () => {
+              if (fault === 'throw') throw Error('Capture failed');
+              return new MediaStream();
+            };
+            return await window.screenFrame(token, window.displayTest.fixture);
+          } finally {
+            HTMLCanvasElement.prototype.captureStream = capture;
+          }
+        },
+        [current, fault]
+      );
+      assert.equal(acknowledged, false, fault);
+      await page.waitForSelector('[data-rtc=display]:enabled');
+      assert.equal(await display.getAttribute('aria-pressed'), 'false');
+      assert.equal(await send(current), false);
+    }
+    assert.equal(await page.evaluate(() => window.displayTest.stops), 6);
     // The local preview follows the lens. Mirroring never changes outgoing pixels.
     await page.click('[data-rtc=camera]');
     await page.waitForSelector('.rtc-mirror[data-local=true]');
@@ -212,6 +321,23 @@ async function exercise(engine, origin) {
     await page.click('[data-rtc=flip]');
     await page.waitForSelector('[data-rtc=flip]:enabled');
     assert.equal(await page.locator('.rtc-mirror').count(), 0);
+    if (engine === webkit) await checkInterruptedFrame(page, 'camera');
+    const stalled = await start();
+    assert(await send(stalled));
+    await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
+    assert.equal(
+      await page.evaluate((id) => {
+        const held = window.displayTest.hold('screen', id);
+        window.screenEnded(id, true);
+        held.resolve();
+        return held.ack;
+      }, stalled),
+      false
+    );
+    await page.waitForFunction(() => {
+      const state = window.displayTest.media.at(-1);
+      return state?.camera && !state.screen;
+    });
     const final = await start();
     assert(await send(final));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);

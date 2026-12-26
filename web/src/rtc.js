@@ -21,10 +21,11 @@ function coronaMeterScale(rms) {
   return Math.min(1, Math.max(0, 1 + Math.log10(rms) / 3));
 }
 
-function coronaVoiceLevel(rms, previous = 0) {
+function coronaVoiceLevel(rms, previous = 0, elapsedMs = 80) {
   // Let quiet speech open the ring, without lighting it up for digital noise.
   const level = rms > 0.0015 ? Math.min(1, Math.log10(rms / 0.0015) / 1.45) : 0;
-  return Math.max(level, previous * 0.64);
+  const decay = Math.exp(-Math.max(0, elapsedMs) / 180);
+  return Math.max(level, previous * decay);
 }
 
 // Absence of browser statistics is not evidence that a sender is stuck.
@@ -192,143 +193,6 @@ function coronaCapturePlan(links, saving, presenting) {
   };
 }
 
-// All avatars share the trigonometry table, but each remote track has its
-// own envelope. A silent participant keeps the last still frame.
-function voiceSilk(host) {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const visible = new Set();
-  const circle = Array.from({ length: 110 }, (_, i) => {
-    const a = (2 * Math.PI * i) / 110;
-    return [
-      Math.cos(a),
-      Math.sin(a),
-      Math.sin(2 * a),
-      Math.cos(2 * a),
-      Math.cos(5 * a),
-      Math.sin(5 * a),
-      Math.cos(3 * a),
-      Math.sin(3 * a),
-    ];
-  });
-  const states = new WeakMap();
-  const byTile = new WeakMap();
-  let frame = 0,
-    last = -Infinity,
-    collapsed = false;
-  function paint(time) {
-    frame = 0;
-    if (collapsed || document.hidden || !visible.size || !host.isConnected) return;
-    const still = reduced.matches;
-    let moving = false;
-    const dt = Math.min(0.06, (time - last) / 1000);
-    if (!still && dt < 0.032) {
-      frame = requestAnimationFrame(paint);
-      return;
-    }
-    last = time;
-    for (const canvas of visible) {
-      const state = states.get(canvas);
-      if (!state) continue;
-      if (!state.dirty && (still || state.level === 0)) continue;
-      const ctx = state.context;
-      if (!ctx) continue;
-      state.dirty = false;
-      const breath = still ? 0 : state.level;
-      if (breath > 0) {
-        moving = true;
-        state.phase += dt * (0.7 + breath * 1.6);
-      }
-      const t = state.phase;
-      ctx.setTransform(1.5, 0, 0, 1.5, 246, 246);
-      ctx.clearRect(-164, -164, 328, 328);
-      ctx.strokeStyle = 'rgba(186,193,253,' + (0.13 + breath * 0.16) + ')';
-      ctx.lineWidth = 0.8;
-      const thirdSin = Math.sin(t) * breath * 11,
-        thirdCos = Math.cos(t) * breath * 11;
-      for (let i = 0; i < 26; i++) {
-        const q = i / 26,
-          a = t + q * 3,
-          b = q * 5 - t;
-        const s = Math.sin(a) * 15,
-          c = Math.cos(a) * 15,
-          u = Math.sin(b) * 9,
-          v = Math.cos(b) * 9;
-        ctx.beginPath();
-        for (const [x, y, s2, c2, c5, s5, c3, s3] of circle) {
-          const radius = 84 + q * 9 + s2 * c + c2 * s + c5 * v - s5 * u + c3 * thirdSin + s3 * thirdCos;
-          ctx.lineTo(x * radius, y * radius);
-        }
-        ctx.closePath();
-        ctx.stroke();
-      }
-    }
-    if (moving) frame = requestAnimationFrame(paint);
-  }
-  function refresh() {
-    cancelAnimationFrame(frame);
-    for (const canvas of visible) {
-      const state = states.get(canvas);
-      if (state) state.dirty = true;
-    }
-    last = -Infinity;
-    paint(performance.now());
-  }
-  const watcher = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting && entry.target.isConnected) visible.add(entry.target);
-      else visible.delete(entry.target);
-    }
-    refresh();
-  });
-  document.addEventListener('visibilitychange', refresh);
-  reduced.addEventListener('change', refresh);
-  return {
-    add(avatar) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 492;
-      states.set(canvas, { context: canvas.getContext('2d'), level: 0, phase: 0, dirty: true });
-      byTile.set(avatar.closest('.rtc-tile'), canvas);
-      canvas.className = 'rtc-voice';
-      canvas.setAttribute('aria-hidden', 'true');
-      avatar.before(canvas);
-      watcher.observe(canvas);
-    },
-    level(view, value) {
-      const canvas = byTile.get(view);
-      const state = states.get(canvas);
-      if (!state) return;
-      const level = value > 0.08 ? value : 0;
-      if (level === state.level) return;
-      state.level = level;
-      if (reduced.matches) return;
-      state.dirty = true;
-      if (!frame && visible.has(canvas) && !collapsed && !document.hidden)
-        frame = requestAnimationFrame(paint);
-    },
-    remove(view) {
-      const canvas = view.querySelector('.rtc-voice');
-      if (canvas) {
-        watcher.unobserve(canvas);
-        states.delete(canvas);
-        byTile.delete(view);
-        visible.delete(canvas);
-      }
-    },
-    collapse(value) {
-      collapsed = value;
-      refresh();
-    },
-    destroy() {
-      collapsed = true;
-      cancelAnimationFrame(frame);
-      watcher.disconnect();
-      visible.clear();
-      reduced.removeEventListener('change', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    },
-  };
-}
-
 // The self view only floats in a two-person call. Keep the two top corners
 // free for the remote participant's video and picture-in-picture controls.
 function movablePreview(view, stage) {
@@ -400,6 +264,7 @@ function coronaRoom(host, options) {
     camera: '<path d="M3 5h12v14H3zM15 10l6-4v12l-6-4"/>',
     flip: '<path d="M20 6h-4l-2-3h-4L8 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-4 5a4 4 0 1 0 0 4m-3-4h3V8"/>',
     display: '<rect x="2" y="3" width="20" height="15" rx="2"/><path d="M12 14V7m-3 3 3-3 3 3M7 21h10"/>',
+    stop: '<rect x="2" y="3" width="20" height="15" rx="3"/><rect x="9" y="7.5" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M7 21h10"/>',
     leave: '<path d="M2 14c0-6 20-6 20 0v2l-5 1-1-3a15 15 0 0 0-8 0l-1 3-5-1Z"/>',
     sound: '<path d="M2 10h4l5-5v14l-5-5H2Zm13-1q3 3 0 6m4-9q5 6 0 12"/>',
     close: '<path d="M5 5l14 14m0-14L5 19"/>',
@@ -947,6 +812,7 @@ function coronaRoom(host, options) {
   const paneHistory = [];
   function setSheet(current) {
     activeSheet = current;
+    silk.cover(!!current);
     shade.hidden = !current;
     for (const child of host.children) {
       if (child === shade || child.tagName === 'AUDIO') continue;
@@ -1103,6 +969,7 @@ function coronaRoom(host, options) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
+      silk.refresh();
       for (const tile of [previous, selected]) {
         if (!tile?.classList.contains('rtc-casting')) continue;
         const peer = connections.get(tile.dataset.peer);
@@ -1176,7 +1043,7 @@ function coronaRoom(host, options) {
     );
     el.title = label;
     el.setAttribute('aria-pressed', String(enabled));
-    el.innerHTML = glyph(id, slashes && !enabled);
+    el.innerHTML = glyph(id === 'display' && enabled ? 'stop' : id, slashes && !enabled);
   }
   function setButtons() {
     const m = media();
@@ -1367,9 +1234,10 @@ function coronaRoom(host, options) {
   function setVoice(id, value) {
     const target = id === session?.peer ? button('mic') : tiles.get(id);
     if (!target) return;
-    target.style.setProperty('--level', value.toFixed(2));
-    target.classList.toggle('rtc-speaking', value > 0.08);
-    if (id !== session?.peer) silk.level(target, value);
+    const speaking = target.classList.contains('rtc-speaking');
+    target.classList.toggle('rtc-speaking', value > (speaking ? 0.055 : 0.09));
+    if (id === session?.peer) target.style.setProperty('--level', value.toFixed(2));
+    else silk.level(target, value);
   }
   function dropMeter(id) {
     setVoice(id, 0);
@@ -1390,8 +1258,10 @@ function coronaRoom(host, options) {
       meters.set(id, { node, track, analyzer, buf: new Float32Array(analyzer.fftSize) });
     } catch {}
   }
+  let minimized = false;
   function levels() {
-    if (document.hidden || !host.getClientRects().length) return;
+    if (minimized || document.hidden || !host.getClientRects().length) return;
+    const sampledAt = performance.now();
     const showing = !panel.hidden && selectedPane === 'audio' && live(audio);
     if (live(audio) && !meters.has(session.peer)) {
       const rms = senderLevel();
@@ -1400,7 +1270,7 @@ function coronaRoom(host, options) {
     }
     for (const [id, m] of meters) {
       const view = tiles.get(id);
-      if (!view) continue;
+      if (!view || (view.inert && id !== session.peer)) continue;
       m.analyzer.getFloatTimeDomainData(m.buf);
       const rms =
         analyzerContext.state === 'running'
@@ -1410,7 +1280,10 @@ function coronaRoom(host, options) {
             : 0;
       if (showing && id === session.peer)
         showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
-      const volume = view.classList.contains('rtc-muted') ? 0 : coronaVoiceLevel(rms, m.envelope);
+      const volume = view.classList.contains('rtc-muted')
+        ? 0
+        : coronaVoiceLevel(rms, m.envelope, sampledAt - (m.sampledAt ?? sampledAt - 80));
+      m.sampledAt = sampledAt;
       m.envelope = volume;
       const levelText = volume.toFixed(2);
       if (m.last === levelText) continue;
@@ -2651,7 +2524,11 @@ function coronaRoom(host, options) {
     leave,
     join,
     resume: resumeCall,
-    collapse: (value) => silk.collapse(value),
+    collapse(value) {
+      minimized = value;
+      silk.collapse(value);
+      if (!value && active) levels();
+    },
     get active() {
       return active;
     },

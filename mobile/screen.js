@@ -10,11 +10,13 @@ function createDisplaySource(kind = 'screen') {
     if (!source || token !== source.token) return;
     current = null;
     clearTimeout(source.timeout);
+    source.image.removeAttribute('src');
     source.canvas.width = source.canvas.height = 0;
     if (source.track) {
       source.track.stop();
       source.track.dispatchEvent(new Event('ended'));
-    } else if (failed)
+    }
+    if (failed)
       source.reject(
         Error(
           kind === 'camera'
@@ -25,43 +27,65 @@ function createDisplaySource(kind = 'screen') {
     else source.resolve(null);
   }
 
+  function stop(token, failed = false) {
+    if (current?.token !== token) return;
+    end(token, failed);
+    bridge({ action: kind + 'Stop', token }).catch(() => {});
+  }
+
   window[kind + 'Ended'] = end;
-  window[kind + 'Frame'] = async (token, jpeg) => {
+  window[kind + 'Frame'] = async (token, jpeg, generation) => {
     const source = current;
     if (!source || token !== source.token) return false;
-    if (!jpeg) {
-      // A suspended display can return after the home-screen transition.
-      // Wipe the last shared frame so sensitive content cannot stay frozen.
-      const canvas = source.canvas;
-      if (source.track) {
-        const ctx = canvas.getContext('2d', { alpha: false });
-        ctx.fillStyle = '#0b0c11';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        source.track.requestFrame?.();
+    // A clear can overtake both native JPEG encoding and an awaited decode.
+    // Older bridges omit the generation and still invalidate a pending decode.
+    generation ??= source.generation;
+    if (generation < source.generation) return true;
+    const { image, canvas, context } = source;
+    if (!jpeg || generation > source.generation) {
+      source.generation = generation;
+      source.revision++;
+      source.decoding = false;
+      image.removeAttribute('src');
+    }
+    if (source.decoding) return true;
+    const revision = source.revision;
+    try {
+      if (!jpeg) {
+        if (source.track) {
+          context.fillStyle = '#0b0c11';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          source.track.requestFrame?.();
+        }
+        return true;
+      }
+      source.decoding = true;
+      image.src = 'data:image/jpeg;base64,' + jpeg;
+      await image.decode();
+      if (source !== current) return false;
+      if (revision !== source.revision) return true;
+      if (image.width !== canvas.width) canvas.width = image.width;
+      if (image.height !== canvas.height) canvas.height = image.height;
+      const first = !source.track;
+      if (first) {
+        source.track = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks()[0];
+        if (!source.track) throw Error('Missing capture track');
+      }
+      context.drawImage(image, 0, 0);
+      source.track.requestFrame?.();
+      if (first) {
+        clearTimeout(source.timeout);
+        source.resolve(source.track);
       }
       return true;
+    } catch {
+      if (source !== current) return false;
+      if (revision !== source.revision) return true;
+      stop(token, true);
+      return false;
+    } finally {
+      if (revision === source.revision) source.decoding = false;
     }
-    const image = new Image();
-    image.src = 'data:image/jpeg;base64,' + jpeg;
-    await image.decode();
-    if (source !== current) return false;
-    const canvas = source.canvas;
-    if (image.width !== canvas.width || image.height !== canvas.height) {
-      canvas.width = image.width;
-      canvas.height = image.height;
-    }
-    const context = canvas.getContext('2d', { alpha: false });
-    context.drawImage(image, 0, 0);
-    if (!source.track) {
-      clearTimeout(source.timeout);
-      const [track] = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks();
-      if (!track) return false;
-      source.track = track;
-      context.drawImage(image, 0, 0);
-      source.resolve(track);
-    }
-    source.track.requestFrame?.();
-    return true;
   };
 
   return {
@@ -73,10 +97,21 @@ function createDisplaySource(kind = 'screen') {
         // Settle pending UI and stop native work even if no frame ever arrives.
         const timeout = setTimeout(() => {
           if (current?.token !== token || current.track) return;
-          end(token);
-          bridge({ action: kind + 'Stop', token }).catch(() => {});
+          stop(token);
         }, 15000);
-        current = { token, resolve, reject, timeout, canvas: document.createElement('canvas') };
+        const canvas = document.createElement('canvas');
+        current = {
+          token,
+          resolve,
+          reject,
+          timeout,
+          canvas,
+          context: canvas.getContext('2d', { alpha: false }),
+          image: new Image(),
+          generation: 0,
+          revision: 0,
+          decoding: false,
+        };
         bridge({ action: kind + 'Start', token, facing })
           .then((accepted) => {
             if (!accepted) end(token, true);
@@ -85,10 +120,7 @@ function createDisplaySource(kind = 'screen') {
       });
     },
     stop() {
-      if (!current) return;
-      const { token } = current;
-      end(token);
-      bridge({ action: kind + 'Stop', token }).catch(() => {});
+      if (current) stop(current.token);
     },
   };
 }
