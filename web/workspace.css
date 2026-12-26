@@ -1585,7 +1585,7 @@ dialog > header .topic-link:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 14px;
+  gap: 5px 20px;
   flex-wrap: wrap;
   margin-top: 8px;
 }
@@ -1804,6 +1804,20 @@ dialog > header .topic-link:hover {
   }
   .calls-present.no-live .quiet-call {
     min-height: 28px;
+  }
+}
+@container (max-width: 425px) {
+  .call-options {
+    display: grid;
+    grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr);
+    gap: 8px 14px;
+  }
+  .call-options .call-check {
+    font-size: 15px;
+    letter-spacing: -0.02em;
+    gap: 6px;
+    text-wrap: balance;
+    min-height: 48px;
   }
 }
 @container (max-width:345px) {

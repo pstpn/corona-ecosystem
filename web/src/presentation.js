@@ -1,0 +1,348 @@
+'use strict';
+
+// A shared screen is a live surface. Move the actual video, never a bitmap
+// copy. Zoom, pan and rotation stay local and never change what is sent.
+function presentationViewer(stage, glyph, select) {
+  const toolbar = document.createElement('div'),
+    choices = document.createElement('div');
+  toolbar.className = 'rtc-zoom';
+  choices.className = 'rtc-presenters';
+  toolbar.setAttribute('role', 'group');
+  toolbar.setAttribute('aria-label', tr('Screen zoom'));
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', tr('Shared screens'));
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let tile, video, active;
+  let scale = 1,
+    angle = 0,
+    x = 0,
+    y = 0,
+    geometry,
+    animation;
+  const fingers = new Map();
+  let gesture,
+    lastTap,
+    lastFinger = -Infinity;
+  function action(key, name, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = tr(name);
+    button.setAttribute('aria-label', button.title);
+    button.className = 'rtc-zoom-' + key;
+    button.innerHTML = key === 'reset' ? '1×' : glyph(key);
+    button.onclick = handler;
+    toolbar.append(button);
+    return button;
+  }
+  const smaller = action('minus', 'Zoom out', () => zoom(scale / 1.5));
+  const reset = action('reset', 'Fit to window', () => zoom(1));
+  const larger = action('plus', 'Zoom in', () => zoom(scale * 1.5));
+  action('rotate', 'Rotate view', () => {
+    stopGesture();
+    angle += 90;
+    scale = 1;
+    x = y = 0;
+    measure();
+    render(true, true);
+  });
+  const locator = document.createElement('span');
+  locator.className = 'rtc-viewport-map';
+  locator.setAttribute('aria-hidden', 'true');
+  locator.append(document.createElement('i'));
+  toolbar.append(locator);
+  let progressFrame = 0;
+  let reading = 1;
+  function showScale(value) {
+    reading = value;
+    const label = Number(value.toFixed(2)).toLocaleString(lang) + '×';
+    if (reset.textContent === label) return;
+    reset.textContent = label;
+    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
+  }
+  function showPosition(width, height, w, h) {
+    locator.hidden = scale <= 1;
+    if (locator.hidden) return;
+    const thumb = locator.firstChild;
+    const rx = Math.min(1, width / w),
+      ry = Math.min(1, height / h);
+    thumb.style.transform =
+      'translate(' +
+      100 * ((1 - rx) / 2 - x / w) +
+      '%,' +
+      100 * ((1 - ry) / 2 - y / h) +
+      '%) scale(' +
+      rx +
+      ',' +
+      ry +
+      ')';
+  }
+  const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
+  function measure() {
+    if (!video) return;
+    const rect = tile.getBoundingClientRect();
+    const width = tile.clientWidth,
+      height = tile.clientHeight - 2 * toolbar.offsetHeight;
+    if (!width || height < 1) {
+      geometry = null;
+      return;
+    }
+    const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+    const w = Math.min(width, height * aspect),
+      h = w / aspect;
+    const portrait = angle % 180 !== 0;
+    const correction = portrait ? Math.min(width / h, height / w) : 1;
+    geometry = {
+      left: rect.left + rect.width / 2,
+      top: rect.top + rect.height / 2,
+      width,
+      height,
+      correction,
+      imageW: (portrait ? h : w) * correction,
+      imageH: (portrait ? w : h) * correction,
+    };
+  }
+  function render(animated = false, rotating = false) {
+    if (!geometry || !video) return;
+    const { width, height, imageW, imageH, correction } = geometry;
+    x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
+    y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
+    const transform =
+      'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg) scale(' + scale * correction + ')';
+    const old = video.style.transform;
+    // During a gesture only the video layer changes.
+    if (old !== transform) {
+      const from = animation ? getComputedStyle(video).transform : old;
+      animation?.cancel();
+      animation = null;
+      video.style.transform = transform;
+      if (animated && from && from !== 'none' && !motion.matches && video.animate) {
+        const current = video.animate([{ transform: from }, { transform }], {
+          duration: rotating ? 265 : 185,
+          easing: rotating ? 'cubic-bezier(.35,.03,.24,1)' : 'cubic-bezier(.18,.79,.24,1)',
+        });
+        animation = current;
+        const start = reading;
+        cancelAnimationFrame(progressFrame);
+        const update = () => {
+          if (animation !== current) return;
+          const progress = current.effect.getComputedTiming().progress ?? 0;
+          showScale(start + (scale - start) * progress);
+          progressFrame = requestAnimationFrame(update);
+        };
+        if (start !== scale) progressFrame = requestAnimationFrame(update);
+        current.onfinish = () => {
+          if (animation === current) {
+            animation = null;
+            showScale(scale);
+          }
+        };
+      }
+    }
+    if (!animation) showScale(scale);
+    showPosition(width, height, imageW * scale, imageH * scale);
+    smaller.disabled = scale <= 1;
+    larger.disabled = scale >= 5;
+    tile.classList.toggle('rtc-magnified', scale > 1);
+  }
+  function zoom(target, dx = 0, dy = 0) {
+    if (!video) return;
+    stopGesture();
+    measure();
+    if (arguments.length === 1 && scale === 1 && geometry) {
+      dx = -geometry.imageW / 2;
+      dy = -geometry.imageH / 2;
+    }
+    const next = Math.max(1, Math.min(5, target));
+    x = dx + ((x - dx) * next) / scale;
+    y = dy + ((y - dy) * next) / scale;
+    scale = next;
+    render(true);
+  }
+  function pointers() {
+    const [a, b] = fingers.values();
+    return {
+      cx: b ? (a.x + b.x) / 2 : a.x,
+      cy: b ? (a.y + b.y) / 2 : a.y,
+      d: b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1,
+    };
+  }
+  function start() {
+    gesture = { ...pointers(), scale, x, y, moved: false, pinch: fingers.size > 1 };
+  }
+  function stopGesture() {
+    fingers.clear();
+    gesture = null;
+    lastTap = null;
+  }
+  function press(event) {
+    if (event.button !== 0 || event.target.closest('button') || fingers.size >= 2) return;
+    measure();
+    if (!geometry) return;
+    if (event.pointerType === 'mouse' && scale === 1) return;
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    tile.setPointerCapture?.(event.pointerId);
+    start();
+    if (gesture.pinch) lastTap = null;
+  }
+  function drag(event) {
+    if (!fingers.has(event.pointerId) || !gesture || !geometry) return;
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const { cx, cy, d } = pointers(),
+      initial = gesture;
+    if (!initial.pinch && !initial.moved && Math.hypot(cx - initial.cx, cy - initial.cy) < 5) return;
+    initial.moved = true;
+    const ratio = d / initial.d;
+    scale = Math.max(1, Math.min(5, initial.scale * ratio));
+    x = cx - geometry.left + ((initial.x - initial.cx + geometry.left) * scale) / initial.scale;
+    y = cy - geometry.top + ((initial.y - initial.cy + geometry.top) * scale) / initial.scale;
+    render();
+  }
+  function lift(event) {
+    if (!fingers.delete(event.pointerId)) return;
+    if (fingers.size) {
+      start();
+      gesture.moved = true;
+      return;
+    }
+    if (gesture && !gesture.pinch && scale === 1 && event.type === 'pointerup') {
+      const dx = event.clientX - gesture.cx,
+        dy = event.clientY - gesture.cy;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(dy)) {
+        const candidates = [...choices.querySelectorAll('button')];
+        const i = candidates.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+        if (i >= 0 && candidates.length > 1) {
+          stopGesture();
+          candidates[(i + candidates.length + (dx < 0 ? 1 : -1)) % candidates.length].click();
+          return;
+        }
+      }
+    }
+    const tap = gesture && !gesture.pinch && !gesture.moved && event.type === 'pointerup';
+    gesture = null;
+    if (event.pointerType !== 'mouse') lastFinger = event.timeStamp;
+    if (tap && geometry && event.pointerType !== 'mouse') {
+      const point = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+      if (lastTap && point.t - lastTap.t < 320 && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 36) {
+        zoom(scale > 1 ? 1 : 2.25, point.x - geometry.left, point.y - geometry.top);
+      } else lastTap = point;
+    } else lastTap = null;
+  }
+  function keys(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input')) return;
+    const k = event.key;
+    if (k === '+' || k === '=') zoom(scale * 1.5);
+    else if (k === '-') zoom(scale / 1.5);
+    else if (k === '0') zoom(1);
+    else if (scale > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
+      x += k === 'ArrowLeft' ? 42 : k === 'ArrowRight' ? -42 : 0;
+      y += k === 'ArrowUp' ? 42 : k === 'ArrowDown' ? -42 : 0;
+      render(true);
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function resize() {
+    stopGesture();
+    measure();
+    render();
+  }
+  const observer = window.ResizeObserver ? new ResizeObserver(resize) : null;
+  function close() {
+    active?.abort();
+    observer?.disconnect();
+    cancelAnimationFrame(progressFrame);
+    animation?.cancel();
+    animation = null;
+    stopGesture();
+    if (video) video.style.removeProperty('transform');
+    tile?.classList.remove('rtc-magnified', 'rtc-reading-screen');
+    toolbar.remove();
+    choices.remove();
+    delete choices.dataset.list;
+    scale = 1;
+    angle = 0;
+    x = y = 0;
+    geometry = null;
+    tile = video = active = null;
+  }
+  function refresh() {
+    if (!tile) return;
+    const items = [...stage.querySelectorAll('.rtc-screens .rtc-tile.rtc-casting')];
+    const current = choices.contains(document.activeElement);
+    const signature = JSON.stringify(
+      items.map((item) => [item.dataset.peer, item === tile, item.dataset.title])
+    );
+    if (signature === choices.dataset.list) return;
+    choices.dataset.list = signature;
+    choices.replaceChildren();
+    for (const item of items) {
+      const label = item.dataset.title;
+      const element = document.createElement(items.length > 1 ? 'button' : 'strong');
+      element.textContent = label;
+      element.title = label;
+      if (items.length > 1) {
+        element.type = 'button';
+        element.setAttribute('aria-pressed', String(item === tile));
+        element.onclick = () => {
+          if (item !== tile) select(item);
+          choices.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        };
+      }
+      choices.append(element);
+    }
+    const selected = choices.querySelector('[aria-pressed=true]');
+    if (selected) {
+      choices.scrollLeft = Math.max(0, selected.offsetLeft + selected.offsetWidth - choices.clientWidth);
+      if (current) selected.focus({ preventScroll: true });
+    }
+  }
+  function open(next) {
+    if (next === tile) {
+      refresh();
+      return;
+    }
+    close();
+    if (!next?.parentElement?.classList.contains('rtc-screens')) return;
+    tile = next;
+    tile.classList.add('rtc-reading-screen');
+    video = tile.querySelector('video');
+    active = new AbortController();
+    const events = { signal: active.signal };
+    tile.append(choices, toolbar);
+    refresh();
+    tile.addEventListener('pointerdown', press, events);
+    tile.addEventListener('pointermove', drag, events);
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      tile.addEventListener(event, lift, events);
+    tile.addEventListener(
+      'dblclick',
+      (e) => {
+        if (
+          !e.target.closest('video') ||
+          e.sourceCapabilities?.firesTouchEvents ||
+          e.timeStamp - lastFinger < 450
+        )
+          return;
+        measure();
+        if (geometry) zoom(scale > 1 ? 1 : 2.25, e.clientX - geometry.left, e.clientY - geometry.top);
+      },
+      events
+    );
+    tile.addEventListener(
+      'wheel',
+      (e) => {
+        if (scale <= 1 || e.ctrlKey || !e.target.closest('video')) return;
+        e.preventDefault();
+        x -= e.deltaX;
+        y -= e.deltaY;
+        render();
+      },
+      { ...events, passive: false }
+    );
+    tile.addEventListener('keydown', keys, events);
+    video.addEventListener('resize', resize, events);
+    observer?.observe(tile);
+    resize();
+  }
+  return { open, close, refresh };
+}

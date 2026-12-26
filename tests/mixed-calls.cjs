@@ -51,12 +51,14 @@ async function test(origin, old, legacyServer) {
         // The old HTML has just one call script. Load the complete current
         // room in that slot, in the same order used by the native bundles.
         if (legacyServer && filename === '/src/rtc.js') {
-          const controls = await p.request.get(old.current + '/src/meeting.js');
-          assert(controls.ok());
-          const motion = await p.request.get(old.current + '/src/call-motion.js');
-          assert(motion.ok());
-          const body =
-            (await controls.text()) + '\n' + (await motion.text()) + '\n' + (await response.text());
+          const scripts = [];
+          for (const file of ['meeting', 'call-motion', 'presentation']) {
+            const src = await p.request.get(old.current + '/src/' + file + '.js');
+            assert(src.ok());
+            scripts.push(await src.text());
+          }
+          scripts.push(await response.text());
+          const body = scripts.join('\n');
           await p.route(origin + filename, (r) => r.fulfill({ contentType: 'text/javascript', body }));
         } else await p.route(origin + filename, (r) => r.fulfill({ response }));
       }

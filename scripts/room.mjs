@@ -21,6 +21,8 @@ const html =
   '\n' +
   read('web/src/call-motion.js') +
   '\n' +
+  read('web/src/presentation.js') +
+  '\n' +
   read('web/src/rtc.js') +
   '\n' +
   read('mobile/screen.js') +

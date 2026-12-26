@@ -409,7 +409,7 @@ const translations = {
   'Join quietly or invite someone to ring them.': 'Можно войти без вызова и позвать нужных людей.',
   'Start call': 'Начать звонок',
   'Call with mic off': 'Звонок без микрофона',
-  'Test audio and video': 'Проверить звук и видео',
+  'Test audio and video': 'Проверка устройств',
   'Join call': 'Войти в звонок',
   'Reconnecting…': 'Восстанавливаем связь…',
   'No TURN relay. Ask the host to enable it for calls across networks.':

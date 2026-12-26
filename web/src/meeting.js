@@ -109,10 +109,13 @@ function meetingControls(host, room) {
       guestControls(room.hostState());
     }
     find('[data-meeting=done]').focus();
+    list.dataset.pending = '';
     list.textContent = tr('Loading…');
     try {
       const { members } = await send('contacts');
       if (!room.active() || request !== contactsGeneration) return;
+      room.resizeSheet(people);
+      delete list.dataset.pending;
       list.replaceChildren();
       const present = new Set(room.roster().map((p) => p.user));
       for (const member of members) {
@@ -162,7 +165,10 @@ function meetingControls(host, room) {
         people.insertBefore(search, list);
       }
     } catch (error) {
-      if (request === contactsGeneration) list.textContent = error.message;
+      if (request === contactsGeneration) {
+        delete list.dataset.pending;
+        list.textContent = error.message;
+      }
     }
   }
   const guestBox = find('.rtc-guests'),

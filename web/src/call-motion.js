@@ -257,11 +257,22 @@ function callLayoutMotion(stage) {
     for (const view of stage.querySelectorAll('.rtc-tile:not([inert])')) {
       const rect = view.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
+      const media = view.querySelector('video');
+      const screen = view.classList.contains('rtc-casting');
+      const image = screen ? media.getBoundingClientRect() : rect;
+      const usable =
+        screen && view.classList.contains('rtc-reading-screen')
+          ? image.height - 2 * view.querySelector('.rtc-zoom').offsetHeight
+          : image.height;
+      const width =
+        screen && media.videoHeight
+          ? Math.min(image.width, (Math.max(1, usable) * media.videoWidth) / media.videoHeight)
+          : image.width;
       result.set(view, {
-        x: rect.x + rect.width / 2,
-        y: rect.y + rect.height / 2,
-        w: rect.width,
-        h: rect.height,
+        x: image.left + image.width / 2,
+        y: image.top + image.height / 2,
+        w: width,
+        h: usable,
       });
     }
     return result;
@@ -286,8 +297,14 @@ function callLayoutMotion(stage) {
     const last = boxes();
     for (const [view, to] of last) {
       const start = from.get(view);
+      const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
+      if (!layer) continue;
       if (!start) {
-        move(view, [{ opacity: 0.08 }, { opacity: 1 }], kind === 'switch' ? 170 : 145);
+        move(
+          layer,
+          [{ opacity: kind === 'switch' ? 0.5 : 0.2 }, { opacity: 1 }],
+          kind === 'switch' ? 155 : 140
+        );
         continue;
       }
       if (kind !== 'grid' && view !== selected) continue;
@@ -295,21 +312,23 @@ function callLayoutMotion(stage) {
         dy = start.y - to.y;
       const width = start.w / to.w,
         height = start.h / to.h;
+      if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
       if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
       const isScreen = view.classList.contains('rtc-casting');
-      const fit = isScreen ? Math.max(0.35, Math.min(2.5, width)) : Math.min(width, height);
-      const scale = kind === 'grid' ? Math.max(0.82, Math.min(1.13, fit)) : fit;
-      // Do not stretch faces, change the text aspect or keep a departing
-      // image alive. Only the chosen tile crosses the stage.
-      const distance = kind === 'grid' ? 0.32 : 1;
-      const transform = 'translate3d(' + dx * distance + 'px,' + dy * distance + 'px,0) scale(' + scale + ')';
+      const entering = kind === 'enter' && isScreen;
+      // The window and controls always stay in their own grid cell. Only
+      // the media moves, and its clip prevents crossing adjacent labels.
+      const offset = (delta) => (entering ? delta : Math.max(-18, Math.min(18, delta * 0.2)));
+      const fit = isScreen ? width : Math.min(width, height);
+      const scale = entering ? Math.max(0.22, Math.min(1, fit)) : Math.max(0.94, Math.min(1.09, fit));
+      const translate = offset(dx) + 'px ' + offset(dy) + 'px';
       move(
-        view,
+        layer,
         [
-          { transform, opacity: kind === 'grid' ? 0.68 : 1 },
-          { transform: 'none', opacity: 1 },
+          { translate, scale },
+          { translate: '0px 0px', scale: 1 },
         ],
-        kind === 'enter' ? 248 : 212
+        entering ? 260 : 202
       );
     }
   }
@@ -339,289 +358,209 @@ function callLayoutMotion(stage) {
     },
   };
 }
-// A shared screen is a live surface. Move the actual video, never a bitmap
-// copy. Zoom, pan and rotation stay local and never change what is sent.
-function presentationViewer(stage, glyph, select) {
-  const toolbar = document.createElement('div'),
-    choices = document.createElement('div');
-  toolbar.className = 'rtc-zoom';
-  choices.className = 'rtc-presenters';
-  toolbar.setAttribute('role', 'group');
-  toolbar.setAttribute('aria-label', tr('Screen zoom'));
-  choices.setAttribute('role', 'group');
-  choices.setAttribute('aria-label', tr('Shared screens'));
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let tile, video, active;
-  let scale = 1,
-    angle = 0,
-    x = 0,
-    y = 0,
-    geometry,
-    animation;
-  const fingers = new Map();
-  let gesture,
-    lastTap,
-    lastFinger = -Infinity;
-  function action(key, name, handler) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.title = tr(name);
-    button.setAttribute('aria-label', button.title);
-    button.className = 'rtc-zoom-' + key;
-    button.innerHTML = key === 'reset' ? '1×' : glyph(key);
-    button.onclick = handler;
-    toolbar.append(button);
-    return button;
+
+// A gesture follows the finger without easing. After release the remaining
+// distance is critically damped. All samples use seconds and CSS pixels.
+function sheetSpring(distance, velocity) {
+  const rate = 28;
+  const speed = Math.max(-rate * distance, Math.min(1300, velocity * 1000));
+  const result = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i * 0.016;
+    const dy = (distance + (speed + rate * distance) * t) * Math.exp(-rate * t);
+    result.push({ transform: 'translateY(' + (i === 16 ? 0 : dy) + 'px)' });
   }
-  const smaller = action('minus', 'Zoom out', () => zoom(scale / 1.5));
-  const reset = action('reset', 'Fit to window', () => zoom(1));
-  const larger = action('plus', 'Zoom in', () => zoom(scale * 1.5));
-  action('rotate', 'Rotate view', () => {
-    stopGesture();
-    angle += 90;
-    scale = 1;
-    x = y = 0;
-    measure();
-    render(true);
-  });
-  const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
-  function measure() {
-    if (!video) return;
-    const rect = tile.getBoundingClientRect();
-    const width = tile.clientWidth,
-      height = tile.clientHeight - 2 * toolbar.offsetHeight;
-    if (!width || height < 1) {
-      geometry = null;
+  return result;
+}
+
+function callSheetMotion(host, shade, events) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const slides = new Map();
+  let active = null,
+    leaving = null,
+    gesture = null,
+    heightAnimation,
+    finalize;
+  const glide = 'cubic-bezier(.18,.79,.24,1)';
+  function cancel(el) {
+    const prior = slides.get(el);
+    if (!prior) return;
+    prior.onfinish = null;
+    prior.cancel();
+    slides.delete(el);
+  }
+  function play(el, frames, duration, easing = glide, end) {
+    cancel(el);
+    if (!el.animate || reduced.matches || document.hidden) {
+      end?.();
       return;
     }
-    const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
-    const w = Math.min(width, height * aspect),
-      h = w / aspect;
-    const portrait = angle % 180 !== 0;
-    const correction = portrait ? Math.min(width / h, height / w) : 1;
-    geometry = {
-      left: rect.left + rect.width / 2,
-      top: rect.top + rect.height / 2,
-      width,
-      height,
-      correction,
-      imageW: (portrait ? h : w) * correction,
-      imageH: (portrait ? w : h) * correction,
+    const animation = el.animate(frames, { duration, easing });
+    slides.set(el, animation);
+    animation.onfinish = () => {
+      if (slides.get(el) !== animation) return;
+      slides.delete(el);
+      end?.();
     };
   }
-  function render(animated = false) {
-    if (!geometry || !video) return;
-    const { width, height, imageW, imageH, correction } = geometry;
-    x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
-    y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
-    const transform =
-      'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg) scale(' + scale * correction + ')';
-    const old = video.style.transform;
-    // During a gesture only the video layer changes.
-    if (old !== transform) {
-      const from = animation ? getComputedStyle(video).transform : old;
-      animation?.cancel();
-      animation = null;
-      video.style.transform = transform;
-      if (animated && from && from !== 'none' && !motion.matches && video.animate) {
-        const current = video.animate([{ transform: from }, { transform }], {
-          duration: 190,
-          easing: 'cubic-bezier(.16,.88,.25,1)',
-        });
-        animation = current;
-        current.onfinish = () => {
-          if (animation === current) animation = null;
-        };
-      }
-    }
-    const label = Number(scale.toFixed(2)).toLocaleString(lang) + '×';
-    if (reset.textContent !== label) reset.textContent = label;
-    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
-    smaller.disabled = scale <= 1;
-    larger.disabled = scale >= 5;
-    tile.classList.toggle('rtc-magnified', scale > 1);
-  }
-  function zoom(target, dx = 0, dy = 0) {
-    if (!video) return;
-    stopGesture();
-    measure();
-    const next = Math.max(1, Math.min(5, target));
-    x = dx + ((x - dx) * next) / scale;
-    y = dy + ((y - dy) * next) / scale;
-    scale = next;
-    render(true);
-  }
-  function pointers() {
-    const [a, b] = fingers.values();
-    return {
-      cx: b ? (a.x + b.x) / 2 : a.x,
-      cy: b ? (a.y + b.y) / 2 : a.y,
-      d: b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1,
-    };
-  }
-  function start() {
-    gesture = { ...pointers(), scale, x, y, moved: false, pinch: fingers.size > 1 };
-  }
-  function stopGesture() {
-    fingers.clear();
+  function clearGesture() {
+    if (!gesture) return;
+    gesture.sheet.style.removeProperty('transform');
+    shade.style.removeProperty('opacity');
     gesture = null;
-    lastTap = null;
+  }
+  function complete() {
+    if (!leaving) return;
+    cancel(leaving);
+    delete leaving.dataset.dismissing;
+    leaving = null;
+    if (!active) shade.hidden = true;
+  }
+  function enter(next) {
+    const previous = active;
+    if (next === previous) return;
+    const start = gesture?.offset || 0;
+    clearGesture();
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    complete();
+    active = next;
+    if (next) {
+      const phone = host.clientWidth <= 620 && host.clientHeight > 485;
+      host.classList.toggle('rtc-sheet-phone', phone);
+      shade.hidden = false;
+      play(shade, [{ opacity: 0 }, { opacity: 1 }], 145);
+      play(next, [{ transform: 'translateY(' + (phone ? 22 : -9) + 'px)' }, { transform: 'none' }], 210);
+    } else if (previous) {
+      previous.dataset.dismissing = '';
+      previous.inert = true;
+      leaving = previous;
+      const phone = host.classList.contains('rtc-sheet-phone');
+      const height = previous.offsetHeight;
+      const end = phone ? height + 6 : -12;
+      const duration = phone && start ? Math.max(70, 170 * (1 - start / Math.max(1, height))) : 145;
+      const frames = phone
+        ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + end + 'px)' }]
+        : [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-9px)' }];
+      play(
+        shade,
+        [{ opacity: Math.max(0, 1 - start / Math.max(1, height)) }, { opacity: 0 }],
+        duration,
+        'ease-in'
+      );
+      play(previous, frames, duration, 'cubic-bezier(.32,.02,.4,1)', complete);
+    }
+  }
+  // One measured change per page switch, never a layout read per frame.
+  // Limit interpolation to the isolated panel so remote video stays put.
+  function beginChange(panel) {
+    if (reduced.matches || panel !== active || panel.hidden || gesture || slides.has(panel)) return;
+    const oldHeight = panel.getBoundingClientRect().height;
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    cancelAnimationFrame(finalize);
+    finalize = requestAnimationFrame(() => {
+      if (panel.hidden || panel !== active || !panel.animate || reduced.matches || gesture) return;
+      const nextHeight = panel.getBoundingClientRect().height;
+      if (Math.abs(oldHeight - nextHeight) < 1) return;
+      const a = panel.animate([{ height: oldHeight + 'px' }, { height: nextHeight + 'px' }], {
+        duration: 186,
+        easing: glide,
+      });
+      heightAnimation = a;
+      a.onfinish = () => {
+        if (heightAnimation === a) heightAnimation = null;
+      };
+    });
   }
   function press(event) {
-    if (event.button !== 0 || event.target.closest('button') || fingers.size >= 2) return;
-    measure();
-    if (!geometry) return;
-    if (event.pointerType === 'mouse' && scale === 1) return;
-    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    tile.setPointerCapture?.(event.pointerId);
-    start();
-    if (gesture.pinch) lastTap = null;
+    if (
+      !active ||
+      !event.isPrimary ||
+      event.pointerType !== 'touch' ||
+      event.target.closest('button,input') ||
+      !host.classList.contains('rtc-sheet-phone')
+    )
+      return;
+    const header = event.currentTarget;
+    if (!active.contains(header)) return;
+    const sheet = active;
+    const rect = sheet.getBoundingClientRect();
+    const dy = rect.bottom - host.getBoundingClientRect().bottom;
+    cancel(sheet);
+    cancel(shade);
+    heightAnimation?.cancel();
+    gesture = {
+      id: event.pointerId,
+      sheet,
+      start: event.clientY - Math.max(0, dy),
+      x: event.clientX,
+      height: rect.height,
+      offset: Math.max(0, dy),
+      samples: [[event.timeStamp, event.clientY]],
+    };
+    header.setPointerCapture(event.pointerId);
   }
-  function drag(event) {
-    if (!fingers.has(event.pointerId) || !gesture || !geometry) return;
-    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const { cx, cy, d } = pointers(),
-      initial = gesture;
-    if (!initial.pinch && !initial.moved && Math.hypot(cx - initial.cx, cy - initial.cy) < 5) return;
-    initial.moved = true;
-    const ratio = d / initial.d;
-    scale = Math.max(1, Math.min(5, initial.scale * ratio));
-    x = cx - geometry.left + ((initial.x - initial.cx + geometry.left) * scale) / initial.scale;
-    y = cy - geometry.top + ((initial.y - initial.cy + geometry.top) * scale) / initial.scale;
-    render();
+  function move(event) {
+    const g = gesture;
+    if (g?.id !== event.pointerId) return;
+    const dy = event.clientY - g.start;
+    if (!g.moved) {
+      if (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(event.clientX - g.x)) return;
+      g.moved = true;
+    }
+    const offset = Math.min(g.height, Math.max(0, dy));
+    g.samples.push([event.timeStamp, event.clientY]);
+    while (g.samples.length > 2 && event.timeStamp - g.samples[0][0] > 80) g.samples.shift();
+    g.offset = offset;
+    g.sheet.style.transform = 'translateY(' + offset + 'px)';
+    shade.style.opacity = String(Math.max(0, 1 - offset / g.height));
   }
-  function lift(event) {
-    if (!fingers.delete(event.pointerId)) return;
-    if (fingers.size) {
-      start();
-      gesture.moved = true;
+  function release(event) {
+    const g = gesture;
+    if (g?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') move(event);
+    const [when, y] = g.samples[0];
+    const elapsed = event.timeStamp - when;
+    const speed = elapsed >= 10 && elapsed <= 130 ? (event.clientY - y) / elapsed : 0;
+    if (
+      event.type === 'pointerup' &&
+      g.moved &&
+      (g.offset > g.height * 0.3 || (g.offset > 18 && speed > 0.8))
+    ) {
+      shade.click();
       return;
     }
-    const tap = gesture && !gesture.pinch && !gesture.moved && event.type === 'pointerup';
-    gesture = null;
-    if (event.pointerType !== 'mouse') lastFinger = event.timeStamp;
-    if (tap && geometry && event.pointerType !== 'mouse') {
-      const point = { x: event.clientX, y: event.clientY, t: event.timeStamp };
-      if (lastTap && point.t - lastTap.t < 320 && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 36) {
-        zoom(scale > 1 ? 1 : 2.25, point.x - geometry.left, point.y - geometry.top);
-      } else lastTap = point;
-    } else lastTap = null;
+    clearGesture();
+    if (g.offset < 1) return;
+    play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
+    play(shade, [{ opacity: Math.max(0, 1 - g.offset / g.height) }, { opacity: 1 }], 185);
   }
-  function keys(event) {
-    if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input')) return;
-    const k = event.key;
-    if (k === '+' || k === '=') zoom(scale * 1.5);
-    else if (k === '-') zoom(scale / 1.5);
-    else if (k === '0') zoom(1);
-    else if (scale > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
-      x += k === 'ArrowLeft' ? 42 : k === 'ArrowRight' ? -42 : 0;
-      y += k === 'ArrowUp' ? 42 : k === 'ArrowDown' ? -42 : 0;
-      render(true);
-    } else return;
-    event.preventDefault();
-    event.stopPropagation();
+  for (const header of host.querySelectorAll('aside header')) {
+    header.addEventListener('pointerdown', press, events);
+    header.addEventListener('pointermove', move, events);
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      header.addEventListener(name, release, events);
   }
-  function resize() {
-    stopGesture();
-    measure();
-    render();
+  function settle() {
+    cancelAnimationFrame(finalize);
+    clearGesture();
+    for (const el of slides.keys()) cancel(el);
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    complete();
   }
-  const observer = window.ResizeObserver ? new ResizeObserver(resize) : null;
-  function close() {
-    active?.abort();
-    observer?.disconnect();
-    animation?.cancel();
-    animation = null;
-    stopGesture();
-    if (video) video.style.removeProperty('transform');
-    tile?.classList.remove('rtc-magnified', 'rtc-reading-screen');
-    toolbar.remove();
-    choices.remove();
-    delete choices.dataset.list;
-    scale = 1;
-    angle = 0;
-    x = y = 0;
-    geometry = null;
-    tile = video = active = null;
-  }
-  function refresh() {
-    if (!tile) return;
-    const items = [...stage.querySelectorAll('.rtc-screens .rtc-tile.rtc-casting')];
-    const current = choices.contains(document.activeElement);
-    const signature = JSON.stringify(
-      items.map((item) => [item.dataset.peer, item === tile, item.dataset.title])
-    );
-    if (signature === choices.dataset.list) return;
-    choices.dataset.list = signature;
-    choices.replaceChildren();
-    for (const item of items) {
-      const label = item.dataset.title;
-      const element = document.createElement(items.length > 1 ? 'button' : 'strong');
-      element.textContent = label;
-      element.title = label;
-      if (items.length > 1) {
-        element.type = 'button';
-        element.setAttribute('aria-pressed', String(item === tile));
-        element.onclick = () => {
-          if (item !== tile) select(item);
-          choices.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
-        };
-      }
-      choices.append(element);
-    }
-    const selected = choices.querySelector('[aria-pressed=true]');
-    if (selected) {
-      choices.scrollLeft = Math.max(0, selected.offsetLeft + selected.offsetWidth - choices.clientWidth);
-      if (current) selected.focus({ preventScroll: true });
-    }
-  }
-  function open(next) {
-    if (next === tile) {
-      refresh();
-      return;
-    }
-    close();
-    if (!next?.parentElement?.classList.contains('rtc-screens')) return;
-    tile = next;
-    tile.classList.add('rtc-reading-screen');
-    video = tile.querySelector('video');
-    active = new AbortController();
-    const events = { signal: active.signal };
-    tile.append(choices, toolbar);
-    refresh();
-    tile.addEventListener('pointerdown', press, events);
-    tile.addEventListener('pointermove', drag, events);
-    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      tile.addEventListener(event, lift, events);
-    tile.addEventListener(
-      'dblclick',
-      (e) => {
-        if (
-          !e.target.closest('video') ||
-          e.sourceCapabilities?.firesTouchEvents ||
-          e.timeStamp - lastFinger < 450
-        )
-          return;
-        measure();
-        if (geometry) zoom(scale > 1 ? 1 : 2.25, e.clientX - geometry.left, e.clientY - geometry.top);
-      },
-      events
-    );
-    tile.addEventListener(
-      'wheel',
-      (e) => {
-        if (scale <= 1 || e.ctrlKey || !e.target.closest('video')) return;
-        e.preventDefault();
-        x -= e.deltaX;
-        y -= e.deltaY;
-        render();
-      },
-      { ...events, passive: false }
-    );
-    tile.addEventListener('keydown', keys, events);
-    video.addEventListener('resize', resize, events);
-    observer?.observe(tile);
-    resize();
-  }
-  return { open, close, refresh };
+  reduced.addEventListener('change', settle, events);
+  window.addEventListener(
+    'resize',
+    () => {
+      if (!active && !leaving) return;
+      settle();
+      host.classList.toggle('rtc-sheet-phone', host.clientWidth <= 620 && host.clientHeight > 485);
+    },
+    events
+  );
+  document.addEventListener('visibilitychange', settle, events);
+  events.signal.addEventListener('abort', settle, { once: true });
+  return { enter, beginChange };
 }

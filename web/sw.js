@@ -84,6 +84,7 @@ const shell = [
   '/src/rtc.js',
   '/src/meeting.js',
   '/src/call-motion.js',
+  '/src/presentation.js',
   '/src/calls.js',
   '/src/alerts.js',
   '/assets/tones/dialogue.wav',

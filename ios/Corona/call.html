@@ -619,11 +619,11 @@
   }
   .rtc-button .media-off {
     stroke-dasharray: 28;
-    animation: mute-line 0.16s ease-out;
+    animation: mute-line 105ms ease-out;
   }
   @keyframes mute-line {
     from {
-      stroke-dashoffset: 28;
+      stroke-dashoffset: 7;
     }
   }
 }
@@ -735,7 +735,7 @@
   width: 44px;
   min-height: 44px;
   border-radius: 50%;
-  margin-right: -9px;
+  margin-right: -4px;
 }
 .rtc-details li {
   display: grid;
@@ -1066,6 +1066,7 @@
 .rtc .rtc-details [data-pane='more'] {
   width: 44px;
   margin-left: auto;
+  margin-right: 8px;
 }
 .rtc .rtc-details header,
 .rtc .rtc-people header {
@@ -1127,7 +1128,7 @@
   opacity: 0.68;
 }
 .rtc .rtc-reading {
-  width: 26px;
+  width: clamp(32px, 11vw, 46px);
   min-height: 0;
   padding: 0;
   position: relative;
@@ -1143,17 +1144,18 @@
   overflow: hidden;
 }
 .rtc-meter {
-  height: 4px;
+  height: 8px;
   width: 100%;
-  border-radius: 8px;
+  border-radius: 3px;
   overflow: hidden;
-  background: #3e4758;
+  background: #536378;
+  mask-image: repeating-linear-gradient(to right, #000 0 9%, transparent 9% 13%);
 }
 .rtc-meter i {
   display: block;
   width: 100%;
   height: 100%;
-  background: #91dfc1;
+  background: #93ebca;
   transform-origin: left center;
   transform: scaleX(var(--reading, 0));
 }
@@ -1293,27 +1295,18 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rtc .rtc-details:not([hidden]),
-  .rtc .rtc-people:not([hidden]) {
-    animation: rtc-sheet-in 0.22s cubic-bezier(0.16, 0.88, 0.25, 1);
-    transform-origin: 50% 100%;
-  }
-  .rtc .rtc-bottom button,
   .rtc .rtc-tools button {
     transition:
       background-color 120ms ease-out,
       color 120ms ease-out;
   }
+  .rtc .rtc-bottom .rtc-button {
+    transition: none;
+  }
 
   .rtc .rtc-row input:before,
   .rtc .rtc-row i:before {
     transition: transform 0.17s ease;
-  }
-  @keyframes rtc-sheet-in {
-    from {
-      opacity: 0.8;
-      transform: translateY(16px);
-    }
   }
 }
 /* Two people share one stage. A third person or a presentation restores the grid. */
@@ -1760,12 +1753,11 @@
   color: #a7e6d3;
 }
 .rtc .rtc-details [data-section]:not([hidden]) {
-  animation: rtc-page 0.175s cubic-bezier(0.16, 0.88, 0.25, 1);
+  animation: rtc-page 0.12s ease-out;
 }
 @keyframes rtc-page {
   from {
-    opacity: 0.33;
-    transform: translateY(8px);
+    opacity: 0.68;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1786,17 +1778,45 @@
 .rtc .rtc-network-more[open] summary::after {
   content: '−';
 }
+.rtc.rtc-sheet-phone .rtc-people,
+.rtc.rtc-sheet-phone .rtc-details {
+  inset: auto 0 0;
+  width: auto;
+  max-height: calc(100% - 64px);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -10px 44px #05081424;
+  padding: 19px clamp(18px, 5.8vw, 26px) max(24px, env(safe-area-inset-bottom));
+}
+.rtc.rtc-sheet-phone aside > header::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  border-radius: 8px;
+  background: #647185;
+  opacity: 0.75;
+  pointer-events: none;
+}
+.rtc.rtc-sheet-phone aside > header {
+  touch-action: none;
+}
+.rtc aside[hidden][data-dismissing] {
+  display: block !important;
+  pointer-events: none;
+}
+.rtc .rtc-inputs[data-devices='audio']:empty {
+  min-height: 100px;
+}
+.rtc .rtc-contacts[data-pending] {
+  min-height: 158px;
+  padding-top: 20px;
+  color: var(--dim);
+}
 @media (max-width: 620px) and (min-height: 486px) {
   .rtc {
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
-  }
-  .rtc .rtc-people,
-  .rtc .rtc-details {
-    inset: auto 0 0;
-    max-height: calc(100% - 64px);
-    border-radius: 24px 24px 0 0;
-    box-shadow: 0 -10px 44px #05081424;
-    padding: 18px 23px max(24px, env(safe-area-inset-bottom));
   }
   .rtc .rtc-voice {
     max-width: 100%;
@@ -1987,7 +2007,8 @@
   margin-left: 14px;
 }
 .rtc .rtc-zoom button:disabled {
-  opacity: 0.55;
+  color: #aab4ca;
+  opacity: 0.8;
   cursor: default;
 }
 .rtc .rtc-zoom button:focus-visible,
@@ -2014,7 +2035,7 @@
     gap: 8px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 34px;
+    --rail: clamp(28px, 4dvh, 34px);
     border-radius: 15px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
@@ -2128,6 +2149,83 @@
 }
 .rtc-stage[data-shares='0'] .rtc-faces .rtc-tile.rtc-featured {
   grid-area: auto;
+}
+
+/* A pan guide shows which part of the shared surface is visible without
+   copying the presenter's pixels. No extra gesture is required. */
+.rtc .rtc-viewport-map {
+  position: absolute;
+  right: max(10px, calc(50% - 166px));
+  width: 38px;
+  height: 24px;
+  border: 1px solid #6f7a94;
+  border-radius: 4px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rtc .rtc-viewport-map i {
+  display: block;
+  transform-origin: 0 0;
+  background: #97ddc9;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+}
+@media (max-width: 380px) {
+  .rtc .rtc-zoom:has(.rtc-viewport-map:not([hidden])) {
+    padding-right: 42px;
+    gap: 0;
+  }
+  .rtc .rtc-zoom .rtc-zoom-rotate {
+    margin-left: 4px;
+  }
+  .rtc .rtc-viewport-map {
+    right: 10px;
+    width: 32px;
+    height: 20px;
+  }
+}
+.rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-label {
+  background: none;
+  padding-inline: 3px;
+  color: #e4e9f8;
+}
+.rtc
+  .rtc-stage:not([data-shares='0'])
+  .rtc-faces
+  .rtc-tile:not(.rtc-visible, .rtc-featured)
+  .rtc-portrait
+  span {
+  width: min(2.4em, 43cqw, 49cqh);
+  font-size: clamp(13px, min(14cqw, 20cqh), 23px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtc .rtc-label {
+    transition: none;
+  }
+  .rtc .rtc-bottom button {
+    transition: none;
+  }
+}
+@media (max-width: 360px) {
+  .rtc .rtc-device {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) .rtc-reading {
+    grid-column: 1;
+    grid-row: 2;
+    margin: -12px 0 0;
+    width: 48px;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) > span {
+    grid-row: span 2;
+  }
 }
 </style></head><body><div class="rtc"></div><script>'use strict';
 const lang = (() => {
@@ -2540,7 +2638,7 @@ const translations = {
   'Join quietly or invite someone to ring them.': 'Можно войти без вызова и позвать нужных людей.',
   'Start call': 'Начать звонок',
   'Call with mic off': 'Звонок без микрофона',
-  'Test audio and video': 'Проверить звук и видео',
+  'Test audio and video': 'Проверка устройств',
   'Join call': 'Войти в звонок',
   'Reconnecting…': 'Восстанавливаем связь…',
   'No TURN relay. Ask the host to enable it for calls across networks.':
@@ -3435,10 +3533,13 @@ function meetingControls(host, room) {
       guestControls(room.hostState());
     }
     find('[data-meeting=done]').focus();
+    list.dataset.pending = '';
     list.textContent = tr('Loading…');
     try {
       const { members } = await send('contacts');
       if (!room.active() || request !== contactsGeneration) return;
+      room.resizeSheet(people);
+      delete list.dataset.pending;
       list.replaceChildren();
       const present = new Set(room.roster().map((p) => p.user));
       for (const member of members) {
@@ -3488,7 +3589,10 @@ function meetingControls(host, room) {
         people.insertBefore(search, list);
       }
     } catch (error) {
-      if (request === contactsGeneration) list.textContent = error.message;
+      if (request === contactsGeneration) {
+        delete list.dataset.pending;
+        list.textContent = error.message;
+      }
     }
   }
   const guestBox = find('.rtc-guests'),
@@ -4033,11 +4137,22 @@ function callLayoutMotion(stage) {
     for (const view of stage.querySelectorAll('.rtc-tile:not([inert])')) {
       const rect = view.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
+      const media = view.querySelector('video');
+      const screen = view.classList.contains('rtc-casting');
+      const image = screen ? media.getBoundingClientRect() : rect;
+      const usable =
+        screen && view.classList.contains('rtc-reading-screen')
+          ? image.height - 2 * view.querySelector('.rtc-zoom').offsetHeight
+          : image.height;
+      const width =
+        screen && media.videoHeight
+          ? Math.min(image.width, (Math.max(1, usable) * media.videoWidth) / media.videoHeight)
+          : image.width;
       result.set(view, {
-        x: rect.x + rect.width / 2,
-        y: rect.y + rect.height / 2,
-        w: rect.width,
-        h: rect.height,
+        x: image.left + image.width / 2,
+        y: image.top + image.height / 2,
+        w: width,
+        h: usable,
       });
     }
     return result;
@@ -4062,8 +4177,14 @@ function callLayoutMotion(stage) {
     const last = boxes();
     for (const [view, to] of last) {
       const start = from.get(view);
+      const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
+      if (!layer) continue;
       if (!start) {
-        move(view, [{ opacity: 0.08 }, { opacity: 1 }], kind === 'switch' ? 170 : 145);
+        move(
+          layer,
+          [{ opacity: kind === 'switch' ? 0.5 : 0.2 }, { opacity: 1 }],
+          kind === 'switch' ? 155 : 140
+        );
         continue;
       }
       if (kind !== 'grid' && view !== selected) continue;
@@ -4071,21 +4192,23 @@ function callLayoutMotion(stage) {
         dy = start.y - to.y;
       const width = start.w / to.w,
         height = start.h / to.h;
+      if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
       if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
       const isScreen = view.classList.contains('rtc-casting');
-      const fit = isScreen ? Math.max(0.35, Math.min(2.5, width)) : Math.min(width, height);
-      const scale = kind === 'grid' ? Math.max(0.82, Math.min(1.13, fit)) : fit;
-      // Do not stretch faces, change the text aspect or keep a departing
-      // image alive. Only the chosen tile crosses the stage.
-      const distance = kind === 'grid' ? 0.32 : 1;
-      const transform = 'translate3d(' + dx * distance + 'px,' + dy * distance + 'px,0) scale(' + scale + ')';
+      const entering = kind === 'enter' && isScreen;
+      // The window and controls always stay in their own grid cell. Only
+      // the media moves, and its clip prevents crossing adjacent labels.
+      const offset = (delta) => (entering ? delta : Math.max(-18, Math.min(18, delta * 0.2)));
+      const fit = isScreen ? width : Math.min(width, height);
+      const scale = entering ? Math.max(0.22, Math.min(1, fit)) : Math.max(0.94, Math.min(1.09, fit));
+      const translate = offset(dx) + 'px ' + offset(dy) + 'px';
       move(
-        view,
+        layer,
         [
-          { transform, opacity: kind === 'grid' ? 0.68 : 1 },
-          { transform: 'none', opacity: 1 },
+          { translate, scale },
+          { translate: '0px 0px', scale: 1 },
         ],
-        kind === 'enter' ? 248 : 212
+        entering ? 260 : 202
       );
     }
   }
@@ -4115,6 +4238,215 @@ function callLayoutMotion(stage) {
     },
   };
 }
+
+// A gesture follows the finger without easing. After release the remaining
+// distance is critically damped. All samples use seconds and CSS pixels.
+function sheetSpring(distance, velocity) {
+  const rate = 28;
+  const speed = Math.max(-rate * distance, Math.min(1300, velocity * 1000));
+  const result = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i * 0.016;
+    const dy = (distance + (speed + rate * distance) * t) * Math.exp(-rate * t);
+    result.push({ transform: 'translateY(' + (i === 16 ? 0 : dy) + 'px)' });
+  }
+  return result;
+}
+
+function callSheetMotion(host, shade, events) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const slides = new Map();
+  let active = null,
+    leaving = null,
+    gesture = null,
+    heightAnimation,
+    finalize;
+  const glide = 'cubic-bezier(.18,.79,.24,1)';
+  function cancel(el) {
+    const prior = slides.get(el);
+    if (!prior) return;
+    prior.onfinish = null;
+    prior.cancel();
+    slides.delete(el);
+  }
+  function play(el, frames, duration, easing = glide, end) {
+    cancel(el);
+    if (!el.animate || reduced.matches || document.hidden) {
+      end?.();
+      return;
+    }
+    const animation = el.animate(frames, { duration, easing });
+    slides.set(el, animation);
+    animation.onfinish = () => {
+      if (slides.get(el) !== animation) return;
+      slides.delete(el);
+      end?.();
+    };
+  }
+  function clearGesture() {
+    if (!gesture) return;
+    gesture.sheet.style.removeProperty('transform');
+    shade.style.removeProperty('opacity');
+    gesture = null;
+  }
+  function complete() {
+    if (!leaving) return;
+    cancel(leaving);
+    delete leaving.dataset.dismissing;
+    leaving = null;
+    if (!active) shade.hidden = true;
+  }
+  function enter(next) {
+    const previous = active;
+    if (next === previous) return;
+    const start = gesture?.offset || 0;
+    clearGesture();
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    complete();
+    active = next;
+    if (next) {
+      const phone = host.clientWidth <= 620 && host.clientHeight > 485;
+      host.classList.toggle('rtc-sheet-phone', phone);
+      shade.hidden = false;
+      play(shade, [{ opacity: 0 }, { opacity: 1 }], 145);
+      play(next, [{ transform: 'translateY(' + (phone ? 22 : -9) + 'px)' }, { transform: 'none' }], 210);
+    } else if (previous) {
+      previous.dataset.dismissing = '';
+      previous.inert = true;
+      leaving = previous;
+      const phone = host.classList.contains('rtc-sheet-phone');
+      const height = previous.offsetHeight;
+      const end = phone ? height + 6 : -12;
+      const duration = phone && start ? Math.max(70, 170 * (1 - start / Math.max(1, height))) : 145;
+      const frames = phone
+        ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + end + 'px)' }]
+        : [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-9px)' }];
+      play(
+        shade,
+        [{ opacity: Math.max(0, 1 - start / Math.max(1, height)) }, { opacity: 0 }],
+        duration,
+        'ease-in'
+      );
+      play(previous, frames, duration, 'cubic-bezier(.32,.02,.4,1)', complete);
+    }
+  }
+  // One measured change per page switch, never a layout read per frame.
+  // Limit interpolation to the isolated panel so remote video stays put.
+  function beginChange(panel) {
+    if (reduced.matches || panel !== active || panel.hidden || gesture || slides.has(panel)) return;
+    const oldHeight = panel.getBoundingClientRect().height;
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    cancelAnimationFrame(finalize);
+    finalize = requestAnimationFrame(() => {
+      if (panel.hidden || panel !== active || !panel.animate || reduced.matches || gesture) return;
+      const nextHeight = panel.getBoundingClientRect().height;
+      if (Math.abs(oldHeight - nextHeight) < 1) return;
+      const a = panel.animate([{ height: oldHeight + 'px' }, { height: nextHeight + 'px' }], {
+        duration: 186,
+        easing: glide,
+      });
+      heightAnimation = a;
+      a.onfinish = () => {
+        if (heightAnimation === a) heightAnimation = null;
+      };
+    });
+  }
+  function press(event) {
+    if (
+      !active ||
+      !event.isPrimary ||
+      event.pointerType !== 'touch' ||
+      event.target.closest('button,input') ||
+      !host.classList.contains('rtc-sheet-phone')
+    )
+      return;
+    const header = event.currentTarget;
+    if (!active.contains(header)) return;
+    const sheet = active;
+    const rect = sheet.getBoundingClientRect();
+    const dy = rect.bottom - host.getBoundingClientRect().bottom;
+    cancel(sheet);
+    cancel(shade);
+    heightAnimation?.cancel();
+    gesture = {
+      id: event.pointerId,
+      sheet,
+      start: event.clientY - Math.max(0, dy),
+      x: event.clientX,
+      height: rect.height,
+      offset: Math.max(0, dy),
+      samples: [[event.timeStamp, event.clientY]],
+    };
+    header.setPointerCapture(event.pointerId);
+  }
+  function move(event) {
+    const g = gesture;
+    if (g?.id !== event.pointerId) return;
+    const dy = event.clientY - g.start;
+    if (!g.moved) {
+      if (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(event.clientX - g.x)) return;
+      g.moved = true;
+    }
+    const offset = Math.min(g.height, Math.max(0, dy));
+    g.samples.push([event.timeStamp, event.clientY]);
+    while (g.samples.length > 2 && event.timeStamp - g.samples[0][0] > 80) g.samples.shift();
+    g.offset = offset;
+    g.sheet.style.transform = 'translateY(' + offset + 'px)';
+    shade.style.opacity = String(Math.max(0, 1 - offset / g.height));
+  }
+  function release(event) {
+    const g = gesture;
+    if (g?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') move(event);
+    const [when, y] = g.samples[0];
+    const elapsed = event.timeStamp - when;
+    const speed = elapsed >= 10 && elapsed <= 130 ? (event.clientY - y) / elapsed : 0;
+    if (
+      event.type === 'pointerup' &&
+      g.moved &&
+      (g.offset > g.height * 0.3 || (g.offset > 18 && speed > 0.8))
+    ) {
+      shade.click();
+      return;
+    }
+    clearGesture();
+    if (g.offset < 1) return;
+    play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
+    play(shade, [{ opacity: Math.max(0, 1 - g.offset / g.height) }, { opacity: 1 }], 185);
+  }
+  for (const header of host.querySelectorAll('aside header')) {
+    header.addEventListener('pointerdown', press, events);
+    header.addEventListener('pointermove', move, events);
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      header.addEventListener(name, release, events);
+  }
+  function settle() {
+    cancelAnimationFrame(finalize);
+    clearGesture();
+    for (const el of slides.keys()) cancel(el);
+    heightAnimation?.cancel();
+    heightAnimation = null;
+    complete();
+  }
+  reduced.addEventListener('change', settle, events);
+  window.addEventListener(
+    'resize',
+    () => {
+      if (!active && !leaving) return;
+      settle();
+      host.classList.toggle('rtc-sheet-phone', host.clientWidth <= 620 && host.clientHeight > 485);
+    },
+    events
+  );
+  document.addEventListener('visibilitychange', settle, events);
+  events.signal.addEventListener('abort', settle, { once: true });
+  return { enter, beginChange };
+}
+
+'use strict';
+
 // A shared screen is a live surface. Move the actual video, never a bitmap
 // copy. Zoom, pan and rotation stay local and never change what is sent.
 function presentationViewer(stage, glyph, select) {
@@ -4158,8 +4490,39 @@ function presentationViewer(stage, glyph, select) {
     scale = 1;
     x = y = 0;
     measure();
-    render(true);
+    render(true, true);
   });
+  const locator = document.createElement('span');
+  locator.className = 'rtc-viewport-map';
+  locator.setAttribute('aria-hidden', 'true');
+  locator.append(document.createElement('i'));
+  toolbar.append(locator);
+  let progressFrame = 0;
+  let reading = 1;
+  function showScale(value) {
+    reading = value;
+    const label = Number(value.toFixed(2)).toLocaleString(lang) + '×';
+    if (reset.textContent === label) return;
+    reset.textContent = label;
+    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
+  }
+  function showPosition(width, height, w, h) {
+    locator.hidden = scale <= 1;
+    if (locator.hidden) return;
+    const thumb = locator.firstChild;
+    const rx = Math.min(1, width / w),
+      ry = Math.min(1, height / h);
+    thumb.style.transform =
+      'translate(' +
+      100 * ((1 - rx) / 2 - x / w) +
+      '%,' +
+      100 * ((1 - ry) / 2 - y / h) +
+      '%) scale(' +
+      rx +
+      ',' +
+      ry +
+      ')';
+  }
   const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
   function measure() {
     if (!video) return;
@@ -4185,7 +4548,7 @@ function presentationViewer(stage, glyph, select) {
       imageH: (portrait ? w : h) * correction,
     };
   }
-  function render(animated = false) {
+  function render(animated = false, rotating = false) {
     if (!geometry || !video) return;
     const { width, height, imageW, imageH, correction } = geometry;
     x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
@@ -4201,18 +4564,29 @@ function presentationViewer(stage, glyph, select) {
       video.style.transform = transform;
       if (animated && from && from !== 'none' && !motion.matches && video.animate) {
         const current = video.animate([{ transform: from }, { transform }], {
-          duration: 190,
-          easing: 'cubic-bezier(.16,.88,.25,1)',
+          duration: rotating ? 265 : 185,
+          easing: rotating ? 'cubic-bezier(.35,.03,.24,1)' : 'cubic-bezier(.18,.79,.24,1)',
         });
         animation = current;
+        const start = reading;
+        cancelAnimationFrame(progressFrame);
+        const update = () => {
+          if (animation !== current) return;
+          const progress = current.effect.getComputedTiming().progress ?? 0;
+          showScale(start + (scale - start) * progress);
+          progressFrame = requestAnimationFrame(update);
+        };
+        if (start !== scale) progressFrame = requestAnimationFrame(update);
         current.onfinish = () => {
-          if (animation === current) animation = null;
+          if (animation === current) {
+            animation = null;
+            showScale(scale);
+          }
         };
       }
     }
-    const label = Number(scale.toFixed(2)).toLocaleString(lang) + '×';
-    if (reset.textContent !== label) reset.textContent = label;
-    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
+    if (!animation) showScale(scale);
+    showPosition(width, height, imageW * scale, imageH * scale);
     smaller.disabled = scale <= 1;
     larger.disabled = scale >= 5;
     tile.classList.toggle('rtc-magnified', scale > 1);
@@ -4221,6 +4595,10 @@ function presentationViewer(stage, glyph, select) {
     if (!video) return;
     stopGesture();
     measure();
+    if (arguments.length === 1 && scale === 1 && geometry) {
+      dx = -geometry.imageW / 2;
+      dy = -geometry.imageH / 2;
+    }
     const next = Math.max(1, Math.min(5, target));
     x = dx + ((x - dx) * next) / scale;
     y = dy + ((y - dy) * next) / scale;
@@ -4273,6 +4651,19 @@ function presentationViewer(stage, glyph, select) {
       gesture.moved = true;
       return;
     }
+    if (gesture && !gesture.pinch && scale === 1 && event.type === 'pointerup') {
+      const dx = event.clientX - gesture.cx,
+        dy = event.clientY - gesture.cy;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(dy)) {
+        const candidates = [...choices.querySelectorAll('button')];
+        const i = candidates.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+        if (i >= 0 && candidates.length > 1) {
+          stopGesture();
+          candidates[(i + candidates.length + (dx < 0 ? 1 : -1)) % candidates.length].click();
+          return;
+        }
+      }
+    }
     const tap = gesture && !gesture.pinch && !gesture.moved && event.type === 'pointerup';
     gesture = null;
     if (event.pointerType !== 'mouse') lastFinger = event.timeStamp;
@@ -4306,6 +4697,7 @@ function presentationViewer(stage, glyph, select) {
   function close() {
     active?.abort();
     observer?.disconnect();
+    cancelAnimationFrame(progressFrame);
     animation?.cancel();
     animation = null;
     stopGesture();
@@ -4798,6 +5190,7 @@ function coronaRoom(host, options) {
     heldMic = null;
   const sections = [...panel.querySelectorAll('[data-pane]')];
   function showPane(key) {
+    if (key !== selectedPane) sheetMotion.beginChange(panel);
     selectedPane = key;
     deviceVersion++;
     panel.querySelector('.rtc-feedback').hidden = true;
@@ -4918,7 +5311,7 @@ function coronaRoom(host, options) {
     const value = !live(audio)
       ? ''
       : rms == null
-        ? '—'
+        ? '…'
         : rms < 0.001
           ? '−∞ ' + tr('dB')
           : Math.round(20 * Math.log10(rms)) + ' ' + tr('dB');
@@ -5231,15 +5624,16 @@ function coronaRoom(host, options) {
   );
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices, events);
   const shade = $('.rtc-shade');
+  const sheetMotion = callSheetMotion(host, shade, events);
   let activeSheet = null;
   const paneHistory = [];
   function setSheet(current) {
     activeSheet = current;
     silk.cover(!!current);
-    shade.hidden = !current;
+    if (!destroyed) sheetMotion.enter(current);
     for (const child of host.children) {
       if (child === shade || child.tagName === 'AUDIO') continue;
-      child.inert = !!current && child !== current;
+      child.inert = child.hasAttribute('data-dismissing') || (!!current && child !== current);
     }
   }
   function goBack() {
@@ -5271,6 +5665,7 @@ function coronaRoom(host, options) {
     });
   }
   shade.onclick = () => {
+    if (!activeSheet) return;
     if (!panel.hidden) showDetails(false, true);
     else meeting.dismiss();
   };
@@ -5298,34 +5693,6 @@ function coronaRoom(host, options) {
     },
     { ...events, capture: true }
   );
-  // Dismiss by dragging the sheet's handle. Normal scrolling stays native.
-  for (const header of host.querySelectorAll('aside header')) {
-    let drag;
-    header.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (!e.isPrimary || e.target.closest('button') || e.pointerType !== 'touch') return;
-        drag = { y: e.clientY, id: e.pointerId };
-        header.setPointerCapture(e.pointerId);
-      },
-      events
-    );
-    header.addEventListener(
-      'pointerup',
-      (e) => {
-        if (drag?.id === e.pointerId && e.clientY - drag.y > 60) shade.click();
-        drag = null;
-      },
-      events
-    );
-    header.addEventListener(
-      'pointercancel',
-      () => {
-        drag = null;
-      },
-      events
-    );
-  }
   trigger.onclick = () => {
     if (active) showDetails(panel.hidden || lastTrigger !== trigger, !panel.hidden);
   };
@@ -6887,6 +7254,7 @@ function coronaRoom(host, options) {
     openDetails: showDetails,
     hostState: () => session?.host,
     setSheet,
+    resizeSheet: sheetMotion.beginChange,
     modal: () => !!activeSheet,
     checkMedia: () =>
       userMedia({

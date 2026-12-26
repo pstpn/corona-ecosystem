@@ -394,6 +394,7 @@ function coronaRoom(host, options) {
     heldMic = null;
   const sections = [...panel.querySelectorAll('[data-pane]')];
   function showPane(key) {
+    if (key !== selectedPane) sheetMotion.beginChange(panel);
     selectedPane = key;
     deviceVersion++;
     panel.querySelector('.rtc-feedback').hidden = true;
@@ -514,7 +515,7 @@ function coronaRoom(host, options) {
     const value = !live(audio)
       ? ''
       : rms == null
-        ? '—'
+        ? '…'
         : rms < 0.001
           ? '−∞ ' + tr('dB')
           : Math.round(20 * Math.log10(rms)) + ' ' + tr('dB');
@@ -827,15 +828,16 @@ function coronaRoom(host, options) {
   );
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices, events);
   const shade = $('.rtc-shade');
+  const sheetMotion = callSheetMotion(host, shade, events);
   let activeSheet = null;
   const paneHistory = [];
   function setSheet(current) {
     activeSheet = current;
     silk.cover(!!current);
-    shade.hidden = !current;
+    if (!destroyed) sheetMotion.enter(current);
     for (const child of host.children) {
       if (child === shade || child.tagName === 'AUDIO') continue;
-      child.inert = !!current && child !== current;
+      child.inert = child.hasAttribute('data-dismissing') || (!!current && child !== current);
     }
   }
   function goBack() {
@@ -867,6 +869,7 @@ function coronaRoom(host, options) {
     });
   }
   shade.onclick = () => {
+    if (!activeSheet) return;
     if (!panel.hidden) showDetails(false, true);
     else meeting.dismiss();
   };
@@ -894,34 +897,6 @@ function coronaRoom(host, options) {
     },
     { ...events, capture: true }
   );
-  // Dismiss by dragging the sheet's handle. Normal scrolling stays native.
-  for (const header of host.querySelectorAll('aside header')) {
-    let drag;
-    header.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (!e.isPrimary || e.target.closest('button') || e.pointerType !== 'touch') return;
-        drag = { y: e.clientY, id: e.pointerId };
-        header.setPointerCapture(e.pointerId);
-      },
-      events
-    );
-    header.addEventListener(
-      'pointerup',
-      (e) => {
-        if (drag?.id === e.pointerId && e.clientY - drag.y > 60) shade.click();
-        drag = null;
-      },
-      events
-    );
-    header.addEventListener(
-      'pointercancel',
-      () => {
-        drag = null;
-      },
-      events
-    );
-  }
   trigger.onclick = () => {
     if (active) showDetails(panel.hidden || lastTrigger !== trigger, !panel.hidden);
   };
@@ -2483,6 +2458,7 @@ function coronaRoom(host, options) {
     openDetails: showDetails,
     hostState: () => session?.host,
     setSheet,
+    resizeSheet: sheetMotion.beginChange,
     modal: () => !!activeSheet,
     checkMedia: () =>
       userMedia({

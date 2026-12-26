@@ -619,11 +619,11 @@
   }
   .rtc-button .media-off {
     stroke-dasharray: 28;
-    animation: mute-line 0.16s ease-out;
+    animation: mute-line 105ms ease-out;
   }
   @keyframes mute-line {
     from {
-      stroke-dashoffset: 28;
+      stroke-dashoffset: 7;
     }
   }
 }
@@ -735,7 +735,7 @@
   width: 44px;
   min-height: 44px;
   border-radius: 50%;
-  margin-right: -9px;
+  margin-right: -4px;
 }
 .rtc-details li {
   display: grid;
@@ -1066,6 +1066,7 @@
 .rtc .rtc-details [data-pane='more'] {
   width: 44px;
   margin-left: auto;
+  margin-right: 8px;
 }
 .rtc .rtc-details header,
 .rtc .rtc-people header {
@@ -1127,7 +1128,7 @@
   opacity: 0.68;
 }
 .rtc .rtc-reading {
-  width: 26px;
+  width: clamp(32px, 11vw, 46px);
   min-height: 0;
   padding: 0;
   position: relative;
@@ -1143,17 +1144,18 @@
   overflow: hidden;
 }
 .rtc-meter {
-  height: 4px;
+  height: 8px;
   width: 100%;
-  border-radius: 8px;
+  border-radius: 3px;
   overflow: hidden;
-  background: #3e4758;
+  background: #536378;
+  mask-image: repeating-linear-gradient(to right, #000 0 9%, transparent 9% 13%);
 }
 .rtc-meter i {
   display: block;
   width: 100%;
   height: 100%;
-  background: #91dfc1;
+  background: #93ebca;
   transform-origin: left center;
   transform: scaleX(var(--reading, 0));
 }
@@ -1293,27 +1295,18 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rtc .rtc-details:not([hidden]),
-  .rtc .rtc-people:not([hidden]) {
-    animation: rtc-sheet-in 0.22s cubic-bezier(0.16, 0.88, 0.25, 1);
-    transform-origin: 50% 100%;
-  }
-  .rtc .rtc-bottom button,
   .rtc .rtc-tools button {
     transition:
       background-color 120ms ease-out,
       color 120ms ease-out;
   }
+  .rtc .rtc-bottom .rtc-button {
+    transition: none;
+  }
 
   .rtc .rtc-row input:before,
   .rtc .rtc-row i:before {
     transition: transform 0.17s ease;
-  }
-  @keyframes rtc-sheet-in {
-    from {
-      opacity: 0.8;
-      transform: translateY(16px);
-    }
   }
 }
 /* Two people share one stage. A third person or a presentation restores the grid. */
@@ -1760,12 +1753,11 @@
   color: #a7e6d3;
 }
 .rtc .rtc-details [data-section]:not([hidden]) {
-  animation: rtc-page 0.175s cubic-bezier(0.16, 0.88, 0.25, 1);
+  animation: rtc-page 0.12s ease-out;
 }
 @keyframes rtc-page {
   from {
-    opacity: 0.33;
-    transform: translateY(8px);
+    opacity: 0.68;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1786,17 +1778,45 @@
 .rtc .rtc-network-more[open] summary::after {
   content: '−';
 }
+.rtc.rtc-sheet-phone .rtc-people,
+.rtc.rtc-sheet-phone .rtc-details {
+  inset: auto 0 0;
+  width: auto;
+  max-height: calc(100% - 64px);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -10px 44px #05081424;
+  padding: 19px clamp(18px, 5.8vw, 26px) max(24px, env(safe-area-inset-bottom));
+}
+.rtc.rtc-sheet-phone aside > header::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  border-radius: 8px;
+  background: #647185;
+  opacity: 0.75;
+  pointer-events: none;
+}
+.rtc.rtc-sheet-phone aside > header {
+  touch-action: none;
+}
+.rtc aside[hidden][data-dismissing] {
+  display: block !important;
+  pointer-events: none;
+}
+.rtc .rtc-inputs[data-devices='audio']:empty {
+  min-height: 100px;
+}
+.rtc .rtc-contacts[data-pending] {
+  min-height: 158px;
+  padding-top: 20px;
+  color: var(--dim);
+}
 @media (max-width: 620px) and (min-height: 486px) {
   .rtc {
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
-  }
-  .rtc .rtc-people,
-  .rtc .rtc-details {
-    inset: auto 0 0;
-    max-height: calc(100% - 64px);
-    border-radius: 24px 24px 0 0;
-    box-shadow: 0 -10px 44px #05081424;
-    padding: 18px 23px max(24px, env(safe-area-inset-bottom));
   }
   .rtc .rtc-voice {
     max-width: 100%;
@@ -1987,7 +2007,8 @@
   margin-left: 14px;
 }
 .rtc .rtc-zoom button:disabled {
-  opacity: 0.55;
+  color: #aab4ca;
+  opacity: 0.8;
   cursor: default;
 }
 .rtc .rtc-zoom button:focus-visible,
@@ -2014,7 +2035,7 @@
     gap: 8px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 34px;
+    --rail: clamp(28px, 4dvh, 34px);
     border-radius: 15px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label {
@@ -2128,4 +2149,81 @@
 }
 .rtc-stage[data-shares='0'] .rtc-faces .rtc-tile.rtc-featured {
   grid-area: auto;
+}
+
+/* A pan guide shows which part of the shared surface is visible without
+   copying the presenter's pixels. No extra gesture is required. */
+.rtc .rtc-viewport-map {
+  position: absolute;
+  right: max(10px, calc(50% - 166px));
+  width: 38px;
+  height: 24px;
+  border: 1px solid #6f7a94;
+  border-radius: 4px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rtc .rtc-viewport-map i {
+  display: block;
+  transform-origin: 0 0;
+  background: #97ddc9;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+}
+@media (max-width: 380px) {
+  .rtc .rtc-zoom:has(.rtc-viewport-map:not([hidden])) {
+    padding-right: 42px;
+    gap: 0;
+  }
+  .rtc .rtc-zoom .rtc-zoom-rotate {
+    margin-left: 4px;
+  }
+  .rtc .rtc-viewport-map {
+    right: 10px;
+    width: 32px;
+    height: 20px;
+  }
+}
+.rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-label {
+  background: none;
+  padding-inline: 3px;
+  color: #e4e9f8;
+}
+.rtc
+  .rtc-stage:not([data-shares='0'])
+  .rtc-faces
+  .rtc-tile:not(.rtc-visible, .rtc-featured)
+  .rtc-portrait
+  span {
+  width: min(2.4em, 43cqw, 49cqh);
+  font-size: clamp(13px, min(14cqw, 20cqh), 23px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtc .rtc-label {
+    transition: none;
+  }
+  .rtc .rtc-bottom button {
+    transition: none;
+  }
+}
+@media (max-width: 360px) {
+  .rtc .rtc-device {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) .rtc-reading {
+    grid-column: 1;
+    grid-row: 2;
+    margin: -12px 0 0;
+    width: 48px;
+  }
+  .rtc .rtc-device:has(.rtc-reading:not([hidden])) > span {
+    grid-row: span 2;
+  }
 }

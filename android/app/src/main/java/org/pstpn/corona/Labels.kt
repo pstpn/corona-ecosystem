@@ -485,7 +485,7 @@ private val russianLabels = mapOf(
     "System default" to "Как в системе",
     "Talk or turn on video with up to six people." to "Звонки с видео и без. До шести участников.",
     "Term groups come from the content of this space." to "Связи слов найдены в материалах группы.",
-    "Test audio and video" to "Проверить звук и видео",
+    "Test audio and video" to "Проверка устройств",
     "That code has no address. Ask the host for the full invite." to "В коде нет адреса. Попросите полное приглашение.",
     "That invite looks incomplete. Copy the full invitation again." to "В приглашении не хватает данных. Скопируйте его целиком.",
     "That item no longer exists." to "Этот элемент недоступен.",
