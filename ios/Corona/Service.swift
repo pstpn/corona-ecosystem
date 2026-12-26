@@ -269,6 +269,10 @@ struct Service {
   {
     var req = try request(path, method)
     if let json {
+      if path.hasSuffix("/call"), let action = json["action"] as? String {
+        if action == "poll" { req.timeoutInterval = 18 }
+        if action == "signal" { req.timeoutInterval = 7 }
+      }
       req.httpBody = try JSONSerialization.data(withJSONObject: json)
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }

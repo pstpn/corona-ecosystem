@@ -313,70 +313,15 @@ body:has(#rtc-window[open]) #root {
   max-width: 1420px;
 }
 .calls-cover {
-  display: flex;
-  align-items: center;
   position: relative;
-  min-height: clamp(394px, 50vh, 650px);
-  padding: 56px 0;
-  border-bottom: 1px solid var(--border);
   isolation: isolate;
-}
-.voice-art {
-  width: 65%;
-  height: 100%;
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: -1;
-  overflow: hidden;
+  border-bottom: 1px solid var(--border);
 }
 .voice-art canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.call-copy h1 {
-  font-size: clamp(4rem, 7.3vw, 8rem);
-  font-weight: 490;
-}
-.call-copy p {
-  font-size: 1.04rem;
-  color: var(--sub);
-  margin: 10px 0 24px;
-}
-.call-picker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0 8px 0 14px;
-  background: #171d2a;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  margin: 0 0 24px;
-  color: var(--iris);
-}
-.call-picker select {
-  border: 0;
-  background: #171d2a;
-  color: var(--paper);
-  font-weight: 600;
-  min-width: 130px;
-  padding-left: 0;
-  max-width: 53vw;
-  text-overflow: ellipsis;
-}
-.call-picker:focus-within {
-  border-color: var(--iris);
-}
-.call-copy .btn {
-  min-height: 50px;
-}
-.calls-cover .motion {
-  bottom: 25px;
-  right: 0;
 }
 .calls-body {
   display: grid;
@@ -434,9 +379,6 @@ body:has(#rtc-window[open]) #root {
   .front-apps button {
     gap: 10px;
   }
-  .calls-cover .voice-art {
-    width: 59%;
-  }
 }
 @media (min-width: 781px) and (max-width: 990px) {
   .tabs a {
@@ -470,9 +412,6 @@ body:has(#rtc-window[open]) #root {
   }
   .front-apps small {
     display: none;
-  }
-  .voice-art {
-    mask-image: linear-gradient(90deg, transparent, #000 24%);
   }
 }
 @media (max-width: 780px) {
@@ -512,27 +451,10 @@ body:has(#rtc-window[open]) #root {
   .landing .front-apps b {
     font-size: 0.79rem;
   }
-  .call-copy h1 {
-    font-size: 3.4rem;
-  }
-  .call-copy p {
-    font-size: 0.95rem;
-    margin-bottom: 16px;
-  }
-  .calls-cover {
-    min-height: 370px;
-    padding: 35px 0;
-  }
   .calls-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     padding-top: 20px;
-  }
-  .call-picker {
-    margin-bottom: 16px;
-  }
-  .calls-cover .voice-art {
-    width: 56%;
   }
   #rtc-window {
     max-height: 100dvh;
@@ -556,32 +478,6 @@ body:has(#rtc-window[open]) #root {
   }
 }
 @media (max-width: 600px) {
-  .calls-cover .voice-art {
-    width: 100%;
-    height: 190px;
-    top: 0;
-    left: 0;
-  }
-  .calls-cover {
-    padding: 178px 0 26px;
-  }
-  .calls-cover .motion {
-    top: 12px;
-    right: 1px;
-  }
-  .call-copy {
-    width: 100%;
-  }
-  .call-copy .inline {
-    gap: 8px;
-  }
-  .call-copy .btn {
-    font-size: 0.85rem;
-    padding-inline: 14px;
-  }
-  .call-copy .inline .btn {
-    flex: auto;
-  }
   .chat-head [data-action='members'] {
     display: none;
   }
@@ -607,10 +503,6 @@ body:has(#rtc-window[open]) #root {
   }
   .frontbar .btn.bare {
     display: none !important;
-  }
-  .call-copy .inline .btn {
-    padding-inline: 10px;
-    font-size: 0.8rem;
   }
   .top-actions {
     gap: 5px;

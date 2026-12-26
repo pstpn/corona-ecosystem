@@ -3186,6 +3186,10 @@
                     "type": "integer",
                     "format": "int64"
                   },
+                  "iceRevision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
                   "mic": {
                     "type": "boolean"
                   },
@@ -3346,6 +3350,10 @@
                         "keepalive": {
                           "type": "boolean"
                         },
+                        "iceRevision": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "outgoing": {
                           "type": "string"
                         },
@@ -3384,6 +3392,7 @@
                         "id",
                         "ringEnabled",
                         "keepalive",
+                        "iceRevision",
                         "outgoing",
                         "relayOnly",
                         "peer",
@@ -3431,6 +3440,16 @@
                               "from",
                               "data"
                             ]
+                          }
+                        },
+                        "iceRevision": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "iceServers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
                           }
                         }
                       },
@@ -3551,6 +3570,10 @@
                     "format": "int64"
                   },
                   "version": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "iceRevision": {
                     "type": "integer",
                     "format": "int64"
                   },

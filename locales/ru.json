@@ -341,7 +341,14 @@
     "Built-in": "Встроенный",
     "More actions": "Ещё",
     "Stop sharing": "Завершить показ",
-    "You are sharing your screen": "Вы показываете экран"
+    "You are sharing your screen": "Вы показываете экран",
+    "Guest calls need temporary TURN credentials on this server.": "Для гостевых звонков на этом сервере нужны временные данные TURN.",
+    "Join quietly or invite someone to ring them.": "Можно войти без вызова и позвать нужных людей.",
+    "Start call": "Начать звонок",
+    "Call with mic off": "Звонок без микрофона",
+    "Test audio and video": "Проверить звук и видео",
+    "Join call": "Войти в звонок",
+    "Reconnecting…": "Восстанавливаем связь…"
   },
   "web": {
     "No TURN relay. Ask the host to enable it for calls across networks.": "Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.",
@@ -691,7 +698,10 @@
     "Save data": "Экономия",
     "Devices and audio": "Камера и звук",
     "Settings": "Настройки",
-    "Call limit reached. Try again shortly.": "Слишком частые звонки. Попробуйте чуть позже."
+    "Call limit reached. Try again shortly.": "Слишком частые звонки. Попробуйте чуть позже.",
+    "Video quality reduced": "Видео в пониженном качестве",
+    "Find a person": "Найти участника",
+    "Move my preview": "Переместить моё видео"
   },
   "native": {
     "Already joined? Sign in with your existing account. Otherwise, ask for a new invitation.": "Уже в группе? Войдите в свой аккаунт. Если ещё не вступили, попросите новое приглашение.",
@@ -820,7 +830,6 @@
     "Quit any other copy of Corona and try again.": "Закройте другую копию Corona и повторите попытку.",
     "Quit any other copy of Corona, then try again.": "Закройте другую копию Corona и повторите попытку.",
     "React": "Реакция",
-    "Reconnecting…": "Восстанавливаем соединение…",
     "Reconnecting…  Sign out": "Подключение…  Выйти",
     "Remove access": "Закрыть доступ",
     "Remove access to this space?": "Закрыть доступ к группе?",

@@ -404,6 +404,14 @@ const translations = {
   'More actions': 'Ещё',
   'Stop sharing': 'Завершить показ',
   'You are sharing your screen': 'Вы показываете экран',
+  'Guest calls need temporary TURN credentials on this server.':
+    'Для гостевых звонков на этом сервере нужны временные данные TURN.',
+  'Join quietly or invite someone to ring them.': 'Можно войти без вызова и позвать нужных людей.',
+  'Start call': 'Начать звонок',
+  'Call with mic off': 'Звонок без микрофона',
+  'Test audio and video': 'Проверить звук и видео',
+  'Join call': 'Войти в звонок',
+  'Reconnecting…': 'Восстанавливаем связь…',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',
@@ -768,5 +776,8 @@ const translations = {
   'Devices and audio': 'Камера и звук',
   Settings: 'Настройки',
   'Call limit reached. Try again shortly.': 'Слишком частые звонки. Попробуйте чуть позже.',
+  'Video quality reduced': 'Видео в пониженном качестве',
+  'Find a person': 'Найти участника',
+  'Move my preview': 'Переместить моё видео',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

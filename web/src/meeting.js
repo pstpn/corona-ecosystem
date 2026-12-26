@@ -73,6 +73,7 @@ function meetingControls(host, room) {
   }
   function hideContacts() {
     contactsGeneration++;
+    if (!people.hidden) room.setSheet(null);
     people.hidden = true;
     button('invite')?.setAttribute('aria-expanded', 'false');
   }
@@ -98,6 +99,15 @@ function meetingControls(host, room) {
     room.openDetails(false);
     button('invite').setAttribute('aria-expanded', 'true');
     people.hidden = false;
+    room.setSheet(people);
+    people.scrollTop = 0;
+    people.querySelector('.rtc-feedback').hidden = true;
+    people.querySelector('.rtc-search')?.remove();
+    list.hidden = false;
+    if (guestBox.querySelector('.rtc-duration')) {
+      lastHost = undefined;
+      guestControls(room.hostState());
+    }
     find('[data-meeting=done]').focus();
     list.textContent = tr('Loading…');
     try {
@@ -113,7 +123,11 @@ function meetingControls(host, room) {
           text = document.createElement('b');
         title.textContent = member.name;
         text.textContent = tr('Ring');
-        row.append(title, text);
+        const avatar = document.createElement('i');
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = Array.from(member.name.trim())[0]?.toLocaleUpperCase() || '';
+        avatar.style.setProperty('--tone', String([218, 256, 166, 320, 198][member.id % 5]));
+        row.append(avatar, title, text);
         row.onclick = async () => {
           row.disabled = true;
           try {
@@ -128,6 +142,25 @@ function meetingControls(host, room) {
         list.append(row);
       }
       if (!list.childElementCount) list.textContent = tr('Everyone is already here.');
+      if (list.childElementCount > 5) {
+        const search = document.createElement('input');
+        search.className = 'rtc-search';
+        search.type = 'search';
+        search.placeholder = tr('Find a person');
+        search.setAttribute('aria-label', search.placeholder);
+        const empty = people.querySelector('.rtc-feedback');
+        search.oninput = () => {
+          let found = false;
+          const query = search.value.trim().toLocaleLowerCase();
+          for (const row of list.children) {
+            row.hidden = !row.querySelector('span').textContent.toLocaleLowerCase().includes(query);
+            if (!row.hidden) found = true;
+          }
+          empty.hidden = found;
+          empty.textContent = found ? '' : tr('No matches');
+        };
+        people.insertBefore(search, list);
+      }
     } catch (error) {
       if (request === contactsGeneration) list.textContent = error.message;
     }
@@ -199,11 +232,24 @@ function meetingControls(host, room) {
       });
       const open = actionButton(tr('Guest link'), () => {
         guestBox.replaceChildren(title, duration, label, create);
+        list.hidden = true;
+        const search = people.querySelector('.rtc-search');
+        if (search) search.hidden = true;
+        const back = actionButton(tr('Back'), previous);
+        guestBox.append(back);
         duration.focus({ preventScroll: true });
       });
+      open.className = 'rtc-guest-link';
+      open.insertAdjacentHTML(
+        'afterbegin',
+        '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 14l4-4M7 11 5 13a4.25 4.25 0 0 0 6 6l3-3M10 8l3-3a4.25 4.25 0 0 1 6 6l-2 2"/></svg>'
+      );
       guestBox.replaceChildren(open);
       return;
     }
+    list.hidden = false;
+    const search = people.querySelector('.rtc-search');
+    if (search) search.hidden = false;
     const note = document.createElement('span');
     note.textContent =
       (state.name ? state.name + ' · ' : '') +
@@ -243,6 +289,16 @@ function meetingControls(host, room) {
         await send('revoke', { to: state.id });
       })
     );
+  }
+  function previous() {
+    if (!guestBox.querySelector('.rtc-duration')) return false;
+    list.hidden = false;
+    const search = people.querySelector('.rtc-search');
+    if (search) search.hidden = false;
+    lastHost = undefined;
+    guestControls(room.hostState());
+    guestBox.querySelector('button')?.focus();
+    return true;
   }
   function otherDevices(peer) {
     const devices = room.roster().filter((p) => p.id !== peer && p.user > 0 && p.user === room.local()?.user);
@@ -318,6 +374,7 @@ function meetingControls(host, room) {
         return;
       }
       if (
+        room.modal() ||
         !room.active() ||
         e.metaKey ||
         e.altKey ||
@@ -369,16 +426,16 @@ function meetingControls(host, room) {
   );
   document.addEventListener(
     'pointerdown',
-    (e) => {
+    () => {
       if (pressing) stopTalking();
-      if (!people.hidden && !people.contains(e.target) && !button('invite').contains(e.target))
-        hideContacts();
     },
     events
   );
   return {
     hideContacts,
     contacts,
+    dismiss: done,
+    previous,
     sync,
     hand,
     preview: check,

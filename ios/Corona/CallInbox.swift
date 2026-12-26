@@ -19,7 +19,9 @@ extension LiveRoom {
 }
 
 extension Hub {
-  func selectCall(_ room: LiveRoom, mode: String = "audio", answering: Bool = false) {
+  func selectCall(
+    _ room: LiveRoom, mode: String = "audio", answering: Bool = false, systemAudio: SystemCallAudio? = nil
+  ) {
     if call != nil {
       minimized = false
       return
@@ -31,7 +33,8 @@ extension Hub {
     switching = false
     find = false
     call = CallDestination(
-      id: room.room, name: room.label, endpoint: room.path, transport: api, mode: mode, invite: invite)
+      id: room.room, name: room.label, endpoint: room.path, transport: api, mode: mode, invite: invite,
+      systemAudio: systemAudio)
     incoming = nil
     alerts?.silence()
   }

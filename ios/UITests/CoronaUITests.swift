@@ -119,7 +119,7 @@ final class CoronaUITests: XCTestCase {
     capture("Search")
     app.buttons["Done"].firstMatch.tap()
     app.tabBars.buttons["Calls"].tap()
-    XCTAssertTrue(app.buttons["Call"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Start call"].waitForExistence(timeout: 5))
     capture("Calls")
     XCTAssertFalse(app.buttons["With video"].exists)
     XCTAssertTrue(app.buttons["Listen only"].waitForExistence(timeout: 10))
@@ -127,7 +127,7 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 12))
     capture("Listen")
     app.buttons["End call"].tap()
-    XCTAssertTrue(app.buttons["Call"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["Start call"].waitForExistence(timeout: 6))
   }
   @MainActor func testRussianCallScreen() throws {
     continueAfterFailure = false
@@ -144,6 +144,7 @@ final class CoronaUITests: XCTestCase {
     tab.tap()
     let listen = app.buttons["Только слушать"]
     XCTAssertTrue(listen.waitForExistence(timeout: 10))
+    capture("Calls-ru")
     listen.tap()
     let leave = app.buttons["Завершить звонок"]
     XCTAssertTrue(leave.waitForExistence(timeout: 12))
@@ -167,7 +168,7 @@ final class CoronaUITests: XCTestCase {
     control("Связь").tap()
     XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
     control("Закрыть").tap()
-    XCTAssertTrue(control("Включить камеру").exists)
+    XCTAssertTrue(control("Камера").exists)
     XCTAssertTrue(control("Пригласить в звонок").exists)
     control("Свернуть звонок").tap()
     let resume = app.buttons["К звонку"].firstMatch
@@ -179,7 +180,7 @@ final class CoronaUITests: XCTestCase {
     resume.tap()
     XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
     XCTAssertTrue(leave.waitForExistence(timeout: 6))
-    XCTAssertTrue(control("Включить микрофон").exists)
+    XCTAssertTrue(control("Микрофон").exists)
     leave.tap()
     XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
   }

@@ -24,6 +24,16 @@ struct Roster: Decodable {
   let missed: [MissedCall]?
   let now: Double?
 }
+// CallKit can activate audio before or after the room finishes loading.
+@MainActor final class SystemCallAudio {
+  private(set) var active = false
+  var onActivation: (() -> Void)?
+  func setActive(_ value: Bool) {
+    active = value
+    if value { onActivation?() }
+  }
+}
+
 struct CallDestination: Identifiable {
   let id: Int
   let name: String
@@ -31,6 +41,7 @@ struct CallDestination: Identifiable {
   let transport: Service
   var mode: String = "audio"
   var invite: String?
+  var systemAudio: SystemCallAudio?
 }
 extension Hub {
   func cancelIncoming(_ id: String) {
@@ -111,12 +122,6 @@ private struct CallRibbon: View {
     Color(red: 0.85, green: 0.92, blue: 1), Color(red: 0.71, green: 0.68, blue: 1),
     Color(red: 0.63, green: 0.56, blue: 0.93),
   ]
-  private func endpoint(_ name: String, _ color: Color) -> some View {
-    Image(systemName: name).font(.system(size: 19, weight: .regular))
-      .foregroundStyle(color).frame(width: 44, height: 44)
-      .background(Color(red: 0.085, green: 0.105, blue: 0.16), in: Circle())
-      .overlay(Circle().strokeBorder(color.opacity(0.35), lineWidth: 0.8))
-  }
   var body: some View {
     let animate = active && visible && phase == .active && !reduced
     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { clock in
@@ -124,17 +129,19 @@ private struct CallRibbon: View {
         let time = animate ? clock.date.timeIntervalSinceReferenceDate * 0.75 : 0.1
         Self.draw(context: &context, size: size, time: time)
       }
-    }.overlay {
-      HStack {
-        endpoint("iphone", Self.palette[0])
-        Spacer()
-        endpoint("laptopcomputer", Self.palette[3])
-      }
-    }
-    .background(
-      RadialGradient(colors: [Self.palette[1].opacity(0.10), .clear], center: .center, startRadius: 1, endRadius: 150)
+    }.mask(
+      LinearGradient(
+        stops: [
+          .init(color: .clear, location: 0), .init(color: .white, location: 0.1), .init(color: .white, location: 0.9),
+          .init(color: .clear, location: 1),
+        ], startPoint: .leading, endPoint: .trailing)
     )
-    .frame(maxWidth: 580).aspectRatio(3.1, contentMode: .fit)
+    .background(
+      EllipticalGradient(
+        colors: [Self.palette[1].opacity(0.10), .clear], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5
+      )
+    )
+    .frame(maxWidth: 580).aspectRatio(3.55, contentMode: .fit)
     .onAppear { visible = true }.onDisappear { visible = false }.accessibilityHidden(true)
   }
   private struct Column {
@@ -148,7 +155,7 @@ private struct CallRibbon: View {
     let w = Double(size.width)
     let h = Double(size.height)
     let tau = 2 * Double.pi
-    let length = w - 44
+    let length = w
     let peak = min(h * 0.395, length * 0.36)
     guard length > 0, h > 0 else { return }
     let steps = min(120, max(56, Int(length / 4)))
@@ -165,7 +172,7 @@ private struct CallRibbon: View {
       let a = amp * 0.8 * sin(theta)
       let b = amp * (0.8 * cos(theta) + 0.114 * sin(bend))
       let c = amp * (0.133 * sin(2.6 * theta + t * 0.28) + 0.114 * cos(bend))
-      cols.append(Column(x: 22 + u * length, y: y, a: a, b: b, c: c, k: amp * 0.165 * cos(u * 11.4 + t * 0.81)))
+      cols.append(Column(x: u * length, y: y, a: a, b: b, c: c, k: amp * 0.165 * cos(u * 11.4 + t * 0.81)))
     }
     let fill = GraphicsContext.Shading.linearGradient(
       Gradient(colors: palette), startPoint: .zero, endPoint: CGPoint(x: w, y: 0))
@@ -187,7 +194,7 @@ private struct CallRibbon: View {
         let b = cols[i + 1].point(weights)
         let f = p - Double(i)
         let center = CGPoint(x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y))
-        context.opacity = sin(p / Double(steps) * Double.pi)
+        context.opacity = 0.68 * sin(p / Double(steps) * Double.pi)
         context.fill(
           Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16)),
           with: .radialGradient(
@@ -200,9 +207,39 @@ private struct CallRibbon: View {
 struct PhoneCalls: View {
   @EnvironmentObject var h: Hub
   @State private var choice: Int?
+  @ViewBuilder private func actions(_ room: Room, active: LiveRoom?) -> some View {
+    let label = h.call != nil ? "Return to call" : active != nil ? "Join call" : h.direct ? "Call" : "Start call"
+    VStack(spacing: 6) {
+      Button {
+        if let active { h.selectCall(active) } else { h.openCall(room) }
+      } label: {
+        Label(localCopy(label), systemImage: "phone.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 42)
+      }.buttonStyle(.borderedProminent).tint(Color.iris).foregroundStyle(Color.coal)
+        .buttonBorderShape(.roundedRectangle(radius: 17))
+      if h.call == nil {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) { secondary(room, active: active) }.fixedSize(horizontal: true, vertical: false)
+          VStack(spacing: 0) { secondary(room, active: active) }
+        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.coronaPearl)
+      }
+    }.disabled(h.paused && h.call == nil)
+  }
+  @ViewBuilder private func secondary(_ room: Room, active: LiveRoom?) -> some View {
+    Button {
+      if let active { h.selectCall(active, mode: "listen") } else { h.openCall(room, mode: "listen") }
+    } label: {
+      Label(localCopy(h.direct && active == nil ? "Call with mic off" : "Listen only"), systemImage: "headphones")
+        .frame(minHeight: 46)
+    }
+    Button {
+      h.openCall(room, mode: "check")
+    } label: {
+      Label(localCopy("Test audio and video"), systemImage: "waveform").frame(minHeight: 46)
+    }
+  }
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 22) {
+      VStack(alignment: .leading, spacing: 16) {
         CallRibbon(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(maxWidth: .infinity)
         if let group = h.group, let fallback = group.rooms.first {
           let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
@@ -218,38 +255,26 @@ struct PhoneCalls: View {
               }.frame(minHeight: 44)
             }
           }
-          if let ringing = h.serverRings {
+          let active = h.calls.first(where: { $0.room == room.id && $0.space == group.space.id })
+          if let active {
+            Text(active.peers.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.quiet)
+              .lineLimit(2)
+          } else if let ringing = h.serverRings {
             Text(
               localCopy(
                 ringing
-                  ? (h.direct
-                    ? "Only your contact will ring." : "Anyone in the channel can join. Invite someone to ring them.")
+                  ? (h.direct ? "Only your contact will ring." : "Join quietly or invite someone to ring them.")
                   : "Others must join from Calls. Update the server to ring them.")
             )
             .font(.subheadline).foregroundStyle(Color.quiet)
           }
-          VStack(spacing: 8) {
-            Button {
-              h.openCall(room)
-            } label: {
-              Label(localCopy("Call"), systemImage: "phone.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 42)
-            }.buttonStyle(.borderedProminent)
-              .tint(Color.coronaPearl).foregroundStyle(Color.coal)
-              .buttonBorderShape(.roundedRectangle(radius: 18))
-            Button {
-              h.openCall(room, mode: "listen")
-            } label: {
-              Text(localCopy("Listen only")).frame(maxWidth: .infinity, minHeight: 44)
-            }.foregroundStyle(Color.quiet)
-          }.disabled(h.paused)
-          Button(localCopy("Check camera and mic"), systemImage: "waveform") { h.openCall(room, mode: "check") }.font(
-            .subheadline
-          ).frame(minHeight: 44).disabled(h.paused)
+          actions(room, active: active)
           Divider()
-          Text(localCopy("Live now")).font(.title2.weight(.semibold))
-          if h.calls.isEmpty { Text(localCopy("No active calls")).foregroundStyle(Color.quiet) }
+          if !h.calls.isEmpty {
+            Text(localCopy("Live now")).font(.title2.weight(.semibold))
+          } else if h.missed.isEmpty {
+            Text(localCopy("No active calls")).font(.subheadline).foregroundStyle(Color.quiet)
+          }
           ForEach(h.calls) { live in
             Button {
               h.selectCall(live)
@@ -343,8 +368,20 @@ struct RoomPage: UIViewRepresentable {
           && (address?.host == "room.corona.invalid" || address?.absoluteString == "about:blank")
           ? .allow : .cancel)
     }
+    private var pageReady = false
+    private var joinedPage = false
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+      guard webView === roomView, !ended else { return }
+      close()
+      exit()
+    }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-      guard !ended else { return }
+      pageReady = true
+      startWhenReady()
+    }
+    private func startWhenReady() {
+      guard !ended, pageReady, !joinedPage, route.systemAudio?.active != false, let view = roomView else { return }
+      joinedPage = true
       if ["audio", "video", "listen"].contains(route.mode) { try? startAudio() }
       view.callAsyncJavaScript(
         "ready(title, mode, invite, canShare, origin, cameraSupport)",
@@ -402,6 +439,10 @@ struct RoomPage: UIViewRepresentable {
 
     func bind(_ webView: WKWebView) {
       roomView = webView
+      route.systemAudio?.onActivation = { [weak self] in
+        guard let self else { return }
+        if self.joinedPage { self.resume() } else { self.startWhenReady() }
+      }
       let center = NotificationCenter.default
       center.addObserver(
         self, selector: #selector(resume), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -415,7 +456,11 @@ struct RoomPage: UIViewRepresentable {
       if session.category != .playAndRecord || session.mode != .voiceChat {
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
       }
-      try session.setActive(true)
+      if let system = route.systemAudio {
+        guard system.active else { return }
+      } else {
+        try session.setActive(true)
+      }
       hasAudioSession = true
       // Use hands-free audio for a new call only when the system has selected
       // the built-in receiver. Never override an accessory or a manual choice.
@@ -504,13 +549,16 @@ struct RoomPage: UIViewRepresentable {
           }
           do {
             try await self.route.transport.send(self.route.endpoint, message)
-          } catch let error as AppIssue where [401, 403, 404, 410].contains(error.status ?? 0) {
+          } catch {
+            let status =
+              (error as? AppIssue)?.status ?? ((error as? URLError)?.code == .userAuthenticationRequired ? 401 : 0)
+            guard [401, 403, 404, 410].contains(status) else { continue }
             if !self.ended {
               self.close()
               self.exit()
             }
             return
-          } catch { continue }
+          }
         }
       }
     }
@@ -525,12 +573,13 @@ struct RoomPage: UIViewRepresentable {
         let session = AVAudioSession.sharedInstance()
         try? session.overrideOutputAudioPort(.none)
         try? session.setPreferredInput(nil)
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        if route.systemAudio == nil { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
         hasAudioSession = false
       }
     }
     func close() {
       ended = true
+      route.systemAudio?.onActivation = nil
       NotificationCenter.default.removeObserver(self)
       releaseAudio()
       if let payload = leave {

@@ -652,7 +652,12 @@ function installIPC() {
     c.callOpen = open;
     if (!open && hide === true) c.win.hide();
   });
-  ipcMain.on('dismiss-call', (e) => workspace(e)?.notifications.get('ring')?.close());
+  ipcMain.on('dismiss-call', (e) => {
+    const client = workspace(e);
+    if (!client) return;
+    client.notifications.get('ring')?.close();
+    if (!client.win.isDestroyed()) client.win.flashFrame(false);
+  });
   ipcMain.handle('allow-alerts', async (e, enable) => {
     const c = workspace(e);
     if (!c || typeof enable !== 'boolean') return false;
@@ -695,7 +700,9 @@ function installIPC() {
       }
     });
     n.on('close', () => {
-      if (c.notifications.get(key) === n) c.notifications.delete(key);
+      if (c.notifications.get(key) !== n) return;
+      c.notifications.delete(key);
+      if (ring && !c.win.isDestroyed()) c.win.flashFrame(false);
     });
     if (ring) c.win.flashFrame(true);
     n.show();

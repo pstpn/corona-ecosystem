@@ -107,6 +107,7 @@ async function run() {
     await mac.getByText('Revoke link').click();
     await guest.waitForSelector('.rtc-stage', { state: 'detached' });
     await mac.waitForSelector('.rtc-stage[data-total="1"]');
+    await mac.click('[data-meeting=done]');
     await mac.click('[data-rtc=leave]');
     console.log('Guest approval, portrait layout, mute guard, handoff and live revocation passed');
   } finally {

@@ -15,23 +15,19 @@ function callsScreen() {
   const target = S.rooms.find((r) => r.id === S.rid) || S.rooms[0];
   return `<div class="page calls-page">
    <div class="calls-cover">
-    <div class="voice-art" aria-hidden="true"><canvas></canvas>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 19h4"/></svg>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4 17V6q0-2 2-2h12q2 0 2 2v11M1 18h22"/></svg></div>
-    <div class="call-copy"><h1>${tr('Calls')}</h1>
-     <label class="call-picker">${icon(S.space.peer ? 'lock' : 'hash', 18)}<select id="target-room" aria-label="${tr('Call channel')}">
-      ${S.rooms.map((r) => `<option value="${r.id}" ${target.id === r.id ? 'selected' : ''}>${esc(S.space.peer ? S.space.name : r.name)}</option>`).join('')}
-     </select></label>
-     <p class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Anyone in the channel can join. Invite someone to ring them.')}</p>
-     <div class="inline">${button('audio', tr('Call'), 'calls', 'primary call-primary')}</div>
+    <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
+    <div class="call-copy"><div class="call-heading"><h1>${tr('Calls')}</h1>
+     <button id="target-room" type="button" class="call-picker" value="${target.id}" ${S.space.peer || S.rooms.length < 2 ? 'disabled' : 'data-action="call-rooms" aria-haspopup="dialog"'}>${icon(S.space.peer ? 'lock' : 'hash', 18)}<span>${esc(S.space.peer ? S.space.name : target.name)}</span>${S.space.peer || S.rooms.length < 2 ? '' : icon('down', 16)}</button></div>
+     <p class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Join quietly or invite someone to ring them.')}</p>
+     <button type="button" class="btn primary call-primary" data-action="audio">${icon('calls', 19)}<span>${S.space.peer ? tr('Call') : tr('Start call')}</span></button>
      <div class="call-options">
-       <button type="button" data-action="listen" class="call-check">${tr('Listen only')}</button>
-       <button type="button" data-action="call-check" class="call-check">${tr('Check camera and mic')}</button>
+       <button type="button" data-action="listen" class="call-check">${icon('headset', 18)}<span>${S.space.peer ? tr('Call with mic off') : tr('Listen only')}</span></button>
+       <button type="button" data-action="call-check" class="call-check">${icon('sound', 18)}<span>${tr('Test audio and video')}</span></button>
      </div>
     </div>
    </div>
    <div class="calls-body">
-    <section><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div><div id="missed-list"></div></section>
+    <section class="calls-present"><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div><div id="missed-list"></div></section>
     <section><div class="section-title"><h2>${tr('Upcoming')}</h2>${tool('new-event', tr('Plan an event'), 'plus')}</div>
       ${
         S.events
@@ -51,7 +47,9 @@ function drawWaves() {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let frozen = reduced.matches,
+  const cols = new Float32Array(153 * 5);
+  let fill,
+    frozen = reduced.matches,
     frame,
     previous = 0,
     visible = true,
@@ -75,17 +73,18 @@ function drawWaves() {
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'lighter';
     const tau = Math.PI * 2;
-    const inset = Math.min(w * 0.09, 36);
-    const length = w - inset * 2;
+    const length = w;
     const steps = Math.max(56, Math.min(152, Math.ceil(length / 5)));
     const peak = Math.min(h * 0.395, length * 0.36);
-    const colors = ctx.createLinearGradient(0, 0, w, 0);
-    ['#79c3ff', '#5b9ef3', '#d8eaff', '#b5adff', '#a18fee'].forEach((color, index) =>
-      colors.addColorStop(index / 4, color)
-    );
-    ctx.strokeStyle = colors;
+    if (!fill || fill.width !== w || fill.scale !== d) {
+      const gradient = ctx.createLinearGradient(0, 0, w, 0);
+      ['#79c3ff', '#81b2fe', '#e2edff', '#b5adff', '#ad99f6'].forEach((color, index) =>
+        gradient.addColorStop(index / 4, color)
+      );
+      fill = { gradient, width: w, scale: d };
+    }
+    ctx.strokeStyle = fill.gradient;
     // Resolve the changing cross-section once per column, not per thread.
-    const cols = new Float32Array((steps + 1) * 5);
     for (let i = 0; i <= steps; i++) {
       const u = i / steps,
         flow = tau * u - time * 0.84,
@@ -116,21 +115,21 @@ function drawWaves() {
       const at = (i) =>
         cols[i * 5] + cols[i * 5 + 1] * a + cols[i * 5 + 2] * b + cols[i * 5 + 3] * c + cols[i * 5 + 4] * k;
       ctx.beginPath();
-      for (let i = 0; i <= steps; i++) ctx.lineTo(inset + (length * i) / steps, at(i));
+      for (let i = 0; i <= steps; i++) ctx.lineTo((length * i) / steps, at(i));
       ctx.lineWidth = 0.92;
       ctx.globalAlpha = 0.16 + 0.3 * (0.5 + 0.5 * Math.cos(n * 4 * Math.PI + time * 0.55)) ** 3;
       ctx.stroke();
       if (j % 8 === 2) {
         const position = ((time * 0.095 + j * 0.47) % 1) * steps,
           i = Math.floor(position);
-        const x = inset + (length * position) / steps,
+        const x = (length * position) / steps,
           y = at(i) + (at(i + 1) - at(i)) * (position - i);
         const glint = ctx.createRadialGradient(x, y, 0, x, y, 9);
         glint.addColorStop(0, '#fff');
         glint.addColorStop(0.21, '#badaffb5');
         glint.addColorStop(1, '#80aaff00');
         ctx.fillStyle = glint;
-        ctx.globalAlpha = Math.sin((position / steps) * Math.PI);
+        ctx.globalAlpha = 0.68 * Math.sin((position / steps) * Math.PI);
         ctx.fillRect(x - 9, y - 9, 18, 18);
       }
     }
@@ -192,10 +191,39 @@ function renderCallRows(element, html) {
   callMarkup.set(element, html);
 }
 
+function updateCallPrimary() {
+  const picker = $('#target-room'),
+    label = $('.call-primary span');
+  if (!picker || !label) return;
+  const room = Number(picker.value),
+    current = activeCalls.find((call) => call.space === S.sid && call.room === room);
+  const text = liveRoom
+    ? tr('Return to call')
+    : current
+      ? tr('Join call')
+      : S.space.peer
+        ? tr('Call')
+        : tr('Start call');
+  if (label.textContent !== text) label.textContent = text;
+  const listen = $('[data-action=listen] span');
+  if (listen) listen.textContent = S.space.peer && !current ? tr('Call with mic off') : tr('Listen only');
+  const hint = $('.call-hint');
+  if (hint)
+    hint.textContent = liveRoom
+      ? liveWindow?.querySelector('.rtc-top strong')?.textContent || text
+      : current
+        ? current.peers.map((p) => p.name).join(', ')
+        : S.space.peer
+          ? tr('Only your contact will ring.')
+          : tr('Join quietly or invite someone to ring them.');
+  for (const choice of document.querySelectorAll('.calls-cover .call-check')) choice.hidden = !!liveRoom;
+}
 function displayCalls() {
+  updateCallPrimary();
   const list = $('#call-list'),
     bar = $('#callbar');
   const show = activeCalls;
+  if (list) list.closest('section')?.classList.toggle('no-live', show.length === 0);
   const missed = $('#missed-list');
   if (missed) {
     renderCallRows(
@@ -228,7 +256,7 @@ function displayCalls() {
               return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? tr('Return') : tr('Join')}</strong></button>`;
             })
             .join('')
-        : `<div class="quiet-call">${icon('calls', 26)}<div><b>${tr('No active calls')}</b><small></small></div></div>`
+        : `<div class="quiet-call">${tr('No active calls')}</div>`
     );
   }
   const badge = $('[data-nav="calls"]');
@@ -291,8 +319,7 @@ function openCall(id, mode, invite = '') {
     else liveRoom.leave();
   };
   const polling = new AbortController();
-  const request = async (body) => {
-    if (body.action === 'poll') return api(path, 'POST', body, { signal: polling.signal });
+  const request = async (body, signal) => {
     if (body.action === 'leave') {
       const sent = api(path, 'POST', body, { keepalive: true });
       pendingLeave = sent;
@@ -317,11 +344,11 @@ function openCall(id, mode, invite = '') {
       }
       if (polling.signal.aborted) throw new DOMException('Call closed', 'AbortError');
     }
-    return post(path, body);
+    return api(path, 'POST', body, { signal });
   };
   liveRoom = coronaRoom($('.rtc', liveWindow), {
     name: roomName(r),
-    invite,
+    invite: invite || activeCalls.find((call) => call.space === S.sid && call.room === r.id)?.incoming?.id,
     request,
     minimize,
     onLeave: (body) => {
@@ -347,6 +374,32 @@ function openCall(id, mode, invite = '') {
   else if (mode) liveRoom.join(mode);
 }
 const callActions = {
+  'call-rooms': () => {
+    const selected = Number($('#target-room')?.value);
+    show(
+      tr('Call channel'),
+      '<div class="call-rooms">' +
+        S.rooms
+          .map(
+            (room) =>
+              `<button type="button" data-action="call-room" data-id="${room.id}" aria-pressed="${selected === room.id}">${icon('hash', 18)}<span>${esc(room.name)}</span>${selected === room.id ? icon('check', 19) : ''}</button>`
+          )
+          .join('') +
+        '</div>'
+    );
+    modal.querySelector('[aria-pressed=true]')?.focus();
+  },
+  'call-room': (id) => {
+    const channel = S.rooms.find((r) => r.id === id),
+      picker = $('#target-room');
+    if (channel && picker) {
+      picker.value = String(id);
+      picker.querySelector('span').textContent = channel.name;
+      updateCallPrimary();
+    }
+    closeModal();
+    picker?.focus({ preventScroll: true });
+  },
   'call-check': () => openCall(0, 'check'),
   'missed-dismiss': async (index) => {
     const item = missedCalls[index];

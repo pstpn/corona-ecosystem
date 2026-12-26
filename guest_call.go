@@ -86,6 +86,9 @@ func (s *server) manageLink(v *conversation, p *phone, in callInput, now time.Ti
 		return nil, forbidden()
 	}
 	if in.Action == "link" {
+		if s.relayOnly && !s.guestRelayAvailable() {
+			return nil, invalid("Guest calls need temporary TURN credentials on this server.")
+		}
 		if in.Minutes != 15 && in.Minutes != 30 && in.Minutes != 60 {
 			return nil, invalid("Choose a duration.")
 		}

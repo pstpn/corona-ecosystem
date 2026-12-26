@@ -97,8 +97,16 @@ async function exercise(engine, origin) {
     );
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
-    for (const width of [320, 375, 393, 430]) {
-      await page.setViewportSize({ width, height: 800 });
+    for (const [width, height] of [
+      [320, 568],
+      [375, 800],
+      [430, 800],
+      [620, 900],
+      [621, 864],
+      [844, 390],
+      [393, 819],
+    ]) {
+      await page.setViewportSize({ width, height });
       const buttons = await page.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
         nodes.map((el) => {
           const r = el.getBoundingClientRect();
@@ -120,6 +128,18 @@ async function exercise(engine, origin) {
         )
       );
     }
+    await page.click('[data-rtc=settings]');
+    await page.click('[data-pane=more]');
+    await page.click('[data-pane=video]');
+    await page.click('[data-pane=audio]');
+    await page.waitForSelector('[data-pane=network]:visible');
+    await page.click('[data-pane=audio]');
+    await page.waitForSelector('[data-rtc=saver]:visible');
+    const hangup = await page.locator('[data-rtc=leave]').boundingBox();
+    await page.mouse.click(hangup.x + hangup.width / 2, hangup.y + hangup.height / 2);
+    // Wide sheets can cover this position, so close explicitly in that case.
+    if (await page.locator('.rtc-details').isVisible()) await page.click('[data-rtc=dismiss]');
+    assert(await page.locator('[data-rtc=leave]').isVisible());
     const frame = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 320;

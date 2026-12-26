@@ -182,7 +182,14 @@ class Service(val origin: String, val token: String = "") {
             val payload =
                 if (method == "GET" || (method == "DELETE" && data.length() == 0)) null
                 else data.toString().toRequestBody(contentType)
-            request(path, method, payload).execute().use { Obj(body(it).string()) }
+            val operation = request(path, method, payload)
+            if (path.endsWith("/call")) {
+                when (data.text("action")) {
+                    "poll" -> operation.timeout().timeout(18, TimeUnit.SECONDS)
+                    "signal" -> operation.timeout().timeout(7, TimeUnit.SECONDS)
+                }
+            }
+            operation.execute().use { Obj(body(it).string()) }
         }
 }
 
@@ -207,14 +214,16 @@ internal class Credentials(app: Application) {
         return gen.generateKey()
     }
 
-    fun read(): Service? = runCatching {
-        val data = Base64.decode(prefs.getString("session", null) ?: return null, Base64.NO_WRAP)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
-        val values = Obj(String(c.doFinal(data.copyOfRange(12, data.size)), Charsets.UTF_8))
-        Service(values.getString("origin"), values.getString("token"))
-    }
-        .getOrNull()
+    fun read(): Service? =
+        runCatching {
+                val data =
+                    Base64.decode(prefs.getString("session", null) ?: return null, Base64.NO_WRAP)
+                val c = Cipher.getInstance("AES/GCM/NoPadding")
+                c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
+                val values = Obj(String(c.doFinal(data.copyOfRange(12, data.size)), Charsets.UTF_8))
+                Service(values.getString("origin"), values.getString("token"))
+            }
+            .getOrNull()
 
     // Callers must see a failed disk write. The KTX helper discards the commit result.
     @android.annotation.SuppressLint("UseKtx")

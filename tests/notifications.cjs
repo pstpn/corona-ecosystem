@@ -152,7 +152,7 @@ test('one continuous in-app ringtone stops on answer, including a late download'
     signal;
   const wav = fs.readFileSync('web/assets/tones/dialogue.wav');
   assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
-  assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 4.1);
+  assert.equal(wav.readUInt32LE(40) / wav.readUInt32LE(28), 8.4);
   // Both channels must wrap without a click or an abrupt loudness step.
   assert.equal(wav.readUInt32LE(24), 48000);
   let peak = 0;
@@ -163,13 +163,11 @@ test('one continuous in-app ringtone stops on answer, including a late download'
   for (const start of [44, 46]) {
     const last = wav.length - stride + start - 44;
     assert(Math.abs(wav.readInt16LE(last) - wav.readInt16LE(start)) < 100);
-    const energy = (offset) => {
-      let sum = 0;
-      for (let f = 0; f < 1200; f++) sum += wav.readInt16LE(offset + f * stride) ** 2;
-      return sum;
-    };
-    const difference = 10 * Math.log10(energy(start) / energy(last - 1199 * stride));
-    assert(Math.abs(difference) < 1.5);
+    // The quiet release is followed by a fresh attack. Both must reach
+    // digital silence at the boundary, with no abrupt leading edge.
+    assert.equal(wav.readInt16LE(start), 0);
+    assert.equal(wav.readInt16LE(last), 0);
+    for (let i = 0; i < 48; i++) assert(Math.abs(wav.readInt16LE(start + i * stride)) < 220);
   }
   context.AudioContext = context.window.AudioContext = class {
     resume() {

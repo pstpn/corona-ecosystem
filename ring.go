@@ -118,7 +118,12 @@ func (s *server) finishRing(v *conversation, target int64, missed bool) {
 		return
 	}
 	delete(v.rings, target)
-	if caller := v.peers[ring.peer]; caller != nil {
+	// A second device joining the same outgoing direct call must also
+	// see a decline or answer. Channel invitations are specific to one peer.
+	for _, caller := range v.peers {
+		if caller.ID != ring.peer && (caller.User != ring.From || caller.inviteStatus != "ringing" || !v.direct) {
+			continue
+		}
 		caller.inviteStatus = "declined"
 		if missed {
 			caller.inviteStatus = "missed"
@@ -134,8 +139,8 @@ func (s *server) finishRing(v *conversation, target int64, missed bool) {
 				caller.inviteStatus = "ringing"
 			}
 		}
-		v.notify()
 	}
+	v.notify()
 	if missed {
 		d := &s.calls
 		if d.recent == nil {

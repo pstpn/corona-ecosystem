@@ -920,6 +920,7 @@ const signal = obj(
     data: type('object'),
     after: int,
     version: int,
+    iceRevision: int,
     mic: bool,
     camera: bool,
     screen: bool,
@@ -937,6 +938,7 @@ const callReply = {
       id: str,
       ringEnabled: bool,
       keepalive: bool,
+      iceRevision: int,
       outgoing: str,
       relayOnly: bool,
       peer: str,
@@ -946,12 +948,17 @@ const callReply = {
       peers: array(peer),
       iceServers: array(type('object')),
     }),
-    obj({
-      version: int,
-      peers: array(peer),
-      outgoing: str,
-      signals: array(obj({ seq: int, from: str, data: type('object') })),
-    }),
+    obj(
+      {
+        version: int,
+        peers: array(peer),
+        outgoing: str,
+        signals: array(obj({ seq: int, from: str, data: type('object') })),
+        iceRevision: int,
+        iceServers: array(type('object')),
+      },
+      ['version', 'peers', 'outgoing', 'signals']
+    ),
   ],
 };
 post(

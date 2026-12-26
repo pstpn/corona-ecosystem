@@ -8,20 +8,28 @@ window.complete = function complete(id, envelope) {
   const pair = callbacks.get(id);
   if (!pair) return;
   callbacks.delete(id);
+  pair.dispose();
   if (envelope.error) {
     const problem = Error(envelope.error);
     problem.code = envelope.code;
     pair.reject(problem);
   } else pair.resolve(envelope.data);
 };
-function bridge(body) {
+function bridge(body, signal) {
   const id = ++nonce;
   return new Promise((resolve, reject) => {
-    callbacks.set(id, { resolve, reject });
+    const expire = () => {
+      callbacks.delete(id);
+      reject(new DOMException('Call request stopped', 'AbortError'));
+    };
+    if (signal?.aborted) return expire();
+    signal?.addEventListener('abort', expire, { once: true });
+    callbacks.set(id, { resolve, reject, dispose: () => signal?.removeEventListener('abort', expire) });
     const payload = JSON.stringify({ id, body });
     if (window.webkit?.messageHandlers?.corona) window.webkit.messageHandlers.corona.postMessage(payload);
     else if (window.CoronaAndroid) window.CoronaAndroid.request(payload);
     else {
+      callbacks.get(id)?.dispose();
       callbacks.delete(id);
       reject(Error('Missing native session'));
     }
@@ -70,6 +78,7 @@ window.pictureMode = (active) => {
   document.querySelector('.rtc')?.classList.toggle('rtc-system-pip', active);
   if (!active) instance?.endPip();
 };
+window.callBack = () => instance?.back() || false;
 window.endCall = () => instance?.leave();
 window.resumeCall = () => {
   instance?.collapse(false);

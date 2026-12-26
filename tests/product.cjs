@@ -163,7 +163,7 @@ const assert = require('node:assert/strict');
           art.x >= text.x + text.width - 1 || art.y + art.height <= text.y + 1,
           'call text must stay outside the wave'
         );
-        assert.equal(await page.locator('.voice-art svg').count(), 2);
+        assert.equal(await page.locator('.voice-art svg').count(), 0);
       };
       await checkCover();
       await act('settings');

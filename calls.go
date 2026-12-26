@@ -49,6 +49,8 @@ type phone struct {
 	inviteStatus         string
 	session, key, device string
 	last                 time.Time
+	refreshICE           time.Time
+	iceRevision          int64
 	seq                  int64
 	inbox                []callSignal
 }
@@ -59,7 +61,7 @@ type conversation struct {
 	peers                       map[string]*phone
 	changed                     chan struct{}
 	rings                       map[int64]callRing
-	answeredDirect              bool
+	direct, answeredDirect      bool
 	organizer                   string
 	link                        *guestLink
 }
@@ -76,6 +78,7 @@ type callInput struct {
 	Action, Peer, Device, Key, To string
 	Data                          json.RawMessage
 	After, Version                int64
+	ICERevision                   int64  `json:"iceRevision"`
 	SplitVideo                    bool   `json:"splitVideo"`
 	ScreenDetail                  bool   `json:"screenDetail"`
 	Invite                        string `json:"invite"`
@@ -407,6 +410,13 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		case "Mac", "Windows", "Android", "iPhone", "Browser":
 			p.Platform = in.Platform
 		}
+		if in.guest && !s.guestRelayAvailable() {
+			// Never route a guest to a server whose static credentials they cannot use.
+			if s.relayOnly {
+				return nil, forbidden()
+			}
+			p.SwitchRoute = false
+		}
 		v.peers[p.ID] = p
 		if fresh {
 			v.organizer = p.ID
@@ -416,6 +426,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		}
 		s.finishRing(v, c.uid, false)
 		if in.directTarget != 0 {
+			v.direct = true
 			present := false
 			for _, other := range v.peers {
 				if other.User == in.directTarget {
@@ -551,7 +562,20 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		if v.peers[p.ID] != p {
 			return nil, fail(410, "Call ended.")
 		}
-		return obj{"host": v.hostState(p), "version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}, nil
+		result := obj{"host": v.hostState(p), "version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}
+		// Only authenticated peers with a previous version request rotation.
+		// A dropped response is repeated until the peer echoes the new version.
+		if in.ICERevision > 0 && p.iceRevision != 0 {
+			if !time.Now().Before(p.refreshICE) {
+				p.iceRevision++
+				p.refreshICE = time.Now().Add(6 * time.Hour)
+			}
+			if in.ICERevision != p.iceRevision {
+				result["iceServers"] = s.callICE(v, p)
+				result["iceRevision"] = p.iceRevision
+			}
+		}
+		return result, nil
 	default:
 		return nil, invalid("Unknown call operation.")
 	}
@@ -571,7 +595,14 @@ func (s *server) hasRelay() bool {
 	return false
 }
 
-func (s *server) joinData(v *conversation, p *phone) obj {
+func (s *server) guestRelayAvailable() bool {
+	if s.activeRelay() != nil {
+		return true
+	}
+	return os.Getenv("CORONA_TURN_SECRET") != "" && s.hasRelay()
+}
+
+func (s *server) callICE(v *conversation, p *phone) []iceOption {
 	ice := s.iceFor(p.User)
 	if p.User < 0 && os.Getenv("CORONA_TURN_SECRET") == "" {
 		// Never expose the server's long-lived TURN login to a guest.
@@ -586,5 +617,19 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 	if relay := s.activeRelay(); relay != nil {
 		ice = append(ice, relay.permit(v.id, p.ID))
 	}
-	return obj{"host": v.hostState(p), "keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
+	return ice
+}
+
+func (s *server) joinData(v *conversation, p *phone) obj {
+	ice := s.callICE(v, p)
+	if p.iceRevision == 0 && os.Getenv("CORONA_TURN_SECRET") != "" {
+		for _, entry := range s.ice {
+			if entry.hasTURN() {
+				p.iceRevision = 1
+				p.refreshICE = time.Now().Add(6 * time.Hour)
+				break
+			}
+		}
+	}
+	return obj{"host": v.hostState(p), "iceRevision": p.iceRevision, "keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
 }

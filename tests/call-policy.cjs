@@ -104,7 +104,45 @@ assert.equal(stats.height, 720);
 assert.equal(stats.audioLoss, 0.004);
 assert.equal(stats.loss, undefined);
 assert(stats.limited);
-console.log('Call policy, quality recovery and route counters passed.');
+// A slow audio path and an explicit zero capacity must not be hidden by
+// good video or transport samples, regardless of report iteration order.
+assert.equal(scope.coronaLoss({ audioLoss: 0.25, loss: 0 }), 0.25);
+assert.equal(scope.coronaLoss({}), undefined);
+fixture.set('audio', { type: 'remote-inbound-rtp', kind: 'audio', roundTripTime: 0.83 });
+fixture.set('videoReception', { type: 'remote-inbound-rtp', kind: 'video', roundTripTime: 0.44 });
+for (const map of [fixture, new Map([...fixture.entries()].reverse())])
+  assert.equal(scope.coronaMetrics(map).rtt, 0.83);
+assert.equal(apply({ available: 0, rtt: 0.03 }, 6), 2);
+assert.equal(apply(clear, 6), 0);
+
+const track = {},
+  speaker = {};
+const packet = (count) => ({ count, source: 11 });
+const read = (prior, sent, received, clock, mic = track) =>
+  scope.coronaAudioHealth(prior, {
+    mic,
+    speaker,
+    clock,
+    sent: sent == null ? null : packet(sent),
+    received: packet(received),
+  });
+let health = read(null, 10, 5, 0);
+health = read(health, 10, 6, 0.1);
+health = read(health, 10, 7, 0.2);
+assert.equal(health.sendStalls, 2);
+assert.equal(health.playStalls, 0);
+health = read(health, null, 8, 0.2);
+assert.equal(health.sendStalls, 0);
+assert.equal(health.playStalls, 1);
+health = read(health, 13, 8, 0.2);
+assert.equal(health.playStalls, 0);
+assert.equal(health.receiveStalls, 1);
+assert.equal(read(health, 13, 9, 0.3, {}).sendStalls, 0);
+assert.equal(read(health, 13, 9, 0.3, null).sendStalls, 0);
+assert.equal(scope.coronaProgress(packet(3), packet(1)), null);
+assert.equal(scope.coronaProgress(packet(3), { source: 2, count: 4 }), null);
+assert.equal(scope.coronaAudioSample(new Map(), 'send'), null);
+console.log('Call policy, independent audio clocks, quality recovery and route counters passed.');
 
 for (let links = 1; links <= 5; links++) {
   for (const sharing of [false, true]) {

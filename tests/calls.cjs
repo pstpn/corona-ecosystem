@@ -270,7 +270,7 @@ async function waitForMedia(page, count, video) {
         peer.dispatchEvent(new Event('connectionstatechange'));
       }
     });
-    assert.equal(negotiating, 'Connecting…');
+    assert.equal(negotiating, 'Reconnecting…');
     assert.equal(await b.locator('.rtc-state').textContent(), 'Connected · 2');
     const tiles = await b
       .locator('.rtc-tile')
@@ -381,12 +381,25 @@ async function waitForMedia(page, count, video) {
     console.log('Camera caps changed from 300 kbit/s to 1.35 Mbit/s');
     await click(b, 'camera');
     await waitForMedia(a, 1, true);
+    // A one-to-one self view must not cover the same area for the entire call.
+    const preview = b.getByRole('button', { name: 'Move my preview' });
+    const frame = await preview.boundingBox();
+    assert(frame.x > 195);
+    await b.mouse.move(frame.x + 18, frame.y + 25);
+    await b.mouse.down();
+    await b.mouse.move(42, frame.y + 32, { steps: 10 });
+    await b.mouse.up();
+    await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x < 50);
+    await preview.press('Enter');
+    await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x > 195);
+    await b.waitForSelector('[data-rtc=camera][aria-pressed=true]');
     await click(a, 'mic');
     await a.waitForSelector('[data-rtc=mic][aria-pressed=false]');
     await b.waitForFunction(() => document.querySelector('.rtc-tile.rtc-muted') !== null);
     await click(a, 'mic');
     await click(a, 'display');
     await b.waitForSelector('.rtc-casting');
+    assert.equal(await preview.isVisible(), false);
     await b.click('.rtc-casting .rtc-focus');
     await b.waitForSelector('.rtc-featured.rtc-casting');
     const bounds = await b.evaluate(() => {
@@ -625,7 +638,7 @@ async function waitForMedia(page, count, video) {
       await click(second, 'camera');
       for (const device of [b, second]) {
         await device.waitForSelector('.rtc-stage[data-total="2"]');
-        await device.locator('.rtc-label b').getByText('Your other device').waitFor();
+        await device.locator('.rtc-top').getByText('Your other device', { exact: true }).waitFor();
         await device.waitForFunction(() =>
           [...document.querySelectorAll('.rtc-visible[data-local="false"] video')].some(
             (el) => el.muted && el.videoWidth > 0
@@ -634,7 +647,9 @@ async function waitForMedia(page, count, video) {
       }
       await click(second, 'leave');
       await b.waitForSelector('.rtc-stage[data-total="1"]');
-      await second.selectOption('#target-room', String(id));
+      await second.click('#target-room');
+      await second.click('[data-action=call-room][data-id="' + id + '"]');
+      assert.equal(await second.locator('#target-room').getAttribute('value'), String(id));
       await second.click('[data-action=audio]');
       await second.waitForSelector('.rtc-stage[data-total="1"]');
       const { calls } = await (await second.request.get(api + '/calls')).json();

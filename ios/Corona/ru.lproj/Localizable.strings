@@ -43,6 +43,7 @@
 "Call ended." = "Звонок завершён.";
 "Call settings" = "Настройки звонка";
 "Call sound" = "Мелодия звонка";
+"Call with mic off" = "Звонок без микрофона";
 "Calls" = "Звонки";
 "Calls ring while Corona is open." = "Вызовы поступают, пока Corona открыта.";
 "Camera" = "Камера";
@@ -199,6 +200,7 @@
 "Glass" = "Стекло";
 "Go back" = "Назад";
 "Going" = "Пойду";
+"Guest calls need temporary TURN credentials on this server." = "Для гостевых звонков на этом сервере нужны временные данные TURN.";
 "HTTPS address or invite" = "Ссылка или адрес HTTPS";
 "Handle" = "Логин";
 "Hang up" = "Завершить звонок";
@@ -235,7 +237,9 @@
 "Join a space" = "Вступить в группу";
 "Join a space to start calling." = "Вступите в группу, чтобы звонить.";
 "Join a space…" = "Вступить в группу…";
+"Join call" = "Войти в звонок";
 "Join or sign in" = "Войти";
+"Join quietly or invite someone to ring them." = "Можно войти без вызова и позвать нужных людей.";
 "Join space" = "Вступить";
 "Join the group" = "Вступить в группу";
 "Join this space to open the link." = "Сначала вступите в группу.";
@@ -356,7 +360,7 @@
 "Recent files" = "Недавние файлы";
 "Recent spaces" = "Недавние группы";
 "Reconnecting to your server…" = "Восстанавливаем соединение…";
-"Reconnecting…" = "Восстанавливаем соединение…";
+"Reconnecting…" = "Восстанавливаем связь…";
 "Reconnecting…  Sign out" = "Подключение…  Выйти";
 "Related" = "Похожее";
 "Related matches" = "Похожие результаты";
@@ -441,6 +445,7 @@
 "Speaker" = "Динамик";
 "Speakerphone" = "Громкая связь";
 "Start a space" = "Создать группу";
+"Start call" = "Начать звонок";
 "Start local network" = "Включить локальную сеть";
 "Start the conversation" = "Начните разговор";
 "Starting…" = "Запуск…";
@@ -459,6 +464,7 @@
 "System default" = "Как в системе";
 "Talk or turn on video with up to six people." = "Звонки с видео и без. До шести участников.";
 "Term groups come from the content of this space." = "Связи слов найдены в материалах группы.";
+"Test audio and video" = "Проверить звук и видео";
 "That code has no address. Ask the host for the full invite." = "В коде нет адреса. Попросите полное приглашение.";
 "That invite looks incomplete. Copy the full invitation again." = "В приглашении не хватает данных. Скопируйте его целиком.";
 "That item no longer exists." = "Этот элемент недоступен.";

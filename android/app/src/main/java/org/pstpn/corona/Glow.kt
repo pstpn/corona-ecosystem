@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -326,16 +325,25 @@ internal fun CallRibbon(active: Boolean) {
     }
     val cols = remember { DoubleArray(121 * 5) }
     val line = remember { androidx.compose.ui.graphics.Path() }
-    val brush = remember { Brush.horizontalGradient(palette) }
+    val brush = remember {
+        Brush.horizontalGradient(
+            0f to Color.Transparent,
+            .1f to palette[0],
+            .25f to palette[1],
+            .5f to palette[2],
+            .75f to palette[3],
+            .9f to palette[4],
+            1f to Color.Transparent,
+        )
+    }
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxWidth(),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Canvas(Modifier.widthIn(max = 580.dp).fillMaxWidth().aspectRatio(3.1f)) {
+        Canvas(Modifier.widthIn(max = 580.dp).fillMaxWidth().aspectRatio(3.55f)) {
             val t = time
             val tau = PI * 2
-            val radius = 22.dp.toPx()
-            val length = size.width - radius * 2
+            val length = size.width
             if (length <= 0) return@Canvas
             val steps = (length / (4.dp.toPx())).toInt().coerceIn(56, 120)
             val peak = min(size.height * .395, length * .36)
@@ -374,8 +382,8 @@ internal fun CallRibbon(active: Boolean) {
                         cols[index + 4] * k
                 }
                 line.reset()
-                line.moveTo(radius, height(0).toFloat())
-                for (i in 1..steps) line.lineTo(radius + length * i / steps, height(i).toFloat())
+                line.moveTo(0f, height(0).toFloat())
+                for (i in 1..steps) line.lineTo(length * i / steps, height(i).toFloat())
                 val light = .5 + .5 * cos(n * 4 * PI + t * .55)
                 drawPath(
                     line,
@@ -390,7 +398,7 @@ internal fun CallRibbon(active: Boolean) {
                     val i = p.toInt()
                     val point =
                         Offset(
-                            radius + length * u.toFloat(),
+                            length * u.toFloat(),
                             (height(i) + (height(i + 1) - height(i)) * (p - i)).toFloat(),
                         )
                     val r = 8.dp.toPx()
@@ -402,39 +410,9 @@ internal fun CallRibbon(active: Boolean) {
                         ),
                         r,
                         point,
-                        alpha = sin(PI * u).toFloat(),
+                        alpha = .68f * sin(PI * u).toFloat(),
                     )
                 }
-            }
-            for (left in listOf(true, false)) {
-                val x = if (left) radius else size.width - radius
-                val y = size.height / 2
-                val ink = if (left) Color(0xffbfdbff) else Color(0xffc6bbff)
-                drawCircle(Color(0xff151c29), radius, Offset(x, y))
-                drawCircle(
-                    ink.copy(alpha = .36f),
-                    radius - .5.dp.toPx(),
-                    Offset(x, y),
-                    style = Stroke(.8.dp.toPx()),
-                )
-                val dx = if (left) 5.dp.toPx() else 9.dp.toPx()
-                val dy = if (left) 9.dp.toPx() else 6.dp.toPx()
-                drawRoundRect(
-                    ink,
-                    Offset(x - dx, y - dy),
-                    Size(2 * dx, 2 * dy),
-                    CornerRadius(1.7.dp.toPx()),
-                    style = Stroke(1.3.dp.toPx()),
-                )
-                val part = if (left) 1.6.dp.toPx() else 11.dp.toPx()
-                val bottom = if (left) y + dy - 3.dp.toPx() else y + dy + 1.dp.toPx()
-                drawLine(
-                    ink,
-                    Offset(x - part, bottom),
-                    Offset(x + part, bottom),
-                    1.3.dp.toPx(),
-                    StrokeCap.Round,
-                )
             }
         }
     }

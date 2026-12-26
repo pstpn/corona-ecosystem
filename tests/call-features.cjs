@@ -94,7 +94,7 @@ async function run() {
   await button(a, 'invite').click();
   await a
     .locator('.rtc-contacts button')
-    .filter({ hasText: /^River/ })
+    .filter({ has: a.getByText('River', { exact: true }) })
     .click();
   await b.waitForSelector('#incoming-call');
   await photo(b, 'incoming');
@@ -124,6 +124,8 @@ async function run() {
   await b.click('[data-pane=video]');
   await b.waitForSelector('[data-devices=video] .rtc-device');
   await b.click('[data-pane=audio]');
+  await b.waitForSelector('[data-pane=network]:visible');
+  await b.click('[data-pane=audio]');
   assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
   await b.click('[data-pane=more]');
   await b.click('[data-pane=network]');
@@ -149,6 +151,13 @@ async function run() {
   await button(a, 'details').click();
   await a.locator('.rtc-links').getByText('Via TURN').waitFor({ timeout: 22000 });
   await photo(a, 'relay');
+  // A tap on the shaded hang-up button dismisses the sheet, never the call.
+  const hangup = await button(a, 'leave').boundingBox();
+  assert(await button(a, 'leave').evaluate((el) => !!el.closest('[inert]')));
+  await a.mouse.click(hangup.x + hangup.width / 2, hangup.y + hangup.height / 2);
+  await a.waitForSelector('.rtc-details', { state: 'hidden' });
+  assert(await button(a, 'leave').isVisible());
+  assert.equal(await button(a, 'leave').evaluate((el) => el.closest('[inert]')), null);
   await end(a);
   await end(b);
   await enter(a, 'calls', direct.id);
@@ -173,6 +182,7 @@ async function run() {
   await button(a, 'invite').click();
   await a.locator('.rtc-contacts button').filter({ hasText: 'Valley' }).click();
   await c.waitForSelector('#incoming-call');
+  await a.click('[data-meeting=done]');
   await end(a);
   await c.waitForSelector('#incoming-call', { state: 'detached' });
   await c.click('[data-nav=calls]');

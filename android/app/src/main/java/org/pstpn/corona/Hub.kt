@@ -194,6 +194,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun call(target: Obj, mode: String = "audio") {
+        if (callTarget != null) {
+            minimized = false
+            return
+        }
         if (paused) {
             problem = localCopy("Resume this conversation to call.")
             return
@@ -204,6 +208,12 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                 if (direct) space.name else "#" + target.name,
                 client,
                 mode,
+                calls
+                    .firstOrNull {
+                        it.optLong("space") == space.id && it.optLong("room") == target.id
+                    }
+                    ?.offerId
+                    .orEmpty(),
             )
     }
 

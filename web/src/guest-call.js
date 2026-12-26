@@ -27,10 +27,11 @@
     finish(tr('Call ended.'));
     return;
   }
-  async function request(body) {
+  async function request(body, signal) {
     const res = await fetch('/api/v1/call-guest', {
       method: 'POST',
       credentials: 'omit',
+      signal,
       cache: 'no-store',
       redirect: 'error',
       headers: { 'Content-Type': 'application/json' },

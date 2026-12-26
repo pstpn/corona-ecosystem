@@ -53,6 +53,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
   private var registry: PKPushRegistry?
   private var pendingRoute: [String: String]?
   private var systemID: UUID?
+  private var systemAudio: SystemCallAudio?
   private var answering: UUID?
   private var pendingDecline: UUID?
   private var restoringAfterUnlock = false
@@ -435,10 +436,11 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
         ended()
         return
       }
-      hub.selectCall(match, mode: "audio", answering: true)
+      hub.selectCall(match, mode: "audio", answering: true, systemAudio: systemAudio)
     }
   }
   func ended() {
+    systemAudio = nil
     systemTimeout?.cancel()
     if let id = systemID { provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded) }
     answering = nil
@@ -458,7 +460,14 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       hub.decline(live)
     }
   }
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    systemAudio?.setActive(true)
+  }
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    systemAudio?.setActive(false)
+  }
   func providerDidReset(_ provider: CXProvider) {
+    systemAudio = nil
     if answering != nil { hub?.call = nil }
     systemID = nil
     answering = nil
@@ -468,9 +477,17 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       action.fail()
       return
     }
+    do {
+      try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+    } catch {
+      action.fail()
+      ended()
+      return
+    }
+    systemAudio = SystemCallAudio()
     answering = action.callUUID
-    answer(action.callUUID)
     action.fulfill()
+    answer(action.callUUID)
   }
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     if action.callUUID == systemID {
@@ -481,6 +498,7 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       }
     }
     if action.callUUID == systemID {
+      systemAudio = nil
       systemID = nil
       answering = nil
       systemTimeout?.cancel()
