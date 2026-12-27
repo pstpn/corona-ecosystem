@@ -414,7 +414,9 @@ async function inspect(engine) {
       select(second, first);
       await frame();
       mid();
-      const overlap = Number(getComputedStyle(second).opacity);
+      const oldPage = second.querySelector('video');
+      const overlap = Number(getComputedStyle(oldPage).opacity);
+      const opacity = () => Number(getComputedStyle(second).opacity);
       const blend =
         overlap > 0 &&
         overlap < 1 &&
@@ -422,6 +424,12 @@ async function inspect(engine) {
         second.querySelector('video').srcObject === track &&
         getComputedStyle(second).pointerEvents === 'none' &&
         getComputedStyle(second).clipPath !== 'none';
+      let doubleText = false;
+      for (let i = 0; i < 20; i++) {
+        for (const a of second.getAnimations({ subtree: true }))
+          a.currentTime = (i * a.effect.getTiming().duration) / 20;
+        if (opacity() < 0.995 && Number(getComputedStyle(oldPage).opacity) > 0.005) doubleText = true;
+      }
       select(first, second);
       await frame();
       motion.stop();
@@ -467,6 +475,7 @@ async function inspect(engine) {
         inert,
         onlySecond,
         blend,
+        doubleText,
         stopped,
         reset,
         independent,
@@ -488,7 +497,7 @@ async function inspect(engine) {
     });
     assert(transition.initial > 0 && transition.initial < 1, JSON.stringify(transition));
     assert(transition.inert && transition.onlySecond);
-    assert(transition.blend && transition.stopped, JSON.stringify(transition));
+    assert(transition.blend && transition.stopped && !transition.doubleText, JSON.stringify(transition));
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)

@@ -262,20 +262,31 @@ function callLayoutMotion(stage) {
       }
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
-      const distance = Math.hypot(dx, dy);
-      // When the last camera disappears together with the other seats
-      // there is no previous portrait. Begin closer, at a readable size.
-      const travel = before?.showingVideo && distance > 0 ? Math.min(1, (after.avatar * 0.32) / distance) : 1;
+      const cameFromCamera = before?.showingVideo;
       const scale =
-        before && !before.showingVideo && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.85;
-      const start = { translate: dx * travel + 'px ' + dy * travel + 'px', opacity: 0.9, scale };
-      for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
+        before && !cameFromCamera && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.8;
+      // The camera is already gone. Let the portrait's existing light
+      // travel from the old seat while the initial stays easy to follow.
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const travel = cameFromCamera ? Math.min(1, (after.avatar * 0.26) / distance) : 1;
+      const glow = cameFromCamera ? Math.min(0.52, (after.avatar * 0.72) / distance) : 0;
+      const vector = (ratio) => dx * ratio + 'px ' + dy * ratio + 'px';
+      const ease = 'cubic-bezier(.19,.62,.27,1)';
+      if (glow)
         move(
-          node,
-          [start, { translate: '0px 0px', opacity: 1, scale: 1 }],
-          235,
-          'cubic-bezier(.17,.72,.26,1)'
+          tile.querySelector('.rtc-portrait'),
+          [{ translate: vector(glow) }, { translate: '0px 0px' }],
+          252,
+          ease
         );
+      for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
+        const silk = cameFromCamera && node.classList.contains('rtc-voice');
+        const start = {
+          translate: vector(travel - glow),
+          opacity: silk ? 0.45 : 0.93,
+          scale: silk ? 0.68 : scale,
+        };
+        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 276 : 230, ease);
       }
       return;
     }
@@ -385,8 +396,8 @@ function callLayoutMotion(stage) {
       );
     }
   }
-  // Both presenters are still live. The old player fades above the new
-  // one, below the controls. Removing either share interrupts this blend.
+  // Only for two live screens. Fade the first page to the viewer's
+  // background before revealing the next, so two texts never overlap.
   function switchPresenters(from, selected) {
     if (from.size !== 1 || !selected?.matches('.rtc-casting.rtc-visible')) return false;
     const [prior, picture] = from.entries().next().value;
@@ -400,20 +411,36 @@ function callLayoutMotion(stage) {
     const rail = selected.querySelector('.rtc-zoom')?.offsetHeight;
     if (!rail) return false;
     const slot = { position: 'absolute', inset: '0px', zIndex: 4, clipPath: 'inset(' + rail + 'px 0)' };
-    const full = { inset: '0px' };
-    const fit = { paddingBlock: rail + 'px', transform: picture.reading || 'none' };
+    const full = { inset: '0px', backgroundColor: '#090b11' };
+    const fit = {
+      width: '100%',
+      height: '100%',
+      paddingBlock: rail + 'px',
+      transform: picture.reading || 'none',
+      borderRadius: '0px',
+    };
     const duration = 176;
     move(
       prior,
       [
         { ...slot, opacity: 1 },
+        { ...slot, opacity: 1, offset: 0.46 },
         { ...slot, opacity: 0 },
       ],
       duration,
       'ease-in-out'
     );
     move(prior.querySelector('.rtc-display-frame'), [full, full], duration);
-    move(prior.querySelector('video'), [fit, fit], duration);
+    move(
+      prior.querySelector('video'),
+      [
+        { ...fit, opacity: 1 },
+        { ...fit, opacity: 0, offset: 0.46 },
+        { ...fit, opacity: 0 },
+      ],
+      duration,
+      'ease-in-out'
+    );
     return true;
   }
   // Scale the tile and its video separately. The shared document keeps
@@ -489,16 +516,25 @@ function callLayoutMotion(stage) {
             remaining.set(tile, target);
             move(
               tile.querySelector('.rtc-display-frame'),
-              [
-                { opacity: 0.45, translate: '0px 5px' },
-                { opacity: 1, translate: '0px 0px' },
-              ],
-              186,
-              'ease-out'
+              [{ opacity: 0.15 }, { opacity: 1 }],
+              225,
+              'ease-in-out'
             );
           } else if (anchors.has(tile)) remaining.set(tile, anchors.get(tile));
         }
         if (remaining.size && last.size > 1) grid(remaining, last);
+        if (last.size > 1) {
+          move(
+            stage.querySelector('.rtc-faces'),
+            [
+              { opacity: 0, translate: '0px 10px' },
+              { opacity: 0.08, offset: 0.21 },
+              { opacity: 1, translate: '0px 0px' },
+            ],
+            247,
+            'ease-in-out'
+          );
+        }
         return;
       }
     }
