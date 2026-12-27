@@ -34,7 +34,7 @@ function createDisplaySource(kind = 'screen') {
   }
 
   window[kind + 'Ended'] = end;
-  window[kind + 'Frame'] = async (token, jpeg, generation) => {
+  window[kind + 'Frame'] = async (token, jpeg, generation, reduction) => {
     const source = current;
     if (!source || token !== source.token) return false;
     // A clear can overtake both native JPEG encoding and an awaited decode.
@@ -64,14 +64,19 @@ function createDisplaySource(kind = 'screen') {
       await image.decode();
       if (source !== current) return false;
       if (revision !== source.revision) return true;
-      if (image.width !== canvas.width) canvas.width = image.width;
-      if (image.height !== canvas.height) canvas.height = image.height;
+      // The camera can encode smaller JPEGs while sharing. Preserve the
+      // capture geometry so existing WebRTC senders never scale twice.
+      const factor = kind === 'camera' && reduction === 2 ? 2 : 1;
+      const width = image.naturalWidth * factor;
+      const height = image.naturalHeight * factor;
+      if (width !== canvas.width) canvas.width = width;
+      if (height !== canvas.height) canvas.height = height;
       const first = !source.track;
       if (first) {
         source.track = canvas.captureStream(kind === 'camera' ? 24 : 12).getVideoTracks()[0];
         if (!source.track) throw Error('Missing capture track');
       }
-      context.drawImage(image, 0, 0);
+      context.drawImage(image, 0, 0, width, height);
       source.track.requestFrame?.();
       if (first) {
         clearTimeout(source.timeout);
@@ -89,6 +94,16 @@ function createDisplaySource(kind = 'screen') {
   };
 
   return {
+    setCompact(track, compact) {
+      const input = current;
+      if (kind !== 'camera' || !input || input.track !== track || input.compact === compact) return;
+      input.compact = compact;
+      bridge({ action: 'cameraProfile', token: input.token, compact })
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && input === current && input.compact === compact) input.compact = null;
+        });
+    },
     start(facing) {
       if (current) return Promise.resolve(null);
       const token = ++nextToken;
@@ -110,6 +125,7 @@ function createDisplaySource(kind = 'screen') {
           image: new Image(),
           generation: 0,
           revision: 0,
+          compact: false,
           decoding: false,
         };
         bridge({ action: kind + 'Start', token, facing })

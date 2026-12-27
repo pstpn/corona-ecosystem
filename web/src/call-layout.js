@@ -49,7 +49,7 @@ function coronaSixSeats(items, mix) {
       right = end.x + end.w / 2;
     const top = first.y - first.h / 2,
       bottom = end.y + end.h / 2;
-    const gap = 2;
+    const gap = anchored ? 4 : 2;
     const side = position === 2;
     const reference = side === reverse ? faces[0].from : faces[0].to;
     const scale = anchored ? 1 : side ? 0.75 : 0.37;
@@ -377,7 +377,7 @@ function callLayoutMotion(stage) {
       const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
       const ease = 'cubic-bezier(.29,.31,.33,1)';
       const portrait = tile.querySelector('.rtc-portrait');
-      const light = Math.max(0.73, scale);
+      const light = Math.max(0.92, scale);
       move(
         portrait,
         [

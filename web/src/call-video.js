@@ -320,6 +320,33 @@ function applyPresentationHeadroom(plan, state, links) {
   plan.display.bitrate = ceiling;
 }
 
+// Share the measurement between the details panel, audio meter and
+// quality controller. Retain the derived values, never the raw report.
+function readConnectionMetrics(peer, slot, onRoute, now = performance.now()) {
+  if (peer.reading && now - peer.readAt < 450) return peer.reading;
+  peer.readAt = now;
+  const reading = peer.pc.getStats().then((report) => {
+    if (peer.closed) return {};
+    // A route change can finish a new read before the old one.
+    if (reading !== peer.reading) return peer.reading || {};
+    const roles = new Map();
+    for (const t of peer.pc.getTransceivers()) {
+      const kind = slot(peer, t);
+      if (kind !== 'video' && kind !== 'display') continue;
+      if (t.mid != null) roles.set(t.mid, kind);
+      if (t.receiver?.track?.id) roles.set(t.receiver.track.id, kind);
+    }
+    const stats = coronaMetrics(report, roles);
+    if (peer.route !== stats.route) {
+      peer.route = stats.route;
+      onRoute();
+    }
+    return stats;
+  });
+  peer.reading = reading;
+  return reading;
+}
+
 function coronaMetrics(report, roles = new Map()) {
   const stats = {
     limited: false,

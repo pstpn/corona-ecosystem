@@ -112,6 +112,127 @@ async function checkFrameChanges(page) {
   assert.deepEqual(restored, original);
 }
 
+async function updateRoster(page, names, shares = names.length) {
+  const previous = await page.evaluate(
+    ({ names, shares }) => {
+      const { poll } = window.displayTest;
+      const version = ++window.displayTest.version;
+      const peers = [
+        { id: 'one', user: 1, name: 'River', splitVideo: true },
+        ...names.map((id, i) => ({
+          id,
+          user: id.charCodeAt(0),
+          name: id,
+          screen: i < shares,
+          splitVideo: true,
+        })),
+      ];
+      window.complete(poll, { data: { version, peers } });
+      return poll;
+    },
+    { names, shares }
+  );
+  await page.waitForFunction((id) => window.displayTest.poll !== id, previous);
+}
+// Reconcile several presenters from one native poll. Their receiver
+// slots can exist before the first video packet reaches the WebView.
+async function checkPresenterUpdates(page) {
+  const poll = (names) => updateRoster(page, names);
+  await page.waitForFunction(() => window.displayTest.poll != null);
+  await poll(['a']);
+  await page.evaluate(() => {
+    document.querySelector('.rtc-screens .rtc-focus').click();
+    const list = document.querySelector('.rtc-presenters');
+    const replace = list.replaceChildren;
+    window.displayTest.refreshes = 0;
+    list.replaceChildren = function (...args) {
+      window.displayTest.refreshes++;
+      return replace.apply(this, args);
+    };
+  });
+  await poll(['a', 'b', 'c']);
+  const choices = page.locator('.rtc-presenters button');
+  assert.deepEqual(await choices.allTextContents(), ['a', 'b', 'c']);
+  assert.equal(await page.evaluate(() => window.displayTest.refreshes), 1, 'one refresh per roster');
+  await page.locator('[data-rtc=leave]').focus();
+  await poll(['a']);
+  assert.equal(await page.evaluate(() => window.displayTest.refreshes), 2);
+  await poll([]);
+  assert.equal(await page.locator('.rtc-screens video').count(), 0);
+  assert(await page.locator('[data-rtc=leave]').evaluate((el) => el === document.activeElement));
+}
+
+async function checkCameraProfile(page, token) {
+  const others = ['a', 'b', 'c', 'd', 'e'];
+  const saver = page.locator('[data-rtc=saver]');
+  const chooseSaving = async (enabled) => {
+    if ((await saver.getAttribute('aria-pressed')) === String(enabled)) return;
+    await page.click('[data-rtc=settings]');
+    await saver.click();
+    await page.waitForSelector('[data-rtc=saver][aria-pressed="' + enabled + '"]');
+    await page.click('[data-rtc=dismiss]');
+  };
+  // The earlier hit test can land on the data saver row on a wide
+  // phone. Exercise both settings explicitly in this scenario.
+  await chooseSaving(false);
+  const choices = () => page.evaluate(() => window.displayTest.profiles);
+  assert.deepEqual(await choices(), []);
+  await updateRoster(page, others, 1);
+  await updateRoster(page, others, 1);
+  assert.deepEqual(await choices(), [true]);
+  // Alternate full and half-size JPEGs in both orientations. The
+  // outgoing track must retain its dimensions and its identity.
+  const samples = await page.evaluate(async () => {
+    const stats = window.displayTest;
+    const { lastCamera, cameraCanvas } = stats;
+    const video = document.querySelector('.rtc-faces [data-local=true] video');
+    const track = video.srcObject.getVideoTracks()[0];
+    const sizes = [];
+    for (const [w, h, factor] of [
+      [640, 480, 1],
+      [320, 240, 2],
+      [240, 320, 2],
+      [480, 640, 1],
+    ]) {
+      const picture = document.createElement('canvas');
+      picture.width = w;
+      picture.height = h;
+      const ctx = picture.getContext('2d');
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, w, h);
+      const jpeg = picture.toDataURL('image/jpeg').split(',')[1];
+      if (!(await window.cameraFrame(lastCamera, jpeg, undefined, factor))) throw Error('Rejected camera');
+      const { width, height } = cameraCanvas;
+      const color = cameraCanvas.getContext('2d').getImageData(width - 2, height - 2, 1, 1).data;
+      if (color[0] < 240 || video.srcObject.getVideoTracks()[0] !== track)
+        throw Error('Camera stream changed');
+      sizes.push([width, height]);
+    }
+    return sizes;
+  });
+  assert.deepEqual(samples, [
+    [640, 480],
+    [640, 480],
+    [480, 640],
+    [480, 640],
+  ]);
+  const selectSelf = () => page.locator('.rtc-faces [data-local=true] .rtc-focus').evaluate((b) => b.click());
+  await selectSelf();
+  await selectSelf();
+  assert.deepEqual(await choices(), [true, false, true]);
+  await updateRoster(page, others.slice(0, 2), 1);
+  assert.deepEqual(await choices(), [true, false, true, false]);
+  await chooseSaving(true);
+  assert.deepEqual(await choices(), [true, false, true, false, true]);
+  await chooseSaving(false);
+  assert.deepEqual(await choices(), [true, false, true, false, true, false]);
+  await updateRoster(page, others, 1);
+  await page.evaluate((id) => window.screenEnded(id, false), token);
+  assert.deepEqual(await choices(), [true, false, true, false, true, false, true, false]);
+  assert.equal(await page.evaluate(() => window.displayTest.cameraStops), 4, 'camera remained active');
+  await updateRoster(page, []);
+}
+
 async function exercise(engine, origin) {
   const browser = await engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL || undefined } : {}
@@ -126,11 +247,19 @@ async function exercise(engine, origin) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript((android) => {
-      const stats = (window.displayTest = { last: 0, stops: 0, media: [], tracks: [] });
+      const stats = (window.displayTest = {
+        last: 0,
+        stops: 0,
+        version: 1,
+        profiles: [],
+        media: [],
+        tracks: [],
+      });
       const capture = HTMLCanvasElement.prototype.captureStream;
       HTMLCanvasElement.prototype.captureStream = function (...args) {
         const stream = capture.apply(this, args);
         stats.lastCanvas = this;
+        if (args[0] === 24) stats.cameraCanvas = this;
         stats.tracks.push(...stream.getTracks());
         return stream;
       };
@@ -166,11 +295,16 @@ async function exercise(engine, origin) {
               };
               break;
             case 'poll':
+              stats.poll = id;
               return;
             case 'cameraStart':
               stats.cameras = (stats.cameras || []).concat(body.facing);
               stats.lastCamera = body.token;
               queueMicrotask(() => window.cameraFrame(body.token, stats.fixture));
+              break;
+            case 'cameraProfile':
+              if (body.token !== stats.lastCamera) throw Error('Profile for a stale camera');
+              stats.profiles.push(body.compact);
               break;
             case 'cameraStop':
               stats.cameraStops = (stats.cameraStops || 0) + 1;
@@ -229,6 +363,7 @@ async function exercise(engine, origin) {
     );
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
+    await checkPresenterUpdates(page);
     for (const [width, height] of [
       [320, 568],
       [375, 800],
@@ -438,7 +573,7 @@ async function exercise(engine, origin) {
       const state = window.displayTest.media.at(-1);
       return state?.camera && !state.screen;
     });
-    const final = await start();
+    let final = await start();
     assert(await send(final));
     await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
     if (engine === webkit) {
@@ -459,8 +594,21 @@ async function exercise(engine, origin) {
         blank: true,
         restored: true,
       });
+      await checkCameraProfile(page, final);
+      final = await start();
+      assert(await send(final));
     }
+    await page.evaluate(() => {
+      window.displayTest.images = [...document.querySelectorAll('.rtc video')];
+    });
     await page.click('[data-rtc=leave]');
+    assert(
+      await page.evaluate(
+        () =>
+          window.displayTest.images.length > 0 &&
+          window.displayTest.images.every((video) => video.srcObject === null)
+      )
+    );
     assert.equal(
       await page.evaluate(() => window.displayTest.tracks.every((track) => track.readyState === 'ended')),
       true

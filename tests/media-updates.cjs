@@ -6,11 +6,13 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 function fixture(version) {
+  let now = 0;
   const timers = new Map(),
     reports = [],
     calls = [];
   const shell = vm.createContext({
     AbortController,
+    performance: { now: () => now },
     setTimeout: (fn, delay) => {
       timers.set(fn, delay);
       return fn;
@@ -37,6 +39,9 @@ function fixture(version) {
     reports,
     timers,
     end,
+    elapse(ms) {
+      now += ms;
+    },
     async run(delay) {
       const cb = [...timers.keys()].find((fn) => timers.get(fn) === delay);
       assert.ok(cb, 'timer for ' + delay);
@@ -227,5 +232,67 @@ test('a failed sender cannot block other tracks or relaunch a stopped presentati
     tracks[2].source = { id: 'new' };
     await applyAll();
     assert.equal(group[0].sources.display.track, null);
+  }
+});
+
+test('a lost stop and a failed recovery converge even without a new roster version', async () => {
+  for (const version of [0, undefined]) {
+    const room = fixture(version);
+    const { write, calls, timers, reports, elapse } = room;
+    const active = { camera: true, screen: true, mic: true };
+    const stopped = { ...active, screen: false };
+    const roster = [
+      { id: 'other', ...stopped },
+      { id: 'test', ...active },
+    ];
+    write(active);
+    calls[0].resolve({});
+    await new Promise((resolve) => setImmediate(resolve));
+    write(stopped);
+    await exhaustRetries(room);
+    write.recover(roster);
+    assert.equal(calls.length, 6);
+    calls[5].reject(new Error('still disconnected'));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(reports.length, 1);
+    elapse(5999);
+    for (let i = 0; i < 60; i++) write.recover(roster);
+    assert.equal(calls.length, 6);
+    elapse(1);
+    write.recover([{ id: 'other', ...active }]);
+    write.recover([{ id: 'test' }]);
+    write.recover([{ id: 'test', ...stopped }]);
+    assert.equal(calls.length, 6, 'unrelated rows and a matching state do not trigger recovery');
+    write.recover(roster);
+    write.recover(roster);
+    assert.equal(calls.length, 7);
+    assert.deepEqual(calls[6].body, calls[1].body);
+    calls[6].resolve({});
+    await new Promise((resolve) => setImmediate(resolve));
+    elapse(20000);
+    write.recover(roster);
+    assert.equal(calls.length, 7);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test('a new camera choice or hangup cancels recovery during the quiet period', async () => {
+  for (const hangup of [true, false]) {
+    const room = fixture(8);
+    const { write, calls, elapse, end } = room;
+    write({ camera: false });
+    await exhaustRetries(room);
+    write.recover();
+    calls.at(-1).reject(new Error('another lost response'));
+    await new Promise((resolve) => setImmediate(resolve));
+    if (hangup) end.abort();
+    else {
+      write({ camera: true });
+      calls.at(-1).resolve({});
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    elapse(9000);
+    write.recover([{ id: 'test', camera: true }]);
+    assert.equal(calls.length, hangup ? 5 : 6);
   }
 });

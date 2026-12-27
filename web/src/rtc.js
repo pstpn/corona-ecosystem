@@ -92,8 +92,11 @@ function coronaMediaWriter(session, request, lifetime, report) {
           flush();
         }, pause);
       } else {
-        if (transient && !update.recovered) deferred = update;
-        report(error);
+        if (transient) {
+          deferred = update;
+          if (update.recovered) update.retryAfter = performance.now() + 6000;
+        }
+        if (!transient || !update.recovered) report(error);
       }
     } finally {
       clearTimeout(timeout);
@@ -116,10 +119,22 @@ function coronaMediaWriter(session, request, lifetime, report) {
     queued = { body, attempt: 0 };
     flush();
   }
-  // A short outage can exhaust every retry while the call is still alive.
-  // Replay the same revision once when a successful poll confirms connectivity.
-  write.recover = () => {
+  // A poll can succeed while the separate media request is still failing.
+  // Replay once on reconnection. After that only repair a confirmed mismatch
+  // on a later poll. Rapid signaling and roster changes cannot flood the host.
+  write.recover = (roster) => {
     if (!deferred || lifetime.aborted) return;
+    if (deferred.recovered) {
+      if (performance.now() < deferred.retryAfter) return;
+      const self = roster?.find((person) => person.id === session.peer);
+      if (
+        !self ||
+        !['screen', 'camera', 'mic'].some(
+          (key) => key in deferred.body && typeof self[key] === 'boolean' && self[key] !== deferred.body[key]
+        )
+      )
+        return;
+    }
     queued = { ...deferred, recovered: true };
     deferred = null;
     flush();
@@ -288,10 +303,6 @@ function coronaRoom(host, options) {
   const button = (id) => $('[data-rtc="' + id + '"]');
   if (native && button('display')) button('display').hidden = true;
   button('shrink').hidden = true;
-  host.addEventListener('change', (e) => {
-    if (e.target.matches('input[type=checkbox]'))
-      pulse(e.target.closest('label')?.querySelector('span') || e.target);
-  });
   function pulse(element) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     element.animate(
@@ -318,6 +329,14 @@ function coronaRoom(host, options) {
   const connections = new Map(),
     tiles = new Map(),
     hidden = new AbortController();
+  host.addEventListener(
+    'change',
+    (e) => {
+      if (e.target.matches('input[type=checkbox]'))
+        pulse(e.target.closest('label')?.querySelector('span') || e.target);
+    },
+    { signal: hidden.signal }
+  );
   // Skip the illustration entirely when joining directly with a chosen mode.
   // Stop drawing before requesting capture or creating any peer connections.
   let lobby;
@@ -932,7 +951,7 @@ function coronaRoom(host, options) {
     peer.choices[field] ??= coronaDetailWriter((value) => peer.transmit({ [field]: value }));
     peer.choices[field](full ? 'full' : 'grid');
   }
-  function showTile(selected) {
+  function showTile(selected, moveFocus = true) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
@@ -940,6 +959,7 @@ function coronaRoom(host, options) {
       silk.refresh();
       updateDetail(previous);
       updateDetail(selected);
+      if (active && screen && camera) updateCameraDelivery();
     }
     for (const view of tiles.values()) {
       const enlarged = view === featured;
@@ -961,7 +981,7 @@ function coronaRoom(host, options) {
       expand.innerHTML = glyph(enlarged ? 'restore' : 'expand');
     }
     screensView.open(featured);
-    if (previous !== selected && !activeSheet) {
+    if (moveFocus && previous !== selected && !activeSheet) {
       const entry = selected || (previous?.isConnected ? previous : screens.firstElementChild);
       entry?.querySelector('.rtc-focus')?.focus({ preventScroll: true });
     }
@@ -1281,9 +1301,18 @@ function coronaRoom(host, options) {
       setVoice(id, volume);
     }
   }
+  let syncingTiles = false;
+  let tilesChanged = false;
   function updateLayout() {
+    if (destroyed) return;
+    if (syncingTiles) {
+      tilesChanged = true;
+      return;
+    }
+    tilesChanged = false;
     stage.dataset.shares = screens.childElementCount;
     faces.style.setProperty('--people', String(Math.max(1, faces.childElementCount)));
+    showTile(featured);
   }
   function exitPicture(view) {
     const video = view.querySelector('video');
@@ -1350,8 +1379,7 @@ function coronaRoom(host, options) {
     silk.remove(view);
     view.remove();
     tiles.delete(key);
-    if (restore) showTile(null);
-    else if (featured) screensView.refresh();
+    if (restore) showTile(null, hadFocus && active);
     if (hadFocus && !activeSheet && active && !stage.contains(document.activeElement))
       button('mic').focus({ preventScroll: true });
     updateLayout();
@@ -1458,7 +1486,6 @@ function coronaRoom(host, options) {
     tiles.set(key, view);
     (display ? screens : faces).append(view);
     updateLayout();
-    showTile(featured);
     return view;
   }
   function connectTile(view, local, input, enabled) {
@@ -1471,11 +1498,16 @@ function coronaRoom(host, options) {
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);
     } else if (input && video.paused && enabled) play(video);
+    const closing = featured === view && !enabled;
+    const hadFocus = closing && view.contains(document.activeElement);
     const wasVisible = view.classList.contains('rtc-visible');
     showCallVideo(view, video);
     if (wasVisible && !view.classList.contains('rtc-visible')) silk.reset(view);
     if (!enabled) exitPicture(view);
-    if (featured === view && !enabled) showTile(null);
+    if (closing) {
+      showTile(null, false);
+      if (hadFocus && !activeSheet) button('mic').focus({ preventScroll: true });
+    }
   }
   function release(peer) {
     peer.closed = true;
@@ -1539,7 +1571,6 @@ function coronaRoom(host, options) {
       nextTry: 0,
     };
     connections.set(other.id, peer);
-    tile(other);
     pc.ontrack = ({ track, transceiver }) => {
       const role = slot(peer, transceiver);
       if (!role || peer.closed) return;
@@ -1724,7 +1755,7 @@ function coronaRoom(host, options) {
     // Do not resize the physical camera when one viewer changes focus.
     // Some devices cannot grow a running track to its original resolution.
     const full = !peer.cameraDetail || peer.cameraExpanded;
-    return coronaTileHeight(connections.size, peers.filter((p) => p.screen).length, full);
+    return coronaTileHeight(connections.size, remotePresentations(), full);
   }
   function limits(peer, baseline = false) {
     const tier = baseline ? 0 : peer.tier || 0;
@@ -1788,8 +1819,23 @@ function coronaRoom(host, options) {
       };
     }
   }
+  function updateCameraDelivery() {
+    const source = options.cameraSource?.();
+    if (!camera || !source?.setCompact) return;
+    const capture = coronaCapturePlan(connections.size, saver, !!screen);
+    // Send full frames when viewing our own camera, even if everyone
+    // else is seeing the thumbnail next to a presentation.
+    const compact =
+      !!screen &&
+      connections.size > 0 &&
+      featured !== tiles.get(session.peer) &&
+      capture.height.ideal <= 180 &&
+      capture.frameRate.ideal <= 12;
+    source.setCompact(camera, compact);
+  }
   function rebalance() {
     if (!active) return;
+    updateCameraDelivery();
     const profile = [saver, !!screen, connections.size, camera?.id].join('/');
     if (camera && capturePreset !== profile) {
       capturePreset = profile;
@@ -1805,36 +1851,8 @@ function coronaRoom(host, options) {
     }
     for (const peer of connections.values()) queue(peer, () => tune(peer));
   }
-  // Details and quality control often tick together. Share the measurement,
-  // without retaining the raw WebRTC report or any connection addresses.
   function linkMetrics(peer) {
-    const now = performance.now();
-    if (peer.reading && now - peer.readAt < 450) return peer.reading;
-    peer.readAt = now;
-    const reading = peer.pc
-      .getStats()
-      .then((report) => {
-        const roles = new Map();
-        for (const t of peer.pc.getTransceivers()) {
-          const kind = slot(peer, t);
-          if (kind !== 'video' && kind !== 'display') continue;
-          if (t.mid != null) roles.set(t.mid, kind);
-          if (t.receiver?.track?.id) roles.set(t.receiver.track.id, kind);
-        }
-        return coronaMetrics(report, roles);
-      })
-      .then((stats) => {
-        // A route change can finish a new read before the old one.
-        // Keep the details panel on the same measurement as the header.
-        if (reading !== peer.reading) return peer.reading || {};
-        if (!peer.closed && active && peer.route !== stats.route) {
-          peer.route = stats.route;
-          updateState();
-        }
-        return stats;
-      });
-    peer.reading = reading;
-    return reading;
+    return readConnectionMetrics(peer, slot, updateState);
   }
   function resetPresentationHeadroom(peer) {
     if (peer.headroom?.active && active && !peer.closed) queue(peer, () => tune(peer));
@@ -1991,18 +2009,13 @@ function coronaRoom(host, options) {
     if (peer.retries && coronaTransportConnected(pc)) peer.connectionChanged();
     else await tune(peer);
   }
-  function syncRoster(data) {
-    const previous = peers.length;
-    const screensBefore = peers.filter((p) => p.screen).length;
-    if (previous !== data.peers.length || screensBefore !== data.peers.filter((p) => p.screen).length)
-      movement.before();
-    version = data.version;
-    peers = data.peers;
-    session.outgoing = data.outgoing;
+  function remotePresentations(roster = peers) {
+    return roster.filter((p) => p.id !== session.peer && p.screen).length;
+  }
+  function reconcileTiles(self) {
     for (const peer of [...connections.values()]) if (!peers.some((p) => p.id === peer.id)) release(peer);
-    $('.rtc-stage').dataset.total = peers.length;
+    if (stage.dataset.total !== String(peers.length)) stage.dataset.total = peers.length;
     if (!layout) adjustGrid();
-    const self = peers.find((info) => info.id === session.peer);
     if (self) tile(self);
     for (const info of peers.filter((p) => p !== self)) {
       // ICE restarts may retain the old selected pair. Recreate both endpoints
@@ -2016,6 +2029,26 @@ function coronaRoom(host, options) {
       if (!connections.has(info.id)) createPeer(info, viaRelay);
       tile(info);
     }
+  }
+  function syncRoster(data) {
+    const changed =
+      peers.length !== data.peers.length || remotePresentations() !== remotePresentations(data.peers);
+    // Measure before the new roster affects the grid. A delayed echo of
+    // our local start or stop must not interrupt its animation.
+    if (changed) movement.before();
+    version = data.version;
+    peers = data.peers;
+    session.outgoing = data.outgoing;
+    const self = peers.find((info) => info.id === session.peer);
+    // Detach stopped streams immediately, but measure the presenter
+    // selector just once, after all changes in this poll are known.
+    syncingTiles = true;
+    try {
+      reconcileTiles(self);
+    } finally {
+      syncingTiles = false;
+      if (tilesChanged) updateLayout();
+    }
     if (self) {
       const flip = button('flip');
       const local = tiles.get(self.id);
@@ -2028,7 +2061,7 @@ function coronaRoom(host, options) {
 
     updateState();
     setButtons();
-    if (previous !== peers.length || screensBefore !== peers.filter((p) => p.screen).length) rebalance();
+    if (changed) rebalance();
   }
   function updateICEServers(result) {
     if (!Array.isArray(result.iceServers) || !result.iceRevision) return;
@@ -2059,7 +2092,7 @@ function coronaRoom(host, options) {
         updateICEServers(result);
         if (failures) tell('');
         failures = 0;
-        reportMedia.recover();
+        reportMedia.recover(result.peers);
         if (result.version !== version) syncRoster(result);
         for (const peer of connections.values())
           for (const choose of Object.values(peer.choices)) choose.recover();
@@ -2363,6 +2396,8 @@ function coronaRoom(host, options) {
         options.onLeave({ action: 'leave', peer: session.peer, key: session.key });
       else send('leave').catch(() => {});
     }
+    for (const view of tiles.values()) view.querySelector('video').srcObject = null;
+    tiles.clear();
     host.replaceChildren();
     onClose(reason);
   }
@@ -2601,7 +2636,7 @@ function coronaRoom(host, options) {
       };
     },
   });
-  host.onclick = async (event) => {
+  async function handleClick(event) {
     const btn = event.target.closest('button[data-rtc]');
     if (
       !btn ||
@@ -2632,7 +2667,8 @@ function coronaRoom(host, options) {
       for (const control of controls) control.disabled = false;
       if (active) setButtons();
     }
-  };
+  }
+  host.addEventListener('click', handleClick, { signal: hidden.signal });
   if (!native) window.addEventListener('pagehide', () => leave('', true), { signal: hidden.signal });
   window.addEventListener('online', resumeCall, events);
   window.addEventListener('pageshow', resumeCall, events);

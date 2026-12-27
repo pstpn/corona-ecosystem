@@ -451,8 +451,10 @@ async function waitForMedia(page, count, video) {
     });
     assert.deepEqual(bounds, [true, true, 'contain']);
     await shot(b, 'screen-enlarged');
+    await b.locator('.rtc-featured .rtc-focus').focus();
     await click(a, 'display');
     await b.waitForSelector('.rtc-featured', { state: 'detached' });
+    await b.waitForSelector('[data-rtc=mic]:focus');
     assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
     console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
     assert.equal(await a.evaluate(() => window.testCapture.getTracks()[0].readyState), 'ended');
@@ -539,12 +541,21 @@ async function waitForMedia(page, count, video) {
       const resumed = [...document.querySelectorAll('.rtc-faces .rtc-visible video')];
       return resumed.length === 2 && resumed.every((v) => v.videoWidth > 0 && !v.paused);
     });
+    // While the viewer is already operating a call control, a remote stop
+    // should not redirect their next keypress to another presentation.
+    const presenterID = await a.locator('.rtc-screens [data-local=true]').getAttribute('data-peer');
+    assert(presenterID);
+    await c.locator('.rtc-screens [data-peer="' + presenterID + '"] .rtc-focus').click();
+    await c.waitForSelector('.rtc-featured.rtc-casting');
+    await c.locator('[data-rtc=leave]').focus();
     await a.evaluate(() => {
       const track = window.testCapture.getVideoTracks()[0];
       track.stop();
       track.dispatchEvent(new Event('ended'));
     });
     await c.waitForSelector('.rtc-stage[data-shares="1"]');
+    assert(await c.locator('[data-rtc=leave]:focus').count(), 'remote stop preserved call controls');
+    assert.equal(await c.locator('.rtc-featured').count(), 0);
     assert(
       await c.evaluate(() => {
         const screen = document.querySelector('.rtc-screens video');
@@ -687,6 +698,30 @@ async function waitForMedia(page, count, video) {
       await click(owner, 'camera');
       await c.waitForSelector(seat + '.rtc-visible', { state: 'detached' });
       console.log('The focused camera returned to full size without enlarging other receivers');
+      // A presenter sends two videos on each of five independent links.
+      // Check the settings on the actual encoders, including the switch
+      // back from data saver without replacing any capture tracks.
+      const checkBudget = async (saving) => {
+        await a.waitForFunction((saving) => {
+          const senders = window.rtcPeers
+            .filter((pc) => pc.connectionState === 'connected')
+            .flatMap((pc) => pc.getSenders())
+            .filter((sender) => sender.track?.kind === 'video');
+          const limits = senders.map((sender) => sender.getParameters().encodings?.[0]?.maxBitrate);
+          if (limits.length !== 10 || !limits.every((value) => Number.isFinite(value) && value > 0))
+            return false;
+          const total = limits.reduce((a, b) => a + b, 0);
+          return saving ? total <= 950000 : total > 950000 && total <= 4000000;
+        }, saving);
+      };
+      await checkBudget(false);
+      await click(a, 'settings');
+      await click(a, 'saver');
+      await checkBudget(true);
+      await click(a, 'saver');
+      await checkBudget(false);
+      await a.keyboard.press('Escape');
+      assert(await a.evaluate(() => window.testCapture.getVideoTracks()[0].readyState === 'live'));
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) await click(p, 'leave');
       await a.waitForSelector('.rtc-stage[data-total="3"]');

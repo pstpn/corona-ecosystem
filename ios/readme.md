@@ -92,6 +92,10 @@ TEST_RUNNER_CORONA_TEST_PRESENTATIONS=6 xcodebuild \
 
 The display sender holds one unencoded change while WebKit finishes the previous frame. A newer change replaces it. Pausing discards that image immediately. This keeps the last change to a static page visible even if the next capture notification has no new pixels.
 
+The camera uses capture timestamps to keep a steady rate despite small delays in frame delivery. The checks include rounded 24 Hz timestamps, faster sources, long pauses and a clock reset.
+
+When presenting with a camera budget of at most 180p and 12 fps, the native camera can send a 320×240 JPEG to the call view at 12 fps from a 640×480 source. The capture session and the native Picture in Picture preview keep their original settings. The bridge restores full frames on local camera enlargement, on a larger camera budget or when the presentation stops.
+
 1. Pick a disposable simulator from `xcrun simctl list devices available` and export its identifier as `SIMULATOR_ID`.
 2. From the repository root, run the mailbox checks. They use synthetic inputs and do not request capture permissions.
 

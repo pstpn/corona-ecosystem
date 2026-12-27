@@ -49,12 +49,60 @@ struct ScreenMailbox<Frame> {
   }
 }
 
+// The camera can only use the current sample. A screen can wait for an
+// exact deadline because its mailbox holds the most recent image.
+enum CaptureKind: String, Sendable {
+  case camera, screen
+}
+
+struct CaptureClock: Sendable {
+  private var deadline: TimeInterval?
+  private var compact = false
+
+  mutating func delay(at now: TimeInterval, for kind: CaptureKind, compactCamera: Bool = false) -> TimeInterval {
+    if compact != compactCamera {
+      compact = compactCamera
+      deadline = nil
+    }
+    let interval = kind == .camera && !compact ? 1.0 / 24 : 1.0 / 12
+    let allowance = kind == .camera ? 0.002 : 0
+    // Camera timestamps may be rounded or restart after an interruption.
+    // Keep an absolute cadence so a small tolerance cannot accumulate.
+    if let target = deadline, target - now <= 2 * interval, now - target < interval {
+      if target - now > allowance { return target - now }
+      // Camera timestamps are already paced by the sensor. Rounding
+      // a delayed 30 Hz sample up again would drop extra frames.
+      deadline = kind == .camera ? target + interval : max(target + interval, now + interval / 2)
+    } else {
+      deadline = now + interval
+    }
+    return 0
+  }
+}
+
+// Only used by the serial camera output queue. Compact frames still
+// exceed the 180p camera sent during a large presentation.
+struct CameraFrameEncoder {
+  private let context = CIContext(options: [.cacheIntermediates: false])
+  private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+  private let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+
+  func encode(_ source: CIImage, compact: Bool) -> (jpeg: String?, reduction: Int) {
+    let width = Int(source.extent.width)
+    let height = Int(source.extent.height)
+    let half = compact && min(width, height) >= 480 && width.isMultiple(of: 2) && height.isMultiple(of: 2)
+    let image = half ? source.transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)) : source
+    let data = context.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.76])
+    return (data?.base64EncodedString(), half ? 2 : 1)
+  }
+}
+
 // Each capture queue reserves one JPEG through the end of WebKit's decode.
 // A privacy clear bypasses that reservation and invalidates older pixels.
 @MainActor private final class FrameSink {
   private struct State: Sendable {
     var generation = 0
-    var nextFrame = 0.0
+    var clock = CaptureClock()
     var paused = false
     var busy = false
     var closed = false
@@ -68,29 +116,27 @@ struct ScreenMailbox<Frame> {
   private nonisolated let state = OSAllocatedUnfairLock(initialState: State())
   private weak var view: WKWebView?
   private let token: Int
-  private let kind: String
+  private nonisolated let kind: CaptureKind
   var onReady: (() -> Void)?
   let end: @MainActor (Bool) -> Void
 
-  init(_ kind: String, view: WKWebView, token: Int, end: @escaping @MainActor (Bool) -> Void) {
+  init(_ kind: CaptureKind, view: WKWebView, token: Int, end: @escaping @MainActor (Bool) -> Void) {
     self.kind = kind
     self.view = view
     self.token = token
     self.end = end
   }
 
-  nonisolated func reserve(fps: Double, resuming: Bool = false) -> CaptureSlot {
-    let now = ProcessInfo.processInfo.systemUptime
-    return state.withLock {
-      guard !$0.closed, !$0.busy, !$0.paused || resuming else { return .busy }
-      if now < $0.nextFrame { return .wait($0.nextFrame - now) }
+  nonisolated var isClosed: Bool { state.withLock { $0.closed } }
+
+  nonisolated func reserve(at time: TimeInterval = ProcessInfo.processInfo.systemUptime, compactCamera: Bool = false)
+    -> CaptureSlot
+  {
+    state.withLock {
+      guard !$0.closed, !$0.busy, !$0.paused || kind == .screen else { return .busy }
+      let delay = $0.clock.delay(at: time, for: kind, compactCamera: compactCamera)
+      if delay > 0 { return .wait(delay) }
       $0.resume()
-      // Advance the deadline instead of rounding every interval up to the
-      // next input frame. After a stall never catch up in a burst.
-      let interval = 1 / fps
-      $0.nextFrame =
-        now - $0.nextFrame >= interval
-        ? now + interval : max($0.nextFrame + interval, now + interval / 2)
       $0.busy = true
       return .ready($0.generation)
     }
@@ -99,7 +145,7 @@ struct ScreenMailbox<Frame> {
   nonisolated func pause() {
     let generation: Int? = state.withLock {
       guard !$0.closed, !$0.paused else { return nil }
-      $0.nextFrame = 0
+      $0.clock = CaptureClock()
       $0.paused = true
       $0.generation += 1
       return $0.generation
@@ -109,8 +155,8 @@ struct ScreenMailbox<Frame> {
 
   func resume() { state.withLock { $0.resume() } }
 
-  nonisolated func send(_ jpeg: String?, _ generation: Int) {
-    Task { @MainActor [weak self] in self?.deliver(jpeg, generation) }
+  nonisolated func send(_ jpeg: String?, _ generation: Int, reduction: Int = 1) {
+    Task { @MainActor [weak self] in self?.deliver(jpeg, generation, reduction) }
   }
 
   private func releaseFrame() {
@@ -118,7 +164,7 @@ struct ScreenMailbox<Frame> {
     onReady?()
   }
 
-  private func deliver(_ jpeg: String?, _ generation: Int) {
+  private func deliver(_ jpeg: String?, _ generation: Int, _ reduction: Int) {
     guard let view else { return }
     if jpeg != "" && state.withLock({ $0.generation != generation }) {
       releaseFrame()
@@ -137,8 +183,8 @@ struct ScreenMailbox<Frame> {
       self?.end(true)
     }
     view.callAsyncJavaScript(
-      "return await window.\(kind)Frame(token, jpeg, generation)",
-      arguments: ["token": token, "jpeg": jpeg, "generation": generation], in: nil, in: .page
+      "return await window.\(kind.rawValue)Frame(token, jpeg, generation, reduction)",
+      arguments: ["token": token, "jpeg": jpeg, "generation": generation, "reduction": reduction], in: nil, in: .page
     ) { [weak self] result in
       timeout.cancel()
       guard let self, self.view != nil else { return }
@@ -256,7 +302,7 @@ struct ScreenMailbox<Frame> {
         config.height = max(2, Int(size.height * scale) / 2 * 2)
       }
       let source = SCStream(filter: filter, configuration: config, delegate: self)
-      let output = FrameSink("screen", view: view, token: token) { [weak self] failed in
+      let output = FrameSink(.screen, view: view, token: token) { [weak self] failed in
         self?.end(failed: failed)
       }
       let sink = DisplayFrames(output)
@@ -282,7 +328,7 @@ struct ScreenMailbox<Frame> {
     let queue = DispatchQueue(label: "org.pstpn.corona.display", qos: .userInitiated)
     let sink: FrameSink
     private var mailbox = ScreenMailbox<CMSampleBuffer>()
-    private let processor = CIContext(options: [.cacheIntermediates: false])
+    private lazy var processor = CIContext(options: [.cacheIntermediates: false])
     private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
     init(_ sink: FrameSink) { self.sink = sink }
@@ -332,7 +378,7 @@ struct ScreenMailbox<Frame> {
     private func flush() {
       guard
         let (sample, generation) = mailbox.take(
-          reserve: { [sink] in sink.reserve(fps: 12, resuming: true) }, schedule: schedule(after:))
+          reserve: { [sink] in sink.reserve() }, schedule: schedule(after:))
       else { return }
       guard let pixel = sample.imageBuffer else {
         sink.send(nil, generation)
@@ -418,7 +464,7 @@ struct ScreenMailbox<Frame> {
       session.addOutput(output)
       self.session = session
       let frames = CameraFrames(
-        FrameSink("camera", view: view, token: self.token) { [weak self] failed in self?.stop(failed: failed) })
+        FrameSink(.camera, view: view, token: self.token) { [weak self] failed in self?.stop(failed: failed) })
       self.frames = frames
       output.setSampleBufferDelegate(frames, queue: frames.queue)
       let controller = AVPictureInPictureVideoCallViewController()
@@ -454,15 +500,20 @@ struct ScreenMailbox<Frame> {
         self, selector: #selector(self.resumed), name: AVCaptureSession.interruptionEndedNotification, object: session)
       NotificationCenter.default.addObserver(
         self, selector: #selector(self.captureFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
-      Self.queue.async {
+      // A flip or hangup can close this sink while an earlier capture
+      // session is still stopping on the same queue.
+      Self.queue.async { [sink = frames.sink] in
+        guard !sink.isClosed else { return }
         if device.activeFormat.videoSupportedFrameRateRanges.contains(where: {
           $0.minFrameRate <= 24 && $0.maxFrameRate >= 24
         }), (try? device.lockForConfiguration()) != nil {
+          defer { device.unlockForConfiguration() }
+          guard !sink.isClosed else { return }
           let duration = CMTime(value: 1, timescale: 24)
           device.activeVideoMinFrameDuration = duration
           device.activeVideoMaxFrameDuration = duration
-          device.unlockForConfiguration()
         }
+        guard !sink.isClosed else { return }
         session.startRunning()
       }
     }
@@ -478,6 +529,11 @@ struct ScreenMailbox<Frame> {
   }
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     if UIApplication.shared.applicationState == .background { stop() }
+  }
+  func setCompact(_ compact: Bool) -> Bool {
+    guard !stopped, let frames else { return false }
+    frames.compact.withLock { $0 = compact }
+    return true
   }
   func stop(failed: Bool = false) {
     guard !stopped else { return }
@@ -502,18 +558,24 @@ struct ScreenMailbox<Frame> {
 
 private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   let queue = DispatchQueue(label: "org.pstpn.corona.camera.frames", qos: .userInitiated)
+  let compact = OSAllocatedUnfairLock(initialState: false)
   let sink: FrameSink
-  private let context = CIContext(options: [.cacheIntermediates: false])
-  private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+  private lazy var encoder = CameraFrameEncoder()
   init(_ sink: FrameSink) { self.sink = sink }
   func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection)
   {
-    guard let pixel = sample.imageBuffer, case .ready(let generation) = sink.reserve(fps: 24) else { return }
-    let jpeg: String? = autoreleasepool {
-      let image = CIImage(cvPixelBuffer: pixel)
-      let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-      return context.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.76])?.base64EncodedString()
+    // Pace by capture time. JPEG work and scheduling can shift the
+    // callback by several milliseconds even on a steady 24 Hz camera.
+    let stamp = sample.presentationTimeStamp.seconds
+    let time = stamp.isFinite ? stamp : ProcessInfo.processInfo.systemUptime
+    // Take one snapshot for both timing and sizing. The native camera
+    // and Picture in Picture keep their original full-resolution feed.
+    let small = compact.withLock { $0 }
+    guard let pixel = sample.imageBuffer, case .ready(let generation) = sink.reserve(at: time, compactCamera: small)
+    else { return }
+    let frame = autoreleasepool {
+      encoder.encode(CIImage(cvPixelBuffer: pixel), compact: small)
     }
-    sink.send(jpeg, generation)
+    sink.send(frame.jpeg, generation, reduction: frame.reduction)
   }
 }

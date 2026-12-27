@@ -612,10 +612,14 @@ struct RoomPage: UIViewRepresentable {
           "complete(id,{data:true})", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
         return
       }
-      if action == "cameraStart" || action == "cameraStop" {
+      if action == "cameraStart" || action == "cameraStop" || action == "cameraProfile" {
         var accepted = false
         if let token = body["token"] as? Int, token > 0 {
-          if action == "cameraStop" {
+          if action == "cameraProfile" {
+            if let camera, camera.token == token, let compact = body["compact"] as? Bool {
+              accepted = camera.setCompact(compact)
+            }
+          } else if action == "cameraStop" {
             if camera?.token == token {
               camera?.stop()
               camera = nil

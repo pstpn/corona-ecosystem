@@ -619,3 +619,49 @@ test('a late native size or rotation retunes the same sender only when needed', 
   source.readyState = 'ended';
   assert(!due(15001));
 });
+
+test('a late ICE report cannot replace a newer route or a disconnected session', async () => {
+  const pending = [],
+    labels = [];
+  const peer = {
+    pc: {
+      getStats: () => new Promise((resolve) => pending.push(resolve)),
+      getTransceivers: () => [{ mid: '2', receiver: { track: { id: 'slide' } } }],
+    },
+  };
+  const measure = (now) =>
+    api.readConnectionMetrics(
+      peer,
+      () => 'display',
+      () => labels.push(peer.route),
+      now
+    );
+  const report = (endpoint) =>
+    new Map([
+      ['t', { type: 'transport', selectedCandidatePairId: 'p' }],
+      ['p', { localCandidateId: 'l', remoteCandidateId: 'r' }],
+      ['l', { candidateType: 'host' }],
+      ['r', { candidateType: endpoint }],
+      ['track', { type: 'inbound-rtp', kind: 'video', trackIdentifier: 'slide', framesPerSecond: 24 }],
+    ]);
+  const old = measure(0);
+  assert.equal(measure(400), old, 'nearby readers share a single request');
+  peer.reading = null;
+  const newer = measure(401);
+  assert.equal(pending.length, 2);
+  pending[1](report('relay'));
+  const current = await newer;
+  assert.equal(current.route, 'TURN');
+  assert.equal(current.incoming.display.fps, 24);
+  pending[0](report('host'));
+  assert.equal(await old, current);
+  const disconnected = measure(2000);
+  peer.reading = null;
+  pending[2](report('host'));
+  assert.equal((await disconnected).route, undefined);
+  const closed = measure(3000);
+  peer.closed = true;
+  pending[3](report('host'));
+  assert.equal((await closed).route, undefined);
+  assert.deepEqual(labels, ['TURN']);
+});
