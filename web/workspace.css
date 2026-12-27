@@ -1721,7 +1721,7 @@ dialog > header .topic-link:hover {
   overflow: hidden;
 }
 .calls-cover .call-primary {
-  font-size: 16px;
+  font-size: 17px;
   letter-spacing: -0.01em;
   min-height: 54px;
   width: 100%;
@@ -1791,7 +1791,7 @@ dialog > header .topic-link:hover {
     justify-self: center;
   }
   .calls-cover .call-hint {
-    font-size: 15px;
+    font-size: 16px;
     margin: 12px 0 18px;
   }
   .call-heading h1 {

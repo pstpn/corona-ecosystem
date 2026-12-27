@@ -3190,6 +3190,10 @@
                     "type": "integer",
                     "format": "int64"
                   },
+                  "mediaRevision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
                   "mic": {
                     "type": "boolean"
                   },
@@ -3239,10 +3243,10 @@
         ],
         "operationId": "call",
         "summary": "Exchange call signals",
-        "description": "Join with a device ID. Set splitVideo on join to negotiate separate camera and screen tracks with compatible peers. Send the returned peer and key on later calls. Poll from the last processed sequence.",
+        "description": "Join with a device ID. Set splitVideo on join to negotiate separate camera and screen tracks with compatible peers. Send the returned peer and key on later calls. Poll from the last processed sequence. When join provides mediaRevision, increment it for each media state change and keep the same number on retries.",
         "x-ru": {
           "summary": "Сигнализация звонка",
-          "description": "При входе передайте device. Укажите splitVideo: true, если клиент поддерживает отдельные потоки камеры и экрана. В следующих запросах передавайте полученные peer и key. В after укажите номер последнего обработанного сигнала."
+          "description": "При входе передайте device. Укажите splitVideo: true, если клиент поддерживает отдельные потоки камеры и экрана. В следующих запросах передавайте полученные peer и key. В after укажите номер последнего обработанного сигнала. Если join вернул mediaRevision, увеличивайте его при смене состояния медиа и сохраняйте при повторной отправке."
         },
         "x-source": "calls.go",
         "parameters": [
@@ -3350,6 +3354,10 @@
                         "keepalive": {
                           "type": "boolean"
                         },
+                        "mediaRevision": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "iceRevision": {
                           "type": "integer",
                           "format": "int64"
@@ -3392,6 +3400,7 @@
                         "id",
                         "ringEnabled",
                         "keepalive",
+                        "mediaRevision",
                         "iceRevision",
                         "outgoing",
                         "relayOnly",
@@ -3574,6 +3583,10 @@
                     "format": "int64"
                   },
                   "iceRevision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "mediaRevision": {
                     "type": "integer",
                     "format": "int64"
                   },

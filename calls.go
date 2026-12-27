@@ -51,6 +51,7 @@ type phone struct {
 	last                 time.Time
 	refreshICE           time.Time
 	iceRevision          int64
+	mediaRevision        uint64
 	seq                  int64
 	inbox                []callSignal
 }
@@ -79,6 +80,7 @@ type callInput struct {
 	Data                          json.RawMessage
 	After, Version                int64
 	ICERevision                   int64  `json:"iceRevision"`
+	MediaRevision                 uint64 `json:"mediaRevision"`
 	SplitVideo                    bool   `json:"splitVideo"`
 	ScreenDetail                  bool   `json:"screenDetail"`
 	Invite                        string `json:"invite"`
@@ -503,6 +505,12 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		delete(v.peers, p.ID)
 		s.callChange(v, p.User)
 	case "media":
+		// Revision zero is for clients that serialize writes. Once a client
+		// sends revisions, neither retries nor a late start can undo a stop.
+		if p.mediaRevision != 0 && in.MediaRevision <= p.mediaRevision {
+			return obj{"ok": true}, nil
+		}
+		p.mediaRevision = in.MediaRevision
 		if p.mediaState != in.mediaState {
 			p.mediaState = in.mediaState
 			s.callChange(v, p.User)
@@ -631,5 +639,10 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 			}
 		}
 	}
-	return obj{"host": v.hostState(p), "iceRevision": p.iceRevision, "keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus, "relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id, "version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice}
+	return obj{
+		"host": v.hostState(p), "iceRevision": p.iceRevision, "mediaRevision": p.mediaRevision,
+		"keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus,
+		"relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id,
+		"version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice,
+	}
 }

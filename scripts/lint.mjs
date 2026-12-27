@@ -25,6 +25,7 @@ const entries = {
     'web/src/meeting.js',
     'web/src/call-motion.js',
     'web/src/presentation.js',
+    'web/src/call-video.js',
     'web/src/rtc.js',
     'mobile/screen.js',
     'mobile/entry.js',

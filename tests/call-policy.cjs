@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const scope = vm.createContext({});
-vm.runInContext(fs.readFileSync('web/src/rtc.js', 'utf8'), scope);
+for (const name of ['call-video', 'rtc'])
+  vm.runInContext(fs.readFileSync('web/src/' + name + '.js', 'utf8'), scope);
 
 assert.equal(scope.coronaVoiceLevel(0), 0);
 assert.equal(scope.coronaVoiceLevel(0.001), 0);

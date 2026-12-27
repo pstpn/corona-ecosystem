@@ -59,138 +59,87 @@ function coronaAudioHealth(last, current) {
     playStalls: receiving === true && !playing ? last.playStalls + 1 : 0,
   };
 }
-function coronaLoss(stats) {
-  const measurements = [stats.loss, stats.audioLoss].filter(Number.isFinite);
-  return measurements.length ? Math.max(...measurements) : undefined;
-}
-
-// Require sustained pressure before reducing the camera budget.
-function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
-  const { rtt, available, limited, cpu } = metrics;
-  const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
-  const known = Number.isFinite(available) && available >= 0;
-  const stalled = known && available < currentBudget * 0.56;
-  const congested = known && available < currentBudget * 0.82 && limited;
-  const poor = loss > 0.075 || rtt > 0.5 || stalled || congested || cpu;
-  const observed =
-    Number.isFinite(metrics.loss) ||
-    Number.isFinite(metrics.audioLoss) ||
-    Number.isFinite(rtt) ||
-    known ||
-    cpu;
-  if (!observed) return false;
-  // A capped sender may never probe up to the full budget. Use headroom
-  // above the current layer and require three clean samples before stepping up.
-  const goal = Math.min(budget * 0.9, currentBudget * (state.tier === 2 ? 1.6 : 1.16));
-  const recovered = !poor && (loss ?? 0) < 0.025 && (rtt ?? 0) < 0.32 && (!known || available >= goal);
-  state.bad = poor ? (state.bad || 0) + 1 : 0;
-  state.good = recovered ? (state.good || 0) + 1 : 0;
-  const current = state.tier || 0;
-  let next = current;
-  if (loss > 0.18 || rtt > 1.1 || (known && available < budget * 0.32)) next = 2;
-  else if (state.bad >= 2) next = Math.min(2, current + 1);
-  else if (state.good >= 3) next = Math.max(0, current - 1);
-  if (next === current) return false;
-  state.tier = next;
-  state.bad = state.good = 0;
-  return true;
-}
-function coronaMetrics(report) {
-  const stats = {
-    limited: false,
-    cpu: false,
-    frames: 0,
-    route: '',
-    sent: coronaAudioSample(report, 'send'),
-    received: coronaAudioSample(report, 'receive'),
-  };
-  for (const r of report.values()) {
-    if (r.type === 'media-source' && r.kind === 'audio' && Number.isFinite(r.audioLevel))
-      stats.inputLevel = r.audioLevel;
-    if (r.type === 'inbound-rtp' && Number.isFinite(r.jitter))
-      stats.jitter = Math.max(stats.jitter || 0, r.jitter);
-    if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video' && r.framesPerSecond)
-      stats.fps = Math.max(stats.fps || 0, r.framesPerSecond);
-    if (r.type === 'transport' && r.selectedCandidatePairId) {
-      const pair = report.get(r.selectedCandidatePairId);
-      if (!pair) continue;
-      const types = [pair.localCandidateId, pair.remoteCandidateId].map(
-        (id) => report.get(id)?.candidateType
-      );
-      // Browsers may redact either candidate. Never promise a direct route
-      // unless both ends of the selected pair are known.
-      if (types.includes('relay')) stats.route = 'TURN';
-      else if (types.every((type) => ['host', 'srflx', 'prflx'].includes(type)) && !stats.route)
-        stats.route = 'direct';
-      if (Number.isFinite(pair.currentRoundTripTime))
-        stats.rtt = Math.max(stats.rtt || 0, pair.currentRoundTripTime);
-      if (Number.isFinite(pair.availableOutgoingBitrate))
-        stats.available = Math.min(stats.available ?? Infinity, pair.availableOutgoingBitrate);
-    }
-    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'audio') {
-      if (Number.isFinite(r.fractionLost)) stats.audioLoss = Math.max(stats.audioLoss || 0, r.fractionLost);
-      if (Number.isFinite(r.roundTripTime)) stats.rtt = Math.max(stats.rtt || 0, r.roundTripTime);
-    }
-    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'video') {
-      if (Number.isFinite(r.fractionLost)) stats.loss = Math.max(stats.loss || 0, r.fractionLost);
-      if (Number.isFinite(r.roundTripTime)) stats.rtt = Math.max(stats.rtt || 0, r.roundTripTime);
-    }
-    if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video' && r.bytesSent > 0) {
-      if (r.qualityLimitationReason === 'bandwidth') stats.limited = true;
-      if (r.qualityLimitationReason === 'cpu') stats.cpu = true;
-      stats.frames += r.framesEncoded || 0;
-      if (r.frameHeight) stats.height = Math.max(stats.height || 0, r.frameHeight);
+// Delivery and capture have different lifetimes. Stopping local capture
+// must never wait for another peer's negotiation or a slow server reply.
+function coronaMediaWriter(session, request, lifetime, report) {
+  const ordered = Number.isSafeInteger(session.mediaRevision);
+  let revision = ordered ? session.mediaRevision : 0;
+  let active, queued, retry, deferred;
+  function cancel() {
+    clearTimeout(retry);
+    active?.abort();
+    active = queued = deferred = null;
+  }
+  lifetime.addEventListener('abort', cancel, { once: true });
+  async function flush() {
+    if (!queued || active || lifetime.aborted) return;
+    const update = queued;
+    queued = null;
+    const controller = new AbortController();
+    active = controller;
+    // On an older server keep writes serialized. Only a versioned update
+    // can safely bypass a request already being processed by the host.
+    const timeout = ordered ? setTimeout(() => controller.abort(), 6000) : null;
+    try {
+      await request(update.body, controller.signal);
+    } catch (error) {
+      if (active !== controller || lifetime.aborted || queued) return;
+      const transient = !error.code || error.code >= 500 || error.code === 429 || controller.signal.aborted;
+      if (transient && update.attempt < 3) {
+        const pause = 400 * 2 ** update.attempt++;
+        retry = setTimeout(() => {
+          queued = update;
+          flush();
+        }, pause);
+      } else {
+        if (transient && !update.recovered) deferred = update;
+        report(error);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (active === controller) {
+        active = null;
+        if (queued) flush();
+      }
     }
   }
-  return stats;
+  function write(media) {
+    if (lifetime.aborted) return;
+    clearTimeout(retry);
+    deferred = null;
+    const body = { action: 'media', peer: session.peer, key: session.key, ...media };
+    if (ordered) {
+      body.mediaRevision = ++revision;
+      active?.abort();
+      active = null;
+    }
+    queued = { body, attempt: 0 };
+    flush();
+  }
+  // A short outage can exhaust every retry while the call is still alive.
+  // Replay the same revision once when a successful poll confirms connectivity.
+  write.recover = () => {
+    if (!deferred || lifetime.aborted) return;
+    queued = { ...deferred, recovered: true };
+    deferred = null;
+    flush();
+  };
+  return write;
 }
 
-function coronaVideoCap(links, saving, sharing, saver) {
-  if (sharing) return saving ? 530000 : 1500000;
-  if (saving) return saver ? 300000 : 235000;
-  if (links > 2) return 540000;
-  return links === 2 ? 900000 : 1350000;
-}
-
-// Keep the total outbound video budget bounded as participants join.
-// A text-heavy display keeps its resolution while the camera becomes a thumbnail.
-function coronaVideoPlan(links, tier, sharing, dual, saver) {
-  const saving = tier === 2;
-  const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
-  const cap = coronaVideoCap(links, saving, sharing, saver);
-  const perPeerBudget = (saving ? 950000 : 2300000) / Math.max(1, links);
-  const total = Math.floor(Math.min(perPeerBudget, cap) * (tier === 1 ? 0.66 : 1));
-  const camera = {
-    height: [standard, Math.min(standard, 450), 270][tier],
-    fps: [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier],
-    bitrate: total,
-    preference: tier > 0 ? 'maintain-framerate' : 'maintain-resolution',
-  };
-  if (!sharing) return { total, video: camera };
-  const display = {
-    height: links >= 3 ? 720 : [1080, 900, 720][tier],
-    fps: links >= 4 ? [12, 9, 6][tier] : [14, 10, 6][tier],
-    bitrate: total,
-    preference: 'maintain-resolution',
-  };
-  if (!dual) return { total, video: display, display };
-  camera.bitrate = Math.floor(total * 0.25);
-  camera.height = camera.bitrate >= 260000 ? 360 : camera.bitrate >= 140000 ? 270 : 180;
-  camera.fps = saving ? 10 : links > 2 ? 12 : 16;
-  camera.preference = 'maintain-framerate';
-  display.bitrate -= camera.bitrate;
-  return { total, video: camera, display };
-}
-
-// Capture the largest picture any link needs. With five recipients and a
-// presentation, scaling the same full camera image five times wastes CPU.
-function coronaCapturePlan(links, saving, presenting) {
-  const { video } = coronaVideoPlan(links, saving ? 2 : 0, presenting, true, saving);
-  return {
-    width: { ideal: Math.round((video.height * 16) / 9) },
-    height: { ideal: video.height },
-    frameRate: { ideal: video.fps, max: presenting || saving ? video.fps + 2 : 30 },
-  };
+// Senders are independent. If the OS briefly holds a camera during a
+// device switch, the microphone and the presentation can still go live.
+async function coronaReplaceTracks(peer, updates) {
+  const results = await Promise.allSettled(
+    updates.map(async ({ kind, source }) => {
+      const sender = peer.sources[kind];
+      if (peer.closed || sender.track === source) return;
+      await sender.replaceTrack(source);
+      delete peer.profiles[kind];
+      delete peer.pressure[kind];
+    })
+  );
+  return results.every((result) => result.status === 'fulfilled');
 }
 
 // The self view only floats in a two-person call. Keep the two top corners
@@ -548,7 +497,7 @@ function coronaRoom(host, options) {
     }
     track.onended = null;
     track.stop();
-    await publish();
+    publish();
   }
   async function chooseOutput(id) {
     const changed = [];
@@ -766,7 +715,14 @@ function coronaRoom(host, options) {
             fields.push(tr('Round trip') + ' ' + Math.round(stats.rtt * 1000) + ' ' + tr('ms'));
           if (Number.isFinite(stats.jitter))
             fields.push(tr('Jitter') + ' ' + Math.round(stats.jitter * 1000) + ' ' + tr('ms'));
-          if (stats.fps) fields.push('↓ ' + Math.round(stats.fps) + ' ' + tr('fps'));
+          const feeds = Object.entries(stats.incoming || {});
+          for (const [kind, stream] of feeds) {
+            const source = kind === 'display' || (!peer.split && info?.screen) ? tr('Screen') : tr('Camera');
+            const resolution = stream.height ? stream.height + 'p · ' : '';
+            fields.push(source + ' ↓ ' + resolution + Math.round(stream.fps) + ' ' + tr('fps'));
+          }
+          if (!feeds.length && Number.isFinite(stats.fps))
+            fields.push('↓ ' + Math.round(stats.fps) + ' ' + tr('fps'));
           const loss = coronaLoss(stats);
           if (Number.isFinite(loss))
             fields.push(
@@ -1106,7 +1062,7 @@ function coronaRoom(host, options) {
       connected === peers.length - 1 &&
       !saver &&
       !!(camera || screen) &&
-      livePeers.some((p) => p.tier > 0);
+      livePeers.some((p) => p.tier > 0 || p.pressure.video?.limited || p.pressure.display?.limited);
     if (reduced) {
       status = tr('Video quality reduced');
       route.hidden = true;
@@ -1187,7 +1143,11 @@ function coronaRoom(host, options) {
     if (!active || destroyed || document.hidden) return;
     resumePlayback();
     for (const peer of connections.values()) {
-      if (peer.closed || coronaTransportConnected(peer.pc)) continue;
+      if (peer.closed) continue;
+      if (coronaTransportConnected(peer.pc)) {
+        sample(peer);
+        continue;
+      }
       if (peer.failed || ['failed', 'disconnected'].includes(peer.pc.iceConnectionState)) {
         peer.nextTry = 0;
         peer.retries = 0;
@@ -1423,7 +1383,14 @@ function coronaRoom(host, options) {
     indicator.innerHTML = glyph('hand');
     view.append(indicator);
     // Only the dedicated audio element may play sound.
-    view.querySelector('video').muted = true;
+    const video = view.querySelector('video');
+    video.muted = true;
+    if (display) {
+      const viewport = document.createElement('div');
+      viewport.className = 'rtc-display-frame';
+      video.before(viewport);
+      viewport.append(video);
+    }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));
     else if (!display) movablePreview(view, stage);
@@ -1477,6 +1444,7 @@ function coronaRoom(host, options) {
     clearTimeout(peer.timer);
     peer.health = null;
     clearTimeout(peer.hint);
+    clearTimeout(peer.bindRetry);
     peer.pc.onicecandidate =
       peer.pc.ontrack =
       peer.pc.onconnectionstatechange =
@@ -1519,6 +1487,7 @@ function coronaRoom(host, options) {
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
       sources: {},
       profiles: {},
+      pressure: {},
       ice: [],
       leader: session.peer < other.id,
       closed: false,
@@ -1721,6 +1690,7 @@ function coronaRoom(host, options) {
     ) {
       plan.display.height = 540;
     }
+    if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
     return plan;
   }
   async function tune(peer) {
@@ -1744,34 +1714,25 @@ function coronaRoom(host, options) {
       await tuneSender(peer, role, sender, plan[role]);
     }
   }
-  async function tuneSender(peer, role, sender, { height, fps, bitrate, preference }) {
+  async function tuneSender(peer, role, sender, plan) {
     const track = sender.track;
-    if (!sender.setParameters || !sender.getParameters) return;
-    const input = track.getSettings?.() || {};
-    const scale = Math.max(1, Math.min(input.height || height, input.width || height) / height);
-    const signature = [track.id, bitrate, fps, scale, preference].join('/');
-    if (peer.profiles[role] === signature) return;
-    try {
-      const current = sender.getParameters();
-      if (!current.encodings?.length) return;
-      for (const row of current.encodings) {
-        row.maxBitrate = bitrate;
-        row.maxFramerate = fps;
-        row.scaleResolutionDownBy = scale;
-      }
-      current.degradationPreference = preference;
-      await sender.setParameters(current);
-      peer.profiles[role] = signature;
-    } catch {
-      // Some WebViews expose the encodings but reject scaling or frame-rate changes.
-      try {
-        const params = sender.getParameters();
-        if (params.encodings?.length) {
-          for (const row of params.encodings) row.maxBitrate = bitrate;
-          await sender.setParameters(params);
-          peer.profiles[role] = signature;
-        }
-      } catch {}
+    const signature = [
+      track.id,
+      plan.bitrate,
+      plan.fps,
+      videoScale(track, plan.height),
+      plan.preference,
+    ].join('/');
+    const prior = peer.profiles[role];
+    if (prior?.signature === signature && (prior.complete || performance.now() < prior.retryAfter)) return;
+    const applied = await setVideoLimits(sender, plan);
+    if (sender.track === track && !peer.closed) {
+      peer.profiles[role] = {
+        signature,
+        complete: !!applied?.complete,
+        mode: applied?.mode,
+        retryAfter: performance.now() + 15000,
+      };
     }
   }
   function rebalance() {
@@ -1799,7 +1760,16 @@ function coronaRoom(host, options) {
     peer.readAt = now;
     peer.reading = peer.pc
       .getStats()
-      .then(coronaMetrics)
+      .then((report) => {
+        const roles = new Map();
+        for (const t of peer.pc.getTransceivers()) {
+          const kind = slot(peer, t);
+          if (kind !== 'video' && kind !== 'display') continue;
+          if (t.mid != null) roles.set(t.mid, kind);
+          if (t.receiver?.track?.id) roles.set(t.receiver.track.id, kind);
+        }
+        return coronaMetrics(report, roles);
+      })
       .then((stats) => {
         if (!peer.closed && active && peer.route !== stats.route) {
           peer.route = stats.route;
@@ -1826,8 +1796,12 @@ function coronaRoom(host, options) {
         !coronaTransportConnected(peer.pc)
       )
         return;
-      if (coronaQualityStep(peer, stats, limits(peer, true).total, limits(peer).total)) {
-        peer.profiles = {};
+      const pressureChanged = updateEncoderPressure(peer, stats);
+      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, limits(peer).total);
+      const partial = Object.values(peer.profiles).some(
+        (p) => !p.complete && performance.now() >= p.retryAfter
+      );
+      if (networkChanged || pressureChanged || partial) {
         updateState();
         queue(peer, () => tune(peer));
       }
@@ -1836,7 +1810,9 @@ function coronaRoom(host, options) {
       peer.sampling = false;
     }
   }
-  async function bind(peer) {
+  async function bind(peer, attempt = 0) {
+    clearTimeout(peer.bindRetry);
+    const updates = [];
     for (const transceiver of peer.pc.getTransceivers()) {
       const kind = slot(peer, transceiver);
       if (!kind) {
@@ -1844,14 +1820,30 @@ function coronaRoom(host, options) {
         continue;
       }
       if (transceiver.direction !== 'sendrecv') transceiver.direction = 'sendrecv';
+      if (kind === 'display' && transceiver !== peer.screenSlot) {
+        preferPresentationCodecs(transceiver);
+        peer.screenSlot = transceiver;
+      }
       peer.sources[kind] = transceiver.sender;
       const source =
         kind === 'audio' ? audio : kind === 'display' ? screen : peer.split ? camera : screen || camera;
-      if (transceiver.sender.track !== source) {
-        await transceiver.sender.replaceTrack(source);
-        delete peer.profiles[kind];
-      }
+      if (transceiver.sender.track !== source) updates.push({ kind, source });
     }
+    if (!updates.length || (await coronaReplaceTracks(peer, updates)) || !active || peer.closed) return;
+    if (attempt >= 2) {
+      tell(tr('Unable to connect one participant. Try rejoining.'));
+      return;
+    }
+    // A retry reads the current tracks on the same connection queue. It
+    // must not reattach a screen after the user stopped sharing.
+    peer.bindRetry = setTimeout(
+      () =>
+        queue(peer, async () => {
+          await bind(peer, attempt + 1);
+          await tune(peer);
+        }),
+      250 * 2 ** attempt
+    );
   }
   async function offer(peer, restart) {
     const pc = peer.pc;
@@ -1976,6 +1968,7 @@ function coronaRoom(host, options) {
         updateICEServers(result);
         if (failures) tell('');
         failures = 0;
+        reportMedia.recover();
         if (result.version !== version) syncRoster(result);
         for (const sig of result.signals || []) {
           if (!active) return;
@@ -2031,7 +2024,7 @@ function coronaRoom(host, options) {
       if (track === screen) screen = null;
       if (track === audio) audio = null;
       if (track === camera) camera = null;
-      if (active) publish().catch(() => tell(tr('Check the input device.')));
+      if (active) publish();
     };
     return track;
   }
@@ -2183,6 +2176,9 @@ function coronaRoom(host, options) {
         return;
       }
       active = true;
+      reportMedia = coronaMediaWriter(session, request, hidden.signal, () =>
+        tell(tr('Unable to update call status.'))
+      );
       button('hand').hidden = button('invite').hidden = !session.ringEnabled;
       $('.rtc-relay').textContent = hasRelay() ? tr('TURN relay configured') : tr('No TURN relay configured');
       trigger.disabled = false;
@@ -2200,7 +2196,9 @@ function coronaRoom(host, options) {
       levelTimer = setInterval(levels, 80);
       let tickNumber = 0;
       qualityTimer = setInterval(() => {
-        if (!active || document.hidden) return;
+        // The presenter often switches away to show another app. Keep
+        // protecting voice for as long as the platform runs our timers.
+        if (!active || (document.hidden && !screen)) return;
         tickNumber++;
         for (const peer of connections.values()) {
           if (camera || screen || tickNumber <= 4 || tickNumber % 2 === 0) sample(peer);
@@ -2227,21 +2225,18 @@ function coronaRoom(host, options) {
       if (!destroyed && !active) showRing();
     }
   }
-  let lastMedia = Promise.resolve();
-  async function publish() {
+  let reportMedia;
+  function publish() {
     if (!active) return;
-    const tasks = [...connections.values()].map((peer) => queue(peer, () => bind(peer)));
+    // Paint the local state before work on any of the peer queues.
     setButtons();
     updateState();
     if (!panel.hidden) refreshDevices();
     const me = peers.find((info) => info.id === session.peer);
     if (me) tile(me);
-    await Promise.all(tasks);
+    for (const peer of connections.values()) queue(peer, () => bind(peer));
     rebalance();
-    // Serialize roster writes so a slow picker or an ended event cannot
-    // restore an older screen flag after the user has stopped presenting.
-    lastMedia = lastMedia.catch(() => {}).then(() => (active ? send('media', media()) : undefined));
-    await lastMedia;
+    reportMedia(media());
   }
   function leave(reason = '', beacon = false) {
     if (destroyed) return;
@@ -2336,9 +2331,7 @@ function coronaRoom(host, options) {
         releaseParked();
         audio = await capture('audio');
       }
-      publish().catch(() => {
-        if (active) tell(tr('Check the input device.'));
-      });
+      publish();
       return;
     }
     if (id === 'camera') {
@@ -2386,7 +2379,7 @@ function coronaRoom(host, options) {
         const height = coronaVideoPlan(connections.size, saver ? 2 : 0, true, !!camera, saver).display.height;
         const stream = await navigator.mediaDevices.getDisplayMedia({
           video: {
-            frameRate: { ideal: 12, max: 15 },
+            frameRate: { ideal: saver ? 12 : 24, max: saver ? 15 : 30 },
             width: { ideal: Math.round((height * 16) / 9) },
             height: { ideal: height },
           },
@@ -2399,7 +2392,7 @@ function coronaRoom(host, options) {
           } catch {}
       }
     }
-    await publish();
+    publish();
   }
   const meeting = meetingControls(host, {
     events,
@@ -2500,13 +2493,13 @@ function coronaRoom(host, options) {
         return;
       }
       heldMic = audio = track;
-      publish().catch(() => tell(tr('Check the input device.')));
+      publish();
       return () => {
         if (heldMic === track) heldMic = null;
         track.stop();
         if (audio === track) {
           audio = null;
-          if (active) publish().catch(() => tell(tr('Check the input device.')));
+          if (active) publish();
         }
       };
     },
@@ -2529,7 +2522,7 @@ function coronaRoom(host, options) {
       await action(btn.dataset.rtc);
     } catch (e) {
       tell(errorText(e, btn.dataset.rtc));
-      if (active) await publish().catch(() => {});
+      if (active) publish();
     } finally {
       clearTimeout(pending);
       delete btn.dataset.waiting;

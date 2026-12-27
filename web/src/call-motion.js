@@ -239,6 +239,7 @@ function voiceSilk(host) {
 function callLayoutMotion(stage) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
+  let destroyed = false;
   let first,
     pending = 0,
     mode = 'grid',
@@ -262,7 +263,7 @@ function callLayoutMotion(stage) {
       const image = screen ? media.getBoundingClientRect() : rect;
       const usable =
         screen && view.classList.contains('rtc-reading-screen')
-          ? image.height - 2 * view.querySelector('.rtc-zoom').offsetHeight
+          ? image.height - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)
           : image.height;
       const width =
         screen && media.videoHeight
@@ -272,18 +273,54 @@ function callLayoutMotion(stage) {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
         w: width,
-        h: usable,
+        h: Math.max(1, usable),
+        avatar: screen
+          ? 1
+          : view.querySelector('.rtc-portrait span')?.getBoundingClientRect().width ||
+            Math.min(rect.width, rect.height) * 0.34,
       });
     }
     return result;
   }
   function move(el, frames, duration) {
-    if (!el.animate) return;
+    if (!el?.animate) return;
     const animation = el.animate(frames, { duration, easing: 'cubic-bezier(.17,.79,.24,1)' });
     animations.set(el, animation);
     animation.onfinish = () => {
       if (animations.get(el) === animation) animations.delete(el);
     };
+  }
+  // A retained face travels with its tile. Inverse scaling the contents
+  // keeps circles round, the camera cropped and names at a constant size.
+  // All reads are complete before the animations start.
+  function seat(view, old, next) {
+    const sx = old.w / next.w,
+      sy = old.h / next.h;
+    const dx = old.x - next.x,
+      dy = old.y - next.y;
+    const frames = [],
+      portrait = [],
+      video = [],
+      caption = [];
+    // Sample the inverse curve once on reflow, never per live video frame.
+    for (let i = 0; i <= 12; i++) {
+      const left = 1 - i / 12;
+      const x = 1 + (sx - 1) * left,
+        y = 1 + (sy - 1) * left;
+      const size = 1 + (old.avatar / next.avatar - 1) * left;
+      const cover = Math.max(x, y);
+      frames.push({
+        transform: 'translate(' + dx * left + 'px,' + dy * left + 'px) scale(' + x + ',' + y + ')',
+      });
+      portrait.push({ scale: size / x + ' ' + size / y });
+      video.push({ scale: cover / x + ' ' + cover / y });
+      caption.push({ scale: 1 / x + ' ' + 1 / y, transformOrigin: 'left bottom' });
+    }
+    const duration = 224;
+    move(view, frames, duration);
+    if (view.classList.contains('rtc-visible')) move(view.querySelector('video'), video, duration);
+    else for (const child of view.querySelectorAll('.rtc-portrait > *')) move(child, portrait, duration);
+    move(view.querySelector('.rtc-label'), caption, duration);
   }
   function finish() {
     pending = 0;
@@ -293,13 +330,25 @@ function callLayoutMotion(stage) {
     first = null;
     mode = 'grid';
     target = null;
-    if (!from?.size || !stage.isConnected || document.hidden || reduced.matches) return;
+    if (destroyed || !from?.size || !stage.isConnected || document.hidden || reduced.matches) return;
     const last = boxes();
     for (const [view, to] of last) {
       const start = from.get(view);
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
       if (!layer) continue;
       if (!start) {
+        if (kind === 'grid') {
+          move(
+            view,
+            [
+              { opacity: 0, scale: 0.94 },
+              { opacity: 0, scale: 0.94, offset: 0.46 },
+              { opacity: 1, scale: 1 },
+            ],
+            220
+          );
+          continue;
+        }
         move(
           layer,
           [{ opacity: kind === 'switch' ? 0.5 : 0.2 }, { opacity: 1 }],
@@ -315,6 +364,10 @@ function callLayoutMotion(stage) {
       if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
       if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
       const isScreen = view.classList.contains('rtc-casting');
+      if (kind === 'grid' && !isScreen) {
+        seat(view, start, to);
+        continue;
+      }
       const entering = kind === 'enter' && isScreen;
       // The window and controls always stay in their own grid cell. Only
       // the media moves, and its clip prevents crossing adjacent labels.
@@ -333,7 +386,7 @@ function callLayoutMotion(stage) {
     }
   }
   function before(kind = 'grid', view = null) {
-    if (document.hidden || reduced.matches || !stage.isConnected) return;
+    if (destroyed || document.hidden || reduced.matches || !stage.isConnected) return;
     if (first) {
       if (kind !== 'grid') {
         mode = kind;
@@ -349,11 +402,16 @@ function callLayoutMotion(stage) {
     pending = requestAnimationFrame(finish);
   }
   reduced.addEventListener('change', stop);
+  document.addEventListener('visibilitychange', stop);
+  window.addEventListener('resize', stop);
   return {
     before,
     stop,
     destroy() {
+      destroyed = true;
       stop();
+      document.removeEventListener('visibilitychange', stop);
+      window.removeEventListener('resize', stop);
       reduced.removeEventListener('change', stop);
     },
   };

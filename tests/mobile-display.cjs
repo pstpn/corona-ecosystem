@@ -91,6 +91,7 @@ async function exercise(engine, origin) {
                 peer: 'one',
                 key: 'test',
                 version: 1,
+                mediaRevision: 0,
                 ringEnabled: true,
                 peers: [{ id: 'one', user: 1, name: 'River', splitVideo: true }],
               };
@@ -117,6 +118,11 @@ async function exercise(engine, origin) {
               break;
             case 'media':
               stats.media.push(body);
+              if (stats.holdMedia && body.screen) {
+                stats.holdMedia = false;
+                stats.pendingMedia = id;
+                return;
+              }
               break;
           }
           queueMicrotask(() => window.complete(id, { data }));
@@ -252,8 +258,15 @@ async function exercise(engine, origin) {
     );
     assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
     assert(await page.locator('[data-rtc=cancel-share]').isVisible());
+    await page.evaluate(() => {
+      window.displayTest.holdMedia = true;
+    });
     assert(await send(first));
-    await page.waitForFunction(() => window.displayTest.media.at(-1)?.screen);
+    await page.waitForFunction(() => window.displayTest.pendingMedia);
+    // The local capture button must be immediately reusable even if the
+    // server has still not acknowledged the change.
+    await page.waitForSelector('[data-rtc=display]:enabled', { timeout: 1250 });
+    assert(await page.evaluate(() => window.displayTest.media.at(-1)?.screen));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
     await checkInterruptedFrame(page, 'screen');
     assert(await page.evaluate((token) => window.screenFrame(token, ''), first));
@@ -265,6 +278,15 @@ async function exercise(engine, origin) {
     await display.click();
     await page.waitForFunction(
       () => window.displayTest.stops === 3 && !window.displayTest.media.at(-1)?.screen
+    );
+    const ordered = await page.evaluate(() => {
+      const stats = window.displayTest;
+      window.complete(stats.pendingMedia, { data: true });
+      return stats.media.map((v) => v.mediaRevision);
+    });
+    assert(
+      ordered.length >= 2 && ordered.at(-1) > ordered.at(-2),
+      'a delayed start must not restore a stopped stream'
     );
     assert.equal(await send(first), false);
     const second = await start();

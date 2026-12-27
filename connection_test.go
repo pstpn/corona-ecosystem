@@ -87,3 +87,59 @@ func TestDeclineUpdatesBothCallerDevices(t *testing.T) {
 		}
 	}
 }
+
+func TestMediaRevisionIsScopedToOneSeat(t *testing.T) {
+	_, h := fixture(t)
+	owner := setup(t, h)
+	const path = "/spaces/1/rooms/1/call"
+	run := func(data obj) obj { return api(t, h, "POST", path, owner, data, 200) }
+	join := func(name string) obj { return run(obj{"action": "join", "device": name}) }
+	a, b := join("cam"), join("other")
+	if a["mediaRevision"] != float64(0) {
+		t.Fatal("missing initial revision")
+	}
+	update := func(p obj, rev int, active bool) {
+		body := obj{"action": "media", "peer": p["peer"], "key": p["key"], "screen": active, "camera": active, "mic": active}
+		if rev > 0 {
+			body["mediaRevision"] = rev
+		}
+		run(body)
+	}
+	// The stop reaches the server first. Its payload is identical to the
+	// original state, but it must still advance this participant's revision.
+	update(a, 2, false)
+	now := join("cam")
+	for _, rev := range []int{1, 2, 0} {
+		update(a, rev, true)
+	}
+	current := join("cam")
+	if current["version"] != now["version"] || current["mediaRevision"] != float64(2) {
+		t.Fatal("stale capture resurrected")
+	}
+	update(b, 0, true)
+	update(b, 0, false)
+	update(b, 1, true)
+	latest := join("other")
+	if latest["mediaRevision"] != float64(1) {
+		t.Fatal("independent peer lost its update")
+	}
+	for _, item := range latest["peers"].([]any) {
+		v := item.(map[string]any)
+		if _, ok := v["mediaRevision"]; ok {
+			t.Fatal("private revision in roster")
+		}
+		for _, k := range []string{"mic", "screen", "camera"} {
+			if v[k] != (v["id"] == b["peer"]) {
+				t.Fatalf("unexpected %s after reordering", k)
+			}
+		}
+	}
+	update(a, 3, true)
+	if join("cam")["mediaRevision"] != float64(3) {
+		t.Fatal("new capture rejected")
+	}
+	run(obj{"action": "leave", "peer": a["peer"], "key": a["key"]})
+	if join("cam")["mediaRevision"] != float64(0) {
+		t.Fatal("new seat inherited a revision")
+	}
+}

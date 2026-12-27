@@ -1,0 +1,279 @@
+'use strict';
+
+// Screen updates contain a different kind of motion from a face. Reorder
+// only the dedicated screen slot, keeping every advertised codec and repair
+// mechanism available to the other browser. Never rewrite an SDP string.
+function coronaPresentationCodecs(codecs) {
+  const rank = (c) => {
+    const name = c.mimeType.toLowerCase();
+    if (name === 'video/h264') return /packetization-mode=1(?:;|$)/i.test(c.sdpFmtpLine || '') ? 0 : 1;
+    if (name === 'video/vp9' && !/profile-id=[1-9]/i.test(c.sdpFmtpLine || '')) return 2;
+    return 3;
+  };
+  return codecs.slice().sort((a, b) => rank(a) - rank(b));
+}
+
+function preferPresentationCodecs(transceiver) {
+  if (typeof transceiver.setCodecPreferences !== 'function') return;
+  try {
+    const codecs = window.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
+    if (!codecs?.length) return;
+    const preferred = coronaPresentationCodecs(codecs);
+    if (preferred.some((codec, i) => codec !== codecs[i])) transceiver.setCodecPreferences(preferred);
+  } catch {
+    // Some mobile WebViews advertise the API without accepting a change.
+    // The browser's normal offer/answer still works.
+  }
+}
+
+// getParameters returns a new transaction. Reusing the previous transaction
+// on a retry is invalid, even when only a single field was rejected.
+async function setVideoLimits(sender, plan) {
+  const track = sender.track;
+  if (!track || !sender.setParameters || !sender.getParameters) return null;
+  const { height, fps, bitrate, preference } = plan;
+  const scale = videoScale(track, height);
+  for (const mode of ['full', 'encoding', 'bitrate']) {
+    if (sender.track !== track || track.readyState === 'ended') return null;
+    try {
+      const current = sender.getParameters();
+      if (!current.encodings?.length) return null;
+      for (const row of current.encodings) {
+        row.maxBitrate = bitrate;
+        if (mode !== 'bitrate') {
+          row.maxFramerate = fps;
+          row.scaleResolutionDownBy = scale;
+        }
+      }
+      if (mode === 'full') current.degradationPreference = preference;
+      await sender.setParameters(current);
+      if (sender.track !== track) return null;
+      const actual = sender.getParameters();
+      const complete =
+        actual.encodings?.length &&
+        actual.encodings.every(
+          (e) =>
+            e.maxBitrate === bitrate &&
+            e.maxFramerate === fps &&
+            Math.abs(e.scaleResolutionDownBy - scale) < 0.001
+        );
+      return { track, widthScale: scale, complete: !!complete, mode };
+    } catch (error) {
+      if (error.name === 'InvalidStateError') return null;
+    }
+  }
+  return null;
+}
+
+function videoScale(track, height) {
+  const input = track.getSettings?.() || {};
+  const short = Math.min(input.height || height, input.width || height);
+  return Math.max(1, short / height);
+}
+
+// Compare the same encoder over adjacent samples only. A silent or static
+// track can have no new frames. That alone says nothing about encoder cost.
+function encoderPressure(previous, sample) {
+  const state = { sample, hot: 0, cool: 0, limited: false };
+  if (!sample || !previous?.sample || sample.source !== previous.sample.source) return state;
+  const before = previous.sample;
+  const elapsed = sample.time - before.time;
+  const frames = sample.frames - before.frames;
+  const busy = (sample.work - before.work) * 1000;
+  if (!(elapsed > 0 && elapsed <= 5000 && frames >= 0 && busy >= 0)) return state;
+  state.limited = previous.limited;
+  if (!frames) return state;
+  if (sample.cpu || busy > elapsed * 0.85) {
+    state.hot = previous.hot + 1;
+    if (state.hot >= 2) state.limited = true;
+  } else if (busy < elapsed * 0.58) {
+    state.cool = previous.cool + 1;
+    if (state.cool >= 5) state.limited = false;
+  }
+  return state;
+}
+
+function updateEncoderPressure(peer, metrics) {
+  let changed = false;
+  for (const role of ['video', 'display']) {
+    const prior = peer.pressure[role];
+    const current = encoderPressure(prior, metrics.outgoing[role]);
+    peer.pressure[role] = current;
+    if (!!prior?.limited !== current.limited) changed = true;
+  }
+  return changed;
+}
+
+function adaptToEncoders(plan, pressure, sharing) {
+  if (plan.video !== plan.display && (pressure.video?.limited || (sharing && pressure.display?.limited))) {
+    // A thumbnail can give up pixels before a slide gives up its text.
+    plan.video.height = Math.min(plan.video.height, sharing ? 180 : 360);
+    plan.video.fps = Math.min(plan.video.fps, sharing ? 10 : 16);
+  }
+  if (
+    (pressure.display?.limited || (plan.display === plan.video && pressure.video?.limited)) &&
+    plan.display
+  ) {
+    plan.display.fps = Math.min(plan.display.fps, 16);
+  }
+}
+
+function coronaLoss(stats) {
+  const measurements = [stats.loss, stats.audioLoss].filter(Number.isFinite);
+  return measurements.length ? Math.max(...measurements) : undefined;
+}
+
+// Require sustained pressure before reducing the camera budget.
+function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
+  const { rtt, available, limited, cpu } = metrics;
+  const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
+  const known = Number.isFinite(available) && available >= 0;
+  const stalled = known && available < currentBudget * 0.56;
+  const congested = known && available < currentBudget * 0.82 && limited;
+  const poor = loss > 0.075 || rtt > 0.5 || stalled || congested || cpu;
+  const observed =
+    Number.isFinite(metrics.loss) ||
+    Number.isFinite(metrics.audioLoss) ||
+    Number.isFinite(rtt) ||
+    known ||
+    cpu;
+  if (!observed) return false;
+  // A capped sender may never probe up to the full budget. Use headroom
+  // above the current layer and require three clean samples before stepping up.
+  const goal = Math.min(budget * 0.9, currentBudget * (state.tier === 2 ? 1.6 : 1.16));
+  const recovered = !poor && (loss ?? 0) < 0.025 && (rtt ?? 0) < 0.32 && (!known || available >= goal);
+  state.bad = poor ? (state.bad || 0) + 1 : 0;
+  state.good = recovered ? (state.good || 0) + 1 : 0;
+  const current = state.tier || 0;
+  let next = current;
+  if (loss > 0.18 || rtt > 1.1 || (known && available < budget * 0.32)) next = 2;
+  else if (state.bad >= 2) next = Math.min(2, current + 1);
+  else if (state.good >= 3) next = Math.max(0, current - 1);
+  if (next === current) return false;
+  state.tier = next;
+  state.bad = state.good = 0;
+  return true;
+}
+function coronaMetrics(report, roles = new Map()) {
+  const stats = {
+    limited: false,
+    cpu: false,
+    frames: 0,
+    incoming: {},
+    outgoing: {},
+    route: '',
+    sent: coronaAudioSample(report, 'send'),
+    received: coronaAudioSample(report, 'receive'),
+  };
+  for (const r of report.values()) {
+    if (r.type === 'media-source' && r.kind === 'audio' && Number.isFinite(r.audioLevel))
+      stats.inputLevel = r.audioLevel;
+    if (r.type === 'inbound-rtp' && Number.isFinite(r.jitter))
+      stats.jitter = Math.max(stats.jitter || 0, r.jitter);
+    if (
+      r.type === 'inbound-rtp' &&
+      (r.kind || r.mediaType) === 'video' &&
+      Number.isFinite(r.framesPerSecond)
+    ) {
+      const role = roles.get(r.mid) || roles.get(r.trackIdentifier);
+      if (role) stats.incoming[role] = { fps: r.framesPerSecond, height: r.frameHeight };
+      else stats.fps = Math.max(stats.fps || 0, r.framesPerSecond);
+    }
+    if (r.type === 'transport' && r.selectedCandidatePairId) {
+      const pair = report.get(r.selectedCandidatePairId);
+      if (!pair) continue;
+      const types = [pair.localCandidateId, pair.remoteCandidateId].map(
+        (id) => report.get(id)?.candidateType
+      );
+      // Browsers may redact either candidate. Never promise a direct route
+      // unless both ends of the selected pair are known.
+      if (types.includes('relay')) stats.route = 'TURN';
+      else if (types.every((type) => ['host', 'srflx', 'prflx'].includes(type)) && !stats.route)
+        stats.route = 'direct';
+      if (Number.isFinite(pair.currentRoundTripTime))
+        stats.rtt = Math.max(stats.rtt || 0, pair.currentRoundTripTime);
+      if (Number.isFinite(pair.availableOutgoingBitrate))
+        stats.available = Math.min(stats.available ?? Infinity, pair.availableOutgoingBitrate);
+    }
+    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'audio') {
+      if (Number.isFinite(r.fractionLost)) stats.audioLoss = Math.max(stats.audioLoss || 0, r.fractionLost);
+      if (Number.isFinite(r.roundTripTime)) stats.rtt = Math.max(stats.rtt || 0, r.roundTripTime);
+    }
+    if (r.type === 'remote-inbound-rtp' && (r.kind || r.mediaType) === 'video') {
+      if (Number.isFinite(r.fractionLost)) stats.loss = Math.max(stats.loss || 0, r.fractionLost);
+      if (Number.isFinite(r.roundTripTime)) stats.rtt = Math.max(stats.rtt || 0, r.roundTripTime);
+    }
+    if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video' && r.bytesSent > 0) {
+      if (r.qualityLimitationReason === 'bandwidth') stats.limited = true;
+      const role = roles.get(r.mid);
+      const cpu = r.qualityLimitationReason === 'cpu';
+      if (
+        role &&
+        Number.isFinite(r.totalEncodeTime) &&
+        Number.isFinite(r.framesEncoded) &&
+        Number.isFinite(r.timestamp)
+      ) {
+        stats.outgoing[role] = {
+          source: r.ssrc ?? r.id,
+          frames: r.framesEncoded,
+          work: r.totalEncodeTime,
+          time: r.timestamp,
+          cpu,
+        };
+      } else if (cpu) stats.cpu = true;
+      stats.frames += r.framesEncoded || 0;
+      if (r.frameHeight) stats.height = Math.max(stats.height || 0, r.frameHeight);
+    }
+  }
+  return stats;
+}
+
+function coronaVideoCap(links, saving, sharing, saver) {
+  if (sharing) return saving ? 530000 : 1500000;
+  if (saving) return saver ? 300000 : 235000;
+  if (links > 2) return 540000;
+  return links === 2 ? 900000 : 1350000;
+}
+
+// Keep the total outbound video budget bounded as participants join.
+// A text-heavy display keeps its resolution while the camera becomes a thumbnail.
+function coronaVideoPlan(links, tier, sharing, dual, saver) {
+  const saving = tier === 2;
+  const standard = links > 2 ? 360 : links === 2 ? 540 : 720;
+  const cap = coronaVideoCap(links, saving, sharing, saver);
+  const perPeerBudget = (saving ? 950000 : 2300000) / Math.max(1, links);
+  const total = Math.floor(Math.min(perPeerBudget, cap) * (tier === 1 ? 0.66 : 1));
+  const camera = {
+    height: [standard, Math.min(standard, 450), 270][tier],
+    fps: [links > 2 ? 18 : 24, links > 2 ? 15 : 19, 14][tier],
+    bitrate: total,
+    preference: tier > 0 ? 'maintain-framerate' : 'maintain-resolution',
+  };
+  if (!sharing) return { total, video: camera };
+  const display = {
+    height: links >= 3 ? 720 : [1080, 900, 720][tier],
+    // Leave room for capture jitter. A per-sender ceiling equal to the
+    // requested capture cadence can discard frames arriving just early.
+    fps: [30, 18, 10][tier],
+    bitrate: total,
+    preference: 'maintain-resolution',
+  };
+  if (!dual) return { total, video: display, display };
+  camera.bitrate = Math.floor(total * 0.25);
+  camera.height = camera.bitrate >= 260000 ? 360 : camera.bitrate >= 140000 ? 270 : 180;
+  camera.fps = saving ? 10 : links > 2 ? 12 : 16;
+  camera.preference = 'maintain-framerate';
+  display.bitrate -= camera.bitrate;
+  return { total, video: camera, display };
+}
+
+// Capture the largest picture any link needs. With five recipients and a
+// presentation, scaling the same full camera image five times wastes CPU.
+function coronaCapturePlan(links, saving, presenting) {
+  const { video } = coronaVideoPlan(links, saving ? 2 : 0, presenting, true, saving);
+  return {
+    width: { ideal: Math.round((video.height * 16) / 9) },
+    height: { ideal: video.height },
+    frameRate: { ideal: video.fps, max: presenting || saving ? video.fps + 2 : 30 },
+  };
+}

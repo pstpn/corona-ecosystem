@@ -787,5 +787,6 @@ const translations = {
   'Rotate view': 'Повернуть изображение',
   You: 'Вы',
   'Expand screen': 'Развернуть экран',
+  'Unable to update call status.': 'Не удалось обновить состояние звонка.',
 };
 const tr = (key) => (lang === 'ru' && Object.hasOwn(translations, key) ? translations[key] : key);

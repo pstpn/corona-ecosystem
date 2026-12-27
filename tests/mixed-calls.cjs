@@ -52,7 +52,7 @@ async function test(origin, old, legacyServer) {
         // room in that slot, in the same order used by the native bundles.
         if (legacyServer && filename === '/src/rtc.js') {
           const scripts = [];
-          for (const file of ['meeting', 'call-motion', 'presentation']) {
+          for (const file of ['meeting', 'call-motion', 'presentation', 'call-video']) {
             const src = await p.request.get(old.current + '/src/' + file + '.js');
             assert(src.ok());
             scripts.push(await src.text());

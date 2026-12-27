@@ -17,8 +17,7 @@ function presentationViewer(stage, glyph, select) {
     angle = 0,
     x = 0,
     y = 0,
-    geometry,
-    animation;
+    geometry;
   const fingers = new Map();
   let gesture,
     lastTap,
@@ -50,31 +49,26 @@ function presentationViewer(stage, glyph, select) {
   locator.setAttribute('aria-hidden', 'true');
   locator.append(document.createElement('i'));
   toolbar.append(locator);
-  let progressFrame = 0;
-  let reading = 1;
-  function showScale(value) {
-    reading = value;
-    const label = Number(value.toFixed(2)).toLocaleString(lang) + '×';
-    if (reset.textContent === label) return;
-    reset.textContent = label;
-    reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + label);
-  }
-  function showPosition(width, height, w, h) {
-    locator.hidden = scale <= 1;
+  // Paint position, readout and crop guide from a single clock. Using an
+  // independent CSS animation for the image put the number one frame ahead.
+  const magnification = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
+  let progressFrame = 0,
+    visible = null;
+  function paint(value) {
+    visible = value;
+    const { w, h, tx, ty, rotation, actual, z } = value;
+    video.style.transform =
+      'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+    const label = magnification.format(z) + '×';
+    if (reset.textContent !== label) reset.textContent = label;
+    locator.hidden = label === '1×';
     if (locator.hidden) return;
-    const thumb = locator.firstChild;
-    const rx = Math.min(1, width / w),
-      ry = Math.min(1, height / h);
-    thumb.style.transform =
-      'translate(' +
-      100 * ((1 - rx) / 2 - x / w) +
-      '%,' +
-      100 * ((1 - ry) / 2 - y / h) +
-      '%) scale(' +
-      rx +
-      ',' +
-      ry +
-      ')';
+    const rx = Math.min(1, geometry.width / w),
+      ry = Math.min(1, geometry.height / h);
+    const fx = Math.max(0, Math.min(1 - rx, (1 - rx) / 2 - tx / w));
+    const fy = Math.max(0, Math.min(1 - ry, (1 - ry) / 2 - ty / h));
+    locator.firstChild.style.transform =
+      'translate(' + 100 * fx + '%,' + 100 * fy + '%) scale(' + rx + ',' + ry + ')';
   }
   const clamp = (n, limit) => Math.max(-limit, Math.min(limit, n));
   function measure() {
@@ -106,40 +100,41 @@ function presentationViewer(stage, glyph, select) {
     const { width, height, imageW, imageH, correction } = geometry;
     x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
     y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
-    const transform =
-      'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg) scale(' + scale * correction + ')';
-    const old = video.style.transform;
-    // During a gesture only the video layer changes.
-    if (old !== transform) {
-      const from = animation ? getComputedStyle(video).transform : old;
-      animation?.cancel();
-      animation = null;
-      video.style.transform = transform;
-      if (animated && from && from !== 'none' && !motion.matches && video.animate) {
-        const current = video.animate([{ transform: from }, { transform }], {
-          duration: rotating ? 265 : 185,
-          easing: rotating ? 'cubic-bezier(.35,.03,.24,1)' : 'cubic-bezier(.18,.79,.24,1)',
-        });
-        animation = current;
-        const start = reading;
-        cancelAnimationFrame(progressFrame);
-        const update = () => {
-          if (animation !== current) return;
-          const progress = current.effect.getComputedTiming().progress ?? 0;
-          showScale(start + (scale - start) * progress);
-          progressFrame = requestAnimationFrame(update);
-        };
-        if (start !== scale) progressFrame = requestAnimationFrame(update);
-        current.onfinish = () => {
-          if (animation === current) {
-            animation = null;
-            showScale(scale);
-          }
-        };
-      }
-    }
-    if (!animation) showScale(scale);
-    showPosition(width, height, imageW * scale, imageH * scale);
+    const target = {
+      w: imageW * scale,
+      h: imageH * scale,
+      tx: x,
+      ty: y,
+      rotation: angle,
+      actual: scale * correction,
+      z: scale,
+    };
+    cancelAnimationFrame(progressFrame);
+    const from = visible;
+    const done = () => {
+      paint(target);
+      tile.removeAttribute('data-zooming');
+      reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + reset.textContent);
+      progressFrame = 0;
+    };
+    if (animated && from && !motion.matches && !document.hidden) {
+      const start = performance.now(),
+        duration = rotating ? 275 : 200;
+      tile.dataset.zooming = '';
+      const frame = (at) => {
+        const progress = Math.max(0, (at - start) / duration);
+        if (progress >= 1 || motion.matches) {
+          done();
+          return;
+        }
+        const t = rotating ? progress * progress * (3 - 2 * progress) : 1 - (1 - progress) ** 3;
+        const visual = {};
+        for (const key of Object.keys(target)) visual[key] = from[key] + (target[key] - from[key]) * t;
+        paint(visual);
+        progressFrame = requestAnimationFrame(frame);
+      };
+      progressFrame = requestAnimationFrame(frame);
+    } else done();
     smaller.disabled = scale <= 1;
     larger.disabled = scale >= 5;
     tile.classList.toggle('rtc-magnified', scale > 1);
@@ -242,7 +237,11 @@ function presentationViewer(stage, glyph, select) {
     event.stopPropagation();
   }
   function resize() {
+    if (!active) return;
     stopGesture();
+    cancelAnimationFrame(progressFrame);
+    progressFrame = 0;
+    tile.removeAttribute('data-zooming');
     measure();
     render();
   }
@@ -251,8 +250,9 @@ function presentationViewer(stage, glyph, select) {
     active?.abort();
     observer?.disconnect();
     cancelAnimationFrame(progressFrame);
-    animation?.cancel();
-    animation = null;
+    progressFrame = 0;
+    visible = null;
+    tile?.removeAttribute('data-zooming');
     stopGesture();
     if (video) video.style.removeProperty('transform');
     tile?.classList.remove('rtc-magnified', 'rtc-reading-screen');
@@ -341,6 +341,8 @@ function presentationViewer(stage, glyph, select) {
     );
     tile.addEventListener('keydown', keys, events);
     video.addEventListener('resize', resize, events);
+    motion.addEventListener('change', resize, events);
+    document.addEventListener('visibilitychange', resize, events);
     observer?.observe(tile);
     resize();
   }

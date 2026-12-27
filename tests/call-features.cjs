@@ -110,6 +110,19 @@ async function run() {
   await b.waitForFunction(
     () => Number(document.querySelector('.rtc-meter').getAttribute('aria-valuenow')) > 0
   );
+  // Inside a device row the live level must not inherit the slider's
+  // dimensions or an extra thumb from the adjacent preference switches.
+  assert(
+    await b.locator('.rtc-meter').evaluate((meter) => {
+      const fill = meter.firstElementChild;
+      const knob = getComputedStyle(fill, '::before').content;
+      return (
+        fill.offsetWidth === meter.clientWidth &&
+        fill.offsetHeight === meter.clientHeight &&
+        ['none', 'normal'].includes(knob)
+      );
+    })
+  );
   await b.waitForSelector('.rtc-path:visible');
   assert.equal(await b.locator('.rtc-path').textContent(), 'Напрямую');
   await photo(b, 'mic-phone');

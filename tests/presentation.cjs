@@ -50,10 +50,10 @@ async function inspect(engine) {
         surface.dataset.peer = String(i);
         surface.dataset.title = name;
         surface.innerHTML =
-          '<video autoplay playsinline muted></video><div class="rtc-label"><b>' +
+          '<div class="rtc-display-frame"><video autoplay playsinline muted></video></div><div class="rtc-label"><b>' +
           name +
           '</b></div><button class="rtc-focus"><svg width="18" height="18"></svg></button>';
-        const vid = surface.firstElementChild;
+        const vid = surface.querySelector('video');
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
         canvas.height = 720;
@@ -77,7 +77,7 @@ async function inspect(engine) {
         viewer.close();
         timers.forEach(clearInterval);
         observer.disconnect();
-        for (const el of document.querySelectorAll('video')) el.srcObject.getTracks()[0].stop();
+        for (const el of screens.querySelectorAll('video')) el.srcObject.getTracks()[0].stop();
       };
     });
     const first = page.locator('.rtc-focus').first();
@@ -90,14 +90,7 @@ async function inspect(engine) {
         const m = new DOMMatrix(getComputedStyle(v).transform);
         return { mag: Math.hypot(m.a, m.b), quarter: Math.abs(m.b) > 0.2, x: m.e, y: m.f };
       });
-    const idle = () =>
-      page.waitForFunction(
-        () =>
-          !document
-            .querySelector('.rtc-featured video')
-            ?.getAnimations()
-            .some((a) => a.playState === 'running')
-      );
+    const idle = () => page.waitForFunction(() => !document.querySelector('.rtc-featured[data-zooming]'));
     for (const [width, height] of [
       [320, 640],
       [393, 852],
@@ -128,8 +121,29 @@ async function inspect(engine) {
       assert.equal(zoom.length, 4);
       assert(zoom.every((b) => b.width >= 44 && b.height >= 44 && b.x >= 0 && b.right <= width + 1));
       assert.equal((await read()).mag, 1);
-      await page.click('.rtc-zoom-plus');
-      await idle();
+      const progress = await page.evaluate(async () => {
+        const view = document.querySelector('.rtc-featured video');
+        const plus = document.querySelector('.rtc-zoom-plus');
+        const label = document.querySelector('.rtc-zoom-reset');
+        const map = document.querySelector('.rtc-viewport-map');
+        const samples = [];
+        plus.click();
+        do {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const matrix = new DOMMatrix(getComputedStyle(view).transform);
+          const display = Number(label.textContent.replace('×', '').replace(',', '.'));
+          samples.push({
+            display,
+            actual: matrix.a,
+            visible: !map.hidden,
+            x: plus.getBoundingClientRect().x,
+          });
+        } while (document.querySelector('.rtc-featured[data-zooming]'));
+        return samples;
+      });
+      assert(progress.every((s) => Math.abs(s.actual - s.display) < 0.0051));
+      assert(progress.every((s) => s.visible === s.display > 1));
+      assert(progress.every((s) => Math.abs(s.x - zoom[2].x) < 0.5));
       assert(Math.abs((await read()).mag - 1.5) < 0.01);
       await page.click('.rtc-zoom-reset');
       await idle();
@@ -194,6 +208,68 @@ async function inspect(engine) {
     assert.equal(fit.mag, 1);
     assert.equal(fit.x, 0);
     assert.equal(fit.y, 0);
+    await page.locator('.rtc-featured .rtc-focus').click();
+    assert.equal(await page.locator('.rtc-faces .rtc-tile[inert]').count(), 0);
+    // Inspect the same reflow in a paused timeline. No test depends on
+    // running at 60 Hz. A real track must survive grid and focus changes.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addScriptTag({ path: path.resolve('web/src/call-motion.js') });
+    const reflow = await page.evaluate(async () => {
+      const stage = document.querySelector('.rtc-stage');
+      const faces = stage.querySelector('.rtc-faces');
+      const screen = stage.querySelector('.rtc-casting video');
+      const original = screen.srcObject;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const first = faces.firstElementChild;
+      for (const seat of faces.children) {
+        seat.innerHTML =
+          '<div class="rtc-portrait"><span>C</span></div><video muted></video><div class="rtc-label"><b>Person</b></div>';
+        seat.querySelector('video').muted = true;
+      }
+      await frame();
+      const movement = window.callLayoutMotion(stage);
+      const old = first.getBoundingClientRect();
+      movement.before();
+      stage.dataset.shares = '0';
+      await frame();
+      const animations = stage
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect.getTiming().duration > 0);
+      const positions = [];
+      for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+        for (const a of animations) {
+          a.pause();
+          a.currentTime = fraction * a.effect.getTiming().duration;
+        }
+        const rect = first.getBoundingClientRect();
+        const avatar = first.querySelector('span').getBoundingClientRect();
+        positions.push({ top: rect.top, shape: avatar.width / avatar.height });
+      }
+      movement.stop();
+      const end = first.getBoundingClientRect();
+      movement.before();
+      stage.dataset.shares = '2';
+      await frame();
+      movement.before();
+      stage.dataset.total = '3';
+      movement.destroy();
+      movement.before();
+      stage.dataset.total = '6';
+      await frame();
+      return {
+        start: old.top,
+        end: end.top,
+        positions,
+        same: original === screen.srcObject && original.active,
+        count: first.getAnimations({ subtree: true }).length,
+      };
+    });
+    assert.equal(reflow.same, true);
+    assert.equal(reflow.count, 0);
+    assert(Math.abs(reflow.positions[0].top - reflow.start) < 1, JSON.stringify(reflow));
+    assert(Math.abs(reflow.positions.at(-1).top - reflow.end) < 1);
+    assert(reflow.positions[1].top > reflow.end && reflow.positions[1].top < reflow.start);
+    for (const pos of reflow.positions) assert(Math.abs(1 - pos.shape) < 0.025, JSON.stringify(reflow));
     await page.evaluate(() => window.cleanViewer());
     assert.deepEqual(errors, []);
     console.log(
