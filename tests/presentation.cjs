@@ -654,6 +654,12 @@ async function inspect(engine) {
       select(second, null);
       await frame();
       mid();
+      const neighbourHidden = Number(getComputedStyle(first).opacity) === 0;
+      const neighbourMotion = first
+        .getAnimations()
+        .find((a) => a.effect.getKeyframes().some((k) => k.opacity !== undefined));
+      if (neighbourMotion) neighbourMotion.currentTime = neighbourMotion.effect.getTiming().duration * 0.9;
+      const neighbourReady = Number(getComputedStyle(first).opacity) > 0.75;
       const exiting = stage.querySelector('.rtc-exiting-controls');
       const chromeFade =
         !!exiting &&
@@ -715,6 +721,8 @@ async function inspect(engine) {
         markError,
         travelled,
         reversalError,
+        neighbourHidden,
+        neighbourReady,
         chromeFade,
         stopped,
         reset,
@@ -747,6 +755,10 @@ async function inspect(engine) {
     );
     assert(transition.edgeError < 1.5 && transition.markError < 2, JSON.stringify(transition));
     assert(transition.reversalError < 2, JSON.stringify(transition));
+    assert(
+      transition.neighbourHidden && transition.neighbourReady,
+      'show the other document after the title fits'
+    );
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)

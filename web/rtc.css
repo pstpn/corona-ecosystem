@@ -2307,6 +2307,11 @@
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
     padding: 5px;
   }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+  }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     bottom: 2px;
     left: 4px;

@@ -2307,6 +2307,11 @@
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
     padding: 5px;
   }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+  }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     bottom: 2px;
     left: 4px;
@@ -4501,16 +4506,24 @@ function callLayoutMotion(stage) {
       // centred on the same point. No camera pixels survive the change.
       const startSize = before?.avatar;
       const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
-      const ease = 'cubic-bezier(.32,.23,.31,1)';
+      const ease = 'cubic-bezier(.29,.31,.33,1)';
+      const portrait = tile.querySelector('.rtc-portrait');
+      const light = Math.max(0.61, scale);
       move(
-        tile.querySelector('.rtc-portrait'),
+        portrait,
         [
-          { translate: dx + 'px ' + dy + 'px', scale },
+          { translate: dx + 'px ' + dy + 'px', scale: light },
           { translate: '0px 0px', scale: 1 },
         ],
         222,
         ease
       );
+      // Start the ambient light wider than a thumbnail, while the
+      // speaker's own initial stays exactly the size of the old one.
+      if (portrait && light > scale) {
+        for (const child of portrait.children)
+          move(child, [{ scale: scale / light }, { scale: 1 }], 222, ease);
+      }
       return;
     }
     // Start new seats in a free seam of the previous layout. A participant
@@ -4598,6 +4611,11 @@ function callLayoutMotion(stage) {
     if (!moving) return;
     const duration = 256;
     move(view, frames, duration);
+    if (opening) {
+      // The new seat can take its space immediately. Let bright paper
+      // come in a little later, as the first lines become legible.
+      move(view.querySelector('.rtc-display-frame'), [{ opacity: 0.14 }, { opacity: 1 }], 112, 'ease-in-out');
+    }
     if (camera) move(view.querySelector('video'), video, duration);
     if (keepPortrait)
       for (const child of view.querySelectorAll('.rtc-portrait > *')) move(child, portrait, duration);
@@ -4674,7 +4692,7 @@ function callLayoutMotion(stage) {
     const start = picture.reverse?.page === selected ? picture.reverse.start : 0;
     const remaining = 1 - start;
     const duration = Math.max(80, 224 * remaining);
-    const glide = 'cubic-bezier(.27,.58,.23,1)';
+    const glide = 'cubic-bezier(.31,.35,.32,1)';
     // Keep the title indicator attached to the same horizontal movement.
     // The pointer and keyboard control the new page from the first frame.
     move(
@@ -4793,7 +4811,11 @@ function callLayoutMotion(stage) {
       if (!layer) continue;
       if (!start) {
         if (kind === 'switch') move(layer, [{ opacity: 0.26 }, { opacity: 1 }], 165, 'ease-out');
-        else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
+        else if (kind === 'exit' && to.seat.screen) {
+          // Avoid flashing a thin strip of the neighbouring slide under
+          // the header as the foreground presentation turns back.
+          move(view, [{ opacity: 0 }, { opacity: 0, offset: 0.42 }, { opacity: 1 }], 216, 'linear');
+        } else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
       if (view !== selected) continue;
