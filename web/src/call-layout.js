@@ -114,6 +114,7 @@ function coronaGridPath(items) {
 function callLayoutMotion(stage) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
+  let overview;
   let destroyed = false,
     collapsed = false;
   let first,
@@ -121,6 +122,7 @@ function callLayoutMotion(stage) {
     mode = 'grid',
     target = null;
   function stop() {
+    overview = null;
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
     first = null;
@@ -195,24 +197,27 @@ function callLayoutMotion(stage) {
       if (from) retained.push({ view, from, to });
       else arriving.push({ view, to });
     }
-    // When the group returns to a duet, the stage is already full size.
-    // Let the remaining person settle in place instead of growing a tiny
-    // thumbnail over a blank call.
+    // The full-size background appears immediately. Its live portrait
+    // starts near the old seat, linking the two layouts without keeping
+    // either a stopped broadcast or a departed person's avatar visible.
     if (next.size === 1) {
       const tile = next.keys().next().value;
       const before = previous.get(tile)?.seat;
       const after = next.get(tile).seat;
-      const dy = Math.max(-48, Math.min(48, (before ? before.y - after.y : 12) * 0.28));
-      const layer = tile.querySelector(tile.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
-      move(
-        layer,
-        [
-          { opacity: 0.63, scale: 0.98, translate: '0px ' + dy + 'px' },
-          { opacity: 1, scale: 1, translate: '0px 0px' },
-        ],
-        220,
-        'cubic-bezier(.24,.36,.25,1)'
-      );
+      const visible = tile.classList.contains('rtc-visible');
+      const scale = visible ? 0.96 : Math.max(0.5, Math.min(0.91, (before?.avatar || 70) / after.avatar));
+      const dx = before ? Math.max(-after.w * 0.35, Math.min(after.w * 0.35, before.x - after.x)) : 0;
+      const dy = before ? Math.max(-after.h * 0.35, Math.min(after.h * 0.35, before.y - after.y)) : 0;
+      const shift = visible ? 0.06 : 0.85;
+      const start = { translate: dx * shift + 'px ' + dy * shift + 'px', opacity: 0.8, scale };
+      for (const node of tile.querySelectorAll(visible ? 'video' : '.rtc-portrait > *')) {
+        move(
+          node,
+          [start, { translate: '0px 0px', opacity: 1, scale: 1 }],
+          284,
+          'cubic-bezier(.27,.58,.25,1)'
+        );
+      }
       return;
     }
     // Start new seats in a free seam of the previous layout. A participant
@@ -365,42 +370,29 @@ function callLayoutMotion(stage) {
       return;
     const last = boxes();
     if (kind === 'grid') return grid(from, last);
-    if (kind === 'enter') backdrop(from, selected);
-    const ended = kind === 'exit' && !selected?.isConnected;
-    const fallback = ended && from.get(selected)?.seat;
-    const survivor = fallback && [...last.keys()].find((tile) => tile.matches('.rtc-casting.rtc-visible'));
+    if (kind === 'enter') {
+      overview = new WeakMap(from);
+      backdrop(from, selected);
+    }
+    if (kind === 'exit') {
+      const anchors = overview;
+      overview = null;
+      if (!selected?.isConnected) {
+        // A stopped stream is gone. Restore the remaining surfaces from
+        // their own former positions, using only geometry and live video.
+        const remaining = new Map();
+        for (const [tile] of last) if (anchors?.has(tile)) remaining.set(tile, anchors.get(tile));
+        if (remaining.size) grid(remaining, last);
+        move(stage, [{ opacity: 0.57 }, { opacity: 1 }], 197, 'ease-out');
+        return;
+      }
+    }
     for (const [view, to] of last) {
       const start = from.get(view);
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
       if (!layer) continue;
       if (!start) {
-        // Once a broadcast stops its last frame must disappear immediately.
-        // Settle the remaining surface without retaining any pixels from it.
-        if (view === survivor) {
-          // Reuse only the vacant rectangle, never the former presenter's image.
-          focusScreen(
-            view,
-            layer,
-            { seat: fallback, x: fallback.x, y: fallback.y, w: to.w * 0.92, angle: 0 },
-            to
-          );
-          move(
-            view.querySelector('.rtc-display-frame'),
-            [{ opacity: 0.44 }, { opacity: 1 }],
-            215,
-            'ease-out'
-          );
-        } else if (ended) {
-          move(
-            view,
-            [
-              { opacity: 0.2, scale: 0.965 },
-              { opacity: 1, scale: 1 },
-            ],
-            217,
-            'cubic-bezier(.25,.32,.28,1)'
-          );
-        } else if (kind === 'switch') move(layer, [{ opacity: 0.58 }, { opacity: 1 }], 155);
+        if (kind === 'switch') move(layer, [{ opacity: 0.58 }, { opacity: 1 }], 155);
         else move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }

@@ -39,7 +39,7 @@ async function inspect(engine) {
         }
         viewer.open(shown);
       }
-      window.selectForTest=select;
+      window.selectForTest = select;
       const observer = new ResizeObserver(() =>
         stage.classList.toggle('rtc-stack', stage.clientHeight > stage.clientWidth * 1.12)
       );
@@ -291,83 +291,103 @@ async function inspect(engine) {
     assert(reflow.positions[1].top > reflow.end && reflow.positions[1].top < reflow.start);
     for (const pos of reflow.positions) assert(Math.abs(1 - pos.shape) < 0.025, JSON.stringify(reflow));
     const transition = await page.evaluate(async () => {
-      const stage=document.querySelector('.rtc-stage');
-      const screens=[...stage.querySelectorAll('.rtc-screens .rtc-tile')];
-      const first=screens[0], second=screens[1];
-      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-      const motion=window.callLayoutMotion(stage);
-      const select=(previous,next)=>{
-        motion.before(previous&&next?'switch':next?'enter':'exit',next||previous);
+      const stage = document.querySelector('.rtc-stage');
+      const screens = [...stage.querySelectorAll('.rtc-screens .rtc-tile')];
+      const first = screens[0],
+        second = screens[1];
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const motion = window.callLayoutMotion(stage);
+      const select = (previous, next) => {
+        motion.before(previous && next ? 'switch' : next ? 'enter' : 'exit', next || previous);
         window.selectForTest(next);
       };
-      const mid=()=>{
-        for(const a of stage.getAnimations({subtree:true})){
+      const mid = () => {
+        for (const a of stage.getAnimations({ subtree: true })) {
           a.pause();
-          a.currentTime=.35*a.effect.getTiming().duration;
+          a.currentTime = 0.35 * a.effect.getTiming().duration;
         }
       };
-      const track=second.querySelector('video').srcObject;
-      const before=second.getBoundingClientRect();
-      select(null,first);
+      const track = second.querySelector('video').srcObject;
+      const before = second.getBoundingClientRect();
+      select(null, first);
       await frame();
       mid();
-      const shaded=second.getBoundingClientRect();
-      const initial=Number(getComputedStyle(second).opacity);
-      const inert=second.inert;
+      const shaded = second.getBoundingClientRect();
+      const initial = Number(getComputedStyle(second).opacity);
+      const inert = second.inert;
       // Reverse before the expand animation finishes and switch presenters
       // twice before the browser can paint the next frame.
-      select(first,null);
+      select(first, null);
       await frame();
       mid();
-      select(null,second);
-      select(second,first);
-      select(first,second);
+      select(null, second);
+      select(second, first);
+      select(first, second);
       await frame();
-      const onlySecond=second.classList.contains('rtc-featured')&&first.inert&&!second.inert;
+      const onlySecond = second.classList.contains('rtc-featured') && first.inert && !second.inert;
       motion.stop();
       second.querySelector('.rtc-zoom-plus').click();
       second.querySelector('.rtc-zoom-rotate').click();
       await frame();
-      select(second,null);
+      select(second, null);
       await frame();
       mid();
-      const height=second.getBoundingClientRect().height;
+      const height = second.getBoundingClientRect().height;
       motion.stop();
-      const reset=second.querySelector('video').style.transform===''&&!second.hasAttribute('data-zooming');
+      const reset =
+        second.querySelector('video').style.transform === '' && !second.hasAttribute('data-zooming');
       // Stop an expanded share while its zoom is unfinished. The source
       // is disposed before the remaining video or its controls are drawn.
-      select(null,first);
+      select(null, first);
       await frame();
       motion.stop();
       first.querySelector('.rtc-zoom-plus').click();
       motion.before();
-      const removed=first.querySelector('video');
-      const old=removed.srcObject;
-      old.getTracks().forEach(t=>t.stop());
-      removed.srcObject=null;
+      const removed = first.querySelector('video');
+      const old = removed.srcObject;
+      old.getTracks().forEach((t) => t.stop());
+      removed.srcObject = null;
       first.remove();
-      stage.dataset.shares='1';
-      select(first,null);
+      stage.dataset.shares = '1';
+      select(first, null);
       await frame();
-      const remaining=stage.querySelectorAll('video[src],.rtc-casting video').length;
-      const media=second.querySelector('video');
-      const noImageCopies=!stage.querySelector('img,canvas');
-      const independent=media.srcObject===track&&track.active&&removed.srcObject===null&&!old.active;
+      const remaining = stage.querySelectorAll('video[src],.rtc-casting video').length;
+      const media = second.querySelector('video');
+      const noImageCopies = !stage.querySelector('img,canvas');
+      const independent =
+        media.srcObject === track && track.active && removed.srcObject === null && !old.active;
       motion.destroy();
       await frame();
-      return {initial,inert,onlySecond,reset,independent,remaining,noImageCopies,
-        geometry:[before.x-shaded.x,before.y-shaded.y,before.width-shaded.width,before.height-shaded.height],
-        height, animations:stage.getAnimations({subtree:true}).length,
-        stale:stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming]').length};
+      return {
+        initial,
+        inert,
+        onlySecond,
+        reset,
+        independent,
+        remaining,
+        noImageCopies,
+        geometry: [
+          before.x - shaded.x,
+          before.y - shaded.y,
+          before.width - shaded.width,
+          before.height - shaded.height,
+        ],
+        height,
+        animations: stage.getAnimations({ subtree: true }).length,
+        stale: stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming]').length,
+      };
     });
-    assert(transition.initial>0&&transition.initial<1,JSON.stringify(transition));
-    assert(transition.inert&&transition.onlySecond);
-    assert(transition.geometry.every(value=>Math.abs(value)<1.5),JSON.stringify(transition));
-    assert(transition.height>1&&transition.reset);
-    assert(transition.independent&&transition.noImageCopies);
-    assert.equal(transition.remaining,1);
-    assert.equal(transition.animations,0);
-    assert.equal(transition.stale,0);
+    assert(transition.initial > 0 && transition.initial < 1, JSON.stringify(transition));
+    assert(transition.inert && transition.onlySecond);
+    assert(
+      transition.geometry.every((value) => Math.abs(value) < 1.5),
+      JSON.stringify(transition)
+    );
+    assert(transition.height > 1 && transition.reset);
+    assert(transition.independent && transition.noImageCopies);
+    assert.equal(transition.remaining, 1);
+    assert.equal(transition.animations, 0);
+    assert.equal(transition.stale, 0);
     await page.evaluate(() => window.cleanViewer());
     assert.deepEqual(errors, []);
     console.log(

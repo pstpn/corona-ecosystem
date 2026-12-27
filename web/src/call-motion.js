@@ -309,57 +309,90 @@ function callSheetMotion(host, shade, events) {
   function enter(next) {
     const previous = active;
     if (next === previous) return;
-    const start = gesture?.offset || 0;
+    const phone = host.clientWidth <= 620 && host.clientHeight > 485;
+    const returning = next && leaving === next;
+    const moving = returning ? next : next ? null : previous;
+    const mayReverse = moving && phone && slides.has(moving);
+    // A close or a new open can arrive in the middle of settling.
+    // Read the current offset before cancelling the previous effect.
+    let start = gesture?.offset || 0;
+    const opacity = shade.hidden ? 0 : Number(getComputedStyle(shade).opacity);
+    if (mayReverse) {
+      moving.dataset.dismissing = '';
+      start = Math.max(0, moving.getBoundingClientRect().bottom - host.getBoundingClientRect().bottom);
+    }
     clearGesture();
     heightAnimation?.cancel();
     heightAnimation = null;
+    cancelAnimationFrame(finalize);
     complete();
     active = next;
     if (next) {
-      const phone = host.clientWidth <= 620 && host.clientHeight > 485;
       host.classList.toggle('rtc-sheet-phone', phone);
       shade.hidden = false;
-      play(shade, [{ opacity: 0 }, { opacity: 1 }], 145);
-      play(next, [{ transform: 'translateY(' + (phone ? 22 : -9) + 'px)' }, { transform: 'none' }], 210);
+      const offset = returning ? start : next.offsetHeight + 6;
+      const frames = phone
+        ? [{ transform: 'translateY(' + offset + 'px)' }, { transform: 'translateY(0)' }]
+        : [
+            { transform: 'translateY(-8px)', opacity: 0.4 },
+            { transform: 'translateY(0)', opacity: 1 },
+          ];
+      play(shade, [{ opacity }, { opacity: 1 }], 175, 'ease-out');
+      play(next, frames, phone ? 257 : 163, 'cubic-bezier(.18,.67,.23,1)');
     } else if (previous) {
       previous.dataset.dismissing = '';
       previous.inert = true;
       leaving = previous;
-      const phone = host.classList.contains('rtc-sheet-phone');
       const height = previous.offsetHeight;
-      const end = phone ? height + 6 : -12;
-      const duration = phone && start ? Math.max(70, 170 * (1 - start / Math.max(1, height))) : 145;
+      const duration = phone ? Math.max(82, 196 * (1 - start / Math.max(1, height))) : 150;
       const frames = phone
-        ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + end + 'px)' }]
+        ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + (height + 6) + 'px)' }]
         : [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-9px)' }];
-      play(
-        shade,
-        [{ opacity: Math.max(0, 1 - start / Math.max(1, height)) }, { opacity: 0 }],
-        duration,
-        'ease-in'
-      );
-      play(previous, frames, duration, 'cubic-bezier(.32,.02,.4,1)', complete);
+      play(shade, [{ opacity }, { opacity: 0 }], duration, 'ease-in');
+      play(previous, frames, duration, 'cubic-bezier(.34,.08,.51,.96)', complete);
     }
   }
   // One measured change per page switch, never a layout read per frame.
   // Limit interpolation to the isolated panel so remote video stays put.
   function beginChange(panel) {
-    if (reduced.matches || panel !== active || panel.hidden || gesture || slides.has(panel)) return;
+    if (reduced.matches || panel !== active || panel.hidden || gesture || document.hidden) return;
     const oldHeight = panel.getBoundingClientRect().height;
+    const page = () => panel.querySelector('[data-section]:not([hidden])');
+    const previousPage = page();
     heightAnimation?.cancel();
     heightAnimation = null;
     cancelAnimationFrame(finalize);
     finalize = requestAnimationFrame(() => {
       if (panel.hidden || panel !== active || !panel.animate || reduced.matches || gesture) return;
       const nextHeight = panel.getBoundingClientRect().height;
-      if (Math.abs(oldHeight - nextHeight) < 1) return;
-      const a = panel.animate([{ height: oldHeight + 'px' }, { height: nextHeight + 'px' }], {
-        duration: 186,
-        easing: glide,
+      const nextPage = page();
+      const duration = 224,
+        ease = 'cubic-bezier(.27,.47,.23,1)';
+      const delta = oldHeight - nextHeight;
+      if (nextPage && nextPage !== previousPage) {
+        // Pin the first row to its destination as the header settles.
+        // On tall pages reveal the content only after the new space opens.
+        const pinned = host.classList.contains('rtc-sheet-phone') ? Math.max(0, Math.min(110, delta)) : 0;
+        play(
+          nextPage,
+          [
+            { opacity: 0.42, translate: '0px ' + pinned + 'px' },
+            { opacity: 1, translate: '0px 0px' },
+          ],
+          duration,
+          ease
+        );
+        const title = panel.querySelector('header b');
+        if (title) play(title, [{ opacity: 0.48 }, { opacity: 1 }], duration, ease);
+      }
+      if (Math.abs(delta) < 1) return;
+      const animation = panel.animate([{ height: oldHeight + 'px' }, { height: nextHeight + 'px' }], {
+        duration,
+        easing: ease,
       });
-      heightAnimation = a;
-      a.onfinish = () => {
-        if (heightAnimation === a) heightAnimation = null;
+      heightAnimation = animation;
+      animation.onfinish = () => {
+        if (heightAnimation === animation) heightAnimation = null;
       };
     });
   }

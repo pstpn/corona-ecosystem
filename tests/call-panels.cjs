@@ -101,6 +101,37 @@ async function inspect(engine) {
     await simulate(175);
     await expectClosed();
     await open();
+    const step = async (name) =>
+      sheet.evaluate(async (panel, key) => {
+        panel.querySelector('[data-pane="' + key + '"]').click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const animations = panel.getAnimations({ subtree: true });
+        const header = panel.querySelector('header');
+        const section = panel.querySelector('[data-section]:not([hidden])');
+        const positions = [];
+        for (const fraction of [0, 0.15, 0.38, 0.72, 1]) {
+          for (const a of animations) {
+            a.pause();
+            a.currentTime = fraction * a.effect.getTiming().duration;
+          }
+          const rect = section.getBoundingClientRect();
+          positions.push({ gap: rect.top - header.getBoundingClientRect().bottom, top: rect.top });
+        }
+        for (const a of animations) a.finish();
+        return positions;
+      }, name);
+    const shorter = await step('more');
+    await idle();
+    const taller = await step('audio');
+    await idle();
+    assert(
+      [...shorter, ...taller].every((p) => p.gap >= -1),
+      'rows must not pass through the title'
+    );
+    assert(
+      Math.max(...shorter.map((p) => p.top)) - Math.min(...shorter.map((p) => p.top)) < 2,
+      'new rows use their final y'
+    );
     await p.tap('[data-pane=more]');
     await p.tap('[data-pane=network]');
     await sheet.locator('.rtc-network-more').waitFor();
