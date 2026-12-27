@@ -25,6 +25,25 @@ For an emulator test, start a temporary server on the development machine, then 
 ./corona -demo -listen 127.0.0.1:7480
 ```
 
+### Two-screen test
+
+1. Start the [mobile call fixture](../bench/call-delivery.md#receive-two-screens-on-a-phone) instead of the standalone demo server. Pick an expendable emulator from `adb devices`.
+2. Set `SERIAL` to that emulator and forward both the app and relay ports.
+
+```sh
+SERIAL=emulator-5554
+adb -s "$SERIAL" reverse tcp:7480 tcp:7480
+adb -s "$SERIAL" reverse tcp:7482 tcp:7482
+```
+
+3. Open **Local test server → Open demo → Calls → Listen only**. Expand one presentation, zoom in, choose the second presenter and return to the grid. Rotate the device and check both moving documents.
+4. Minimize the call, go Home, reopen Corona, return to the call and leave. Check the device count in the fixture terminal. Remove the temporary forwarding rules.
+
+```sh
+adb -s "$SERIAL" reverse --remove tcp:7480
+adb -s "$SERIAL" reverse --remove tcp:7482
+```
+
 ## Optional call notifications
 
 The default build uses in-app ringing. For Firebase Cloud Messaging, register `org.pstpn.corona` in your project and create the ignored file `app/src/push/res/values/firebase.xml` with the Android client settings. Keep the server’s service account out of the app.

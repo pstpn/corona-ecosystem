@@ -69,6 +69,8 @@ async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
   assert(Number.isInteger(seconds) && seconds >= 3 && seconds <= 600);
+  if (process.env.ALL_CAMERAS === '1')
+    return require('./shared-video.cjs')(pages.slice(0, participants), seconds);
   const counters = () =>
     viewer.evaluate(async () => {
       const streams = [];
@@ -515,23 +517,56 @@ async function waitForMedia(page, count, video) {
     await shot(a, 'presenters');
     await shot(b, 'presenters-phone');
     await shot(c, 'presenters-viewer');
+    await c.evaluate(() => {
+      window.initialScreens = [...document.querySelectorAll('.rtc-screens video')].map((video) => ({
+        video,
+        stream: video.srcObject,
+      }));
+    });
     await click(a, 'camera');
     await c.waitForFunction(
       () =>
         document.querySelectorAll('.rtc-faces .rtc-visible').length === 1 &&
         document.querySelectorAll('.rtc-screens .rtc-visible').length === 2
     );
+    await c.waitForFunction(() =>
+      [...document.querySelectorAll('.rtc-faces .rtc-tile:not(.rtc-visible) video')].every(
+        (v) => !v.srcObject
+      )
+    );
     await click(a, 'camera');
-    await c.waitForFunction(() => document.querySelectorAll('.rtc-faces .rtc-visible').length === 2);
+    await c.waitForFunction(() => {
+      const resumed = [...document.querySelectorAll('.rtc-faces .rtc-visible video')];
+      return resumed.length === 2 && resumed.every((v) => v.videoWidth > 0 && !v.paused);
+    });
     await a.evaluate(() => {
       const track = window.testCapture.getVideoTracks()[0];
       track.stop();
       track.dispatchEvent(new Event('ended'));
     });
     await c.waitForSelector('.rtc-stage[data-shares="1"]');
+    assert(
+      await c.evaluate(() => {
+        const screen = document.querySelector('.rtc-screens video');
+        return window.initialScreens.every(({ video, stream }) =>
+          video === screen
+            ? video.srcObject === stream && !video.paused
+            : !video.isConnected && video.srcObject === null
+        );
+      }),
+      'Only the remaining presentation stays attached'
+    );
     assert.equal(await c.locator('.rtc-faces .rtc-visible').count(), 2);
     await click(b, 'display');
     await c.waitForSelector('.rtc-stage[data-shares="0"]');
+    assert(
+      await c.evaluate(() => {
+        const stopped = window.initialScreens.every(({ video }) => !video.isConnected && !video.srcObject);
+        delete window.initialScreens;
+        return stopped;
+      }),
+      'No stopped presentation is retained during the transition'
+    );
     console.log(
       'Two simultaneous screen shares, two cameras, four decoded videos and independent stop passed'
     );

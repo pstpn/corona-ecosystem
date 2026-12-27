@@ -2,9 +2,12 @@ package org.pstpn.corona
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.SystemClock
+import android.util.Rational
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,6 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -267,6 +271,38 @@ private class Signals(val hub: Hub, val route: CallTarget) {
     private var lastPoll = 0L
     private val audio = CallAudio(hub.getApplication()) { finish() }
 
+    // The WebView reports fractions of its own viewport. Android expects
+    // the video's bounds in window pixels, including any system insets.
+    private fun pictureParams(params: Obj): PictureInPictureParams {
+        val options = PictureInPictureParams.Builder()
+        val width = params.optInt("width")
+        val height = params.optInt("height")
+        if (width > 0 && height > 0) {
+            val aspect =
+                when {
+                    width * 100L > height * 239L -> Rational(239, 100)
+                    height * 100L > width * 239L -> Rational(100, 239)
+                    else -> Rational(width, height)
+                }
+            options.setAspectRatio(aspect)
+        }
+        val screen = Rect()
+        val source = params.optJSONArray("source")
+        if (view?.getGlobalVisibleRect(screen) == true && source?.length() == 4) {
+            fun coordinate(index: Int, length: Int): Int =
+                (source.optDouble(index, 0.0).coerceIn(0.0, 1.0) * length).roundToInt()
+            val image =
+                Rect(
+                    screen.left + coordinate(0, screen.width()),
+                    screen.top + coordinate(1, screen.height()),
+                    screen.left + coordinate(2, screen.width()),
+                    screen.top + coordinate(3, screen.height()),
+                )
+            if (!image.isEmpty) options.setSourceRectHint(image)
+        }
+        return options.build()
+    }
+
     fun resume() {
         if (ended.get() || leave == null) return
         audio.resume()
@@ -408,9 +444,8 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                         if (action == "picture") {
                             check(
                                 leave != null &&
-                                    activity?.enterPictureInPictureMode(
-                                        android.app.PictureInPictureParams.Builder().build()
-                                    ) == true
+                                    !hub.minimized &&
+                                    activity?.enterPictureInPictureMode(pictureParams(params)) == true
                             )
                             json("ok" to true)
                         } else if (action == "copyLink") {

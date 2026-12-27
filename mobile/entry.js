@@ -69,7 +69,7 @@ function ready(name, mode = '', invite = '', canShare = false, origin = '', came
     title: () => roomTitle,
     origin: () => serverOrigin,
     copy: (link) => bridge({ action: 'copyLink', link }),
-    androidPip: window.CoronaAndroid ? () => bridge({ action: 'picture' }) : null,
+    androidPip: window.CoronaAndroid ? (picture) => bridge({ action: 'picture', ...picture }) : null,
     audioDevices: (selected, gain, output) => bridge({ action: 'audioDevices', selected, gain, output }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });

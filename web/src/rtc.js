@@ -1303,8 +1303,9 @@ function coronaRoom(host, options) {
     pip.onclick = async () => {
       try {
         if (options.androidPip) {
+          const picture = coronaPictureGeometry(view, video);
           showTile(view);
-          await options.androidPip();
+          await options.androidPip(picture);
           return;
         }
         if (
@@ -1329,19 +1330,9 @@ function coronaRoom(host, options) {
     if (active) movement.before();
     const hadFocus = view.contains(document.activeElement);
     const video = view.querySelector('video');
-    const peer = connections.get(view.dataset.peer);
-    const fading =
-      active &&
-      !activeSheet &&
-      peer &&
-      !peer.closed &&
-      view.parentElement === screens &&
-      coronaTransportConnected(peer.pc) &&
-      movement.dismissScreen(view, video);
-    if (!fading) {
-      exitPicture(view);
-      video.srcObject = null;
-    }
+    // Never hold the last frame of a stopped share for an exit animation.
+    exitPicture(view);
+    video.srcObject = null;
     silk.remove(view);
     view.remove();
     tiles.delete(key);
@@ -1452,7 +1443,10 @@ function coronaRoom(host, options) {
   }
   function connectTile(view, local, input, enabled) {
     const video = view.querySelector('video');
-    const source = local ? video.srcObject?.getVideoTracks()[0] : video.srcObject;
+    // Keep the receiver for renegotiation. A hidden camera should not
+    // keep the player and decoder busy while its owner has it switched off.
+    input = enabled ? (input ?? null) : null;
+    const source = local ? (video.srcObject?.getVideoTracks()[0] ?? null) : video.srcObject;
     if (input !== source) {
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);

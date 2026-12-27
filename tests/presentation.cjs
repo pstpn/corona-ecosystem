@@ -23,7 +23,7 @@ async function inspect(engine) {
       '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;height:100dvh}</style><main class="rtc"><div class="rtc-stage" data-total="6" data-shares="2"><div class="rtc-screens"></div><div class="rtc-faces"></div></div></main>'
     );
     await page.addStyleTag({ path: path.resolve('web/rtc.css') });
-    for (const name of ['locale', 'presentation'])
+    for (const name of ['locale', 'call-layout', 'presentation'])
       await page.addScriptTag({ path: path.resolve('web/src/' + name + '.js') });
     await page.evaluate(() => {
       const stage = document.querySelector('.rtc-stage');
@@ -163,6 +163,26 @@ async function inspect(engine) {
       await idle();
       const rotated = await read();
       assert(rotated.quarter);
+      const picture = await video.evaluate((el) => {
+        const tile = el.closest('.rtc-tile'),
+          host = el.closest('.rtc');
+        const result = window.coronaPictureGeometry(tile, el);
+        host.classList.add('rtc-system-pip');
+        const style = getComputedStyle(el);
+        const reserve = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        const bar = getComputedStyle(tile, '::before').display;
+        const controls = tile.querySelector('.rtc-zoom').getClientRects().length;
+        host.classList.remove('rtc-system-pip');
+        return { ...result, reserve, bar, controls };
+      });
+      assert.equal(picture.width, 720);
+      assert.equal(picture.height, 1280);
+      assert.equal(picture.reserve, 0);
+      assert.equal(picture.bar, 'none');
+      assert.equal(picture.controls, 0);
+      assert(picture.source.every((value) => value >= 0 && value <= 1));
+      const [x0, y0, x1, y1] = picture.source;
+      assert(x0 < x1 && y0 < y1);
       if (height > width * 1.5) assert(rotated.mag > 1.4);
       await page.locator('.rtc-presenters button').nth(1).click();
       assert.equal(await page.locator('.rtc-featured').getAttribute('data-peer'), '1');
@@ -224,7 +244,6 @@ async function inspect(engine) {
     // Inspect the same reflow in a paused timeline. No test depends on
     // running at 60 Hz. A real track must survive grid and focus changes.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.addScriptTag({ path: path.resolve('web/src/call-layout.js') });
     const reflow = await page.evaluate(async () => {
       const stage = document.querySelector('.rtc-stage');
       const faces = stage.querySelector('.rtc-faces');
@@ -354,7 +373,10 @@ async function inspect(engine) {
       await frame();
       const remaining = stage.querySelectorAll('video[src],.rtc-casting video').length;
       const media = second.querySelector('video');
-      const noImageCopies = !stage.querySelector('img,canvas,.rtc-fading-seat');
+      const noImageCopies = !stage.querySelector('img,canvas,:scope > video');
+      const finalPosition = second.getBoundingClientRect();
+      const effect = second.querySelector('.rtc-display-frame').getAnimations()[0];
+      const softReturn = !!effect && effect.effect.getTiming().duration < 250;
       const independent =
         media.srcObject === track && track.active && removed.srcObject === null && !old.active;
       motion.destroy();
@@ -367,6 +389,8 @@ async function inspect(engine) {
         independent,
         remaining,
         noImageCopies,
+        softReturn,
+        steadyTop: Math.abs(second.getBoundingClientRect().top - finalPosition.top),
         geometry: [
           before.x - shaded.x,
           before.y - shaded.y,
@@ -375,7 +399,7 @@ async function inspect(engine) {
         ],
         height,
         animations: stage.getAnimations({ subtree: true }).length,
-        stale: stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming],.rtc-fading-seat')
+        stale: stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming],:scope > video')
           .length,
       };
     });
@@ -386,7 +410,11 @@ async function inspect(engine) {
       JSON.stringify(transition)
     );
     assert(transition.height > 1 && transition.reset);
-    assert(transition.independent && transition.noImageCopies);
+    assert(
+      transition.independent && transition.noImageCopies && transition.softReturn,
+      JSON.stringify(transition)
+    );
+    assert(transition.steadyTop < 1, JSON.stringify(transition));
     assert.equal(transition.remaining, 1);
     assert.equal(transition.animations, 0);
     assert.equal(transition.stale, 0);
@@ -405,31 +433,29 @@ async function inspect(engine) {
         screen.after(tile);
         await player.play();
         await frame();
+        // A presenter can stop during the same frame the viewer expands.
+        // Never animate the departed tile or delay clearing the old source.
+        stage.dataset.shares = '2';
+        motion.before('enter', tile);
+        window.selectForTest(tile);
         motion.before();
-        tile.dataset.local = 'true';
-        const local = motion.dismissScreen(tile, player);
-        tile.dataset.local = 'false';
-        tile.inert = true;
-        const background = motion.dismissScreen(tile, player);
-        tile.inert = false;
-        const faded = motion.dismissScreen(tile, player);
+        player.srcObject = null;
         tile.remove();
-        const paused =
-          player.paused &&
-          player.muted &&
-          !player.autoplay &&
-          player.getAttribute('aria-hidden') === 'true' &&
-          getComputedStyle(player).pointerEvents === 'none';
+        stage.dataset.shares = '1';
+        motion.before('exit', tile);
+        window.selectForTest(null);
+        await frame();
+        const restored = !screen.inert && !stage.querySelector('.rtc-featured,:scope > video');
+        const animated = screen.querySelector('.rtc-display-frame').getAnimations().length === 1;
         if (finish === 'abort') motion.destroy();
         if (finish === 'collapse') motion.collapse(true);
         if (finish === 'visibility') document.dispatchEvent(new Event('visibilitychange'));
         if (finish === 'timeout') await new Promise((resolve) => setTimeout(resolve, 240));
         results.push({
           finish,
-          local,
-          background,
-          faded,
-          paused,
+          restored,
+          animated,
+          clear: screen.getAnimations({ subtree: true }).length === 0,
           removed: !player.isConnected && player.srcObject === null,
           original: source.active && screen.querySelector('video').srcObject === source,
         });
@@ -438,7 +464,7 @@ async function inspect(engine) {
       return results;
     });
     for (const result of cleanup) {
-      assert(!result.local && !result.background && result.faded && result.paused, JSON.stringify(result));
+      assert(result.restored && result.animated && result.clear, JSON.stringify(result));
       assert(result.removed && result.original, JSON.stringify(result));
     }
     await page.evaluate(() => window.cleanViewer());

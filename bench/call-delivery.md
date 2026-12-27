@@ -51,6 +51,30 @@ FULL_CALL=1 SHARE_SECONDS=180 node tests/calls.cjs
 RELAY=1 TCP_ONLY=1 node tests/calls.cjs
 ```
 
+To measure every receiver with every camera and microphone on, use the same binary and run the following separately from other load tests.
+
+```sh
+FULL_CALL=1 ALL_CAMERAS=1 SHARE_SECONDS=180 node tests/calls.cjs
+```
+
+1. Three browsers join and two of them share different moving documents. The test checks six incoming cameras and four incoming screen streams across the room.
+2. Three more browsers join. The same two people keep presenting. The test now checks 30 incoming cameras and ten incoming screen streams.
+3. Each stage lasts `SHARE_SECONDS` seconds. The test checks playback clocks and frame progress every ten seconds. It reports the lowest rates across viewers and the longest cumulative freeze time on any one stream. A missing counter produces `null`.
+
+Decoded frames can be dropped before display. Where available, `minimumPresentedFps` uses changes in the browser's `presentedFrames` counter. This measures frames sent to the compositor. Physical display timing and speaker output require device checks.
+
+### Receive two screens on a phone
+
+1. Stop other test servers on ports 7480 and 7482. Use a disposable simulator or emulator and a debug build. The fixture binds to loopback, starts its own demo server and TURN relay, and sends synthetic videos. It does not open a real camera or microphone.
+2. Start the fixture from the repository root with the binary built above. Set `MOBILE_PEERS=2` for three participants or `MOBILE_PEERS=5` for six. Wait for `Mobile room ready`. The timer starts when both presentations are live.
+
+```sh
+MOBILE_PEERS=5 MOBILE_SECONDS=320 node tests/mobile-room.cjs
+```
+
+3. Follow the [iOS test](../ios/readme.md#two-screen-test) or [Android steps](../android/readme.md#two-screen-test). Check that both timers advance before and after restoring the call. The console reports the number of connected devices as the phone joins and leaves.
+4. Stop the fixture with **Ctrl+C** before switching group sizes. The default lifetime is four minutes. The test checks reception and controls. Testing actual mobile screen capture requires separate devices.
+
 ### Two concurrent presentations
 
 Two Chrome clients each sent a camera and a moving 1280 × 720 test card. One viewer sampled both inbound displays with WebRTC `getStats()`. In the six-device stage, three more participants sent audio. Each row is a separate 60-second run on the same Mac. Values are the mean of the viewer's two screen tracks. Frozen time is the change in `totalFreezesDuration` over the interval.

@@ -129,6 +129,64 @@ final class CoronaUITests: XCTestCase {
     app.buttons["End call"].tap()
     XCTAssertTrue(app.buttons["Start call"].waitForExistence(timeout: 6))
   }
+  // Opt in with the isolated meeting from tests/mobile-room.cjs. The
+  // simulator listens and never asks for a real capture permission.
+  @MainActor func testConcurrentPresentations() throws {
+    guard let count = ProcessInfo.processInfo.environment["CORONA_TEST_PRESENTATIONS"],
+      ["3", "6"].contains(count)
+    else { throw XCTSkip("Requires two synthetic presenters on the local demo server.") }
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    func web(_ label: String) -> XCUIElement {
+      app.webViews.firstMatch.descendants(matching: .any)
+        .matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+    func tap(_ element: XCUIElement) {
+      XCTAssertTrue(element.waitForExistence(timeout: 12))
+      element.tap()
+    }
+    tap(app.buttons["Local test server"])
+    tap(app.buttons["Open demo"])
+    tap(app.tabBars.buttons["Calls"])
+    tap(app.buttons["Listen only"])
+
+    let phone = XCUIDevice.shared
+    defer { phone.orientation = .portrait }
+    let schedule = web("Expand screen Nika")
+    let route = web("Expand screen Lev")
+    XCTAssertTrue(schedule.waitForExistence(timeout: 25))
+    XCTAssertTrue(route.waitForExistence(timeout: 25))
+    XCTAssertTrue(web("End call").exists)
+    capture("Dual-\(count)-portrait")
+    tap(schedule)
+    tap(web("Zoom in"))
+    tap(web("Zoom in"))
+    capture("Dual-\(count)-zoom")
+    tap(web("Lev"))
+    tap(web("Rotate view"))
+    tap(web("Return to grid"))
+
+    phone.orientation = .landscapeLeft
+    XCTAssertTrue(schedule.waitForExistence(timeout: 10))
+    XCTAssertTrue(route.isHittable)
+    capture("Dual-\(count)-landscape")
+    phone.orientation = .portrait
+    tap(web("Minimize call"))
+    let resume = app.buttons["Return to call"].firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    tap(app.tabBars.buttons["Chat"])
+    phone.press(.home)
+    app.activate()
+    tap(resume)
+    XCTAssertTrue(route.waitForExistence(timeout: 12))
+    XCTAssertTrue(schedule.isHittable)
+    capture("Dual-\(count)-restored")
+    tap(web("End call"))
+    XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 8))
+  }
+
   @MainActor func testRussianCallScreen() throws {
     continueAfterFailure = false
     let app = XCUIApplication()

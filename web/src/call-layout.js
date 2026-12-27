@@ -109,6 +109,37 @@ function coronaGridPath(items) {
   };
 }
 
+// Match Android's system window to the selected media. Provide the
+// visible rectangle as fractions so WebView scaling and insets stay native.
+function coronaPictureGeometry(view, video) {
+  const reading = view.classList.contains('rtc-reading-screen');
+  const display = view.classList.contains('rtc-casting');
+  const area = (display && !reading ? video : view).getBoundingClientRect();
+  const matrix =
+    reading && window.DOMMatrix && video.style.transform ? new DOMMatrix(video.style.transform) : null;
+  const rotated = matrix && Math.abs(matrix.b) > Math.abs(matrix.a);
+  const width = rotated ? video.videoHeight : video.videoWidth;
+  const height = rotated ? video.videoWidth : video.videoHeight;
+  if (!width || !height || !innerWidth || !innerHeight) return {};
+  const rail = view.querySelector('.rtc-zoom')?.offsetHeight || 0;
+  let w = area.width,
+    h = area.height - 2 * rail;
+  if (display || view.classList.contains('rtc-featured')) {
+    const ratio = Math.min(w / width, h / height);
+    w = width * ratio;
+    h = height * ratio;
+  }
+  const x = area.left + area.width / 2,
+    y = area.top + area.height / 2;
+  const source = [
+    (x - w / 2) / innerWidth,
+    (y - h / 2) / innerHeight,
+    (x + w / 2) / innerWidth,
+    (y + h / 2) / innerHeight,
+  ];
+  return { width, height, source };
+}
+
 // Preserve media nodes and their decoders on each layout change. Measure the
 // existing tiles once, then animate only transforms from the old visual boxes.
 function callLayoutMotion(stage) {
@@ -121,91 +152,7 @@ function callLayoutMotion(stage) {
     pending = 0,
     mode = 'grid',
     target = null;
-  // Inside an ongoing call, fade only the picture the remote player
-  // already displays. Pause it before making any layout change. Never copy
-  // a frame, keep a local capture alive, or wait for motion to hang up.
-  const surfaces = new Set();
-  function removeSurfaces() {
-    for (const release of surfaces) release();
-  }
-  function dismissScreen(tile, video) {
-    if (
-      destroyed ||
-      collapsed ||
-      document.hidden ||
-      reduced.matches ||
-      !video?.animate ||
-      tile.inert ||
-      !tile.isConnected ||
-      tile.dataset.local !== 'false' ||
-      !tile.matches('.rtc-screens .rtc-visible') ||
-      tile.classList.contains('rtc-magnified') ||
-      tile.hasAttribute('data-zooming') ||
-      video.readyState < 2 ||
-      video.paused ||
-      !video.muted ||
-      video.srcObject?.getAudioTracks?.().length ||
-      document.pictureInPictureElement === video ||
-      video.webkitPresentationMode === 'picture-in-picture'
-    )
-      return false;
-    const track = video.srcObject?.getVideoTracks?.()[0];
-    if (!track || track.readyState !== 'live' || track.muted) return false;
-    // Another share may have disappeared earlier in this same update.
-    // Use the pre-change picture bounds, not an already reflowed grid.
-    const picture = first?.get(tile);
-    if (!picture || picture.angle || picture.w < 1 || !video.videoWidth || !video.videoHeight) return false;
-    const bounds = stage.getBoundingClientRect();
-    const h = (picture.w * video.videoHeight) / video.videoWidth;
-    const selected = tile.classList.contains('rtc-featured');
-    let effect, limit;
-    const release = () => {
-      if (!surfaces.delete(release)) return;
-      clearTimeout(limit);
-      video.removeEventListener('play', release);
-      track.removeEventListener('ended', release);
-      track.removeEventListener('mute', release);
-      video.srcObject = null;
-      effect?.cancel();
-      video.remove();
-    };
-    video.autoplay = false;
-    video.pause();
-    surfaces.add(release);
-    video.addEventListener('play', release);
-    track.addEventListener('ended', release);
-    track.addEventListener('mute', release);
-    limit = setTimeout(release, 180);
-    try {
-      video.className = 'rtc-fading-seat';
-      video.setAttribute('aria-hidden', 'true');
-      Object.assign(video.style, {
-        left: picture.x - picture.w / 2 - bounds.left + 'px',
-        top: picture.y - h / 2 - bounds.top + 'px',
-        width: picture.w + 'px',
-        height: h + 'px',
-        zIndex: selected ? '3' : '1',
-      });
-      stage.append(video);
-      const frames = selected
-        ? [
-            { opacity: 1, clipPath: 'inset(0% 0 0 round 5px)' },
-            { opacity: 0.88, offset: 0.55 },
-            { opacity: 0, clipPath: 'inset(100% 0 0 round 5px)' },
-          ]
-        : [
-            { opacity: 1, scale: 1 },
-            { opacity: 0, scale: 0.97 },
-          ];
-      effect = video.animate(frames, { duration: 148, easing: 'ease-in-out' });
-      effect.oncancel = effect.onfinish = release;
-    } catch {
-      release();
-    }
-    return true;
-  }
   function stop() {
-    removeSurfaces();
     overview = null;
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
@@ -281,41 +228,34 @@ function callLayoutMotion(stage) {
       if (from) retained.push({ view, from, to });
       else arriving.push({ view, to });
     }
-    // The full-size background appears immediately. Its live portrait
-    // starts near the old seat, linking the two layouts without keeping
-    // either a stopped broadcast or a departed person's avatar visible.
+    // Start the portrait at its seat. The full backdrop is already there
+    // when the other seats vanish, even if both presenters leave together.
     if (next.size === 1) {
       const tile = next.keys().next().value;
       const before = previous.get(tile)?.seat;
+      if (before && previous.size === 1) return;
       const after = next.get(tile).seat;
-      const visible = tile.classList.contains('rtc-visible');
-      const scale = visible ? 0.98 : Math.max(0.7, Math.min(0.94, (before?.avatar || 70) / after.avatar));
-      if (before && previous.size > 1) {
-        const top = before.y - after.y + (after.h - before.h) / 2;
-        const left = before.x - after.x + (after.w - before.w) / 2;
-        const crop = [top, after.w - left - before.w, after.h - top - before.h, left]
-          .map((n) => Math.max(0, n) + 'px')
-          .join(' ');
+      if (tile.classList.contains('rtc-visible')) {
         move(
-          tile,
+          tile.querySelector('video'),
           [
-            { clipPath: 'inset(' + crop + ' round 16px)', zIndex: 2 },
-            { clipPath: 'inset(0px 0px 0px 0px round 16px)', zIndex: 2 },
+            { scale: 0.97, opacity: 0.76 },
+            { scale: 1, opacity: 1 },
           ],
-          251,
-          'cubic-bezier(.16,.76,.29,1)'
+          192
         );
+        return;
       }
-      const dx = before ? Math.max(-after.w * 0.35, Math.min(after.w * 0.35, before.x - after.x)) : 0;
-      const dy = before ? Math.max(-after.h * 0.35, Math.min(after.h * 0.35, before.y - after.y)) : 0;
-      const shift = visible ? 0.06 : 1;
-      const start = { translate: dx * shift + 'px ' + dy * shift + 'px', opacity: 0.8, scale };
-      for (const node of tile.querySelectorAll(visible ? 'video' : '.rtc-portrait > *')) {
+      const dx = before ? before.x - after.x : 0;
+      const dy = before ? before.y - after.y : 0;
+      const scale = before && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.88;
+      const start = { translate: dx + 'px ' + dy + 'px', opacity: 0.86, scale };
+      for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         move(
           node,
           [start, { translate: '0px 0px', opacity: 1, scale: 1 }],
-          284,
-          'cubic-bezier(.27,.58,.25,1)'
+          267,
+          'cubic-bezier(.21,.63,.24,1)'
         );
       }
       return;
@@ -475,15 +415,27 @@ function callLayoutMotion(stage) {
       backdrop(from, selected);
     }
     if (kind === 'exit') {
-      const anchors = overview;
+      const anchors = overview || from;
       overview = null;
       if (!selected?.isConnected) {
-        // A stopped stream is gone. Restore the remaining surfaces from
-        // their own former positions, using only geometry and live video.
+        // The focused source has stopped. Show the remaining document
+        // in its new slot, without travelling from a hidden grid position.
         const remaining = new Map();
-        for (const [tile] of last) if (anchors?.has(tile)) remaining.set(tile, anchors.get(tile));
-        if (remaining.size) grid(remaining, last);
-        move(stage, [{ opacity: 0.79 }, { opacity: 1 }], 175, 'ease-out');
+        for (const [tile, target] of last) {
+          if (target.seat.screen) {
+            remaining.set(tile, target);
+            move(
+              tile.querySelector('.rtc-display-frame'),
+              [
+                { opacity: 0.24, translate: '0px 8px' },
+                { opacity: 1, translate: '0px 0px' },
+              ],
+              186,
+              'ease-out'
+            );
+          } else if (anchors.has(tile)) remaining.set(tile, anchors.get(tile));
+        }
+        if (remaining.size && last.size > 1) grid(remaining, last);
         return;
       }
     }
@@ -492,7 +444,7 @@ function callLayoutMotion(stage) {
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
       if (!layer) continue;
       if (!start) {
-        if (kind === 'switch') move(layer, [{ opacity: 0.58 }, { opacity: 1 }], 155);
+        if (kind === 'switch') move(layer, [{ opacity: 0.26 }, { opacity: 1 }], 165, 'ease-out');
         else move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
@@ -530,7 +482,6 @@ function callLayoutMotion(stage) {
       return;
     }
     first = boxes();
-    removeSurfaces();
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
     mode = kind;
@@ -542,7 +493,6 @@ function callLayoutMotion(stage) {
   window.addEventListener('resize', stop);
   return {
     before,
-    dismissScreen,
     stop,
     collapse(value) {
       collapsed = value;

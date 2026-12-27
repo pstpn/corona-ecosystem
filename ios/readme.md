@@ -73,4 +73,19 @@ TEST_RUNNER_CORONA_TEST_INVITATIONS=1 xcodebuild \
 
 Stop the test servers with **Ctrl+C**. Remove the disposable invitation directory when you finish. The separate QR test skips unless you supply a loopback-only `PhoneInvite.png` fixture.
 
+### Two-screen test
+
+1. Start the [mobile call fixture](../bench/call-delivery.md#receive-two-screens-on-a-phone) with five browser peers.
+2. Run the command below in a second terminal. Change the destination to an available test simulator. For two browser peers, set `TEST_RUNNER_CORONA_TEST_PRESENTATIONS=3`.
+
+```sh
+TEST_RUNNER_CORONA_TEST_PRESENTATIONS=6 xcodebuild \
+  -project ios/Corona.xcodeproj -scheme Corona \
+  -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
+  -parallel-testing-enabled NO \
+  -only-testing:CoronaUITests/CoronaUITests/testConcurrentPresentations test
+```
+
+3. Check the test report for the two documents in portrait and landscape, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode.
+
 [Uninstall the app](../docs/uninstall.md#iphone-ipad-and-android)
