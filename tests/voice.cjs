@@ -124,6 +124,48 @@ async function checkDirection(sender, receiver, returnTone, outboundTone) {
   await hear(receiver, outboundTone);
 }
 
+async function checkCoveredSpeaker(viewer, speaker) {
+  const remote = '.rtc-tile[data-local=false]';
+  const focus = viewer.locator('.rtc-tile[data-local=true] .rtc-focus');
+  await viewer.waitForSelector(remote + '.rtc-speaking');
+  await focus.evaluate((button) => button.click());
+  await speaker.click('[data-rtc=mic]');
+  await viewer.waitForSelector(remote + '[inert].rtc-muted', { state: 'attached' });
+  assert.equal(await viewer.locator(remote + '.rtc-speaking').count(), 0);
+  await viewer.waitForSelector('[data-rtc=mic].rtc-speaking');
+  await speaker.click('[data-rtc=mic]');
+  await viewer.waitForSelector(remote + '[inert]:not(.rtc-muted)', { state: 'attached' });
+  // Inspect the restored portrait synchronously, before the next audio sample.
+  const stale = await focus.evaluate((button) => {
+    button.click();
+    return !!document.querySelector('.rtc-tile[data-local=false].rtc-speaking');
+  });
+  assert.equal(stale, false);
+  await viewer.waitForSelector(remote + '.rtc-speaking:not([inert])');
+}
+
+async function checkCameraFlip(page) {
+  const result = await page.evaluate(() => {
+    const before = window.cameraTracks.length;
+    const old = document.querySelector('.rtc-tile[data-local=true] video').srcObject.getVideoTracks()[0];
+    // Exercise the mobile control even on desktop engines. Issue both
+    // taps in one task, before the first capture promise can settle.
+    document.querySelector('[data-rtc=flip]').click();
+    document.querySelector('[data-rtc=camera]').click();
+    return { starts: window.cameraTracks.length - before, old: old.readyState };
+  });
+  assert.deepEqual(result, { starts: 1, old: 'ended' });
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.rtc-tile[data-local=true] video');
+    const track = video.srcObject?.getVideoTracks()[0];
+    return (
+      track?.readyState === 'live' &&
+      track === window.cameraTracks.at(-1) &&
+      !document.querySelector('[data-rtc=camera]:disabled,[data-rtc=flip]:disabled')
+    );
+  });
+}
+
 async function pair(engine, origin) {
   const browser = await engine.launch(
     engine === chromium
@@ -141,13 +183,13 @@ async function pair(engine, origin) {
         page.on('pageerror', (e) => console.error(e.message));
         page.setDefaultTimeout(13000);
         await page.addInitScript((freq) => {
-          window.cameraStarts = 0;
+          window.cameraTracks = [];
           window.getTone = async (constraints) => {
             if (constraints.video) {
-              window.cameraStarts++;
               const canvas = document.createElement('canvas');
               const ctx = canvas.getContext('2d');
               const s = canvas.captureStream(10);
+              window.cameraTracks.push(s.getVideoTracks()[0]);
               const timer = setInterval(() => {
                 if (!s.active) return clearInterval(timer);
                 ctx.fillRect(0, 0, 100, 100);
@@ -203,7 +245,7 @@ async function pair(engine, origin) {
     for (const p of pages) {
       await p.waitForSelector('.rtc-state.is-online');
       assert.equal(await p.locator('.rtc-lobby:visible').count(), 0);
-      assert.equal(await p.evaluate(() => window.cameraStarts), 0);
+      assert.equal(await p.evaluate(() => window.cameraTracks.length), 0);
     }
     await Promise.all([hear(a, 760), hear(b, 440)]);
     // On rotation the backing store must follow the actual tile, even when
@@ -222,7 +264,7 @@ async function pair(engine, origin) {
     }
     await checkDirection(a, b, 760, 440);
     await checkDirection(b, a, 440, 760);
-    for (const p of pages) assert.equal(await p.evaluate(() => window.cameraStarts), 0);
+    for (const p of pages) assert.equal(await p.evaluate(() => window.cameraTracks.length), 0);
     await a.click('[data-rtc=shrink]');
     await hear(a, 760);
     await a.click('#return-call');
@@ -233,8 +275,11 @@ async function pair(engine, origin) {
     await Promise.all([hear(a, 760), hear(b, 440)]);
     await a.click('[data-rtc=camera]');
     await b.waitForSelector('.rtc-visible video');
+    await checkCoveredSpeaker(a, b);
+    await checkCameraFlip(a);
     await a.click('[data-rtc=camera]');
     await b.waitForSelector('.rtc-visible video', { state: 'hidden' });
+    assert(await a.evaluate(() => window.cameraTracks.every((track) => track.readyState === 'ended')));
     await Promise.all([hear(a, 760), hear(b, 440)]);
     await a.click('[data-rtc=leave]');
     await b.waitForSelector('.rtc audio', { state: 'detached' });

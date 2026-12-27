@@ -296,9 +296,9 @@ function coronaVideoPlan(links, tier, sharing, dual, saver) {
 function coronaDetailWriter(send) {
   let requested = 'grid',
     sent = 'grid',
-    busy = false;
-  return async function choose(next) {
-    requested = next;
+    busy = false,
+    canRetry = false;
+  async function flush() {
     if (busy) return;
     busy = true;
     try {
@@ -313,7 +313,20 @@ function coronaDetailWriter(send) {
     } finally {
       busy = false;
     }
+  }
+  function choose(next) {
+    requested = next;
+    canRetry = true;
+    return flush();
+  }
+  // A successful poll can repair a lost final choice once. A newer
+  // selection supersedes it, including while a retry is in flight.
+  choose.recover = () => {
+    if (busy || !canRetry || requested === sent) return;
+    canRetry = false;
+    return flush();
   };
+  return choose;
 }
 
 // In a meeting with two presentations the camera seats occupy a narrow

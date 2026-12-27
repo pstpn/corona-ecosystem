@@ -944,7 +944,10 @@ function coronaRoom(host, options) {
     for (const view of tiles.values()) {
       const enlarged = view === featured;
       view.classList.toggle('rtc-featured', enlarged);
-      view.inert = !!featured && !enlarged;
+      const covered = !!featured && !enlarged;
+      if (covered && !view.inert && view.parentElement === faces && view.dataset.local === 'false')
+        resetSpeaker(view);
+      view.inert = covered;
       const expand = view.querySelector('.rtc-focus');
       const label = enlarged
         ? tr('Return to grid')
@@ -1215,6 +1218,17 @@ function coronaRoom(host, options) {
     if (id === session?.peer) target.style.setProperty('--level', value.toFixed(2));
     else silk.level(target, value);
   }
+  // Inert portraits skip sampling. A later unmute or return to the grid
+  // must start with a fresh reading, even if it matches the last one.
+  function resetSpeaker(view) {
+    const reading = meters.get(view.dataset.peer);
+    if (reading) {
+      reading.envelope = 0;
+      reading.last = undefined;
+    }
+    view.classList.remove('rtc-speaking');
+    silk.reset(view);
+  }
   function dropMeter(id) {
     setVoice(id, 0);
     const old = meters.get(id);
@@ -1359,7 +1373,7 @@ function coronaRoom(host, options) {
     if (cameraView.classList.contains('rtc-muted') !== muted) {
       label.innerHTML = muted ? glyph('mic', true) : '';
       cameraView.classList.toggle('rtc-muted', muted);
-      if (!local) silk.reset(cameraView);
+      if (!local) resetSpeaker(cameraView);
     }
     cameraView.classList.toggle('rtc-casting', !!legacy);
     cameraView.classList.toggle('rtc-mirror', local && mirrorChoice.checked);
@@ -2016,6 +2030,8 @@ function coronaRoom(host, options) {
         failures = 0;
         reportMedia.recover();
         if (result.version !== version) syncRoster(result);
+        for (const peer of connections.values())
+          for (const choose of Object.values(peer.choices)) choose.recover();
         for (const sig of result.signals || []) {
           if (!active) return;
           if (sig.seq <= serial) continue;
@@ -2388,6 +2404,7 @@ function coronaRoom(host, options) {
         camera.stop();
         camera = null;
       } else camera = await capture('video');
+      if (!active) return;
       syncMirror(camera);
     }
     if (id === 'flip') {
@@ -2400,6 +2417,7 @@ function coronaRoom(host, options) {
       }
       selected.video = '';
       camera = await capture('video');
+      if (!active) return;
       syncMirror(camera);
     }
     if (id === 'display') {
@@ -2560,7 +2578,12 @@ function coronaRoom(host, options) {
     )
       return;
     if (btn === button('saver')) pulse(btn.querySelector('span'));
-    btn.disabled = true;
+    // Both actions own the same camera. During a flip the old track is
+    // already stopped, so a second tap could start another capture.
+    const controls = ['camera', 'flip'].includes(btn.dataset.rtc)
+      ? [button('camera'), button('flip')]
+      : [btn];
+    for (const control of controls) control.disabled = true;
     btn.setAttribute('aria-busy', 'true');
     const pending = setTimeout(() => {
       if (btn.isConnected) btn.dataset.waiting = '';
@@ -2574,7 +2597,7 @@ function coronaRoom(host, options) {
       clearTimeout(pending);
       delete btn.dataset.waiting;
       btn.removeAttribute('aria-busy');
-      btn.disabled = false;
+      for (const control of controls) control.disabled = false;
       if (active) setButtons();
     }
   };

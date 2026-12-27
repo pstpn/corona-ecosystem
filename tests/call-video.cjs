@@ -263,6 +263,62 @@ test('a late selection cannot replace a newer focus or leave an expanded sender 
   assert.deepEqual(requested, ['full', 'grid', 'full', 'full']);
 });
 
+test('a lost grid restore gets one retry on a healthy poll, only for the affected viewer', async () => {
+  for (const links of [2, 5]) {
+    const sent = [];
+    let online = true;
+    const choices = Array.from({ length: links }, (_, id) =>
+      api.coronaDetailWriter(async (value) => {
+        sent.push([id, value]);
+        return online;
+      })
+    );
+    const poll = () => Promise.all(choices.map((choose) => choose.recover()));
+    await choices[0]('full');
+    await choices[1]('full');
+    online = false;
+    await choices[0]('grid');
+    online = true;
+    await poll();
+    await poll();
+    assert.deepEqual(sent, [
+      [0, 'full'],
+      [1, 'full'],
+      [0, 'grid'],
+      [0, 'grid'],
+    ]);
+    online = false;
+    await choices[1]('grid');
+    await poll();
+    await poll();
+    assert.deepEqual(sent.slice(4), [
+      [1, 'grid'],
+      [1, 'grid'],
+    ]);
+  }
+});
+
+test('a focus change during a restore retry wins without parallel writes', async () => {
+  const sent = [];
+  let release;
+  const choose = api.coronaDetailWriter(async (value) => {
+    sent.push(value);
+    if (sent.length === 2) return false;
+    if (sent.length === 3) return new Promise((resolve) => (release = resolve));
+    return true;
+  });
+  await choose('full');
+  await choose('grid');
+  const pending = choose.recover();
+  await choose.recover();
+  await choose('full');
+  assert.deepEqual(sent, ['full', 'grid', 'grid']);
+  release(true);
+  await pending;
+  await choose.recover();
+  assert.deepEqual(sent, ['full', 'grid', 'grid', 'full']);
+});
+
 test('a late native size or rotation retunes the same sender only when needed', () => {
   let size = { width: 0, height: 0 };
   const source = { id: 'window', getSettings: () => size };
