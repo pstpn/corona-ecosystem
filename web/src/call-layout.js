@@ -327,8 +327,15 @@ function callLayoutMotion(stage) {
       strip.append(control);
       bars.append(strip);
       const end = control === controls.tabs ? '0 -100%' : '0 100%';
-      move(strip, [{ translate: '0 0' }, { translate: end }], 100, 'ease-out');
-      move(control, [{ opacity: 1 }, { opacity: 0 }], 84, 'ease-out');
+      move(
+        strip,
+        [{ translate: '0 0' }, { translate: '0 0', offset: 0.42 }, { translate: end }],
+        116,
+        'linear'
+      );
+      // Keep the content transparent until the backing is off screen.
+      // A shorter animation would briefly restore its normal opacity.
+      move(control, [{ opacity: 1 }, { opacity: 0, offset: 0.38 }, { opacity: 0 }], 116, 'linear');
     }
   }
   function grid(previous, next) {
@@ -411,10 +418,14 @@ function callLayoutMotion(stage) {
       if (from) retained.push({ view, to, from, entering: true });
     }
     const path = coronaGridPath(retained);
-    const duration = arriving.some((item) => item.to.screen) ? 216 : 256;
-    retained.forEach((item, i) => seat(item, (t) => path(i, t), duration));
+    // A presentation can move every seat by more than half the viewport.
+    // Give that longer path a gentle start and one clock for all layers.
+    const presenting = arriving.some((item) => item.to.screen);
+    const glide = (el, frames) =>
+      presenting ? move(el, frames, 280, 'cubic-bezier(.32,.23,.41,1)') : move(el, frames, 256);
+    retained.forEach((item, i) => seat(item, (t) => path(i, t), glide));
   }
-  function seat({ view, from, to, entering }, path, duration) {
+  function seat({ view, from, to, entering }, path, glide) {
     const frames = [],
       portrait = [],
       video = [],
@@ -469,25 +480,18 @@ function callLayoutMotion(stage) {
       });
     }
     if (!moving) return;
-    move(view, frames, duration);
+    glide(view, frames);
     if (opening) {
-      // The new seat can take its space immediately. Let bright paper
-      // come in a little later, as the first lines become legible.
-      move(
-        view.querySelector('.rtc-display-frame'),
-        [{ opacity: 0 }, { opacity: 0, offset: 0.19 }, { opacity: 1 }],
-        148,
-        'ease-in-out'
-      );
+      // Start revealing the page as soon as its frame opens.
+      move(view.querySelector('.rtc-display-frame'), [{ opacity: 0.36 }, { opacity: 1 }], 148, 'ease-in-out');
     }
-    if (camera) move(view.querySelector('video'), video, duration);
-    if (keepPortrait)
-      for (const child of view.querySelectorAll('.rtc-portrait > *')) move(child, portrait, duration);
-    move(view.querySelector('.rtc-label'), caption, duration);
+    if (camera) glide(view.querySelector('video'), video);
+    if (keepPortrait) for (const child of view.querySelectorAll('.rtc-portrait > *')) glide(child, portrait);
+    glide(view.querySelector('.rtc-label'), caption);
     if (camera) {
       const glyphs = caption.map((step) => ({ ...step, transformOrigin: 'center' }));
       for (const icon of view.querySelectorAll('.rtc-focus svg, .rtc-pip svg, [data-rtc="flip"] svg'))
-        move(icon, glyphs, duration);
+        glide(icon, glyphs);
     }
   }
   // Setting the selected item to absolute makes the grid redistribute

@@ -521,6 +521,19 @@ async function inspect(engine) {
       movement.before();
       stage.dataset.shares = '2';
       await frame();
+      const sourceFrame = screen.closest('.rtc-display-frame');
+      const opening = stage.getAnimations({ subtree: true });
+      const entry = [];
+      for (const ms of [0, 1000 / 30, 100, 320]) {
+        for (const a of opening) {
+          a.pause();
+          a.currentTime = ms;
+        }
+        entry.push({
+          top: first.getBoundingClientRect().top,
+          opacity: Number(getComputedStyle(sourceFrame).opacity),
+        });
+      }
       movement.before();
       stage.dataset.total = '3';
       movement.destroy();
@@ -529,6 +542,7 @@ async function inspect(engine) {
       await frame();
       return {
         whileHidden,
+        entry,
         start: old.top,
         end: end.top,
         positions,
@@ -538,6 +552,14 @@ async function inspect(engine) {
     });
     assert.equal(reflow.same, true);
     assert.equal(reflow.whileHidden, 0);
+    const [closed, early, middle, open] = reflow.entry;
+    const distanceToStrip = open.top - closed.top;
+    const firstStep = early.top - closed.top;
+    assert(
+      distanceToStrip > 100 && firstStep > 0 && firstStep < distanceToStrip / 5,
+      JSON.stringify(reflow.entry)
+    );
+    assert(middle.top > early.top && middle.top < open.top && early.opacity > 0.3);
     assert.equal(reflow.count, 0);
     assert(Math.abs(reflow.positions[0].top - reflow.start) < 1, JSON.stringify(reflow));
     assert(Math.abs(reflow.positions.at(-1).top - reflow.end) < 1);
@@ -680,6 +702,13 @@ async function inspect(engine) {
             strip.backgroundColor === 'rgb(23, 29, 40)'
           );
         });
+      const noFlash = [52, 76, 108].every((ms) => {
+        for (const animation of exiting.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = ms;
+        }
+        return [titles, zoomButtons].every((el) => Number(getComputedStyle(el).opacity) < 0.001);
+      });
       const height = second.getBoundingClientRect().height;
       motion.stop();
       const reset =
@@ -727,6 +756,7 @@ async function inspect(engine) {
         footerHidden,
         neighbourReady,
         chromeFade,
+        noFlash,
         stopped,
         reset,
         independent,
@@ -767,7 +797,10 @@ async function inspect(engine) {
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)
     );
-    assert(transition.height > 1 && transition.reset && transition.chromeFade, JSON.stringify(transition));
+    assert(
+      transition.height > 1 && transition.reset && transition.chromeFade && transition.noFlash,
+      JSON.stringify(transition)
+    );
     assert(
       transition.independent && transition.noImageCopies && transition.softReturn,
       JSON.stringify(transition)
