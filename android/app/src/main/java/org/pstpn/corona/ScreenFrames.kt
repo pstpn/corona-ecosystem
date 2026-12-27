@@ -19,6 +19,53 @@ internal class ScreenCadence {
             else maxOf(next + interval, now + interval / 2)
         return true
     }
+
+    fun delayMillis(now: Long): Long = ((next - now + 999_999) / 1_000_000).coerceAtLeast(1)
+}
+
+/**
+ * One unencoded image while a WebView is decoding. A static document can
+ * change once and then go idle. Deliver that final change on the next
+ * acknowledgement or deadline, even when no new image arrives.
+ * All calls run on the capture worker.
+ */
+internal class ScreenMailbox<T : AutoCloseable> {
+    private val cadence = ScreenCadence()
+    private var latest: T? = null
+    private var wakeup: Runnable? = null
+
+    fun replace(frame: T) {
+        latest?.close()
+        latest = frame
+    }
+
+    fun take(
+        now: Long,
+        busy: Boolean,
+        schedule: (Runnable, Long) -> Unit,
+        retry: () -> Unit,
+    ): T? {
+        val frame = latest ?: return null
+        if (busy || wakeup != null) return null
+        if (!cadence.take(now)) {
+            val task = Runnable {
+                wakeup = null
+                retry()
+            }
+            wakeup = task
+            schedule(task, cadence.delayMillis(now))
+            return null
+        }
+        latest = null
+        return frame
+    }
+
+    fun clear(cancel: (Runnable) -> Unit) {
+        wakeup?.let(cancel)
+        wakeup = null
+        latest?.close()
+        latest = null
+    }
 }
 
 /** One worker submits frames. The UI can acknowledge one before post() returns. */
@@ -39,6 +86,13 @@ internal class ScreenFrameSlot {
     }
 
     fun release(number: Int): Boolean = current.compareAndSet(number, 0)
+
+    // Rotation replaces the reader but keeps the grant's WebView and pending ACK.
+    fun complete(number: Int, ok: Boolean, active: ScreenFrameSlot?, onFailure: () -> Unit): Boolean {
+        if (!release(number) || active !== this) return false
+        if (!ok) onFailure()
+        return ok
+    }
 
     fun cancel() {
         current.set(0)

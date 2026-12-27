@@ -5,6 +5,68 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenFramesTest {
+    private class Picture(val value: Int) : AutoCloseable {
+        var closed = false
+        override fun close() {
+            check(!closed)
+            closed = true
+        }
+    }
+
+    @Test
+    fun lastStaticChangeSurvivesBackpressureAndAnEarlyFrameDeadline() {
+        val mailbox = ScreenMailbox<Picture>()
+        val callbacks = mutableMapOf<Runnable, Long>()
+        var wakeups = 0
+        fun next(now: Long, busy: Boolean = false) =
+            mailbox.take(now, busy, { task, delay -> callbacks[task] = delay }) { wakeups++ }
+        mailbox.replace(Picture(0))
+        next(0)!!.use { assertEquals(0, it.value) }
+        val changes = (1..200).map { Picture(it) }
+        for (frame in changes) {
+            mailbox.replace(frame)
+            assertNull(next(20_000_000L, true))
+        }
+        assertTrue(changes.dropLast(1).all { it.closed })
+        assertFalse(changes.last().closed)
+        assertTrue(callbacks.isEmpty())
+        // ACK arrives before the capture deadline. Arm one deferred wakeup.
+        assertNull(next(40_000_000L))
+        assertEquals(44L, callbacks.values.single())
+        assertNull(next(41_000_000L))
+        callbacks.keys.single().run()
+        assertEquals(1, wakeups)
+        next(84_000_000L)!!.use { assertSame(changes.last(), it) }
+        assertTrue(changes.last().closed)
+        assertNull(next(200_000_000L))
+    }
+
+    @Test
+    fun rotationCancelsTheOldReaderAndResumesOnlyTheNewImage() {
+        val mailbox = ScreenMailbox<Picture>()
+        val tasks = mutableListOf<Runnable>()
+        fun next(now: Long, busy: Boolean = false) =
+            mailbox.take(now, busy, { task, _ -> tasks += task }) { fail("unexpected retry") }
+        mailbox.replace(Picture(0))
+        next(0)!!.close()
+        val old = Picture(1)
+        mailbox.replace(old)
+        assertNull(next(2_000_000L))
+        assertEquals(1, tasks.size)
+        mailbox.clear { tasks.remove(it) }
+        assertTrue(tasks.isEmpty())
+        assertTrue(old.closed)
+        val rotated = Picture(2)
+        mailbox.replace(rotated)
+        assertNull(next(200_000_000L, true))
+        next(210_000_000L)!!.use { assertSame(rotated, it) }
+        val last = Picture(3)
+        mailbox.replace(last)
+        mailbox.clear { tasks.remove(it) }
+        assertTrue(last.closed)
+        assertNull(next(400_000_000L))
+    }
+
     private val pixels = ScreenPixels()
 
     @Test
@@ -76,6 +138,40 @@ class ScreenFramesTest {
         }
         assertFalse(next.release(second))
         assertTrue(next.busy)
+    }
+
+    @Test
+    fun deliveryTimeoutFollowsTheGrantAcrossReaderChanges() {
+        val grant = ScreenFrameSlot()
+        var failures = 0
+        fun send(): Int {
+            var number = 0
+            grant.submit {
+                number = it
+                true
+            }
+            assertTrue(grant.busy)
+            return number
+        }
+
+        val first = send()
+        grant.complete(first, true, grant) { failures++ }
+        assertFalse(grant.busy)
+        val beforeResize = send()
+        grant.complete(first, false, grant) { failures++ }
+        assertTrue(grant.busy)
+        // A new reader on rotation shares the slot with the old one.
+        grant.complete(beforeResize, false, grant) { failures++ }
+        assertFalse(grant.busy)
+        assertEquals(1, failures)
+
+        // A new grant has a different slot even when the JS token is reused.
+        val replacement = ScreenFrameSlot()
+        replacement.submit { true }
+        grant.complete(send(), false, replacement) { failures++ }
+        assertFalse(grant.busy)
+        assertTrue(replacement.busy)
+        assertEquals(1, failures)
     }
 
     @Test

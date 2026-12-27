@@ -67,6 +67,51 @@ async function checkInterruptedFrame(page, kind) {
   assert.deepEqual(result.restored, result.original);
 }
 
+async function checkFrameChanges(page) {
+  const { original, frames } = await page.evaluate(async () => {
+    const stats = window.displayTest;
+    const canvas = stats.lastCanvas;
+    const track = stats.tracks.at(-1);
+    const pixel = () => [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data];
+    const original = pixel();
+    const landscape = document.createElement('canvas');
+    landscape.width = 568;
+    landscape.height = 320;
+    const ctx = landscape.getContext('2d');
+    const frames = [];
+    // Change pixels without resizing, then return to the original portrait frame.
+    for (const color of ['#ff0000', '#00ff00', null]) {
+      let jpeg = stats.fixture;
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, landscape.width, landscape.height);
+        jpeg = landscape.toDataURL('image/jpeg').split(',')[1];
+      }
+      const accepted = await window.screenFrame(stats.last, jpeg);
+      frames.push({
+        accepted,
+        sameTrack: stats.tracks.at(-1) === track && track.readyState === 'live',
+        size: [canvas.width, canvas.height],
+        pixel: pixel(),
+      });
+    }
+    return { original, frames };
+  });
+  assert(frames.every((frame) => frame.accepted && frame.sameTrack));
+  assert.deepEqual(
+    frames.map((frame) => frame.size),
+    [
+      [568, 320],
+      [568, 320],
+      [320, 568],
+    ]
+  );
+  const [red, green, restored] = frames.map((frame) => frame.pixel);
+  assert(red[0] > 240 && red[1] < 15 && red[2] < 15);
+  assert(green[0] < 15 && green[1] > 240 && green[2] < 15);
+  assert.deepEqual(restored, original);
+}
+
 async function exercise(engine, origin) {
   const browser = await engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL || undefined } : {}
@@ -297,6 +342,7 @@ async function exercise(engine, origin) {
     await page.waitForSelector('[data-rtc=display]:enabled', { timeout: 1250 });
     assert(await page.evaluate(() => window.displayTest.media.at(-1)?.screen));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
+    await checkFrameChanges(page);
     await checkInterruptedFrame(page, 'screen');
     assert(await page.evaluate((token) => window.screenFrame(token, ''), first));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');

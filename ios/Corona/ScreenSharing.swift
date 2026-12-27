@@ -4,6 +4,51 @@ import CoreImage
 import WebKit
 import os
 
+enum CaptureSlot {
+  case ready(Int)
+  case busy
+  case wait(TimeInterval)
+}
+
+// ScreenCaptureKit may deliver one changed frame followed only by idle
+// notifications. Keep at most that latest sample on the capture queue.
+// Compression starts only after the previous decode has returned its slot.
+struct ScreenMailbox<Frame> {
+  private var pending: Frame?
+  private var closed = false
+  private var scheduled = false
+
+  mutating func put(_ frame: Frame) {
+    if !closed { pending = frame }
+  }
+
+  mutating func take(reserve: () -> CaptureSlot, schedule: (TimeInterval) -> Void) -> (Frame, Int)? {
+    guard let frame = pending else { return nil }
+    switch reserve() {
+    case .ready(let generation):
+      pending = nil
+      return (frame, generation)
+    case .wait(let delay):
+      if !scheduled {
+        scheduled = true
+        schedule(delay)
+      }
+    case .busy:
+      break  // The pending decode wakes the queue.
+    }
+    return nil
+  }
+
+  mutating func wake() { scheduled = false }
+
+  mutating func clear() { pending = nil }
+
+  mutating func close() {
+    closed = true
+    clear()
+  }
+}
+
 // Each capture queue reserves one JPEG through the end of WebKit's decode.
 // A privacy clear bypasses that reservation and invalidates older pixels.
 @MainActor private final class FrameSink {
@@ -24,6 +69,7 @@ import os
   private weak var view: WKWebView?
   private let token: Int
   private let kind: String
+  var onReady: (() -> Void)?
   let end: @MainActor (Bool) -> Void
 
   init(_ kind: String, view: WKWebView, token: Int, end: @escaping @MainActor (Bool) -> Void) {
@@ -33,10 +79,11 @@ import os
     self.end = end
   }
 
-  nonisolated func reserve(fps: Double, resuming: Bool = false) -> Int? {
+  nonisolated func reserve(fps: Double, resuming: Bool = false) -> CaptureSlot {
     let now = ProcessInfo.processInfo.systemUptime
     return state.withLock {
-      guard !$0.closed, !$0.busy, now >= $0.nextFrame, !$0.paused || resuming else { return nil }
+      guard !$0.closed, !$0.busy, !$0.paused || resuming else { return .busy }
+      if now < $0.nextFrame { return .wait($0.nextFrame - now) }
       $0.resume()
       // Advance the deadline instead of rounding every interval up to the
       // next input frame. After a stall never catch up in a burst.
@@ -45,7 +92,7 @@ import os
         now - $0.nextFrame >= interval
         ? now + interval : max($0.nextFrame + interval, now + interval / 2)
       $0.busy = true
-      return $0.generation
+      return .ready($0.generation)
     }
   }
 
@@ -66,10 +113,15 @@ import os
     Task { @MainActor [weak self] in self?.deliver(jpeg, generation) }
   }
 
+  private func releaseFrame() {
+    state.withLock { $0.busy = false }
+    onReady?()
+  }
+
   private func deliver(_ jpeg: String?, _ generation: Int) {
     guard let view else { return }
     if jpeg != "" && state.withLock({ $0.generation != generation }) {
-      state.withLock { $0.busy = false }
+      releaseFrame()
       return
     }
     guard let jpeg else {
@@ -90,16 +142,17 @@ import os
     ) { [weak self] result in
       timeout.cancel()
       guard let self, self.view != nil else { return }
-      if frame { self.state.withLock { $0.busy = false } }
       guard case .success(let value) = result, value as? Bool == true else {
         self.end(true)
         return
       }
+      if frame { self.releaseFrame() }
     }
   }
 
   func close() {
     state.withLock { $0.closed = true }
+    onReady = nil
     view = nil
   }
 }
@@ -162,7 +215,7 @@ import os
     private func end(failed: Bool = false) {
       guard !finished else { return }
       finished = true
-      frames?.sink.close()
+      frames?.close()
       picker.remove(self)
       picker.isActive = false
       stream?.stopCapture(completionHandler: nil)
@@ -203,8 +256,11 @@ import os
         config.height = max(2, Int(size.height * scale) / 2 * 2)
       }
       let source = SCStream(filter: filter, configuration: config, delegate: self)
-      let sink = DisplayFrames(
-        FrameSink("screen", view: view, token: token) { [weak self] failed in self?.end(failed: failed) })
+      let output = FrameSink("screen", view: view, token: token) { [weak self] failed in
+        self?.end(failed: failed)
+      }
+      let sink = DisplayFrames(output)
+      output.onReady = { [weak sink] in sink?.resumeDelivery() }
       stream = source
       frames = sink
       do {
@@ -220,13 +276,32 @@ import os
   }
 
   @available(iOS 27, *)
-  private final class DisplayFrames: NSObject, SCStreamOutput {
+  // The stream callback, timers and mailbox all run on the same queue.
+  // The main actor only posts work here and closes the synchronized sink.
+  private final class DisplayFrames: NSObject, SCStreamOutput, @unchecked Sendable {
     let queue = DispatchQueue(label: "org.pstpn.corona.display", qos: .userInitiated)
     let sink: FrameSink
+    private var mailbox = ScreenMailbox<CMSampleBuffer>()
     private let processor = CIContext(options: [.cacheIntermediates: false])
     private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
     init(_ sink: FrameSink) { self.sink = sink }
+
+    func resumeDelivery() {
+      queue.async { [weak self] in self?.flush() }
+    }
+
+    private func schedule(after delay: TimeInterval) {
+      queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+        self?.mailbox.wake()
+        self?.flush()
+      }
+    }
+
+    @MainActor func close() {
+      sink.close()
+      queue.async { [weak self] in self?.mailbox.close() }
+    }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
       guard type == .screen, sample.isValid else { return }
@@ -239,17 +314,33 @@ import os
         case .blank, .suspended:
           // Clear protected or paused content without discarding the user's
           // grant. Only an explicit stop or delegate error ends the stream.
+          mailbox.clear()
           sink.pause()
           return
         case .stopped:
+          mailbox.close()
           Task { @MainActor [sink] in sink.end(false) }
           return
         default: break
         }
       }
-      // Never queue a backlog behind a busy WebView. Downsample off the UI
-      // thread and cap the long edge regardless of display orientation.
-      guard let pixel = sample.imageBuffer, let generation = sink.reserve(fps: 12, resuming: true) else { return }
+      guard sample.imageBuffer != nil else { return }
+      mailbox.put(sample)
+      flush()
+    }
+
+    private func flush() {
+      guard
+        let (sample, generation) = mailbox.take(
+          reserve: { [sink] in sink.reserve(fps: 12, resuming: true) }, schedule: schedule(after:))
+      else { return }
+      guard let pixel = sample.imageBuffer else {
+        sink.send(nil, generation)
+        return
+      }
+      let info =
+        (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?
+        .first
       let jpeg: String? = autoreleasepool {
         var image = CIImage(cvPixelBuffer: pixel)
         if let n = info?[.videoOrientation] as? UInt32, let orientation = CGImagePropertyOrientation(rawValue: n) {
@@ -417,7 +508,7 @@ private final class CameraFrames: NSObject, AVCaptureVideoDataOutputSampleBuffer
   init(_ sink: FrameSink) { self.sink = sink }
   func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection)
   {
-    guard let pixel = sample.imageBuffer, let generation = sink.reserve(fps: 24) else { return }
+    guard let pixel = sample.imageBuffer, case .ready(let generation) = sink.reserve(fps: 24) else { return }
     let jpeg: String? = autoreleasepool {
       let image = CIImage(cvPixelBuffer: pixel)
       let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)

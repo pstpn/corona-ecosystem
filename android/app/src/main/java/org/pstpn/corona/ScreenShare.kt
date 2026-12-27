@@ -142,10 +142,9 @@ private class ScreenEncoder(token: Int) {
     private var bitmap: Bitmap? = null
     private val prefix = "window.screenFrame($token,'".toByteArray()
     private val script = ByteArrayOutputStream()
-    private val cadence = ScreenCadence()
+    val mailbox = ScreenMailbox<Image>()
 
-    fun copy(image: Image): Bitmap? {
-        if (slot.busy || !cadence.take(SystemClock.elapsedRealtimeNanos())) return null
+    fun copy(image: Image): Bitmap {
         val plane = image.planes.first()
         val width = image.width
         val height = image.height
@@ -177,10 +176,15 @@ private class ScreenEncoder(token: Int) {
         return script.toString("US-ASCII")
     }
 
+    fun retire(source: ImageReader?) {
+        mailbox.clear { handler.removeCallbacks(it) }
+        source?.close()
+    }
+
     fun close(source: ImageReader?) {
         slot.cancel()
         handler.post {
-            source?.close()
+            retire(source)
             bitmap?.recycle()
             bitmap = null
         }
@@ -279,11 +283,13 @@ class ProjectionService : android.app.Service() {
         val dpi = resources.configuration.densityDpi
         val frames = checkNotNull(encoder)
         val old = reader
-        val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        // acquireLatestImage needs two free slots in addition to the one
+        // latest sample the capture worker can hold across a slow decode.
+        val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         reader = next
         old?.setOnImageAvailableListener(null, null)
-        if (old != null) frames.handler.post { old.close() }
-        next.setOnImageAvailableListener({ source -> sendFrame(source, frames) }, frames.handler)
+        if (old != null) frames.handler.post { frames.retire(old) }
+        next.setOnImageAvailableListener({ source -> sendFrame(source, frames, receive = true) }, frames.handler)
         val display = surface
         if (display == null)
             surface =
@@ -305,15 +311,28 @@ class ProjectionService : android.app.Service() {
         }
     }
 
-    private fun sendFrame(source: ImageReader, frames: ScreenEncoder) {
+    // ACKs arrive on the UI thread, possibly after the reader was rotated.
+    // Wake the current reader only if it still belongs to this grant.
+    private fun resumeFrames(frames: ScreenEncoder) {
+        val source = reader ?: return
+        if (encoder === frames) frames.handler.post { sendFrame(source, frames) }
+    }
+
+    private fun sendFrame(source: ImageReader, frames: ScreenEncoder, receive: Boolean = false) {
         if (reader !== source) return
         try {
-            val image = source.acquireLatestImage() ?: return
+            if (receive) frames.mailbox.replace(source.acquireLatestImage() ?: return)
+            val image = frames.mailbox.take(
+                SystemClock.elapsedRealtimeNanos(),
+                frames.slot.busy,
+                { task, delay -> check(frames.handler.postDelayed(task, delay)) },
+                { sendFrame(source, frames) },
+            ) ?: return
             val frame =
                 image.use {
                     check(it.width == source.width && it.height == source.height)
                     frames.copy(it)
-                } ?: return
+                }
             if (reader !== source) return
             frames.slot.submit { number ->
                 val script = frames.encode(frame, number)
@@ -321,12 +340,13 @@ class ProjectionService : android.app.Service() {
                 main.post {
                     val owner = call
                     if (owner == null || reader !== source) {
-                        frames.slot.release(number)
+                        if (frames.slot.release(number)) resumeFrames(frames)
                         return@post
                     }
                     owner.frame(number, script) { ok ->
-                        val released = frames.slot.release(number)
-                        if (released && !ok && reader === source) owner.stop(failed = true)
+                        val delivered =
+                            frames.slot.complete(number, ok, encoder?.slot) { owner.stop(failed = true) }
+                        if (delivered) resumeFrames(frames)
                     }
                 }
             }

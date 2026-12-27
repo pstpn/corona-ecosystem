@@ -88,4 +88,23 @@ TEST_RUNNER_CORONA_TEST_PRESENTATIONS=6 xcodebuild \
 
 3. Check the test report for the two documents in portrait and landscape, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode.
 
+### Check delivery after a pause
+
+The display sender holds one unencoded change while WebKit finishes the previous frame. A newer change replaces it. Pausing discards that image immediately. This keeps the last change to a static page visible even if the next capture notification has no new pixels.
+
+1. Pick a disposable simulator from `xcrun simctl list devices available` and export its identifier as `SIMULATOR_ID`.
+2. From the repository root, run the mailbox checks. They use synthetic inputs and do not request capture permissions.
+
+```sh
+mkdir -p build
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+xcrun --sdk iphonesimulator swiftc -swift-version 5 -parse-as-library \
+  -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$sdk" \
+  ios/Corona/ScreenSharing.swift tests/screen-mailbox.swift -o build/screen-mailbox
+xcrun simctl bootstatus "$SIMULATOR_ID" -b
+xcrun simctl spawn "$SIMULATOR_ID" "$PWD/build/screen-mailbox"
+```
+
+3. Check for the success message. Run `node tests/mobile-display.cjs` to verify the receiving bridge in Chromium and WebKit. A device build is a separate check because the simulator does not expose every capture API.
+
 [Uninstall the app](../docs/uninstall.md#iphone-ipad-and-android)
