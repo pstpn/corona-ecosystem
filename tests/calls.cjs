@@ -29,6 +29,42 @@ const audioStats = async (page) =>
       }
     return items;
   });
+async function verifyLandscape(room) {
+  const prior = room.viewportSize();
+  for (const [width, height] of [
+    [568, 320],
+    [852, 393],
+  ]) {
+    await room.setViewportSize({ width, height });
+    await room.waitForFunction(() => !document.querySelector('.rtc-stage').classList.contains('rtc-stack'));
+    const layout = await room.evaluate(() => {
+      const all = (query) => Array.from(document.querySelectorAll(query));
+      const buttons = all('.rtc-bottom button').filter((button) => button.getClientRects().length);
+      const screens = all('.rtc-screens video').map((v) => {
+        const area = v.getBoundingClientRect();
+        const scale = Math.min(area.width / v.videoWidth, area.height / v.videoHeight);
+        return Math.round(v.videoWidth * scale);
+      });
+      const namesClear = all('.rtc-faces .rtc-tile:not(.rtc-visible)').every((view) => {
+        const label = view.querySelector('.rtc-label').getBoundingClientRect();
+        const avatar = view.querySelector('.rtc-portrait span').getBoundingClientRect();
+        return label.top >= avatar.bottom - 1;
+      });
+      const reachable = buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.width >= 44 && rect.height >= 44 && button.contains(hit);
+      });
+      return { screens, namesClear, reachable, count: buttons.length };
+    });
+    assert.equal(layout.count, 6);
+    assert(layout.reachable && layout.namesClear, JSON.stringify(layout));
+    assert(layout.screens.length === 2 && layout.screens.every((w) => w >= 200), JSON.stringify(layout));
+  }
+  await room.setViewportSize(prior);
+  await room.waitForFunction(() => document.querySelector('.rtc-stage').classList.contains('rtc-stack'));
+}
+
 async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
@@ -578,6 +614,7 @@ async function waitForMedia(page, count, video) {
       console.log('Selected screen restored 720p independently and returned to the grid');
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
+      await verifyLandscape(pages[3]);
       // A third camera uses a thumbnail while both screens are open.
       // Only the viewer asking for the full camera should receive it.
       const owner = pages[3];

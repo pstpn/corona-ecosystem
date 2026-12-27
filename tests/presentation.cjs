@@ -340,7 +340,8 @@ async function inspect(engine) {
       // is disposed before the remaining video or its controls are drawn.
       select(null, first);
       await frame();
-      motion.stop();
+      for (const effect of stage.getAnimations({ subtree: true })) effect.finish();
+      await frame();
       first.querySelector('.rtc-zoom-plus').click();
       motion.before();
       const removed = first.querySelector('video');
@@ -353,7 +354,14 @@ async function inspect(engine) {
       await frame();
       const remaining = stage.querySelectorAll('video[src],.rtc-casting video').length;
       const media = second.querySelector('video');
-      const noImageCopies = !stage.querySelector('img,canvas');
+      const emptyPanel = stage.querySelector('.rtc-fading-seat');
+      const noImageCopies =
+        !stage.querySelector('img,canvas') &&
+        !!emptyPanel &&
+        !emptyPanel.textContent &&
+        emptyPanel.childElementCount === 0 &&
+        emptyPanel.getAttribute('aria-hidden') === 'true' &&
+        getComputedStyle(emptyPanel).pointerEvents === 'none';
       const independent =
         media.srcObject === track && track.active && removed.srcObject === null && !old.active;
       motion.destroy();
@@ -374,7 +382,8 @@ async function inspect(engine) {
         ],
         height,
         animations: stage.getAnimations({ subtree: true }).length,
-        stale: stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming]').length,
+        stale: stage.querySelectorAll('.rtc-zoom,.rtc-presenters,[inert],[data-zooming],.rtc-fading-seat')
+          .length,
       };
     });
     assert(transition.initial > 0 && transition.initial < 1, JSON.stringify(transition));

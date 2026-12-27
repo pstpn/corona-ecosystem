@@ -193,6 +193,17 @@
 .rtc-stage.rtc-stack[data-total='6'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.rtc-fading-seat {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at center, #252f40, #171e29);
+}
+.rtc-fading-seat.rtc-was-screen {
+  background: linear-gradient(145deg, #293846, #1d2734);
+  box-shadow: inset 0 0 0 1px #98b3dc18;
+}
 .rtc-tile.rtc-featured {
   position: absolute;
   inset: 0;
@@ -1623,6 +1634,13 @@
   justify-content: flex-start;
   gap: 12px;
 }
+.rtc .rtc-details .rtc-more button {
+  min-height: 62px;
+  font-size: 17px;
+}
+.rtc .rtc-details .rtc-more svg {
+  color: #a7e6d3;
+}
 .rtc .rtc-details button.rtc-back {
   color: #ade4d7;
   margin-right: 12px;
@@ -2047,7 +2065,7 @@
     color: #b3e8da;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 620px), (max-height: 485px) and (orientation: landscape) {
   .rtc .rtc-stage {
     gap: 8px;
   }
@@ -2136,12 +2154,60 @@
     font-size: 14px;
   }
 }
-@media (max-height: 430px) and (orientation: landscape) {
-  .rtc .rtc-stage:not([data-shares='0']) {
-    grid-template-rows: minmax(0, 1fr) clamp(52px, 27%, 77px);
+@media (max-height: 485px) and (orientation: landscape) {
+  /* All six controls keep a 44px target. Spend the remaining space on
+     the two slides and use a single camera row above the controls. */
+  .rtc {
+    padding-block: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  .rtc .rtc-top {
+    padding: 0 0 4px;
+    min-height: 44px;
+  }
+  .rtc .rtc-top strong {
+    font-size: 17px;
+  }
+  .rtc .rtc-top .rtc-summary {
+    font-size: 13px;
+  }
+  .rtc .rtc-bottom {
+    padding: 7px 0 0;
+    min-height: 51px;
+    gap: clamp(10px, 2.1vw, 18px);
+    justify-content: center;
+  }
+  .rtc .rtc-bottom button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .rtc .rtc-bottom button[data-rtc='leave'] {
+    width: 55px;
+  }
+  .rtc .rtc-stage {
+    gap: 5px;
+  }
+  .rtc .rtc-stage[data-shares]:not([data-shares='0']) {
+    grid-template-rows: minmax(0, 1fr) clamp(60px, 26%, 82px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 30px;
+    --rail: clamp(24px, 7dvh, 30px);
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) {
+    border-radius: 12px;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
+    padding: 5px;
+  }
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+    bottom: 2px;
+    line-height: 1.16;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 6px);
+    width: max-content;
   }
 }
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
@@ -2245,8 +2311,9 @@
   width: min(2.4em, 43cqw, 49cqh);
   font-size: clamp(13px, min(14cqw, 20cqh), 23px);
 }
-/* Preserve two readable rows, with space below each portrait for the name. */
-@media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
+/* Keep room below the portrait for a full line of text. */
+@media (max-width: 620px) and (max-height: 720px) and (orientation: portrait),
+  (max-height: 485px) and (orientation: landscape) {
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait span {
     width: min(29px, 64cqh, 42cqw);
     font-size: clamp(13px, 27cqh, 16px);
@@ -4067,7 +4134,45 @@ function callLayoutMotion(stage) {
     pending = 0,
     mode = 'grid',
     target = null;
+  // A stopped track is detached immediately. Carry just its rounded
+  // surface through the transition. No name, frame or stream is stored.
+  const surfaces = new Set();
+  function removeSurfaces() {
+    for (const panel of surfaces) panel.remove();
+    surfaces.clear();
+  }
+  function recede(seats) {
+    if (!stage.animate || !seats.length) return;
+    const rect = stage.getBoundingClientRect();
+    for (const seat of seats) {
+      const panel = document.createElement('span');
+      panel.className = 'rtc-fading-seat';
+      panel.setAttribute('aria-hidden', 'true');
+      Object.assign(panel.style, {
+        left: seat.x - seat.w / 2 - rect.x + 'px',
+        top: seat.y - seat.h / 2 - rect.y + 'px',
+        width: seat.w + 'px',
+        height: seat.h + 'px',
+      });
+      if (seat.screen) panel.classList.add('rtc-was-screen');
+      stage.append(panel);
+      surfaces.add(panel);
+      const effect = panel.animate(
+        [
+          { opacity: 1, scale: 1 },
+          { opacity: 0.64, scale: 0.98, offset: 0.49 },
+          { opacity: 0, scale: 0.93 },
+        ],
+        { duration: 211, easing: 'ease-out' }
+      );
+      effect.onfinish = effect.oncancel = () => {
+        surfaces.delete(panel);
+        panel.remove();
+      };
+    }
+  }
   function stop() {
+    removeSurfaces();
     overview = null;
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
@@ -4151,10 +4256,27 @@ function callLayoutMotion(stage) {
       const before = previous.get(tile)?.seat;
       const after = next.get(tile).seat;
       const visible = tile.classList.contains('rtc-visible');
-      const scale = visible ? 0.96 : Math.max(0.5, Math.min(0.91, (before?.avatar || 70) / after.avatar));
+      const scale = visible ? 0.98 : Math.max(0.7, Math.min(0.94, (before?.avatar || 70) / after.avatar));
+      if (before && previous.size > 1) {
+        recede([...previous].filter(([view]) => view !== tile).map(([, last]) => last.seat));
+        const top = before.y - after.y + (after.h - before.h) / 2;
+        const left = before.x - after.x + (after.w - before.w) / 2;
+        const crop = [top, after.w - left - before.w, after.h - top - before.h, left]
+          .map((n) => Math.max(0, n) + 'px')
+          .join(' ');
+        move(
+          tile,
+          [
+            { clipPath: 'inset(' + crop + ' round 16px)', zIndex: 2 },
+            { clipPath: 'inset(0px 0px 0px 0px round 16px)', zIndex: 2 },
+          ],
+          251,
+          'cubic-bezier(.16,.76,.29,1)'
+        );
+      }
       const dx = before ? Math.max(-after.w * 0.35, Math.min(after.w * 0.35, before.x - after.x)) : 0;
       const dy = before ? Math.max(-after.h * 0.35, Math.min(after.h * 0.35, before.y - after.y)) : 0;
-      const shift = visible ? 0.06 : 0.85;
+      const shift = visible ? 0.06 : 1;
       const start = { translate: dx * shift + 'px ' + dy * shift + 'px', opacity: 0.8, scale };
       for (const node of tile.querySelectorAll(visible ? 'video' : '.rtc-portrait > *')) {
         move(
@@ -4328,8 +4450,10 @@ function callLayoutMotion(stage) {
         // their own former positions, using only geometry and live video.
         const remaining = new Map();
         for (const [tile] of last) if (anchors?.has(tile)) remaining.set(tile, anchors.get(tile));
+        const gone = anchors?.get(selected)?.seat;
+        if (gone?.screen) recede([gone]);
         if (remaining.size) grid(remaining, last);
-        move(stage, [{ opacity: 0.57 }, { opacity: 1 }], 197, 'ease-out');
+        move(stage, [{ opacity: 0.79 }, { opacity: 1 }], 175, 'ease-out');
         return;
       }
     }
@@ -4376,6 +4500,7 @@ function callLayoutMotion(stage) {
       return;
     }
     first = boxes();
+    removeSurfaces();
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
     mode = kind;
@@ -4774,18 +4899,9 @@ function callSheetMotion(host, shade, events) {
         ease = 'cubic-bezier(.27,.47,.23,1)';
       const delta = oldHeight - nextHeight;
       if (nextPage && nextPage !== previousPage) {
-        // Pin the first row to its destination as the header settles.
-        // On tall pages reveal the content only after the new space opens.
-        const pinned = host.classList.contains('rtc-sheet-phone') ? Math.max(0, Math.min(110, delta)) : 0;
-        play(
-          nextPage,
-          [
-            { opacity: 0.42, translate: '0px ' + pinned + 'px' },
-            { opacity: 1, translate: '0px 0px' },
-          ],
-          duration,
-          ease
-        );
+        // Keep the title and rows attached to the same edge throughout
+        // the size change, including an immediate reversal.
+        play(nextPage, [{ opacity: 0.36 }, { opacity: 1 }], duration, ease);
         const title = panel.querySelector('header b');
         if (title) play(title, [{ opacity: 0.48 }, { opacity: 1 }], duration, ease);
       }
@@ -5828,8 +5944,8 @@ function coronaRoom(host, options) {
       </div>
       <div data-section="more" hidden>
        <div class="rtc-more">
-        <button data-pane="video">${tr('Devices and audio')}</button>
-        <button data-pane="network">${tr('Connection')}</button>
+        <button data-pane="video">${glyph('camera')}${tr('Devices and audio')}</button>
+        <button data-pane="network">${glyph('saver')}${tr('Connection')}</button>
        </div>
       </div>
       <div data-section="video" hidden>

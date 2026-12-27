@@ -64,3 +64,31 @@ test('retained seats move without collisions when people leave the middle row', 
     check(positions.map((to, i) => ({ from: five[i], to })));
   }
 });
+
+test('the first screen and last screen preserve a clear seam above six seats', () => {
+  const width = 361,
+    height = 685;
+  const seats = tiles(2, 6, width, height);
+  const strip = tiles(3, 6, width, 208, height - 208);
+  for (const reverse of [false, true]) {
+    const slide = {
+      from: { x: width / 2, y: -1, w: width, h: 1, screen: true },
+      to: { x: width / 2, y: 234.5, w: width, h: 469, screen: true },
+    };
+    const moving = seats.map((from, i) => ({ from, to: strip[i] }));
+    moving.unshift(slide);
+    const items = reverse ? moving.map(({ from, to }) => ({ from: to, to: from })) : moving;
+    const at = room.coronaGridPath(items);
+    for (let i = 0; i <= 100; i++) {
+      const p = i / 100;
+      const view = at(0, p);
+      const faces = items.slice(1).map((_, j) => at(j + 1, p));
+      const shown = faces.filter((box) => box.opacity !== 0);
+      assert(shown.length >= 4);
+      assert(shown.every((b) => b.y - b.h / 2 >= view.y + view.h / 2 - 0.01));
+      assert(Math.abs(faces[0].y - faces[1].y) < 0.01, 'top row aligned');
+      assert(Math.abs(faces[4].y - faces[5].y) < 0.01, 'bottom row aligned');
+    }
+    check(items);
+  }
+});

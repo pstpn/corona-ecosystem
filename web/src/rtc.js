@@ -247,8 +247,8 @@ function coronaRoom(host, options) {
       </div>
       <div data-section="more" hidden>
        <div class="rtc-more">
-        <button data-pane="video">${tr('Devices and audio')}</button>
-        <button data-pane="network">${tr('Connection')}</button>
+        <button data-pane="video">${glyph('camera')}${tr('Devices and audio')}</button>
+        <button data-pane="network">${glyph('saver')}${tr('Connection')}</button>
        </div>
       </div>
       <div data-section="video" hidden>

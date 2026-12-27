@@ -128,10 +128,18 @@ async function inspect(engine) {
       [...shorter, ...taller].every((p) => p.gap >= -1),
       'rows must not pass through the title'
     );
-    assert(
-      Math.max(...shorter.map((p) => p.top)) - Math.min(...shorter.map((p) => p.top)) < 2,
-      'new rows use their final y'
-    );
+    for (const samples of [shorter, taller]) {
+      const gaps = samples.map((p) => p.gap);
+      assert(
+        Math.max(...gaps) < 12 && Math.max(...gaps) - Math.min(...gaps) < 1,
+        'the first row and heading must move together'
+      );
+      const sign = Math.sign(samples.at(-1).top - samples[0].top);
+      assert(
+        samples.every((p, i) => !i || sign * (p.top - samples[i - 1].top) >= -0.5),
+        'page motion never reverses before settling'
+      );
+    }
     await p.tap('[data-pane=more]');
     await p.tap('[data-pane=network]');
     await sheet.locator('.rtc-network-more').waitFor();

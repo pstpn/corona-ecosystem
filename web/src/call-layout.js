@@ -121,7 +121,45 @@ function callLayoutMotion(stage) {
     pending = 0,
     mode = 'grid',
     target = null;
+  // A stopped track is detached immediately. Carry just its rounded
+  // surface through the transition. No name, frame or stream is stored.
+  const surfaces = new Set();
+  function removeSurfaces() {
+    for (const panel of surfaces) panel.remove();
+    surfaces.clear();
+  }
+  function recede(seats) {
+    if (!stage.animate || !seats.length) return;
+    const rect = stage.getBoundingClientRect();
+    for (const seat of seats) {
+      const panel = document.createElement('span');
+      panel.className = 'rtc-fading-seat';
+      panel.setAttribute('aria-hidden', 'true');
+      Object.assign(panel.style, {
+        left: seat.x - seat.w / 2 - rect.x + 'px',
+        top: seat.y - seat.h / 2 - rect.y + 'px',
+        width: seat.w + 'px',
+        height: seat.h + 'px',
+      });
+      if (seat.screen) panel.classList.add('rtc-was-screen');
+      stage.append(panel);
+      surfaces.add(panel);
+      const effect = panel.animate(
+        [
+          { opacity: 1, scale: 1 },
+          { opacity: 0.64, scale: 0.98, offset: 0.49 },
+          { opacity: 0, scale: 0.93 },
+        ],
+        { duration: 211, easing: 'ease-out' }
+      );
+      effect.onfinish = effect.oncancel = () => {
+        surfaces.delete(panel);
+        panel.remove();
+      };
+    }
+  }
   function stop() {
+    removeSurfaces();
     overview = null;
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
@@ -205,10 +243,27 @@ function callLayoutMotion(stage) {
       const before = previous.get(tile)?.seat;
       const after = next.get(tile).seat;
       const visible = tile.classList.contains('rtc-visible');
-      const scale = visible ? 0.96 : Math.max(0.5, Math.min(0.91, (before?.avatar || 70) / after.avatar));
+      const scale = visible ? 0.98 : Math.max(0.7, Math.min(0.94, (before?.avatar || 70) / after.avatar));
+      if (before && previous.size > 1) {
+        recede([...previous].filter(([view]) => view !== tile).map(([, last]) => last.seat));
+        const top = before.y - after.y + (after.h - before.h) / 2;
+        const left = before.x - after.x + (after.w - before.w) / 2;
+        const crop = [top, after.w - left - before.w, after.h - top - before.h, left]
+          .map((n) => Math.max(0, n) + 'px')
+          .join(' ');
+        move(
+          tile,
+          [
+            { clipPath: 'inset(' + crop + ' round 16px)', zIndex: 2 },
+            { clipPath: 'inset(0px 0px 0px 0px round 16px)', zIndex: 2 },
+          ],
+          251,
+          'cubic-bezier(.16,.76,.29,1)'
+        );
+      }
       const dx = before ? Math.max(-after.w * 0.35, Math.min(after.w * 0.35, before.x - after.x)) : 0;
       const dy = before ? Math.max(-after.h * 0.35, Math.min(after.h * 0.35, before.y - after.y)) : 0;
-      const shift = visible ? 0.06 : 0.85;
+      const shift = visible ? 0.06 : 1;
       const start = { translate: dx * shift + 'px ' + dy * shift + 'px', opacity: 0.8, scale };
       for (const node of tile.querySelectorAll(visible ? 'video' : '.rtc-portrait > *')) {
         move(
@@ -382,8 +437,10 @@ function callLayoutMotion(stage) {
         // their own former positions, using only geometry and live video.
         const remaining = new Map();
         for (const [tile] of last) if (anchors?.has(tile)) remaining.set(tile, anchors.get(tile));
+        const gone = anchors?.get(selected)?.seat;
+        if (gone?.screen) recede([gone]);
         if (remaining.size) grid(remaining, last);
-        move(stage, [{ opacity: 0.57 }, { opacity: 1 }], 197, 'ease-out');
+        move(stage, [{ opacity: 0.79 }, { opacity: 1 }], 175, 'ease-out');
         return;
       }
     }
@@ -430,6 +487,7 @@ function callLayoutMotion(stage) {
       return;
     }
     first = boxes();
+    removeSurfaces();
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
     mode = kind;

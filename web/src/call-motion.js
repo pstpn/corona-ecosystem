@@ -370,18 +370,9 @@ function callSheetMotion(host, shade, events) {
         ease = 'cubic-bezier(.27,.47,.23,1)';
       const delta = oldHeight - nextHeight;
       if (nextPage && nextPage !== previousPage) {
-        // Pin the first row to its destination as the header settles.
-        // On tall pages reveal the content only after the new space opens.
-        const pinned = host.classList.contains('rtc-sheet-phone') ? Math.max(0, Math.min(110, delta)) : 0;
-        play(
-          nextPage,
-          [
-            { opacity: 0.42, translate: '0px ' + pinned + 'px' },
-            { opacity: 1, translate: '0px 0px' },
-          ],
-          duration,
-          ease
-        );
+        // Keep the title and rows attached to the same edge throughout
+        // the size change, including an immediate reversal.
+        play(nextPage, [{ opacity: 0.36 }, { opacity: 1 }], duration, ease);
         const title = panel.querySelector('header b');
         if (title) play(title, [{ opacity: 0.48 }, { opacity: 1 }], duration, ease);
       }
