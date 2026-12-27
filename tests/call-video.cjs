@@ -39,6 +39,48 @@ test('screen codecs use only native capabilities and preserve recovery and legac
   api.preferPresentationCodecs(t);
   assert.equal(calls, 1);
 });
+test('only the congested grid copy gives up pixels, then recovers in steps', () => {
+  for (const links of [2, 5]) {
+    const viewer = { tier: 0 };
+    const healthy = { tier: 0 };
+    const budget = (tier) => api.coronaVideoPlan(links, tier, true, true, false).total;
+    const step = (metrics) => api.coronaQualityStep(viewer, metrics, budget(0), budget(viewer.tier));
+    const height = (peer) => api.coronaGridScreenHeight(720, links, peer.networkTier);
+    const original = links === 2 ? 720 : 540;
+    const clean = { rtt: 0.02, loss: 0, available: 2 * budget(0) };
+    assert.equal(height(viewer), original);
+    assert(!step({ loss: 0.09 }), 'a single dip must not resize a stream');
+    assert.equal(height(viewer), original);
+    assert(!step(clean));
+    assert(!step({ rtt: 0.55 }));
+    assert(step({ rtt: 0.55 }));
+    assert.equal(height(viewer), 540);
+    assert(step({ audioLoss: 0.21 }));
+    assert.equal(height(viewer), 360);
+    assert.equal(height(healthy), original);
+    assert(!step({}));
+    assert.equal(height(viewer), 360);
+    for (const target of [540, original]) {
+      assert(!step(clean));
+      assert(!step(clean));
+      assert(step(clean));
+      assert.equal(height(viewer), target);
+    }
+    assert.equal(viewer.tier, 0);
+    assert.equal(viewer.networkTier, 0);
+  }
+});
+test('a CPU warning or manual data saver cannot trigger an emergency screen scale', () => {
+  const viewer = { tier: 0 };
+  for (let i = 0; i < 5; i++) api.coronaQualityStep(viewer, { cpu: true }, 1150000);
+  assert.equal(viewer.tier, 2);
+  assert.equal(viewer.networkTier, 0);
+  const height = api.coronaVideoPlan(2, 2, true, true, true).display.height;
+  assert.equal(api.coronaGridScreenHeight(height, 2, viewer.networkTier), 720);
+  assert(api.coronaQualityStep(viewer, { available: 91000 }, 1150000));
+  assert.equal(viewer.networkTier, 2, 'new link pressure can arrive at an existing low camera tier');
+  assert.equal(api.coronaGridScreenHeight(270, 2, viewer.networkTier), 270);
+});
 test('motion and slides have separate pressure and individual observations', () => {
   const measurements = new Map([
     [

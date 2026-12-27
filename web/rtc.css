@@ -2218,10 +2218,10 @@
     gap: 5px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(130px, 26.8%, 162px);
+    grid-template-rows: minmax(0, 1fr) clamp(136px, 28%, 162px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 24px;
+    --rail: 22px;
   }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
     padding: 5px;
@@ -2314,6 +2314,10 @@
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-portrait .rtc-voice {
     width: min(115cqh, 86cqw);
+  }
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait {
+    bottom: 23px;
+    height: calc(100% - 23px);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     left: 50%;

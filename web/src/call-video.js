@@ -134,14 +134,17 @@ function coronaLoss(stats) {
   return measurements.length ? Math.max(...measurements) : undefined;
 }
 
-// Require sustained pressure before reducing the camera budget.
+// Prefer dropping camera detail before reducing the screen. A CPU-only
+// signal can lower the frame rate but should keep document text sharp.
 function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   const { rtt, available, limited, cpu } = metrics;
   const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
   const known = Number.isFinite(available) && available >= 0;
   const stalled = known && available < currentBudget * 0.56;
   const congested = known && available < currentBudget * 0.82 && limited;
-  const poor = loss > 0.075 || rtt > 0.5 || stalled || congested || cpu;
+  const critical = loss > 0.18 || rtt > 1.1 || (known && available < budget * 0.32);
+  const network = loss > 0.075 || rtt > 0.5 || stalled || congested;
+  const poor = critical || network || cpu;
   const observed =
     Number.isFinite(metrics.loss) ||
     Number.isFinite(metrics.audioLoss) ||
@@ -157,13 +160,23 @@ function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   state.good = recovered ? (state.good || 0) + 1 : 0;
   const current = state.tier || 0;
   let next = current;
-  if (loss > 0.18 || rtt > 1.1 || (known && available < budget * 0.32)) next = 2;
+  if (critical) next = 2;
   else if (state.bad >= 2) next = Math.min(2, current + 1);
   else if (state.good >= 3) next = Math.max(0, current - 1);
-  if (next === current) return false;
+  const previous = state.networkTier || 0;
+  state.networkTier = critical || (network && state.bad >= 2) ? next : Math.min(previous, next);
+  if (next === current) return previous !== state.networkTier;
   state.tier = next;
   state.bad = state.good = 0;
   return true;
+}
+// Two moving screens can exceed a narrow uplink even with a bitrate cap.
+// Scale only the small grid copy on that connection. A focused viewer
+// keeps the regular document profile and the capture source never changes.
+function coronaGridScreenHeight(height, links, networkTier) {
+  if (networkTier === 2) return Math.min(height, 360);
+  if (networkTier === 1 || links >= 3) return Math.min(height, 540);
+  return height;
 }
 function coronaMetrics(report, roles = new Map()) {
   const stats = {

@@ -90,6 +90,8 @@ function presentationViewer(stage, glyph, select) {
       top: rect.top + rect.height / 2,
       width,
       height,
+      unturnedW: w,
+      unturnedH: h,
       correction,
       imageW: (portrait ? h : w) * correction,
       imageH: (portrait ? w : h) * correction,
@@ -130,6 +132,20 @@ function presentationViewer(stage, glyph, select) {
         const t = rotating ? progress * progress * (3 - 2 * progress) : 1 - (1 - progress) ** 3;
         const visual = {};
         for (const key of Object.keys(target)) visual[key] = from[key] + (target[key] - from[key]) * t;
+        // A diagonal can be wider than either endpoint of a turn. Fit the
+        // live document at the current angle, including interrupted turns.
+        if (from.rotation !== angle) {
+          const radians = (visual.rotation * Math.PI) / 180;
+          const sine = Math.abs(Math.sin(radians));
+          const cosine = Math.abs(Math.cos(radians));
+          const w = geometry.unturnedW * cosine + geometry.unturnedH * sine;
+          const h = geometry.unturnedW * sine + geometry.unturnedH * cosine;
+          visual.actual = visual.z * Math.min(width / w, height / h);
+          visual.w = visual.actual * w;
+          visual.h = visual.actual * h;
+          visual.tx = clamp(visual.tx, Math.max(0, (visual.w - width) / 2));
+          visual.ty = clamp(visual.ty, Math.max(0, (visual.h - height) / 2));
+        }
         paint(visual);
         progressFrame = requestAnimationFrame(frame);
       };

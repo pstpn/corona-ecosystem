@@ -187,8 +187,10 @@ function callLayoutMotion(stage) {
             : width,
         h: Math.max(1, height),
         angle: pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0,
+        reading: reading ? media.style.transform : null,
         seat: {
           screen,
+          showingVideo: view.classList.contains('rtc-visible'),
           letterbox:
             screen && media.videoWidth
               ? Math.max(1, (image.height * media.videoWidth) / (image.width * media.videoHeight))
@@ -248,14 +250,19 @@ function callLayoutMotion(stage) {
       }
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
-      const scale = before && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.88;
-      const start = { translate: dx + 'px ' + dy + 'px', opacity: 0.86, scale };
+      const distance = Math.hypot(dx, dy);
+      // When the last camera disappears together with the other seats
+      // there is no previous portrait. Begin closer, at a readable size.
+      const travel = before?.showingVideo && distance > 0 ? Math.min(1, (after.avatar * 0.68) / distance) : 1;
+      const scale =
+        before && !before.showingVideo && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.76;
+      const start = { translate: dx * travel + 'px ' + dy * travel + 'px', opacity: 0.9, scale };
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         move(
           node,
           [start, { translate: '0px 0px', opacity: 1, scale: 1 }],
-          267,
-          'cubic-bezier(.21,.63,.24,1)'
+          235,
+          'cubic-bezier(.17,.72,.26,1)'
         );
       }
       return;
@@ -364,6 +371,37 @@ function callLayoutMotion(stage) {
       );
     }
   }
+  // Both presenters are still live. The old player fades above the new
+  // one, below the controls. Removing either share interrupts this blend.
+  function switchPresenters(from, selected) {
+    if (from.size !== 1 || !selected?.matches('.rtc-casting.rtc-visible')) return false;
+    const [prior, picture] = from.entries().next().value;
+    if (
+      !prior.isConnected ||
+      !prior.inert ||
+      picture.reading == null ||
+      !prior.classList.contains('rtc-visible')
+    )
+      return false;
+    const rail = selected.querySelector('.rtc-zoom')?.offsetHeight;
+    if (!rail) return false;
+    const slot = { position: 'absolute', inset: '0px', zIndex: 4, clipPath: 'inset(' + rail + 'px 0)' };
+    const full = { inset: '0px' };
+    const fit = { paddingBlock: rail + 'px', transform: picture.reading || 'none' };
+    const duration = 176;
+    move(
+      prior,
+      [
+        { ...slot, opacity: 1 },
+        { ...slot, opacity: 0 },
+      ],
+      duration,
+      'ease-in-out'
+    );
+    move(prior.querySelector('.rtc-display-frame'), [full, full], duration);
+    move(prior.querySelector('video'), [fit, fit], duration);
+    return true;
+  }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
   function focusScreen(view, video, from, to) {
@@ -410,6 +448,7 @@ function callLayoutMotion(stage) {
       return;
     const last = boxes();
     if (kind === 'grid') return grid(from, last);
+    if (kind === 'switch' && switchPresenters(from, selected)) return;
     if (kind === 'enter') {
       overview = new WeakMap(from);
       backdrop(from, selected);
@@ -427,7 +466,7 @@ function callLayoutMotion(stage) {
             move(
               tile.querySelector('.rtc-display-frame'),
               [
-                { opacity: 0.24, translate: '0px 8px' },
+                { opacity: 0.45, translate: '0px 5px' },
                 { opacity: 1, translate: '0px 0px' },
               ],
               186,

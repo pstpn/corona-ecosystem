@@ -159,8 +159,31 @@ async function inspect(engine) {
       await page.click('.rtc-zoom-reset');
       await idle();
       assert.equal((await read()).mag, 1);
-      await page.click('.rtc-zoom-rotate');
-      await idle();
+      // The corners of the actual document, not the letterboxed player,
+      // should stay inside the aperture on every frame of a 1× turn.
+      const turn = await page.evaluate(async () => {
+        const view = document.querySelector('.rtc-featured');
+        const el = view.querySelector('video');
+        const width = view.clientWidth;
+        const height = view.clientHeight - 2 * view.querySelector('.rtc-zoom').offsetHeight;
+        const fit = Math.min(width / el.videoWidth, height / el.videoHeight);
+        const w = el.videoWidth * fit;
+        const h = el.videoHeight * fit;
+        const samples = [];
+        view.querySelector('.rtc-zoom-rotate').click();
+        do {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const m = new DOMMatrix(getComputedStyle(el).transform);
+          const across = Math.abs(m.a * w) + Math.abs(m.c * h) + 2 * Math.abs(m.e);
+          const down = Math.abs(m.b * w) + Math.abs(m.d * h) + 2 * Math.abs(m.f);
+          samples.push(Math.max(across / width, down / height));
+        } while (view.hasAttribute('data-zooming'));
+        return samples;
+      });
+      assert(
+        turn.every((ratio) => ratio >= 0.995 && ratio <= 1.005),
+        JSON.stringify({ width, height, turn })
+      );
       const rotated = await read();
       assert(rotated.quarter);
       const picture = await video.evaluate((el) => {
@@ -345,6 +368,23 @@ async function inspect(engine) {
       await frame();
       const onlySecond = second.classList.contains('rtc-featured') && first.inert && !second.inert;
       motion.stop();
+      // When both senders are still active only the previous picture
+      // blends away. The active caption and controls switch immediately.
+      select(second, first);
+      await frame();
+      mid();
+      const overlap = Number(getComputedStyle(second).opacity);
+      const blend =
+        overlap > 0 &&
+        overlap < 1 &&
+        second.inert &&
+        second.querySelector('video').srcObject === track &&
+        getComputedStyle(second).pointerEvents === 'none' &&
+        getComputedStyle(second).clipPath !== 'none';
+      select(first, second);
+      await frame();
+      motion.stop();
+      const stopped = second.getAnimations({ subtree: true }).length === 0;
       second.querySelector('.rtc-zoom-plus').click();
       second.querySelector('.rtc-zoom-rotate').click();
       await frame();
@@ -385,6 +425,8 @@ async function inspect(engine) {
         initial,
         inert,
         onlySecond,
+        blend,
+        stopped,
         reset,
         independent,
         remaining,
@@ -405,6 +447,7 @@ async function inspect(engine) {
     });
     assert(transition.initial > 0 && transition.initial < 1, JSON.stringify(transition));
     assert(transition.inert && transition.onlySecond);
+    assert(transition.blend && transition.stopped, JSON.stringify(transition));
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)
