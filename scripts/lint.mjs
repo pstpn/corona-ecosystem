@@ -23,6 +23,7 @@ const entries = {
     'web/src/light.js',
     'web/src/motion.js',
     'web/src/meeting.js',
+    'web/src/call-layout.js',
     'web/src/call-motion.js',
     'web/src/presentation.js',
     'web/src/call-video.js',

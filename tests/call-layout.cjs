@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const room = vm.createContext({});
-vm.runInContext(fs.readFileSync('web/src/call-motion.js', 'utf8'), room);
+vm.runInContext(fs.readFileSync('web/src/call-layout.js', 'utf8'), room);
 function tiles(columns, total, width, height, bottom = 0) {
   const gap = 8,
     rows = Math.ceil(total / columns);
@@ -29,6 +29,9 @@ function check(items) {
         for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(box[k] - target[k]) < 0.001);
       }
       for (const other of seats.slice(index + 1)) {
+        // Only the two folded seats may exchange positions while fully
+        // transparent. Even one visible pixel must stay in its own cell.
+        if (box.opacity === 0 || other.opacity === 0) continue;
         const dx = Math.abs(box.x - other.x) - (box.w + other.w) / 2;
         const dy = Math.abs(box.y - other.y) - (box.h + other.h) / 2;
         assert.ok(Math.max(dx, dy) > -0.01, 'overlapping seats at ' + i + '%');

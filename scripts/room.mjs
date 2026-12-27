@@ -19,6 +19,8 @@ const html =
   '\n' +
   read('web/src/meeting.js') +
   '\n' +
+  read('web/src/call-layout.js') +
+  '\n' +
   read('web/src/call-motion.js') +
   '\n' +
   read('web/src/presentation.js') +

@@ -143,9 +143,18 @@ function presentationViewer(stage, glyph, select) {
     if (!video) return;
     stopGesture();
     measure();
-    if (arguments.length === 1 && scale === 1 && geometry) {
-      dx = -geometry.imageW / 2;
-      dy = -geometry.imageH / 2;
+    if (arguments.length === 1 && geometry) {
+      // Keep the edge you are reading across repeated button presses.
+      // Free panning and pinching still use their own points of interest.
+      const pinned = (offset, image, viewport) => {
+        const extent = image * scale;
+        if (extent <= viewport) return -extent / 2;
+        if (Math.abs(Math.abs(offset) - (extent - viewport) / 2) < 0.5)
+          return (-Math.sign(offset) * viewport) / 2;
+        return 0;
+      };
+      dx = pinned(x, geometry.imageW, geometry.width);
+      dy = pinned(y, geometry.imageH, geometry.height);
     }
     const next = Math.max(1, Math.min(5, target));
     x = dx + ((x - dx) * next) / scale;
