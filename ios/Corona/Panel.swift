@@ -295,13 +295,20 @@ struct Panel: View {
       }
     }
     if let target = h.group?.rooms.first(where: { $0.id == item.room }) {
-      Button(localCopy("Open channel call"), systemImage: "video") {
+      let entry = h.callEntry(for: target)
+      Button(localCopy(entry == .restore ? "Return to call" : "Open channel call"), systemImage: "video") {
         h.sheet = nil
+        if entry == .restore {
+          h.openCall(target)
+          return
+        }
+        let space = h.group?.space.id
         Task { @MainActor in
           try? await Task.sleep(for: .milliseconds(360))
+          guard h.group?.space.id == space && h.call == nil else { return }
           h.openCall(target)
         }
-      }.disabled(h.paused)
+      }.disabled(entry == .unavailable)
     }
     Button(localCopy("Share calendar file"), systemImage: "square.and.arrow.up") {
       save { try await h.download(h.base + "/events/\(item.id)/calendar.ics", name: "Event.ics") }

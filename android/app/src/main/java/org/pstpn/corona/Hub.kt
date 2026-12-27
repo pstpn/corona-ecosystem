@@ -17,6 +17,19 @@ import okio.source
 
 private val binaryType = "application/octet-stream".toMediaType()
 
+internal enum class CallEntry {
+    Open,
+    Restore,
+    Unavailable,
+}
+
+internal fun resolveCallEntry(active: String?, requested: String, paused: Boolean = false) =
+    when {
+        active == requested -> CallEntry.Restore
+        active != null || paused -> CallEntry.Unavailable
+        else -> CallEntry.Open
+    }
+
 class Hub(private val app: Application) : AndroidViewModel(app) {
     private val vault = Credentials(app)
     var service by mutableStateOf(vault.read())
@@ -40,8 +53,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     var callTarget: CallTarget?
         get() = currentCall
         set(value) {
-            // A second tap restores the current call without replacing its WebView.
+            // Only a second tap on the same room can reveal the existing WebView.
             if (value == null || currentCall == null) currentCall = value
+            else if (callEntry(value.path) != CallEntry.Restore) return
             minimized = false
         }
 
@@ -193,9 +207,15 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
     }
 
+    private fun callPath(room: Obj) = "$path/rooms/" + room.id + "/call"
+
+    internal fun callEntry(room: Obj) = resolveCallEntry(callTarget?.path, callPath(room), paused)
+
+    internal fun callEntry(path: String) = resolveCallEntry(callTarget?.path, path)
+
     fun call(target: Obj, mode: String = "audio") {
         if (callTarget != null) {
-            minimized = false
+            if (callEntry(target) == CallEntry.Restore) minimized = false
             return
         }
         if (paused) {
@@ -204,7 +224,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         }
         callTarget =
             CallTarget(
-                "$path/rooms/" + target.id + "/call",
+                callPath(target),
                 if (direct) space.name else "#" + target.name,
                 client,
                 mode,

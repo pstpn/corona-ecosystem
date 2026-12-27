@@ -191,6 +191,7 @@ private val russianLabels = mapOf(
     "Empty response." to "Пустой ответ.",
     "Enable site storage to save language." to "Разрешите хранение данных сайта для смены языка.",
     "End call" to "Завершить звонок",
+    "End this call before joining another." to "Сначала завершите текущий звонок.",
     "Ends" to "Окончание",
     "Enter a channel name up to 48 characters." to "Введите название канала длиной до 48 символов.",
     "Enter a display name up to 48 characters." to "Введите имя длиной до 48 символов.",

@@ -38,7 +38,7 @@ Use **Raise hand** in the bottom bar to signal that you want to speak. Select it
 
 With the call in focus, press **M** for the microphone, **V** for video or **H** for your hand. Hold **Space** while muted to speak until you release it. These shortcuts leave text fields alone.
 
-Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). **Return to call** opens the grid again.
+Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). On a phone, you can also pull down on a participant tile. Audio continues. Choose **Return to call** to reopen the same conversation, even after switching spaces.
 
 To keep video above other apps, select **Picture in Picture** on another person's video or screen when supported by the system and player.
 
@@ -47,8 +47,8 @@ To keep video above other apps, select **Picture in Picture** on another person'
 1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
 2. On Android or iOS 27 and later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On older iOS versions you can watch.
 3. Keep the camera on if you like. Several people can share at once.
-4. Tap a shared screen. If two people are presenting, tap a name at the top to switch. At the original scale, you can also swipe sideways.
-5. Pinch or use **+** and **−** to zoom. Drag to move around the image. Tap the scale to fit the whole screen. **Rotate view** affects only your view.
+4. Tap a shared screen. Switch by selecting a presenter's name at the top. At 1×, swipe sideways, drag with the mouse, or use the **Left** and **Right** arrow keys.
+5. Pinch or use **+** and **−** to zoom. Drag to move around the image. Tap the scale to fit the whole screen. **Rotate view** affects only your view. Corona keeps your position and zoom for each presentation until you return to the grid.
 6. Choose **Return to grid** or press **Esc**. **Stop sharing** ends only your presentation.
 
 When two people present, Corona can reduce the size of camera previews and shared screens in the grid. If one connection slows down, Corona gives speech priority on that connection. Small text may temporarily blur.

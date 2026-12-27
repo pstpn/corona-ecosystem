@@ -1,11 +1,14 @@
 package org.pstpn.corona
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,7 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
@@ -52,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize(), color = Coal) {
                     if (hub.service == null) SignIn(hub)
-                    else if (!hub.online && hub.space.id == 0L) {
+                    else if (!hub.online && hub.space.id == 0L && hub.callTarget == null) {
                         Column(
                             Modifier.safeDrawingPadding()
                                 .verticalScroll(rememberScrollState())
@@ -81,20 +87,34 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         Box(Modifier.fillMaxSize()) {
-                            if (hub.callTarget == null || hub.minimized) {
-                                Column {
-                                    if (hub.minimized)
-                                        TextButton(
-                                            onClick = { hub.minimized = false },
-                                            modifier =
-                                                Modifier.fillMaxWidth()
-                                                    .statusBarsPadding()
-                                                    .heightIn(min = 48.dp),
-                                        ) {
-                                            Icon(Icons.Outlined.Phone, null, tint = Jade)
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(localCopy("Return to call"), color = Jade)
-                                        }
+                            val route = hub.callTarget
+                            val reduced = remember(active) { !ValueAnimator.areAnimatorsEnabled() }
+                            val folded by
+                                key(route) {
+                                    animateFloatAsState(
+                                        targetValue = if (hub.minimized) 1f else 0f,
+                                        animationSpec =
+                                            if (reduced) snap()
+                                            else
+                                                tween(
+                                                    390,
+                                                    easing = CubicBezierEasing(.16f, .88f, .25f, 1f),
+                                                ),
+                                        label = "Call",
+                                    )
+                                }
+                            // Keep the workspace under the call until the fade finishes.
+                            val revealing by remember(route) { derivedStateOf { folded > 0f } }
+                            if (route == null || hub.minimized || revealing) {
+                                val inset =
+                                    if (route == null) Modifier else Modifier.statusBarsPadding()
+                                Column(
+                                    if (route != null && !hub.minimized)
+                                        inset.clearAndSetSemantics {}
+                                    else inset
+                                ) {
+                                    if (route != null)
+                                        ReturnToCall(route.name) { hub.minimized = false }
                                     Box(Modifier.weight(1f)) {
                                         val tone = hub.tab.accent
                                         MaterialTheme(
@@ -111,17 +131,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            hub.callTarget?.let { route ->
-                                val folded by
-                                    animateFloatAsState(
-                                        targetValue = if (hub.minimized) 1f else 0f,
-                                        animationSpec =
-                                            tween(
-                                                390,
-                                                easing = CubicBezierEasing(.16f, .88f, .25f, 1f),
-                                            ),
-                                        label = "Call",
-                                    )
+                            if (route != null) {
                                 Box(
                                     Modifier.fillMaxSize()
                                         .then(
@@ -166,5 +176,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReturnToCall(name: String, restore: () -> Unit) {
+    val view = LocalView.current
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val label = localCopy("Return to call")
+    TextButton(
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            restore()
+        },
+        modifier =
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = Jade),
+    ) {
+        Icon(Icons.Outlined.Phone, null)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (stacked) Text(label)
+        }
+        if (!stacked) Text(label)
     }
 }

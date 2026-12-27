@@ -12,6 +12,7 @@ struct MissedCall: Decodable, Identifiable {
   let id, name, label: String
   let room, space: Int
   let at: Double
+  var path: String { "/spaces/\(space)/rooms/\(room)/call" }
 }
 
 extension LiveRoom {
@@ -22,11 +23,7 @@ extension Hub {
   func selectCall(
     _ room: LiveRoom, mode: String = "audio", answering: Bool = false, systemAudio: SystemCallAudio? = nil
   ) {
-    if call != nil {
-      minimized = false
-      return
-    }
-    guard call == nil, session != nil else { return }
+    guard session != nil, !handleExistingCall(at: room.path) else { return }
     let invite = room.incoming?.id
     if answering && invite == nil { return }
     sheet = nil
@@ -52,13 +49,14 @@ extension Hub {
   }
   func clearMissed(_ missed: MissedCall) {
     run {
-      try await self.api.send(
-        "/spaces/\(missed.space)/rooms/\(missed.room)/call", ["action": "dismiss", "invite": missed.id])
+      try await self.api.send(missed.path, ["action": "dismiss", "invite": missed.id])
       await self.getCalls()
     }
   }
   func callBack(_ item: MissedCall) {
+    if handleExistingCall(at: item.path) { return }
     run {
+      guard self.call == nil else { return }
       try await self.reload(item.space)
       guard self.group?.space.id == item.space, let room = self.group?.rooms.first(where: { $0.id == item.room }) else {
         return
@@ -121,6 +119,7 @@ struct RecentCalls: View {
       Divider()
       Text(localCopy("Missed calls")).font(.title2.weight(.semibold))
       ForEach(h.missed) { item in
+        let entry = h.callEntry(at: item.path)
         HStack {
           Button {
             h.callBack(item)
@@ -134,7 +133,8 @@ struct RecentCalls: View {
               Spacer()
               Text(Date(timeIntervalSince1970: item.at / 1000), style: .time).font(.caption).foregroundStyle(.secondary)
             }.frame(minHeight: 44).contentShape(Rectangle())
-          }.buttonStyle(.plain).accessibilityHint(localCopy("Call back"))
+          }.buttonStyle(.plain).disabled(entry == .unavailable)
+            .accessibilityHint(localCopy(entry == .restore ? "Return to call" : "Call back"))
           Button {
             h.clearMissed(item)
           } label: {

@@ -141,9 +141,13 @@ function coronaScreenReveal(box, x, y, letterbox = 1) {
   // Ease off the last third of the width even if a tall slot already
   // has room for the entire landscape page.
   const fit = Math.min(0.61 + 0.39 * edge, x, y * Math.min(6, letterbox));
+  // Reveal the content once it has enough width to read. A small, bright
+  // copy at the beginning distracts from the people moving into the grid.
+  const ink = Math.max(0, Math.min(1, (fit - 0.29) / 0.46));
   const fade = Math.max(0, Math.min(1, (edge - 0.075) / 0.175, (box.h - 16) / 30, (box.w - 16) / 30));
   return {
     scale: fit / x + ' ' + fit / y,
+    ink: ink * ink * (3 - 2 * ink),
     opacity: fade * fade * (3 - 2 * fade),
   };
 }
@@ -431,6 +435,7 @@ function callLayoutMotion(stage) {
     const frames = [],
       portrait = [],
       video = [],
+      ink = [],
       caption = [];
     const screen = view.classList.contains('rtc-casting');
     const camera =
@@ -453,6 +458,7 @@ function callLayoutMotion(stage) {
       if (opening) {
         const page = coronaScreenReveal(box, x, y, to.letterbox);
         opacity = page.opacity;
+        ink.push({ opacity: page.ink });
         video.push({ scale: page.scale });
       } else {
         if (entering)
@@ -491,10 +497,7 @@ function callLayoutMotion(stage) {
     }
     if (!moving) return;
     glide(view, frames);
-    if (opening) {
-      // Start revealing the page as soon as its frame opens.
-      move(view.querySelector('.rtc-display-frame'), [{ opacity: 0.36 }, { opacity: 1 }], 148, 'ease-in-out');
-    }
+    if (opening) glide(view.querySelector('.rtc-display-frame'), ink);
     if (camera) glide(view.querySelector('video'), video);
     if (keepPortrait) for (const child of view.querySelectorAll('.rtc-portrait > *')) glide(child, portrait);
     glide(view.querySelector('.rtc-label'), caption);
@@ -538,13 +541,14 @@ function callLayoutMotion(stage) {
   function switchPresenters(from, selected) {
     if (from.size !== 1 || !selected?.matches('.rtc-casting.rtc-visible')) return false;
     const [prior, picture] = from.entries().next().value;
-    if (
-      !prior.isConnected ||
-      !prior.inert ||
-      picture.reading == null ||
-      !prior.classList.contains('rtc-visible')
-    )
-      return false;
+    if (picture.reading == null) return false;
+    const reverse = picture.reverse?.page === selected ? picture.reverse : {};
+    return slidePages(prior, selected, picture.reading, reverse);
+  }
+  // A tap, a swipe and an interrupted return all use the same seam.
+  // Only the foreground page and its controls can receive input.
+  function slidePages(prior, selected, reading, options) {
+    if (!prior.isConnected || !prior.inert || !prior.classList.contains('rtc-visible')) return false;
     const rail = selected.querySelector('.rtc-zoom')?.offsetHeight;
     if (!rail) return false;
     const slot = { position: 'absolute', inset: '0px', zIndex: 4, clipPath: 'inset(' + rail + 'px 0)' };
@@ -553,7 +557,7 @@ function callLayoutMotion(stage) {
       width: '100%',
       height: '100%',
       paddingBlock: rail + 'px',
-      transform: picture.reading || 'none',
+      transform: reading || 'none',
       borderRadius: '0px',
     };
     const mark = selected.querySelector('.rtc-presenter-mark');
@@ -564,13 +568,17 @@ function callLayoutMotion(stage) {
     const distance =
       previous.offsetLeft - active.offsetLeft + (previous.offsetWidth - active.offsetWidth) / 2;
     const ratio = (previous.offsetWidth - 18) / Math.max(1, active.offsetWidth - 18);
-    const direction = distance > 0 ? 1 : -1;
+    const direction = options.direction || (distance > 0 ? 1 : -1);
     // A second tap can reverse a slide while both documents are visible.
     // Resume from the displayed seam and travel only the distance left.
-    const start = picture.reverse?.page === selected ? picture.reverse.start : 0;
+    const start = options.start || 0;
     const remaining = 1 - start;
-    const duration = Math.max(80, 224 * remaining);
-    const glide = 'cubic-bezier(.31,.35,.32,1)';
+    const duration = options.scrub ? 1000 : Math.max(options.returning ? 135 : 80, 224 * remaining);
+    const glide = options.scrub
+      ? 'linear'
+      : options.returning
+        ? 'cubic-bezier(.16,.76,.26,1)'
+        : 'cubic-bezier(.31,.35,.32,1)';
     // Keep the title indicator attached to the same horizontal movement.
     // The pointer and keyboard control the new page from the first frame.
     move(
@@ -599,8 +607,62 @@ function callLayoutMotion(stage) {
       duration,
       glide
     );
-    slide = { from: prior, to: selected, animation: animations.get(prior), start };
+    slide = {
+      from: prior,
+      to: selected,
+      reading,
+      animation: animations.get(prior),
+      start,
+      direction,
+      scrub: options.scrub,
+    };
     return true;
+  }
+  function slideDistance() {
+    if (!slide) return 0;
+    if (slide.scrub) return slide.distance;
+    const progress = slide.animation?.effect?.getComputedTiming()?.progress;
+    return Number.isFinite(progress) ? (1 - slide.start) * (1 - progress) : 0;
+  }
+  // Take over the current position when a second gesture catches the
+  // page in flight. No canvas copies or new media players are needed.
+  function catchPage(selected) {
+    if (!slide || slide.to !== selected) return 0;
+    const amount = -slide.direction * slideDistance();
+    if (!amount) return 0;
+    for (const animation of animations.values()) animation.pause();
+    slide.held = true;
+    return amount;
+  }
+  function dragPage(selected, neighbour, amount, reading) {
+    if (
+      !selected.isConnected ||
+      !neighbour?.isConnected ||
+      collapsed ||
+      destroyed ||
+      reduced.matches ||
+      document.hidden ||
+      !selected.matches('.rtc-reading-screen.rtc-visible')
+    )
+      return;
+    const direction = -Math.sign(amount);
+    if (!direction) return stop();
+    if (!slide?.scrub || slide.from !== neighbour || slide.to !== selected || slide.direction !== direction) {
+      stop();
+      if (!slidePages(neighbour, selected, reading, { direction, scrub: true })) return;
+      for (const animation of animations.values()) animation.pause();
+    }
+    slide.distance = Math.min(1, Math.abs(amount));
+    // The animation's 1000 ms timeline is a normalized ruler, never played.
+    for (const animation of animations.values()) animation.currentTime = (1 - slide.distance) * 1000;
+  }
+  function returnPage(animated = true) {
+    if (!slide?.scrub && !slide?.held) return;
+    const { from, to, direction, reading } = slide;
+    const distance = slideDistance();
+    stop();
+    if (animated && distance > 0 && !reduced.matches && !document.hidden && to.isConnected)
+      slidePages(from, to, reading, { direction, start: 1 - distance, returning: true });
   }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
@@ -757,9 +819,8 @@ function callLayoutMotion(stage) {
     first = boxes();
     if (slide) {
       const picture = first.get(slide.to);
-      const progress = slide.animation?.effect?.getComputedTiming()?.progress;
-      if (picture && Number.isFinite(progress)) {
-        picture.reverse = { page: slide.from, start: (1 - slide.start) * (1 - progress) };
+      if (picture) {
+        picture.reverse = { page: slide.from, start: slideDistance(), direction: -slide.direction };
       }
       slide = null;
     }
@@ -775,6 +836,9 @@ function callLayoutMotion(stage) {
   return {
     before,
     stop,
+    catchPage,
+    dragPage,
+    returnPage,
     collapse(value) {
       collapsed = value;
       if (value) stop();

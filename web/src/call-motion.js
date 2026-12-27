@@ -302,6 +302,8 @@ function callSheetMotion(host, shade, events) {
   function complete() {
     if (!leaving) return;
     cancel(leaving);
+    heightAnimation?.cancel();
+    heightAnimation = null;
     delete leaving.dataset.dismissing;
     leaving = null;
     if (!active) shade.hidden = true;
@@ -316,14 +318,13 @@ function callSheetMotion(host, shade, events) {
     // A close or a new open can arrive in the middle of settling.
     // Read the current offset before cancelling the previous effect.
     let start = gesture?.offset || 0;
+    const velocity = gesture?.velocity;
     const opacity = shade.hidden ? 0 : Number(getComputedStyle(shade).opacity);
     if (mayReverse) {
       moving.dataset.dismissing = '';
       start = Math.max(0, moving.getBoundingClientRect().bottom - host.getBoundingClientRect().bottom);
     }
     clearGesture();
-    heightAnimation?.cancel();
-    heightAnimation = null;
     cancelAnimationFrame(finalize);
     complete();
     active = next;
@@ -345,11 +346,15 @@ function callSheetMotion(host, shade, events) {
       leaving = previous;
       const height = previous.offsetHeight;
       const duration = phone ? Math.max(82, 196 * (1 - start / Math.max(1, height))) : 150;
+      // Match the first slope of the exit to the finger's release speed.
+      const slope = ((velocity || 0) * duration) / Math.max(1, height + 6 - start);
+      const launch = velocity == null ? 0.08 : Math.min(0.9, Math.max(0, 0.34 * slope));
+      const exit = 'cubic-bezier(.34,' + launch + ',.51,.96)';
       const frames = phone
         ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + (height + 6) + 'px)' }]
         : [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-9px)' }];
-      play(shade, [{ opacity }, { opacity: 0 }], duration, 'ease-in');
-      play(previous, frames, duration, 'cubic-bezier(.34,.08,.51,.96)', complete);
+      play(shade, [{ opacity }, { opacity: 0 }], duration, velocity == null ? 'ease-in' : exit);
+      play(previous, frames, duration, exit, complete);
     }
   }
   // One measured change per page switch, never a layout read per frame.
@@ -390,6 +395,7 @@ function callSheetMotion(host, shade, events) {
   function press(event) {
     if (
       !active ||
+      gesture ||
       !event.isPrimary ||
       event.pointerType !== 'touch' ||
       event.target.closest('button,input') ||
@@ -399,18 +405,25 @@ function callSheetMotion(host, shade, events) {
     const header = event.currentTarget;
     if (!active.contains(header)) return;
     const sheet = active;
+    // Pin the rendered frame immediately. A tap or hold can then resume the
+    // same timelines, including the velocity of an interrupted return.
+    for (const animation of [slides.get(sheet), slides.get(shade), heightAnimation]) {
+      if (animation?.playState !== 'running') continue;
+      const time = animation.currentTime;
+      animation.pause();
+      animation.currentTime = time;
+    }
     const rect = sheet.getBoundingClientRect();
-    const dy = rect.bottom - host.getBoundingClientRect().bottom;
-    cancel(sheet);
-    cancel(shade);
-    heightAnimation?.cancel();
+    const offset = Math.max(0, rect.bottom - host.getBoundingClientRect().bottom);
     gesture = {
       id: event.pointerId,
       sheet,
-      start: event.clientY - Math.max(0, dy),
+      start: event.clientY,
       x: event.clientX,
       height: rect.height,
-      offset: Math.max(0, dy),
+      origin: offset,
+      opacity: Number(getComputedStyle(shade).opacity),
+      offset,
       samples: [[event.timeStamp, event.clientY]],
     };
     header.setPointerCapture(event.pointerId);
@@ -422,33 +435,45 @@ function callSheetMotion(host, shade, events) {
     if (!g.moved) {
       if (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(event.clientX - g.x)) return;
       g.moved = true;
+      cancel(g.sheet);
+      cancel(shade);
     }
-    const offset = Math.min(g.height, Math.max(0, dy));
+    const offset = Math.min(g.height, Math.max(0, g.origin + dy));
     g.samples.push([event.timeStamp, event.clientY]);
     while (g.samples.length > 2 && event.timeStamp - g.samples[0][0] > 80) g.samples.shift();
     g.offset = offset;
     g.sheet.style.transform = 'translateY(' + offset + 'px)';
-    shade.style.opacity = String(Math.max(0, 1 - offset / g.height));
+    // Entrance and return fade at different rates. Interpolate from the
+    // captured shade in both directions so the first move cannot flash.
+    const opacity =
+      offset < g.origin
+        ? 1 - ((1 - g.opacity) * offset) / g.origin
+        : (g.opacity * (g.height - offset)) / Math.max(1, g.height - g.origin);
+    shade.style.opacity = String(opacity);
   }
   function release(event) {
+    if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return;
     const g = gesture;
     if (g?.id !== event.pointerId) return;
-    if (event.type === 'pointerup') move(event);
+    const up = event.type === 'pointerup';
+    if (up) move(event);
     const [when, y] = g.samples[0];
     const elapsed = event.timeStamp - when;
-    const speed = elapsed >= 10 && elapsed <= 130 ? (event.clientY - y) / elapsed : 0;
-    if (
-      event.type === 'pointerup' &&
-      g.moved &&
-      (g.offset > g.height * 0.3 || (g.offset > 18 && speed > 0.8))
-    ) {
+    const speed = up && elapsed >= 10 && elapsed <= 130 ? (event.clientY - y) / elapsed : 0;
+    const travel = g.offset - g.origin;
+    if (up && travel > 18 && speed > -0.5 && (travel > (g.height - g.origin) * 0.3 || speed > 0.8)) {
+      g.velocity = speed;
       shade.click();
       return;
     }
+    const opacity = Number(shade.style.opacity);
     clearGesture();
-    if (g.offset < 1) return;
+    for (const animation of [slides.get(g.sheet), slides.get(shade), heightAnimation]) {
+      if (animation?.playState === 'paused') animation.play();
+    }
+    if (!g.moved || g.offset < 1) return;
     play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
-    play(shade, [{ opacity: Math.max(0, 1 - g.offset / g.height) }, { opacity: 1 }], 185);
+    play(shade, [{ opacity }, { opacity: 1 }], 185);
   }
   for (const header of host.querySelectorAll('aside header')) {
     header.addEventListener('pointerdown', press, events);
@@ -477,4 +502,123 @@ function callSheetMotion(host, shade, events) {
   document.addEventListener('visibilitychange', settle, events);
   events.signal.addEventListener('abort', settle, { once: true });
   return { enter, beginChange };
+}
+
+// Keep the room under the finger until the user lets go. All motion
+// stays on the existing surface so video and audio stay attached.
+function callMinimizeGesture(host, shrink, allowed, events) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let touch,
+    settling,
+    released = 0;
+  const pose = (offset) => ({
+    translate: '0px ' + offset + 'px',
+    scale: String(1 - Math.min(0.055, offset * 0.00042)),
+  });
+  function reset() {
+    touch = null;
+    settling?.cancel();
+    settling = null;
+    host.style.removeProperty('translate');
+    host.style.removeProperty('scale');
+  }
+  function finish(event) {
+    // Implicit capture on a child transfers to the room on the first
+    // drag. Only losing the room's own capture ends this gesture.
+    if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return;
+    if (!touch || event.pointerId !== touch.id) return;
+    const { y, x, offset, threshold, velocity, last, dragging } = touch;
+    const dx = Math.abs(event.clientX - x),
+      dy = event.clientY - y;
+    const speed = event.timeStamp - last <= 90 ? velocity : 0;
+    const complete =
+      event.type === 'pointerup' &&
+      dragging &&
+      allowed() &&
+      dy > dx * 1.35 &&
+      speed > -0.45 &&
+      (dy >= threshold || (dy >= 38 && speed > 0.68));
+    reset();
+    if (complete) {
+      shrink.click();
+    } else if (offset > 0 && !reduced.matches && !document.hidden && host.animate) {
+      released = offset;
+      settling = host.animate([pose(offset), pose(0)], {
+        duration: 212,
+        easing: 'cubic-bezier(.16,.76,.26,1)',
+      });
+      const current = settling;
+      current.onfinish = () => {
+        if (current === settling) settling = null;
+      };
+    }
+  }
+  host.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (touch) {
+        reset();
+        return;
+      }
+      if (
+        !e.isPrimary ||
+        e.pointerType !== 'touch' ||
+        !allowed() ||
+        !e.target.closest('.rtc-stage,.rtc-top') ||
+        e.target.closest('button,input,select,aside,.rtc-shade,.rtc-casting,.rtc-screens')
+      )
+        return;
+      const inherited = settling ? released * (1 - (settling.effect?.getComputedTiming()?.progress ?? 1)) : 0;
+      reset();
+      touch = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        last: e.timeStamp,
+        previous: e.clientY,
+        offset: inherited,
+        origin: inherited,
+        velocity: 0,
+        threshold: Math.min(120, Math.max(78, host.clientHeight * 0.125)),
+      };
+      if (inherited) Object.assign(host.style, pose(inherited));
+    },
+    events
+  );
+  host.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!touch || e.pointerId !== touch.id) return;
+      if (!allowed()) return reset();
+      const dy = e.clientY - touch.y;
+      if (!touch.dragging) {
+        if (Math.hypot(e.clientX - touch.x, dy) < 7) return;
+        if (dy <= 1.35 * Math.abs(e.clientX - touch.x) && !(touch.origin && dy < 0)) return reset();
+        touch.dragging = true;
+        if (host.hasPointerCapture && !host.hasPointerCapture(e.pointerId)) {
+          try {
+            host.setPointerCapture(e.pointerId);
+          } catch {}
+        }
+      }
+      const dt = e.timeStamp - touch.last;
+      if (dt > 0) touch.velocity = (e.clientY - touch.previous) / dt;
+      touch.last = e.timeStamp;
+      touch.previous = e.clientY;
+      const offset = Math.max(0, dy + touch.origin);
+      touch.offset =
+        offset > touch.threshold
+          ? touch.threshold + Math.log1p((offset - touch.threshold) / 42) * 42
+          : offset;
+      if (!reduced.matches) Object.assign(host.style, pose(touch.offset));
+    },
+    events
+  );
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    host.addEventListener(name, finish, events);
+  reduced.addEventListener('change', reset, events);
+  window.addEventListener('resize', reset, events);
+  document.addEventListener('visibilitychange', reset, events);
+  events.signal.addEventListener('abort', reset, { once: true });
+  return reset;
 }

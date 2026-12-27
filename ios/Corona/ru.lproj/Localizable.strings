@@ -170,6 +170,7 @@
 "Empty response." = "Пустой ответ.";
 "Enable site storage to save language." = "Разрешите хранение данных сайта для смены языка.";
 "End call" = "Завершить звонок";
+"End this call before joining another." = "Сначала завершите текущий звонок.";
 "Ends" = "Окончание";
 "Enter a channel name up to 48 characters." = "Введите название канала длиной до 48 символов.";
 "Enter a display name up to 48 characters." = "Введите имя длиной до 48 символов.";

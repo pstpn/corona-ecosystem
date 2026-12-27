@@ -393,6 +393,7 @@ const translations = {
   'This microphone uses automatic gain.': 'Этот микрофон регулирует усиление автоматически.',
   Close: 'Закрыть',
   'Return to call': 'К звонку',
+  'End this call before joining another.': 'Сначала завершите текущий звонок.',
   Speakerphone: 'Громкая связь',
   'Cannot move this call.': 'Не удалось перенести звонок',
   'Choose a name.': 'Введите имя',
@@ -718,6 +719,8 @@ const translations = {
   'Relay required': 'Только через TURN',
   'Current route': 'Текущий маршрут',
   'Microphone is off': 'Микрофон выключен',
+  'Microphone is on': 'Микрофон включён',
+  'Camera is on': 'Камера включена',
   'Your server coordinates the call. Media travels between devices.':
     'Сервер соединяет участников. Голос и видео передаются между устройствами.',
   'TURN forwards encrypted media when a direct connection fails.':

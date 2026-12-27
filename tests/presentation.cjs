@@ -571,7 +571,11 @@ async function inspect(engine) {
       distanceToStrip > 100 && firstStep > 0 && firstStep < distanceToStrip / 5,
       JSON.stringify(reflow.entry)
     );
-    assert(middle.top > early.top && middle.top < open.top && early.opacity > 0.3);
+    assert(middle.top > early.top && middle.top < open.top);
+    assert(
+      early.opacity < 0.05 && middle.opacity > 0.15 && open.opacity > 0.99,
+      'small opening frames should stay dark until the page can be read ' + JSON.stringify(reflow.entry)
+    );
     assert.equal(reflow.count, 0);
     assert(Math.abs(reflow.positions[0].top - reflow.start) < 1, JSON.stringify(reflow));
     assert(Math.abs(reflow.positions.at(-1).top - reflow.end) < 1);

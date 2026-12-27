@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Rational
+import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -146,7 +148,8 @@ fun Calls(hub: Hub) {
                 }
         }
         item {
-            val enabled = !hub.paused && current != null
+            val entry = current?.let { hub.callEntry(it) } ?: CallEntry.Unavailable
+            val enabled = entry != CallEntry.Unavailable
             val live =
                 hub.calls.firstOrNull {
                     it.optLong("room") == current?.id && it.optLong("space") == hub.space.id
@@ -158,7 +161,16 @@ fun Calls(hub: Hub) {
                     maxLines = 2,
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
-            } else
+            }
+            val ongoing = hub.callTarget
+            if (ongoing != null && (!enabled || hub.calls.any { it.callPath != ongoing.path }))
+                Text(
+                    localCopy("End this call before joining another."),
+                    color = Quiet,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            else if (hub.callTarget == null && live == null)
                 hub.serverRings?.let { available ->
                     val hint =
                         when {
@@ -185,7 +197,7 @@ fun Calls(hub: Hub) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     localCopy(
-                        if (hub.callTarget != null) "Return to call"
+                        if (entry == CallEntry.Restore) "Return to call"
                         else if (live != null) "Join call"
                         else if (hub.direct) "Call" else "Start call"
                     ),
@@ -230,25 +242,34 @@ fun Calls(hub: Hub) {
             if (hub.calls.isNotEmpty())
                 Text(localCopy("Live now"), style = MaterialTheme.typography.titleLarge)
         }
-        if (hub.calls.isEmpty() && hub.missed.isEmpty())
+        if (hub.callTarget == null && hub.calls.isEmpty() && hub.missed.isEmpty())
             item { Text(localCopy("No active calls"), color = Quiet) }
         items(hub.calls) { call ->
-            val route =
-                "/spaces/" + call.optLong("space") + "/rooms/" + call.optLong("room") + "/call"
+            val route = call.callPath
+            val entry = hub.callEntry(route)
             Row(
                 Modifier.fillMaxWidth()
-                    .clickable {
+                    .clickable(enabled = entry != CallEntry.Unavailable) {
                         hub.callTarget =
                             CallTarget(route, call.text("label"), hub.client, invite = call.offerId)
                     }
+                    .heightIn(min = 48.dp)
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(call.text("label"), fontWeight = FontWeight.Bold)
+                    Text(
+                        call.text("label"),
+                        fontWeight = FontWeight.Bold,
+                        color = if (entry == CallEntry.Unavailable) Quiet else Snow,
+                    )
                     Text(call.list("peers").joinToString(", ") { it.name }, color = Quiet)
                 }
-                Text(localCopy("Join"), color = Iris)
+                if (entry != CallEntry.Unavailable)
+                    Text(
+                        localCopy(if (entry == CallEntry.Restore) "Return to call" else "Join"),
+                        color = Iris,
+                    )
             }
         }
         if (hub.missed.isNotEmpty())
@@ -550,7 +571,12 @@ fun CallSurface(hub: Hub, d: CallTarget) {
         }
     }
     BackHandler(enabled = !hub.minimized) { bridge.back() }
+    val focus = LocalFocusManager.current
     LaunchedEffect(bridge, hub.minimized) {
+        if (!hub.minimized) focus.clearFocus(force = true)
+        bridge.view?.importantForAccessibility =
+            if (hub.minimized) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else View.IMPORTANT_FOR_ACCESSIBILITY_YES
         bridge.view?.evaluateJavascript("window.collapseCall?.(${hub.minimized})", null)
         if (!hub.minimized) bridge.resume()
     }

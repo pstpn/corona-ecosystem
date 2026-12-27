@@ -46,7 +46,7 @@ struct CoronaApp: App {
     Group {
       if hub.session == nil {
         SignIn()
-      } else if !hub.online && hub.group == nil {
+      } else if !hub.online && hub.group == nil && hub.call == nil {
         VStack(alignment: .leading, spacing: 18) {
           Brand()
           Spacer()
@@ -160,22 +160,27 @@ struct Primary: View {
 }
 struct Products: View {
   @Environment(\.accessibilityReduceMotion) private var reduceCallMotion
+  @Environment(\.dynamicTypeSize) private var textSize
   @EnvironmentObject var h: Hub
   @State private var pick = false
   var body: some View {
     VStack(spacing: 0) {
       if let call = h.call, h.minimized {
+        let action = Text(localCopy("Return to call")).font(.subheadline.weight(.medium))
         Button {
           h.minimized = false
         } label: {
           HStack(spacing: 10) {
             Image(systemName: "phone.fill")
-            Text(call.name).lineLimit(1)
-            Spacer()
-            Text(localCopy("Return to call")).font(.subheadline)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(call.name).lineLimit(1).truncationMode(.middle)
+              if textSize.isAccessibilitySize { action }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize { action.layoutPriority(1) }
           }.font(.headline).padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
         }.buttonStyle(TouchFeedback()).foregroundStyle(Color.fern).background(Color.coal, ignoresSafeAreaEdges: [])
           .accessibilityLabel(localCopy("Return to call"))
+          .accessibilityValue(call.name)
       }
       TabView(selection: $h.tab) {
         NavigationStack { Spaces() }.tabItem { Label(localCopy("Spaces"), systemImage: "circle.hexagongrid") }
@@ -239,7 +244,11 @@ struct Products: View {
           .scaleEffect(h.minimized && !reduceCallMotion ? 0.93 : 1, anchor: .top)
           .offset(y: h.minimized && !reduceCallMotion ? -42 : 0)
           .animation(reduceCallMotion ? nil : .timingCurve(0.16, 0.88, 0.25, 1, duration: 0.39), value: h.minimized)
-          .onAppear {
+          .sensoryFeedback(.selection, trigger: h.minimized) { wasMinimized, minimized in
+            wasMinimized && !minimized
+          }
+          .onChange(of: h.minimized, initial: true) { _, minimized in
+            guard !minimized else { return }
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
           }
           .onDisappear {

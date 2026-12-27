@@ -43,7 +43,26 @@ struct CallDestination: Identifiable {
   var invite: String?
   var systemAudio: SystemCallAudio?
 }
+enum CallEntry { case open, restore, unavailable }
+
 extension Hub {
+  private func callEndpoint(_ room: Room) -> String { "\(base)/rooms/\(room.id)/call" }
+
+  func callEntry(at endpoint: String) -> CallEntry {
+    guard let call else { return .open }
+    return call.endpoint == endpoint ? .restore : .unavailable
+  }
+  func callEntry(for room: Room) -> CallEntry {
+    if call == nil && paused { return .unavailable }
+    return callEntry(at: callEndpoint(room))
+  }
+  // Only an exact match may reveal the existing WebView, even after a space switch.
+  func handleExistingCall(at endpoint: String) -> Bool {
+    let entry = callEntry(at: endpoint)
+    if entry == .restore { minimized = false }
+    return entry != .open
+  }
+
   func cancelIncoming(_ id: String) {
     guard incoming?.incoming?.id == id else { return }
     callRevision += 1
@@ -76,10 +95,8 @@ extension Hub {
     alerts?.updateSystemCall(roster)
   }
   func openCall(_ room: Room, mode: String = "audio") {
-    if call != nil {
-      minimized = false
-      return
-    }
+    let endpoint = callEndpoint(room)
+    if handleExistingCall(at: endpoint) { return }
     if paused {
       error = localCopy("Resume the conversation to start a call.")
       return
@@ -88,7 +105,7 @@ extension Hub {
     incoming = nil
     alerts?.silence()
     call = CallDestination(
-      id: room.id, name: title, endpoint: base + "/rooms/\(room.id)/call", transport: api, mode: mode)
+      id: room.id, name: title, endpoint: endpoint, transport: api, mode: mode)
   }
 }
 struct RoomChoices: View {
@@ -208,7 +225,8 @@ struct PhoneCalls: View {
   @EnvironmentObject var h: Hub
   @State private var choice: Int?
   @ViewBuilder private func actions(_ room: Room, active: LiveRoom?) -> some View {
-    let label = h.call != nil ? "Return to call" : active != nil ? "Join call" : h.direct ? "Call" : "Start call"
+    let entry = h.callEntry(for: room)
+    let label = entry == .restore ? "Return to call" : active != nil ? "Join call" : h.direct ? "Call" : "Start call"
     VStack(spacing: 6) {
       Button {
         if let active { h.selectCall(active) } else { h.openCall(room) }
@@ -222,7 +240,7 @@ struct PhoneCalls: View {
           VStack(spacing: 0) { secondary(room, active: active) }
         }.font(.subheadline.weight(.medium)).foregroundStyle(Color.coronaPearl)
       }
-    }.disabled(h.paused && h.call == nil)
+    }.disabled(entry == .unavailable)
   }
   @ViewBuilder private func secondary(_ room: Room, active: LiveRoom?) -> some View {
     Button {
@@ -259,7 +277,12 @@ struct PhoneCalls: View {
           if let active {
             Text(active.peers.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.quiet)
               .lineLimit(2)
-          } else if let ringing = h.serverRings {
+          }
+          if let call = h.call,
+            h.callEntry(for: room) == .unavailable || h.calls.contains(where: { $0.path != call.endpoint })
+          {
+            Text(localCopy("End this call before joining another.")).font(.subheadline).foregroundStyle(Color.quiet)
+          } else if h.call == nil, active == nil, let ringing = h.serverRings {
             Text(
               localCopy(
                 ringing
@@ -272,10 +295,11 @@ struct PhoneCalls: View {
           Divider()
           if !h.calls.isEmpty {
             Text(localCopy("Live now")).font(.title2.weight(.semibold))
-          } else if h.missed.isEmpty {
+          } else if h.call == nil && h.missed.isEmpty {
             Text(localCopy("No active calls")).font(.subheadline).foregroundStyle(Color.quiet)
           }
           ForEach(h.calls) { live in
+            let entry = h.callEntry(at: live.path)
             Button {
               h.selectCall(live)
             } label: {
@@ -286,9 +310,9 @@ struct PhoneCalls: View {
                     .foregroundStyle(Color.quiet)
                 }
                 Spacer()
-                Text(localCopy("Join"))
+                if entry != .unavailable { Text(localCopy(entry == .restore ? "Return to call" : "Join")) }
               }.frame(minHeight: 48)
-            }
+            }.disabled(entry == .unavailable)
           }
           RecentCalls()
           ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
@@ -298,9 +322,10 @@ struct PhoneCalls: View {
       }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
     }.background(Color.coal).navigationTitle(localCopy("Calls")).toolbar {
       ToolbarItem(placement: .topBarLeading) { SpaceButton() }
-    }.task { await h.getCalls() }.refreshable {
-      await h.getCalls()
     }
+    .onChange(of: h.group?.space.id) { _, _ in choice = nil }
+    .task { await h.getCalls() }
+    .refreshable { await h.getCalls() }
   }
 }
 struct RoomPage: UIViewRepresentable {

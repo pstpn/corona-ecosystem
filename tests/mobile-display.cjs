@@ -233,6 +233,66 @@ async function checkCameraProfile(page, token) {
   await updateRoster(page, []);
 }
 
+async function checkDeviceChoices(page) {
+  await page.evaluate(() => {
+    const list = (key) => [1, 2, 3].map((n) => ({ deviceId: key + n, label: key + ' ' + n }));
+    window.displayTest.routes = {
+      devices: list('Mic'),
+      outputs: list('Output'),
+      selected: 'Mic1',
+      output: 'Output1',
+    };
+  });
+  const control = (id) => page.locator('[data-rtc="' + id + '"]');
+  const speaker = page.locator('[data-device=output]');
+  const mic = page.locator('[data-device=audio]');
+  const select = page.locator('.rtc-options button').nth(1);
+  const back = page.locator('.rtc-back');
+  const feedback = page.locator('.rtc-details .rtc-feedback');
+  const open = async () => {
+    await speaker.click();
+    await select.click();
+    await page.waitForSelector('.rtc-options button[aria-busy=true]');
+    await page.waitForFunction(() => window.displayTest.pendingRoute != null);
+  };
+  await control('settings').click();
+  await open();
+  await page.evaluate(() => {
+    const stats = window.displayTest;
+    window.complete(stats.pendingRoute, { error: 'Test headset disconnected' });
+    delete stats.pendingRoute;
+  });
+  await feedback.waitFor();
+  assert.equal(await feedback.textContent(), 'Test headset disconnected');
+  assert.equal(await select.getAttribute('aria-busy'), null);
+  assert(await select.evaluate((el) => document.activeElement === el), 'retry remains focused');
+  await back.click();
+  await page.waitForSelector('[data-device=output]:focus');
+  await open();
+  await back.click();
+  await mic.click();
+  await page.evaluate(() => {
+    const stats = window.displayTest;
+    stats.routes.output = 'Output2';
+    window.complete(stats.pendingRoute, { data: stats.routes });
+    delete stats.pendingRoute;
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('.rtc-options button')?.textContent.includes('Mic')
+  );
+  assert(await select.isVisible(), 'late output change left the microphone menu open');
+  assert(await feedback.isHidden());
+  await back.click();
+  await page.waitForSelector('[data-device=audio]:focus');
+  await page.waitForFunction(() =>
+    document.querySelector('[data-device=output]')?.textContent.includes('Output 2')
+  );
+  await control('dismiss').click();
+  await page.evaluate(() => {
+    delete window.displayTest.routes;
+  });
+}
+
 async function exercise(engine, origin) {
   const browser = await engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL || undefined } : {}
@@ -297,6 +357,15 @@ async function exercise(engine, origin) {
             case 'poll':
               stats.poll = id;
               return;
+            case 'audioDevices':
+              if (stats.routes) {
+                if (body.output) {
+                  stats.pendingRoute = id;
+                  return;
+                }
+                data = stats.routes;
+              }
+              break;
             case 'cameraStart':
               stats.cameras = (stats.cameras || []).concat(body.facing);
               stats.lastCamera = body.token;
@@ -364,6 +433,7 @@ async function exercise(engine, origin) {
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
     await checkPresenterUpdates(page);
+    await checkDeviceChoices(page);
     for (const [width, height] of [
       [320, 568],
       [375, 800],

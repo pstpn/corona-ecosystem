@@ -59,17 +59,31 @@ async function inspect(engine) {
     assert(await p.locator('.rtc-bottom').evaluate((el) => el.inert));
     const geometry = await sheet.boundingBox();
     assert(Math.abs(geometry.y + geometry.height - 852) <= 1);
-    const simulate = async (distance, finish = 'pointerup', target = '.rtc-details') =>
+    await p.touchscreen.tap(geometry.x + geometry.width / 2, geometry.y + 10);
+    await idle();
+    assert(await sheet.isVisible());
+    const simulate = async (distance, finish = 'pointerup', target = '.rtc-details', during = '') =>
       p.evaluate(
-        ({ distance, finish, target }) => {
+        async ({ distance, finish, target, during }) => {
           const panel = document.querySelector(target),
+            shade = document.querySelector('.rtc-shade'),
             h = panel.querySelector('header');
-          const position = panel.getBoundingClientRect().top;
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          // Resolve the actual hit target at the centre of the painted grip.
+          const grip = () => {
+            const rect = panel.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + 10;
+            const hit = document.elementFromPoint(x, y);
+            if (hit !== h) throw Error('The handle must be part of the draggable header');
+            return { x, y };
+          };
+          let point;
           const send = (type, delta) =>
             h.dispatchEvent(
               new PointerEvent(type, {
-                clientX: 86,
-                clientY: position + 22 + delta,
+                clientX: point.x,
+                clientY: point.y + delta,
                 bubbles: true,
                 cancelable: true,
                 isPrimary: true,
@@ -81,14 +95,48 @@ async function inspect(engine) {
           // There is no hardware pointer for these dispatched events.
           const capture = h.setPointerCapture;
           h.setPointerCapture = () => {};
-          send('pointerdown', 0);
-          send('pointermove', distance);
-          const displacement = panel.getBoundingClientRect().top - position;
-          send(finish, distance);
-          h.setPointerCapture = capture;
-          return displacement;
+          try {
+            if (during === 'open') document.querySelector('[data-rtc=settings]').click();
+            if (during === 'return') {
+              point = grip();
+              send('pointerdown', 0);
+              send('pointermove', 133);
+              send('pointercancel', 0);
+            }
+            if (during === 'resize') {
+              panel.querySelector('[data-pane=more]').click();
+              await frame();
+            }
+            const motion = panel.getAnimations()[0];
+            if (during) {
+              if (!motion) throw Error('Expected an active animation on ' + during);
+              motion.currentTime = 32;
+              for (const fade of shade.getAnimations()) fade.currentTime = 32;
+            }
+            point = grip();
+            const opacity = () => Number(getComputedStyle(shade).opacity);
+            const start = opacity();
+            send('pointerdown', 0);
+            if (during) {
+              await frame();
+              await frame();
+              if (motion.playState !== 'paused' || Math.abs(grip().y - point.y) >= 1)
+                throw Error('The panel moved under a stationary finger on ' + during);
+              if (Math.abs(opacity() - start) > 0.01) throw Error('Shade changed on grab');
+            }
+            send('pointermove', distance);
+            const displacement = panel.getBoundingClientRect().top + 10 - point.y;
+            if (during && Math.abs(distance) <= 12 && Math.abs(opacity() - start) > 0.12)
+              throw Error('Shade jumped on first move');
+            send(finish, distance);
+            if (during && !distance && motion.playState !== 'running')
+              throw Error('The original animation must resume after a hold');
+            return displacement;
+          } finally {
+            h.setPointerCapture = capture;
+          }
         },
-        { distance, finish, target }
+        { distance, finish, target, during }
       );
     for (const cancel of ['pointercancel', 'lostpointercapture']) {
       assert(Math.abs((await simulate(133, cancel)) - 133) < 1);
@@ -100,7 +148,19 @@ async function inspect(engine) {
     assert(await sheet.isVisible());
     await simulate(175);
     await expectClosed();
-    await open();
+    await simulate(0, 'pointerup', '.rtc-details', 'open');
+    await idle();
+    assert(await sheet.isVisible());
+    await simulate(0, 'pointerup', '.rtc-details', 'return');
+    await idle();
+    assert(Math.abs((await simulate(-12, 'pointerup', '.rtc-details', 'return')) + 12) < 1);
+    await idle();
+    assert(Math.abs((await sheet.boundingBox()).y - geometry.y) < 1);
+    await simulate(0, 'pointerup', '.rtc-details', 'resize');
+    await idle();
+    await sheet.locator('[data-pane=audio]').tap();
+    await idle();
+    assert(await sheet.locator('[data-section=audio]').isVisible());
     const step = async (name) =>
       sheet.evaluate(async (panel, key) => {
         panel.querySelector('[data-pane="' + key + '"]').click();
@@ -161,6 +221,8 @@ async function inspect(engine) {
     await expectClosed();
     await p.emulateMedia({ reducedMotion: 'reduce' });
     await open();
+    assert(Math.abs((await simulate(84, 'pointercancel')) - 84) < 1);
+    assert(Math.abs((await sheet.boundingBox()).y - geometry.y) < 1);
     assert.equal(await sheet.evaluate((el) => el.getAnimations().length), 0);
     const exit = await control('leave').boundingBox();
     // The short tap anywhere over the action strip must leave the call intact.
@@ -172,7 +234,7 @@ async function inspect(engine) {
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),
-      'drag, reversal, lost capture, dismiss, rotate, focus and reduced motion passed'
+      'grip, hold, regrab, reversal, lost capture, dismiss, rotate, focus and reduced motion passed'
     );
   } finally {
     await browser?.close();

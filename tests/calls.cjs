@@ -431,6 +431,11 @@ async function waitForMedia(page, count, video) {
     await preview.press('Enter');
     await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x > 195);
     await b.waitForSelector('[data-rtc=camera][aria-pressed=true]');
+    await a.evaluate(() => {
+      window.controlIcons = ['mic', 'camera', 'display'].map((id) =>
+        document.querySelector('[data-rtc="' + id + '"] svg')
+      );
+    });
     await click(a, 'mic');
     await a.waitForSelector('[data-rtc=mic][aria-pressed=false]');
     await b.waitForFunction(() => document.querySelector('.rtc-tile.rtc-muted') !== null);
@@ -570,6 +575,17 @@ async function waitForMedia(page, count, video) {
     assert.equal(await c.locator('.rtc-faces .rtc-visible').count(), 2);
     await click(b, 'display');
     await c.waitForSelector('.rtc-stage[data-shares="0"]');
+    assert(
+      await a.evaluate(() => {
+        const current = ['mic', 'camera', 'display'].map((id) =>
+          document.querySelector('[data-rtc="' + id + '"] svg')
+        );
+        const held = window.controlIcons.every((icon, i) => icon && icon === current[i]);
+        delete window.controlIcons;
+        return held;
+      }),
+      'button feedback survived toggling the microphone, camera and two screen shares'
+    );
     assert(
       await c.evaluate(() => {
         const stopped = window.initialScreens.every(({ video }) => !video.isConnected && !video.srcObject);

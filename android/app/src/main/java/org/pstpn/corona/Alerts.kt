@@ -169,16 +169,21 @@ internal fun IncomingCall(hub: Hub, room: Obj) {
 
 @Composable
 internal fun MissedCallRow(hub: Hub, item: Obj) {
+    val entry = hub.callEntry(item.callPath)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f)
-                .clickable {
+                .clickable(enabled = entry != CallEntry.Unavailable) {
                     hub.callTarget = CallTarget(item.callPath, item.text("label"), hub.client)
                 }
                 .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Phone, localCopy("Call back"), tint = Rose)
+            Icon(
+                Icons.Outlined.Phone,
+                localCopy(if (entry == CallEntry.Restore) "Return to call" else "Call back"),
+                tint = if (entry == CallEntry.Unavailable) Quiet else Rose,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)

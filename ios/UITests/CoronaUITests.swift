@@ -355,6 +355,64 @@ final class CoronaUITests: XCTestCase {
     capture("Sent")
   }
 
+  @MainActor func testReturnToCallAfterSwitchingSpace() throws {
+    let app = openChat()
+    let calls = app.tabBars.buttons["Calls"]
+    func selectSpace(_ name: String) {
+      let picker = app.navigationBars.buttons["Switch space"]
+      XCTAssertTrue(picker.waitForExistence(timeout: 5))
+      picker.tap()
+      let option = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+      XCTAssertTrue(option.waitForExistence(timeout: 5))
+      option.tap()
+      XCTAssertTrue(
+        app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", name)).firstMatch
+          .waitForExistence(timeout: 6))
+    }
+    calls.tap()
+    selectSpace("Afterglow")
+    let listen = app.buttons["Listen only"]
+    XCTAssertTrue(listen.waitForExistence(timeout: 6))
+    listen.tap()
+    let minimize = app.webViews.firstMatch.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "Minimize call")).firstMatch
+    XCTAssertTrue(minimize.waitForExistence(timeout: 12))
+    minimize.tap()
+    let resume = app.buttons.matching(
+      NSPredicate(format: "label == %@ AND value != nil", "Return to call")
+    ).firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    let room = try XCTUnwrap(resume.value as? String)
+    XCTAssertFalse(room.isEmpty)
+    selectSpace("Weekend club")
+    XCTAssertTrue(app.staticTexts["End this call before joining another."].waitForExistence(timeout: 6))
+    let other = app.buttons.matching(
+      NSPredicate(format: "label == %@ OR label == %@", "Start call", "Join call")
+    ).firstMatch
+    XCTAssertTrue(other.exists)
+    XCTAssertFalse(other.isEnabled)
+    XCTAssertEqual(resume.value as? String, room)
+
+    app.tabBars.buttons["Chat"].tap()
+    let draft = "Keep this draft"
+    let field = app.textFields["Message"]
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertFalse(app.navigationBars.buttons["Call channel"].isEnabled)
+    field.tap()
+    field.typeText(draft)
+    XCTAssertTrue(resume.isHittable)
+    resume.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let end = app.buttons["End call"]
+    XCTAssertTrue(end.waitForExistence(timeout: 6))
+    end.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertEqual(field.value as? String, draft)
+    XCTAssertTrue(app.navigationBars.buttons["Call channel"].isEnabled)
+    calls.tap()
+    selectSpace("Afterglow")
+  }
+
   @MainActor func testSpacePickerFromCalls() async throws {
     let app = openChat()
     for tab in ["Spaces", "Events"] {

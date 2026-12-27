@@ -60,7 +60,9 @@ if [[ "${1:-}" = "--browsers" ]]; then
   node tests/call-features.cjs
   node tests/mobile-display.cjs
   node tests/presentation.cjs
+  node tests/presentation-gestures.cjs
   node tests/call-panels.cjs
+  node tests/call-minimize.cjs
   RELAY=1 node tests/calls.cjs
   RELAY=1 TCP_ONLY=1 node tests/calls.cjs
   GUEST=webkit node tests/guest.cjs

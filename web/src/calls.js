@@ -2,6 +2,7 @@
 let pendingLeave;
 let liveRoom = null,
   liveWindow = null,
+  callStrip = null,
   openChannel = 0,
   liveSpace = 0,
   activeCalls = [],
@@ -18,7 +19,7 @@ function callsScreen() {
     <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
     <div class="call-copy"><div class="call-heading"><h1>${tr('Calls')}</h1>
      <button id="target-room" type="button" class="call-picker" value="${target.id}" ${S.space.peer || S.rooms.length < 2 ? 'disabled' : 'data-action="call-rooms" aria-haspopup="dialog"'}>${icon(S.space.peer ? 'lock' : 'hash', 18)}<span>${esc(S.space.peer ? S.space.name : target.name)}</span>${S.space.peer || S.rooms.length < 2 ? '' : icon('down', 16)}</button></div>
-     <p class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Join quietly or invite someone to ring them.')}</p>
+     <p id="call-hint" class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Join quietly or invite someone to ring them.')}</p>
      <button type="button" class="btn primary call-primary" data-action="audio">${icon('calls', 19)}<span>${S.space.peer ? tr('Call') : tr('Start call')}</span></button>
      <div class="call-options">
        <button type="button" data-action="listen" class="call-check">${icon('headset', 18)}<span>${S.space.peer ? tr('Call with mic off') : tr('Listen only')}</span></button>
@@ -191,12 +192,32 @@ function renderCallRows(element, html) {
   callMarkup.set(element, html);
 }
 
+function currentCall(item) {
+  return !!liveRoom && item.space === liveSpace && item.room === openChannel;
+}
+function callRow(item, missedIndex) {
+  const missed = missedIndex !== undefined,
+    current = currentCall(item),
+    blocked = liveRoom && !current;
+  const title = missed ? item.name : item.label;
+  const detail = missed ? item.label + ' · ' + clock(item.at) : item.peers.map((p) => p.name).join(', ');
+  const action = current ? tr('Return') : missed ? tr('Call back') : tr('Join');
+  const row = `<button type="button" class="live-row" data-action="${missed ? 'call-back' : 'call-join'}" data-id="${missed ? missedIndex : item.room}" ${blocked ? 'disabled aria-describedby="call-hint"' : ''}>
+    ${missed ? icon('calls', 18) : `<span class="call-mark">${icon('calls', 19)}</span>`}
+    <span class="grow trim"><b>${esc(title)}</b><small class="trim">${esc(detail)}</small></span>
+    <strong>${action}</strong>
+  </button>`;
+  return missed
+    ? `<div class="missed-row">${row}${tool('missed-dismiss', tr('Dismiss call'), 'close', missedIndex)}</div>`
+    : row;
+}
 function updateCallPrimary() {
   const picker = $('#target-room'),
     label = $('.call-primary span');
   if (!picker || !label) return;
   const room = Number(picker.value),
     current = activeCalls.find((call) => call.space === S.sid && call.room === room);
+  picker.hidden = !!liveRoom;
   const text = liveRoom
     ? tr('Return to call')
     : current
@@ -208,14 +229,18 @@ function updateCallPrimary() {
   const listen = $('[data-action=listen] span');
   if (listen) listen.textContent = S.space.peer && !current ? tr('Call with mic off') : tr('Listen only');
   const hint = $('.call-hint');
-  if (hint)
-    hint.textContent = liveRoom
-      ? liveWindow?.querySelector('.rtc-top strong')?.textContent || text
-      : current
+  if (hint) {
+    if (liveRoom)
+      hint.textContent = [...activeCalls, ...missedCalls].some((item) => !currentCall(item))
+        ? tr('End this call before joining another.')
+        : liveWindow.querySelector('.rtc-top strong').textContent || text;
+    else
+      hint.textContent = current
         ? current.peers.map((p) => p.name).join(', ')
         : S.space.peer
           ? tr('Only your contact will ring.')
           : tr('Join quietly or invite someone to ring them.');
+  }
   for (const choice of document.querySelectorAll('.calls-cover .call-check')) choice.hidden = !!liveRoom;
 }
 function displayCalls() {
@@ -228,34 +253,14 @@ function displayCalls() {
   if (missed) {
     renderCallRows(
       missed,
-      missedCalls.length
-        ? `<h3>${tr('Missed calls')}</h3>` +
-            missedCalls
-              .map(
-                (item, i) => `
-      <div class="missed-row">
-        <button type="button" class="live-row" data-action="call-back" data-id="${i}">
-          ${icon('calls', 18)}
-          <span class="grow trim"><b>${esc(item.name)}</b><small class="trim">${esc(item.label)} · ${clock(item.at)}</small></span>
-          <strong>${tr('Call back')}</strong>
-        </button>${tool('missed-dismiss', tr('Dismiss call'), 'close', i)}
-      </div>`
-              )
-              .join('')
-        : ''
+      missedCalls.length ? `<h3>${tr('Missed calls')}</h3>` + missedCalls.map(callRow).join('') : ''
     );
   }
   if (list) {
     renderCallRows(
       list,
       show.length
-        ? show
-            .map((call) => {
-              const names = call.peers.map((p) => p.name);
-              const label = call.label;
-              return `<button data-action="call-join" data-id="${call.room}" class="live-row"><span class="call-mark">${icon('calls', 19)}</span><span class="grow trim"><b>${esc(label)}</b><small class="trim">${esc(names.join(', '))}</small></span><strong>${liveRoom && call.room === openChannel ? tr('Return') : tr('Join')}</strong></button>`;
-            })
-            .join('')
+        ? show.map((call) => callRow(call)).join('')
         : `<div class="quiet-call">${tr('No active calls')}</div>`
     );
   }
@@ -278,12 +283,85 @@ function displayCalls() {
   const summary = (call.peers[0]?.name || '') + ' · ' + call.label;
   if (label.textContent !== summary) label.textContent = summary;
 }
+function createCallStrip(name) {
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.id = 'return-call';
+  back.innerHTML = `${icon('calls', 18)}
+    <span class="return-info"><b class="trim" dir="auto"></b>
+      <span class="return-media"><span class="return-mic">${icon('mic', 15)}</span><span class="trim"></span>
+        <span class="return-camera" hidden>${icon('video', 16)}</span>
+        <span class="return-screen" hidden>${icon('computer', 16)}</span>
+      </span>
+    </span>
+    <span class="return-action">${tr('Return to call')}</span>`;
+  back.onclick = restoreCall;
+  // Only watch replacement of the workspace itself. The call stays reachable
+  // during a space switch, even if its first roster request never returns.
+  function place() {
+    const anchor = $('#panel') || root;
+    if (anchor.previousElementSibling !== back) anchor.before(back);
+  }
+  const shells = new MutationObserver(() => {
+    back.classList.add('retained');
+    place();
+  });
+  return {
+    update({ title, mic, camera, screen }) {
+      const status = mic ? tr('Microphone is on') : tr('Microphone is off');
+      const label = [tr('Return to call'), title || name, status];
+      if (camera) label.push(tr('Camera is on'));
+      if (screen) label.push(tr('You are sharing your screen'));
+      const description = label.join(' · ');
+      if (back.title === description) return;
+      back.title = description;
+      back.setAttribute('aria-label', description);
+      $('b', back).textContent = title || name;
+      $('.return-media .trim', back).textContent = status;
+      back.toggleAttribute('data-muted', !mic);
+      $('.return-camera', back).hidden = !camera;
+      $('.return-screen', back).hidden = !screen;
+    },
+    show() {
+      back.classList.remove('retained');
+      place();
+      shells.observe(root, { childList: true });
+      back.focus({ preventScroll: true });
+    },
+    hide() {
+      shells.disconnect();
+      back.remove();
+    },
+  };
+}
+function restoreCall() {
+  if (!liveWindow || liveWindow.open) return;
+  if (modal.open) closeModal();
+  liveWindow.showModal();
+  callStrip.hide();
+  liveRoom.collapse(false);
+  liveRoom.resume();
+  $('.rtc', liveWindow).focus({ preventScroll: true });
+}
+async function joinListedCall(item) {
+  if (!item) return;
+  if (liveRoom) {
+    if (currentCall(item)) restoreCall();
+    else notify(tr('End this call before joining another.'));
+    return;
+  }
+  if (item.space !== S.sid) {
+    await loadIdentity();
+    if (liveRoom) return;
+    await go('calls', item.space, item.room);
+  }
+  if (!liveRoom && S.sid === item.space) openCall(item.room, 'audio', item.incoming?.id);
+}
 function openCall(id, mode, invite = '') {
   if (liveWindow) {
-    liveWindow.showModal();
-    liveRoom.collapse(false);
-    liveRoom.resume();
-    $('#return-call')?.remove();
+    if (id && (id !== openChannel || S.sid !== liveSpace))
+      notify(tr('End this call before joining another.'));
+    else restoreCall();
     return;
   }
   if (!S.space || S.space.paused) {
@@ -303,18 +381,17 @@ function openCall(id, mode, invite = '') {
   liveWindow.innerHTML = '<div class="rtc"></div>';
   document.body.append(liveWindow);
   liveWindow.showModal();
+  callStrip = createCallStrip(roomName(r));
   const minimize = () => {
+    if (!liveWindow?.open) return;
     liveRoom.collapse(true);
     liveWindow.close();
+    callStrip.show();
     document.dispatchEvent(new Event('corona-resume'));
-    const back = document.createElement('button');
-    back.id = 'return-call';
-    back.innerHTML = icon('calls') + tr('Return to call');
-    back.onclick = () => openCall(openChannel);
-    document.body.append(back);
   };
   liveWindow.oncancel = (e) => {
     e.preventDefault();
+    if (liveRoom.back()) return;
     if (liveRoom.active) minimize();
     else liveRoom.leave();
   };
@@ -351,13 +428,15 @@ function openCall(id, mode, invite = '') {
     invite: invite || activeCalls.find((call) => call.space === S.sid && call.room === r.id)?.incoming?.id,
     request,
     minimize,
+    onCompactState: callStrip.update,
     onLeave: (body) => {
       const payload = new Blob([JSON.stringify(body)], { type: 'application/json' });
       if (!navigator.sendBeacon?.(path, payload)) request(body).catch(() => {});
     },
     onClose: (reason) => {
       polling.abort();
-      $('#return-call')?.remove();
+      callStrip.hide();
+      callStrip = null;
       liveWindow?.close();
       liveWindow?.remove();
       liveWindow = null;
@@ -365,6 +444,7 @@ function openCall(id, mode, invite = '') {
       liveRoom = null;
       liveSpace = 0;
       openChannel = 0;
+      if (S.space && S.app !== 'home') displayCalls();
       if (reason) notify(reason);
       refreshCalls().catch(() => {});
     },
@@ -410,23 +490,11 @@ const callActions = {
     });
     await refreshCalls();
   },
-  'call-back': async (index) => {
-    const item = missedCalls[index];
-    if (!item) return;
-    if (S.sid !== item.space) await go('calls', item.space, item.room);
-    if (S.sid === item.space) openCall(item.room, 'audio');
-  },
+  'call-back': (index) => joinListedCall(missedCalls[index]),
   'event-call': (id) => openCall(id),
-  audio: () => openCall(0, 'audio'),
+  audio: () => openCall(S.app === 'calls' ? 0 : S.rid, 'audio'),
   listen: () => openCall(0, 'listen'),
-  'call-join': async (id) => {
-    const active = activeCalls.find((a) => a.room === id);
-    if (active && active.space !== S.sid && !liveRoom) {
-      await loadIdentity();
-      await go('calls', active.space, id);
-    }
-    if (active && S.sid === active.space) openCall(id, 'audio', active.incoming?.id);
-  },
+  'call-join': (id) => joinListedCall(activeCalls.find((a) => a.room === id)),
   'call-ignore': (id) => {
     const found = activeCalls.find((a) => a.room === id);
     if (found) ignoreCalls.add(found.id);

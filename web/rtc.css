@@ -603,6 +603,20 @@
 .rtc-button[data-waiting] svg {
   visibility: hidden;
 }
+.rtc :is(.rtc-option, .rtc-device)[aria-busy='true'] {
+  cursor: progress;
+  color: #bed1ff;
+}
+.rtc :is(.rtc-option, .rtc-device)[aria-busy='true']::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-left: 6px;
+  border: 2px solid currentColor;
+  border-left-color: transparent;
+  border-radius: 50%;
+}
 .rtc-button[data-waiting]::after {
   content: '';
   position: absolute;
@@ -612,7 +626,8 @@
   border-radius: 50%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rtc-button[data-waiting]::after {
+  .rtc-button[data-waiting]::after,
+  .rtc :is(.rtc-option, .rtc-device)[aria-busy='true']::after {
     animation: rtc-wait 0.72s linear infinite;
   }
   @keyframes rtc-wait {
@@ -621,14 +636,32 @@
     }
   }
   .rtc-button .media-off {
-    stroke-dasharray: 28;
-    animation: mute-line 105ms ease-out;
+    transition:
+      stroke-dashoffset 125ms cubic-bezier(0.22, 0.74, 0.3, 1),
+      opacity 90ms;
   }
-  @keyframes mute-line {
-    from {
-      stroke-dashoffset: 7;
-    }
+  .rtc-button :is(.rtc-share-arrow, .rtc-share-stop) {
+    transition:
+      transform 165ms cubic-bezier(0.18, 0.88, 0.24, 1),
+      opacity 105ms;
   }
+}
+.rtc-button .media-off {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+}
+.rtc-button[aria-pressed='true'] .media-off {
+  stroke-dashoffset: 28;
+  opacity: 0;
+}
+.rtc-button :is(.rtc-share-arrow, .rtc-share-stop) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.rtc-button[aria-pressed='true'] .rtc-share-arrow,
+.rtc-button:not([aria-pressed='true']) .rtc-share-stop {
+  transform: scale(0.55);
+  opacity: 0;
 }
 
 .rtc button.rtc-info {
@@ -1608,6 +1641,7 @@
     opacity: 0.33;
   }
 }
+.rtc .rtc-top,
 .rtc .rtc-stage {
   touch-action: pan-x pinch-zoom;
 }
@@ -1823,7 +1857,15 @@
   max-height: calc(100% - 64px);
   border-radius: 24px 24px 0 0;
   box-shadow: 0 -10px 44px #05081424;
-  padding: 19px clamp(18px, 5.8vw, 26px) max(24px, env(safe-area-inset-bottom));
+  padding: 0 clamp(18px, 5.8vw, 26px) max(24px, env(safe-area-inset-bottom));
+}
+.rtc.rtc-sheet-phone aside > header {
+  position: relative;
+  min-height: 63px;
+  padding-top: 19px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .rtc.rtc-sheet-phone aside > header::before {
   content: '';
@@ -1836,9 +1878,6 @@
   background: #647185;
   opacity: 0.75;
   pointer-events: none;
-}
-.rtc.rtc-sheet-phone aside > header {
-  touch-action: none;
 }
 .rtc aside[hidden][data-dismissing] {
   display: block !important;
@@ -2474,6 +2513,7 @@
   .rtc .rtc-label {
     transition: none;
   }
+  .rtc button,
   .rtc .rtc-bottom button {
     transition: none;
   }

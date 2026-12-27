@@ -184,11 +184,17 @@ private fun WorkspaceHeader(hub: Hub) {
             }
         } else if (hub.space.id != 0L) {
             if (tab == Destination.Chat) {
+                val entry = hub.room?.let { hub.callEntry(it) } ?: CallEntry.Unavailable
                 IconButton(
                     onClick = { hub.room?.let(hub::call) },
-                    enabled = hub.room != null && !hub.paused,
+                    enabled = entry != CallEntry.Unavailable,
                 ) {
-                    Icon(Icons.Outlined.Phone, localCopy("Call channel"))
+                    Icon(
+                        Icons.Outlined.Phone,
+                        localCopy(
+                            if (entry == CallEntry.Restore) "Return to call" else "Call channel"
+                        ),
+                    )
                 }
             }
             if (tab == Destination.Chat || tab == Destination.Events) {

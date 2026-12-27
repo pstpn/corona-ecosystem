@@ -16,9 +16,10 @@ struct Chat: View {
             .disabled(h.group == nil)
           Button(localCopy("Plan event"), systemImage: "calendar.badge.plus") { h.sheet = .plan }
             .disabled(h.group == nil)
-          Button(localCopy("Call channel"), systemImage: "phone") {
+          let entry = h.current.map { h.callEntry(for: $0) } ?? .unavailable
+          Button(localCopy(entry == .restore ? "Return to call" : "Call channel"), systemImage: "phone") {
             if let room = h.current { h.openCall(room) }
-          }.disabled(h.current == nil || h.paused)
+          }.disabled(entry == .unavailable)
         }
       }
   }
