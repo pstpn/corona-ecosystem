@@ -4,7 +4,31 @@ const { chromium, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const vm = require('node:vm');
 const { once } = require('node:events');
+
+function checkNativeResume() {
+  const calls = [];
+  const window = { addEventListener() {} };
+  const room = { classList: { toggle() {} } };
+  vm.runInNewContext(fs.readFileSync('mobile/entry.js', 'utf8'), {
+    window,
+    document: { querySelector: () => room },
+    nativeDisplay: {},
+    coronaRoom: () => ({
+      collapse: (value) => calls.push(value),
+      resume: () => calls.push('resume'),
+      endPip: () => calls.push('endPip'),
+    }),
+  });
+  window.collapseCall();
+  window.resumeCall();
+  window.pictureMode(true);
+  window.resumeCall();
+  window.pictureMode(false);
+  window.collapseCall(false);
+  assert.deepEqual(calls, [true, 'resume', 'resume', 'endPip', false]);
+}
 
 async function checkInterruptedFrame(page, kind) {
   const result = await page.evaluate(async (kind) => {
@@ -170,6 +194,11 @@ async function exercise(engine, origin) {
       [393, 819],
     ]) {
       await page.setViewportSize({ width, height });
+      await page.waitForFunction((height) => {
+        const room = document.querySelector('.rtc');
+        const tall = room.classList.contains('room-tall');
+        return room.style.height === height + 'px' && tall === height > 610;
+      }, height);
       const buttons = await page.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
         nodes.map((el) => {
           const r = el.getBoundingClientRect();
@@ -395,6 +424,7 @@ async function exercise(engine, origin) {
   }
 }
 (async () => {
+  checkNativeResume();
   const html = fs.readFileSync('ios/Corona/call.html');
   const server = http.createServer((req, res) => {
     res.setHeader('content-type', 'text/html;charset=utf-8');

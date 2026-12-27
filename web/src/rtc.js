@@ -1343,6 +1343,7 @@ function coronaRoom(host, options) {
     if (cameraView.classList.contains('rtc-muted') !== muted) {
       label.innerHTML = muted ? glyph('mic', true) : '';
       cameraView.classList.toggle('rtc-muted', muted);
+      if (!local) silk.reset(cameraView);
     }
     cameraView.classList.toggle('rtc-casting', !!legacy);
     cameraView.classList.toggle('rtc-mirror', local && mirrorChoice.checked);

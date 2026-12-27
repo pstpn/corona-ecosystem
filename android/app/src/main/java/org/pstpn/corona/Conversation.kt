@@ -514,9 +514,9 @@ fun CallSurface(hub: Hub, d: CallTarget) {
         }
     }
     BackHandler(enabled = !hub.minimized) { bridge.back() }
-    LaunchedEffect(hub.minimized) {
-        if (hub.minimized) bridge.view?.evaluateJavascript("window.collapseCall?.()", null)
-        else bridge.resume()
+    LaunchedEffect(bridge, hub.minimized) {
+        bridge.view?.evaluateJavascript("window.collapseCall?.(${hub.minimized})", null)
+        if (!hub.minimized) bridge.resume()
     }
     LifecycleResumeEffect(bridge) {
         bridge.resume()
@@ -591,7 +591,10 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                             ) = true
 
                             override fun onPageFinished(v: WebView, url: String) {
-                                if (url == ROOM_URL || url == "about:blank")
+                                if (bridge.view !== v) return
+                                if (url == ROOM_URL || url == "about:blank") {
+                                    if (hub.minimized)
+                                        v.evaluateJavascript("window.collapseCall?.()", null)
                                     v.evaluateJavascript(
                                         "ready(" +
                                             JSONObject.quote(d.name) +
@@ -608,6 +611,7 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                                             ")",
                                         null,
                                     )
+                                }
                             }
                         }
                     // The WebView never navigates to the host. It runs only the bundled,

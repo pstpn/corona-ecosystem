@@ -1805,7 +1805,7 @@
   pointer-events: none;
 }
 .rtc.rtc-sheet-phone .rtc-details .rtc-row {
-  min-height: 51px;
+  min-height: 50px;
   font-size: 17px;
   gap: 12px;
 }
@@ -2157,7 +2157,10 @@
     gap: 6px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(124px, 29%, 158px);
+    grid-template-rows: minmax(0, 1fr) clamp(124px, 25.2%, 158px);
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
+    --rail: 26px;
   }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus {
     padding: 5px;

@@ -334,7 +334,8 @@ struct RoomPage: UIViewRepresentable {
       context.coordinator.hidden = minimized
       uiView.isUserInteractionEnabled = !minimized
       uiView.accessibilityElementsHidden = minimized
-      uiView.evaluateJavaScript(minimized ? "window.collapseCall?.()" : "window.resumeCall?.()")
+      uiView.evaluateJavaScript("window.collapseCall?.(\(minimized))")
+      if !minimized { uiView.evaluateJavaScript("window.resumeCall?.()") }
     }
   }
   static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -376,7 +377,9 @@ struct RoomPage: UIViewRepresentable {
       exit()
     }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+      guard !ended, view === roomView else { return }
       pageReady = true
+      if hidden { view.evaluateJavaScript("window.collapseCall?.()") }
       startWhenReady()
     }
     private func startWhenReady() {

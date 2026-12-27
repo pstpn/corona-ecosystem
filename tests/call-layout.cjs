@@ -1,0 +1,63 @@
+// Between a roster update and the final grid the remaining seats must
+// never cover each other. Exercise both directions and incomplete rows.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const room = vm.createContext({});
+vm.runInContext(fs.readFileSync('web/src/call-motion.js', 'utf8'), room);
+function tiles(columns, total, width, height, bottom = 0) {
+  const gap = 8,
+    rows = Math.ceil(total / columns);
+  const w = (width - gap * (columns - 1)) / columns;
+  const h = (height - gap * (rows - 1)) / rows;
+  return Array.from({ length: total }, (_, i) => ({
+    x: w / 2 + (i % columns) * (w + gap),
+    y: bottom + h / 2 + Math.floor(i / columns) * (h + gap),
+    w,
+    h,
+  }));
+}
+function check(items) {
+  const interpolate = room.coronaGridPath(items);
+  for (let i = 0; i <= 100; i++) {
+    const seats = items.map((_, index) => interpolate(index, i / 100));
+    for (const [index, box] of seats.entries()) {
+      assert.ok(box.w > 0 && box.h > 0);
+      if (i === 0 || i === 100) {
+        const target = i ? items[index].to : items[index].from;
+        for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(box[k] - target[k]) < 0.001);
+      }
+      for (const other of seats.slice(index + 1)) {
+        const dx = Math.abs(box.x - other.x) - (box.w + other.w) / 2;
+        const dy = Math.abs(box.y - other.y) - (box.h + other.h) / 2;
+        assert.ok(Math.max(dx, dy) > -0.01, 'overlapping seats at ' + i + '%');
+      }
+    }
+  }
+}
+test('moving participants between the grid and the presentation strip preserves every boundary', () => {
+  for (const [w, h] of [
+    [320, 510],
+    [361, 685],
+    [800, 270],
+    [1240, 720],
+  ]) {
+    for (let n = 3; n <= 6; n++) {
+      const rows = tiles(w < h ? (n === 3 ? 1 : 2) : 3, n, w, h);
+      const strip = tiles(w < h ? Math.min(n, 3) : n, n, w, Math.max(58, h * 0.28), h * 0.72);
+      check(rows.map((from, i) => ({ from, to: strip[i] })));
+      check(rows.map((to, i) => ({ from: strip[i], to })));
+    }
+  }
+});
+test('retained seats move without collisions when people leave the middle row', () => {
+  for (let removed = 0; removed < 6; removed++) {
+    const positions = tiles(2, 6, 361, 685);
+    positions.splice(removed, 1);
+    const five = tiles(2, 5, 361, 685);
+    five[4] = { x: 180.5, y: five[4].y, w: 361, h: five[4].h };
+    check(positions.map((from, i) => ({ from, to: five[i] })));
+    check(positions.map((to, i) => ({ from: five[i], to })));
+  }
+});

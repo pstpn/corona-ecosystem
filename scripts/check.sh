@@ -18,6 +18,7 @@ export CORONA_BINARY="$PWD/build/corona"
 node tests/call-policy.cjs
 node tests/media-updates.cjs
 node tests/call-video.cjs
+node tests/call-layout.cjs
 node tests/usage.cjs
 node tests/notifications.cjs
 node tests/contract.cjs
