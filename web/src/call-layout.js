@@ -182,13 +182,20 @@ function callLayoutMotion(stage) {
       const screen = view.classList.contains('rtc-casting');
       const image = screen ? media.getBoundingClientRect() : rect;
       const reading = screen && view.classList.contains('rtc-reading-screen');
-      const pose =
-        reading && media.style.transform && window.DOMMatrix ? new DOMMatrix(media.style.transform) : null;
-      const scale = pose ? Math.hypot(pose.a, pose.b) : 1;
-      const width = reading ? media.clientWidth * scale : image.width;
-      const height = reading
-        ? (media.clientHeight - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)) * scale
-        : image.height;
+      const moving = screen && animations.has(media);
+      const transform = moving ? getComputedStyle(media).transform : reading && media.style.transform;
+      const pose = transform && transform !== 'none' && window.DOMMatrix ? new DOMMatrix(transform) : null;
+      const angle = pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0;
+      let width = image.width,
+        height = image.height;
+      if ((reading || moving) && media.clientWidth && media.clientHeight) {
+        // An early return can interrupt two nested scales. Use the actual
+        // on-screen size before canceling them, including partial turns.
+        const fit = coronaTurnFit(media.clientWidth, media.clientHeight, angle, width, height);
+        const rail = reading ? view.querySelector('.rtc-zoom')?.offsetHeight || 0 : 0;
+        width = media.clientWidth * fit.scale;
+        height = (media.clientHeight - 2 * rail) * fit.scale;
+      }
       result.set(view, {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
@@ -197,7 +204,7 @@ function callLayoutMotion(stage) {
             ? Math.min(width, (Math.max(1, height) * media.videoWidth) / media.videoHeight)
             : width,
         h: Math.max(1, height),
-        angle: pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0,
+        angle,
         reading: reading ? media.style.transform : null,
         magnified: reading && view.classList.contains('rtc-magnified'),
         seat: {
@@ -263,15 +270,13 @@ function callLayoutMotion(stage) {
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
       const cameFromCamera = before?.showingVideo;
-      const scale =
-        before && !cameFromCamera && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.8;
-      // The camera is already gone. Let the portrait's existing light
-      // travel from the old seat while the initial stays easy to follow.
-      const distance = Math.max(1, Math.hypot(dx, dy));
-      const travel = cameFromCamera ? Math.min(1, (after.avatar * 0.26) / distance) : 1;
-      const glow = cameFromCamera ? Math.min(0.52, (after.avatar * 0.72) / distance) : 0;
+      const startSize = cameFromCamera ? Math.min(before.w, before.h) * 0.62 : before?.avatar;
+      const scale = startSize && after.avatar ? Math.min(1, startSize / after.avatar) : 0.8;
+      // Move from the surviving person's seat. Only the new portrait and
+      // its own light remain on screen after their camera has stopped.
+      const glow = cameFromCamera ? 0.47 : 0;
       const vector = (ratio) => dx * ratio + 'px ' + dy * ratio + 'px';
-      const ease = 'cubic-bezier(.19,.62,.27,1)';
+      const ease = 'cubic-bezier(.22,.44,.27,1)';
       if (glow)
         move(
           tile.querySelector('.rtc-portrait'),
@@ -282,9 +287,9 @@ function callLayoutMotion(stage) {
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         const silk = cameFromCamera && node.classList.contains('rtc-voice');
         const start = {
-          translate: vector(travel - glow),
-          opacity: silk ? 0.45 : 0.93,
-          scale: silk ? 0.68 : scale,
+          translate: vector(1 - glow),
+          opacity: silk ? 0.64 : 1,
+          scale: silk ? 0.84 * scale : scale,
         };
         move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 276 : 230, ease);
       }
@@ -445,7 +450,7 @@ function callLayoutMotion(stage) {
   }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
-  function focusScreen(view, video, from, to) {
+  function focusScreen(view, video, from, to, duration = 256) {
     const a = from.seat,
       b = to.seat,
       outer = [],
@@ -453,7 +458,7 @@ function callLayoutMotion(stage) {
     const turning = Math.abs(from.angle) > 0.01 && video.videoWidth && video.videoHeight;
     const naturalH = turning ? (to.w * video.videoHeight) / video.videoWidth : 0;
     const steps = turning ? 48 : 16;
-    const duration = turning ? 304 : 256;
+    if (turning) duration = 304;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
         left = 1 - t;
@@ -508,16 +513,28 @@ function callLayoutMotion(stage) {
       const anchors = overview || from;
       overview = null;
       if (!selected?.isConnected) {
-        // The focused source has stopped. Show the remaining document
-        // in its new slot, without travelling from a hidden grid position.
+        // The former source has stopped. Use only its geometry to start
+        // the surviving document in the same reading position.
         const remaining = new Map();
+        const origin = from.get(selected)?.seat;
+        const onlyScreen = stage.dataset.shares === '1' && origin?.screen;
         for (const [tile, target] of last) {
           if (target.seat.screen) {
             remaining.set(tile, target);
+            if (onlyScreen && target.w > 0 && tile.classList.contains('rtc-visible')) {
+              const start = {
+                seat: origin,
+                x: origin.x,
+                y: origin.y,
+                w: Math.min(target.w, origin.w),
+                angle: 0,
+              };
+              focusScreen(tile, tile.querySelector('video'), start, target, 208);
+            }
             move(
               tile.querySelector('.rtc-display-frame'),
-              [{ opacity: 0.15 }, { opacity: 1 }],
-              225,
+              [{ opacity: 0.36 }, { opacity: 1 }],
+              208,
               'ease-in-out'
             );
           } else if (anchors.has(tile)) remaining.set(tile, anchors.get(tile));
@@ -527,8 +544,8 @@ function callLayoutMotion(stage) {
           move(
             stage.querySelector('.rtc-faces'),
             [
-              { opacity: 0, translate: '0px 10px' },
-              { opacity: 0.08, offset: 0.21 },
+              { opacity: 0.32, translate: '0px 10px' },
+              { opacity: 0.58, offset: 0.34 },
               { opacity: 1, translate: '0px 0px' },
             ],
             247,

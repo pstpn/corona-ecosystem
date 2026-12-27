@@ -392,16 +392,33 @@ async function inspect(engine) {
       };
       const track = second.querySelector('video').srcObject;
       const before = second.getBoundingClientRect();
+      const currentPage = () => {
+        const el = first.querySelector('video');
+        const box = el.getBoundingClientRect();
+        const rails = 2 * (first.querySelector('.rtc-zoom')?.offsetHeight || 0);
+        const available = box.height * (1 - rails / el.clientHeight);
+        return [
+          (box.left + box.right) / 2,
+          (box.top + box.bottom) / 2,
+          Math.min(box.width, (available * el.videoWidth) / el.videoHeight),
+        ];
+      };
       select(null, first);
       await frame();
       mid();
       const shaded = second.getBoundingClientRect();
       const initial = Number(getComputedStyle(second).opacity);
       const inert = second.inert;
+      const partial = currentPage();
       // Reverse before the expand animation finishes and switch presenters
       // twice before the browser can paint the next frame.
       select(first, null);
       await frame();
+      for (const effect of stage.getAnimations({ subtree: true })) {
+        effect.pause();
+        effect.currentTime = 0;
+      }
+      const reversed = currentPage().map((n, i) => n - partial[i]);
       mid();
       select(null, second);
       select(second, first);
@@ -474,6 +491,7 @@ async function inspect(engine) {
         initial,
         inert,
         onlySecond,
+        reversed,
         blend,
         doubleText,
         stopped,
@@ -497,6 +515,10 @@ async function inspect(engine) {
     });
     assert(transition.initial > 0 && transition.initial < 1, JSON.stringify(transition));
     assert(transition.inert && transition.onlySecond);
+    assert(
+      transition.reversed.every((v) => Math.abs(v) < 2),
+      JSON.stringify(transition.reversed)
+    );
     assert(transition.blend && transition.stopped && !transition.doubleText, JSON.stringify(transition));
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
@@ -560,6 +582,24 @@ async function inspect(engine) {
       assert(result.restored && result.animated && result.clear, JSON.stringify(result));
       assert(result.removed && result.original, JSON.stringify(result));
     }
+    const keyboardReturn = await page.evaluate(() => {
+      const stage = document.querySelector('.rtc-stage');
+      const only = stage.querySelector('.rtc-casting');
+      const other = only.cloneNode(true);
+      other.dataset.peer = 'another-presenter';
+      other.dataset.title = 'Ника';
+      only.after(other);
+      stage.dataset.shares = '2';
+      window.selectForTest(only);
+      only.querySelector('.rtc-presenters button').focus();
+      other.remove();
+      stage.dataset.shares = '1';
+      window.selectForTest(only);
+      const ready = document.activeElement === only.querySelector('.rtc-focus');
+      window.selectForTest(null);
+      return ready;
+    });
+    assert(keyboardReturn, 'focus stays in the room when only one presenter remains');
     await page.evaluate(() => window.cleanViewer());
     assert.deepEqual(errors, []);
     console.log(

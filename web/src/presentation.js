@@ -315,7 +315,7 @@ function presentationViewer(stage, glyph, select) {
     if (selected) {
       choices.scrollLeft = Math.max(0, selected.offsetLeft + selected.offsetWidth - choices.clientWidth);
       if (current) selected.focus({ preventScroll: true });
-    }
+    } else if (current) tile.querySelector('.rtc-focus')?.focus({ preventScroll: true });
   }
   function open(next) {
     if (next === tile) {
