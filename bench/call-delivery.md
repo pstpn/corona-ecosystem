@@ -69,6 +69,17 @@ For a heavier workload, set `MOVING_SHARES=1`. One person scrolls a page while t
 FULL_CALL=1 ALL_CAMERAS=1 MOVING_SHARES=1 SHARE_SECONDS=300 node tests/calls.cjs
 ```
 
+### All cameras and two moving screens
+
+This short regression run used the command above with `SHARE_SECONDS=22`, Chrome 159 and a single M3 Pro Mac on battery. All senders and receivers shared that computer. The screen sources requested 24 fps. Each column reports the worst individual stream at that group size. The last column sums the browser's reported freezes on that stream over the entire interval.
+
+| People | Incoming cameras | Incoming screens | Camera fps, presented | Screen fps, decoded | Screen fps, presented | Max cumulative screen freeze |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 6 | 4 | 15.99 | 21.26 | 20.12 | 1,847 ms |
+| 6 | 30 | 10 | 11.71 | 21.59 | 20.74 | 870 ms |
+
+Every incoming video and audio track advanced between checks. No camera froze in this run. Screen freezes were recorded at both group sizes. A passing test confirms continued delivery and cleanup. Inspect the counters separately for smoothness. The fixture shares the browser's rendering budget with the call. Repeat on separate devices before estimating phone performance.
+
 ### Mix engines in one meeting
 
 1. Use a host where the Playwright builds of Firefox, WebKit and Chromium all support WebRTC and canvas capture. Use the same binary as in the camera test.
