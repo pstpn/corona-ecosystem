@@ -2206,32 +2206,38 @@
 }
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
   .rtc {
-    padding-block: max(7px, env(safe-area-inset-top)) max(13px, env(safe-area-inset-bottom));
+    padding-block: max(8px, env(safe-area-inset-top)) max(15px, env(safe-area-inset-bottom));
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .rtc .rtc-top {
     padding-bottom: 4px;
   }
   .rtc .rtc-bottom {
-    padding: 8px 0 0;
+    padding: 10px 0 0;
     gap: 2px;
   }
   .rtc .rtc-stage {
     gap: 6px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(122px, 26.5%, 152px);
+    grid-template-rows: minmax(0, 1fr) clamp(118px, 28.5%, 170px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 24px;
-    background: #131821;
+    --rail: 22px;
+    background: #10151d;
+    border-radius: 12px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-display-frame {
     background: inherit;
   }
-  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus svg {
-    width: 17px;
-    height: 17px;
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-label b {
+    font-size: 13px;
+    font-weight: 625;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) :is(.rtc-label, .rtc-focus) svg {
+    width: 15px;
+    height: 15px;
+    flex-basis: 15px;
   }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) {
     border-radius: 13px;
@@ -2253,7 +2259,7 @@
     max-width: 100%;
     max-height: 100%;
     margin: auto;
-    border-radius: 11px;
+    border-radius: 9px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2'][data-total='3'] {
     grid-template-rows: minmax(0, 1fr) clamp(86px, min(18dvh, 39vw), 186px);
@@ -2337,15 +2343,15 @@
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait),
   (max-height: 485px) and (orientation: landscape) {
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait span {
-    width: min(29px, 64cqh, 42cqw);
+    width: min(26px, 69cqh, 38cqw);
     font-size: clamp(13px, 27cqh, 16px);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-portrait .rtc-voice {
-    width: min(115cqh, 86cqw);
+    width: min(99cqh, 85cqw);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait {
-    bottom: 23px;
-    height: calc(100% - 23px);
+    bottom: 26px;
+    height: calc(100% - 26px);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     left: 50%;
@@ -2353,7 +2359,7 @@
     max-width: calc(100% - 6px);
     width: max-content;
     line-height: 1.15;
-    bottom: 3px;
+    bottom: 4px;
   }
 }
 @media (max-width: 370px) and (orientation: portrait) {
@@ -5573,6 +5579,9 @@ async function setVideoLimits(sender, plan) {
       if (!current.encodings?.length) return null;
       for (const row of current.encodings) {
         row.maxBitrate = bitrate;
+        // A camera or display can return to normal on this same sender.
+        // Browsers without the priority field still get the numeric caps.
+        if (mode === 'full' && (plan.priority || row.priority)) row.priority = plan.priority || 'low';
         if (mode !== 'bitrate') {
           row.maxFramerate = fps;
           row.scaleResolutionDownBy = scale;
@@ -5599,7 +5608,14 @@ async function setVideoLimits(sender, plan) {
 }
 
 function videoProfileKey(track, plan) {
-  return [track.id, plan.bitrate, plan.fps, videoScale(track, plan.height), plan.preference].join('/');
+  return [
+    track.id,
+    plan.bitrate,
+    plan.fps,
+    videoScale(track, plan.height),
+    plan.preference,
+    plan.priority || 'low',
+  ].join('/');
 }
 function videoProfileDue(profile, track, plan, now) {
   if (track.readyState === 'ended') return false;
@@ -5711,6 +5727,26 @@ function coronaGridScreenHeight(height, links, networkTier) {
   if (networkTier === 1 || links >= 3) return Math.min(height, 540);
   return height;
 }
+
+function adaptPresentationGrid(plan, links, networkTier, cameraExpanded, saver) {
+  const { video, display } = plan;
+  display.height = coronaGridScreenHeight(display.height, links, networkTier);
+  if (networkTier !== 2 || links < 4 || cameraExpanded || video === display) return;
+  // Four or five outbound copies compete with speech, headers and repairs.
+  // Reserve more headroom on a congested path. Keep the document moving
+  // and give it priority over the small camera thumbnail, below the mic.
+  video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
+  video.height = Math.min(video.height, 120);
+  video.fps = Math.min(video.fps, 8);
+  video.priority = 'very-low';
+  display.bitrate = Math.min(display.bitrate, Math.floor(510000 / links));
+  display.height = Math.min(display.height, 240);
+  if (!saver) display.fps = 12;
+  display.preference = 'maintain-framerate';
+  display.priority = 'medium';
+  plan.total = video.bitrate + display.bitrate;
+}
+
 function coronaMetrics(report, roles = new Map()) {
   const stats = {
     limited: false,
@@ -7619,10 +7655,12 @@ function coronaRoom(host, options) {
       connections.size >= 2 &&
       peers.some((other) => other.id !== session.peer && other.screen)
     ) {
-      plan.display.height = coronaGridScreenHeight(
-        plan.display.height,
+      adaptPresentationGrid(
+        plan,
         connections.size,
-        baseline ? 0 : peer.networkTier
+        baseline ? 0 : peer.networkTier,
+        peer.cameraExpanded,
+        saver
       );
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));

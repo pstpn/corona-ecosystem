@@ -81,6 +81,46 @@ test('a CPU warning or manual data saver cannot trigger an emergency screen scal
   assert.equal(viewer.networkTier, 2, 'new link pressure can arrive at an existing low camera tier');
   assert.equal(api.coronaGridScreenHeight(270, 2, viewer.networkTier), 270);
 });
+test('only a severely congested dual stream uses the small camera budget', () => {
+  for (const links of [2, 3, 4, 5])
+    for (const tier of [0, 1, 2]) {
+      for (const saver of [true, false]) {
+        const base = () => api.coronaVideoPlan(links, saver ? 2 : tier, true, true, saver);
+        const grid = base(),
+          fullCamera = base(),
+          single = api.coronaVideoPlan(links, tier, true, false, saver);
+        api.adaptPresentationGrid(grid, links, tier, false, saver);
+        api.adaptPresentationGrid(fullCamera, links, tier, true, saver);
+        api.adaptPresentationGrid(single, links, tier, false, saver);
+        assert.equal(single.video, single.display);
+        assert.equal(single.video.priority, undefined);
+        assert.deepEqual(fullCamera.video, base().video);
+        assert.equal(grid.total, grid.video.bitrate + grid.display.bitrate);
+        assert(grid.total <= base().total);
+        if (links < 4 || tier !== 2) {
+          assert.deepEqual(grid.video, base().video);
+          assert.equal(grid.display.priority, undefined);
+        } else {
+          assert(grid.total * links <= 640000);
+          assert.equal(grid.video.height, 120);
+          assert.equal(grid.video.priority, 'very-low');
+          assert.equal(grid.display.height, 240);
+          assert.equal(grid.display.fps, saver ? 10 : 12);
+          assert.equal(grid.display.priority, 'medium');
+          assert.equal(grid.display.preference, 'maintain-framerate');
+        }
+      }
+    }
+});
+test('priority changes are applied once and reset with the healthy profile', async () => {
+  const sender = fakeSender('full');
+  const constrained = { ...plan, priority: 'medium' };
+  assert.notEqual(api.videoProfileKey(sender.track, constrained), api.videoProfileKey(sender.track, plan));
+  assert((await api.setVideoLimits(sender, constrained)).complete);
+  assert.equal(sender.getParameters().encodings[0].priority, 'medium');
+  assert((await api.setVideoLimits(sender, plan)).complete);
+  assert.equal(sender.getParameters().encodings[0].priority, 'low');
+});
 test('motion and slides have separate pressure and individual observations', () => {
   const measurements = new Map([
     [

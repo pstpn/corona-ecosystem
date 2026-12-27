@@ -40,6 +40,9 @@ async function setVideoLimits(sender, plan) {
       if (!current.encodings?.length) return null;
       for (const row of current.encodings) {
         row.maxBitrate = bitrate;
+        // A camera or display can return to normal on this same sender.
+        // Browsers without the priority field still get the numeric caps.
+        if (mode === 'full' && (plan.priority || row.priority)) row.priority = plan.priority || 'low';
         if (mode !== 'bitrate') {
           row.maxFramerate = fps;
           row.scaleResolutionDownBy = scale;
@@ -66,7 +69,14 @@ async function setVideoLimits(sender, plan) {
 }
 
 function videoProfileKey(track, plan) {
-  return [track.id, plan.bitrate, plan.fps, videoScale(track, plan.height), plan.preference].join('/');
+  return [
+    track.id,
+    plan.bitrate,
+    plan.fps,
+    videoScale(track, plan.height),
+    plan.preference,
+    plan.priority || 'low',
+  ].join('/');
 }
 function videoProfileDue(profile, track, plan, now) {
   if (track.readyState === 'ended') return false;
@@ -178,6 +188,26 @@ function coronaGridScreenHeight(height, links, networkTier) {
   if (networkTier === 1 || links >= 3) return Math.min(height, 540);
   return height;
 }
+
+function adaptPresentationGrid(plan, links, networkTier, cameraExpanded, saver) {
+  const { video, display } = plan;
+  display.height = coronaGridScreenHeight(display.height, links, networkTier);
+  if (networkTier !== 2 || links < 4 || cameraExpanded || video === display) return;
+  // Four or five outbound copies compete with speech, headers and repairs.
+  // Reserve more headroom on a congested path. Keep the document moving
+  // and give it priority over the small camera thumbnail, below the mic.
+  video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
+  video.height = Math.min(video.height, 120);
+  video.fps = Math.min(video.fps, 8);
+  video.priority = 'very-low';
+  display.bitrate = Math.min(display.bitrate, Math.floor(510000 / links));
+  display.height = Math.min(display.height, 240);
+  if (!saver) display.fps = 12;
+  display.preference = 'maintain-framerate';
+  display.priority = 'medium';
+  plan.total = video.bitrate + display.bitrate;
+}
+
 function coronaMetrics(report, roles = new Map()) {
   const stats = {
     limited: false,

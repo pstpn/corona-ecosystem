@@ -1733,10 +1733,12 @@ function coronaRoom(host, options) {
       connections.size >= 2 &&
       peers.some((other) => other.id !== session.peer && other.screen)
     ) {
-      plan.display.height = coronaGridScreenHeight(
-        plan.display.height,
+      adaptPresentationGrid(
+        plan,
         connections.size,
-        baseline ? 0 : peer.networkTier
+        baseline ? 0 : peer.networkTier,
+        peer.cameraExpanded,
+        saver
       );
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
