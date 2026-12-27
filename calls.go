@@ -32,6 +32,7 @@ type participant struct {
 	Name         string `json:"name"`
 	SplitVideo   bool   `json:"splitVideo"`
 	ScreenDetail bool   `json:"screenDetail"`
+	CameraDetail bool   `json:"cameraDetail"`
 	Raised       bool   `json:"raised"`
 	SwitchRoute  bool   `json:"switchRoute"`
 	PreferRelay  bool   `json:"preferRelay"`
@@ -83,6 +84,7 @@ type callInput struct {
 	MediaRevision                 uint64 `json:"mediaRevision"`
 	SplitVideo                    bool   `json:"splitVideo"`
 	ScreenDetail                  bool   `json:"screenDetail"`
+	CameraDetail                  bool   `json:"cameraDetail"`
 	Invite                        string `json:"invite"`
 	User                          int64  `json:"user"`
 	Raised                        bool   `json:"raised"`
@@ -404,7 +406,8 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		p := &phone{
 			participant: participant{
 				ID: secret(12), User: c.uid, Name: name, mediaState: in.mediaState,
-				SplitVideo: in.SplitVideo, SwitchRoute: in.SwitchRoute, ScreenDetail: in.ScreenDetail,
+				SplitVideo: in.SplitVideo, SwitchRoute: in.SwitchRoute,
+				ScreenDetail: in.ScreenDetail, CameraDetail: in.CameraDetail,
 			},
 			key: secret(24), device: in.Device, session: session, last: now,
 		}
@@ -528,13 +531,23 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		}
 		var envelope struct {
 			Description, Candidate, Restart json.RawMessage
-			ScreenDetail                    string
+			ScreenDetail, CameraDetail      string
 		}
 		if json.Unmarshal(in.Data, &envelope) != nil {
 			return nil, invalid("Invalid negotiation data.")
 		}
-		if envelope.Description == nil && envelope.Candidate == nil && envelope.Restart == nil &&
-			(!p.ScreenDetail || !target.ScreenDetail || (envelope.ScreenDetail != "grid" && envelope.ScreenDetail != "full")) {
+		// Detail changes are link-local. A thumbnail request may not change
+		// the view of another participant or implicitly enable a camera.
+		if envelope.ScreenDetail != "" || envelope.CameraDetail != "" {
+			screen := envelope.ScreenDetail != ""
+			capable, detail := p.CameraDetail && target.CameraDetail, envelope.CameraDetail
+			if screen {
+				capable, detail = p.ScreenDetail && target.ScreenDetail, envelope.ScreenDetail
+			}
+			if !capable || (screen && envelope.CameraDetail != "") || (detail != "grid" && detail != "full") {
+				return nil, invalid("Invalid detail request.")
+			}
+		} else if envelope.Description == nil && envelope.Candidate == nil && envelope.Restart == nil {
 			return nil, invalid("Missing negotiation data.")
 		}
 		target.seq++

@@ -247,6 +247,13 @@ async function inspect(engine) {
       }
       movement.stop();
       const end = first.getBoundingClientRect();
+      movement.collapse(true);
+      movement.before();
+      stage.dataset.shares = '2';
+      await frame();
+      const whileHidden = first.getAnimations({ subtree: true }).length;
+      movement.collapse(false);
+      stage.dataset.shares = '0';
       movement.before();
       stage.dataset.shares = '2';
       await frame();
@@ -257,6 +264,7 @@ async function inspect(engine) {
       stage.dataset.total = '6';
       await frame();
       return {
+        whileHidden,
         start: old.top,
         end: end.top,
         positions,
@@ -265,6 +273,7 @@ async function inspect(engine) {
       };
     });
     assert.equal(reflow.same, true);
+    assert.equal(reflow.whileHidden, 0);
     assert.equal(reflow.count, 0);
     assert(Math.abs(reflow.positions[0].top - reflow.start) < 1, JSON.stringify(reflow));
     assert(Math.abs(reflow.positions.at(-1).top - reflow.end) < 1);

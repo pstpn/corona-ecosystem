@@ -412,6 +412,7 @@ const translations = {
   'Test audio and video': 'Проверка устройств',
   'Join call': 'Войти в звонок',
   'Reconnecting…': 'Восстанавливаем связь…',
+  'Invalid detail request.': 'Не удалось изменить качество видео для этого участника.',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',

@@ -65,6 +65,17 @@ async function setVideoLimits(sender, plan) {
   return null;
 }
 
+function videoProfileKey(track, plan) {
+  return [track.id, plan.bitrate, plan.fps, videoScale(track, plan.height), plan.preference].join('/');
+}
+function videoProfileDue(profile, track, plan, now) {
+  if (track.readyState === 'ended') return false;
+  return (
+    !profile ||
+    profile.signature !== videoProfileKey(track, plan) ||
+    (!profile.complete && now >= profile.retryAfter)
+  );
+}
 function videoScale(track, height) {
   const input = track.getSettings?.() || {};
   const short = Math.min(input.height || height, input.width || height);
@@ -265,6 +276,42 @@ function coronaVideoPlan(links, tier, sharing, dual, saver) {
   camera.preference = 'maintain-framerate';
   display.bitrate -= camera.bitrate;
   return { total, video: camera, display };
+}
+
+// One in-flight request per source. A quick expand/restore sequence
+// delivers its final choice even if the first response is late.
+function coronaDetailWriter(send) {
+  let requested = 'grid',
+    sent = 'grid',
+    busy = false;
+  return async function choose(next) {
+    requested = next;
+    if (busy) return;
+    busy = true;
+    try {
+      while (requested !== sent) {
+        const value = requested;
+        const ok = await send(value);
+        if (ok === false) {
+          sent = null;
+          if (value === requested) break;
+        } else sent = value;
+      }
+    } finally {
+      busy = false;
+    }
+  };
+}
+
+// In a meeting with two presentations the camera seats occupy a narrow
+// strip. Keep the normal frame rate and original plan in a focused view.
+function coronaTileHeight(links, screens, enlarged) {
+  if (links < 2 || screens < 2 || enlarged) return 0;
+  return links >= 4 ? 180 : 270;
+}
+function coronaCameraTarget(video, height) {
+  if (!height || height >= video.height) return video;
+  return { ...video, height };
 }
 
 // Capture the largest picture any link needs. With five recipients and a

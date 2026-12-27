@@ -215,6 +215,7 @@
 "Invalid GitHub payload." = "Не удалось прочитать данные от GitHub.";
 "Invalid Nearby code." = "Неверный код Wi-Fi.";
 "Invalid address." = "Неверный адрес.";
+"Invalid detail request." = "Не удалось изменить качество видео для этого участника.";
 "Invalid negotiation data." = "Не удалось согласовать параметры звонка. Подключитесь заново.";
 "Invalid notification subscription." = "Проверьте настройки уведомлений.";
 "Invalid response." = "Неверный ответ.";

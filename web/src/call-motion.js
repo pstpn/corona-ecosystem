@@ -295,7 +295,8 @@ function coronaGridPath(items) {
 function callLayoutMotion(stage) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
-  let destroyed = false;
+  let destroyed = false,
+    collapsed = false;
   let first,
     pending = 0,
     mode = 'grid',
@@ -317,25 +318,23 @@ function callLayoutMotion(stage) {
       const media = view.querySelector('video');
       const screen = view.classList.contains('rtc-casting');
       const image = screen ? media.getBoundingClientRect() : rect;
-      const usable =
-        screen && view.classList.contains('rtc-reading-screen')
-          ? image.height - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)
-          : image.height;
-      const width =
-        screen && media.videoHeight
-          ? Math.min(image.width, (Math.max(1, usable) * media.videoWidth) / media.videoHeight)
-          : image.width;
+      const reading = screen && view.classList.contains('rtc-reading-screen');
+      const pose =
+        reading && media.style.transform && window.DOMMatrix ? new DOMMatrix(media.style.transform) : null;
+      const scale = pose ? Math.hypot(pose.a, pose.b) : 1;
+      const width = reading ? media.clientWidth * scale : image.width;
+      const height = reading
+        ? (media.clientHeight - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)) * scale
+        : image.height;
       result.set(view, {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
-        w: width,
-        h: Math.max(1, usable),
-        zoomed:
-          screen &&
-          (view.classList.contains('rtc-magnified') ||
-            view.hasAttribute('data-zooming') ||
-            image.width > rect.width * 1.01 ||
-            image.height > rect.height * 1.01),
+        w:
+          screen && media.videoHeight
+            ? Math.min(width, (Math.max(1, height) * media.videoWidth) / media.videoHeight)
+            : width,
+        h: Math.max(1, height),
+        angle: pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0,
         seat: {
           x: rect.left + rect.width / 2,
           y: rect.top + rect.height / 2,
@@ -433,8 +432,10 @@ function callLayoutMotion(stage) {
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(box.w - to.w) + Math.abs(box.h - to.h) > 0.5) moving = true;
       const size =
         Math.min(from.avatar + (to.avatar - from.avatar) * progress, box.w * 0.55, box.h * 0.55) / to.avatar;
-      const fit = screen ? Math.min(x, Math.max(0.82, y)) : Math.max(x, y);
-      const opacity = entering ? Math.min(1, box.h / 46, box.w / 46) : 1;
+      const fit = screen ? Math.min(x, y) : Math.max(x, y);
+      const opacity = entering
+        ? Math.max(0, Math.min(1, (box.h - 18) / 42, (box.w - 16) / 42, screen ? (y - 0.29) / 0.37 : 1))
+        : 1;
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       if (!camera) portrait.push({ scale: size / x + ' ' + size / y });
       else video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
@@ -459,6 +460,35 @@ function callLayoutMotion(stage) {
         move(icon, glyphs, duration);
     }
   }
+  // Setting the selected item to absolute makes the grid redistribute
+  // its other children. Keep those live tiles in their old bounds until
+  // the expanding view covers them. Removed streams never leave a copy.
+  function backdrop(old, selected) {
+    const bounds = stage.getBoundingClientRect();
+    for (const [tile, { seat }] of old) {
+      if (tile === selected || !tile.isConnected || !tile.inert) continue;
+      const frame = {
+        position: 'absolute',
+        inset: 'auto',
+        left: seat.x - seat.w / 2 - bounds.left + 'px',
+        top: seat.y - seat.h / 2 - bounds.top + 'px',
+        width: seat.w + 'px',
+        height: seat.h + 'px',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        zIndex: 0,
+      };
+      move(
+        tile,
+        [
+          { ...frame, opacity: 1 },
+          { ...frame, opacity: 0.55, offset: 0.46 },
+          { ...frame, opacity: 0 },
+        ],
+        223
+      );
+    }
+  }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
   function focusScreen(view, video, from, to) {
@@ -476,11 +506,14 @@ function callLayoutMotion(stage) {
         dy = (a.y - b.y) * left;
       const width = (from.w * left + to.w * t) / to.w;
       const shift = ((from.y - a.y) * left + (to.y - b.y) * t) / sy - (to.y - b.y);
+      const pan = ((from.x - a.x) * left + (to.x - b.x) * t) / sx - (to.x - b.x);
       outer.push({
         zIndex: 4,
         transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')',
       });
-      image.push({ translate: '0px ' + shift + 'px', scale: width / sx + ' ' + width / sy });
+      const pose = { translate: pan + 'px ' + shift + 'px', scale: width / sx + ' ' + width / sy };
+      if (from.angle) pose.transform = 'rotate(' + from.angle * left + 'deg)';
+      image.push(pose);
     }
     move(view, outer, duration);
     move(video, image, duration);
@@ -498,19 +531,30 @@ function callLayoutMotion(stage) {
     first = null;
     mode = 'grid';
     target = null;
-    if (destroyed || !from?.size || !stage.isConnected || document.hidden || reduced.matches) return;
+    if (destroyed || collapsed || !from?.size || !stage.isConnected || document.hidden || reduced.matches)
+      return;
     const last = boxes();
     if (kind === 'grid') return grid(from, last);
+    if (kind === 'enter') backdrop(from, selected);
+    const ended = kind === 'exit' && !selected?.isConnected;
     for (const [view, to] of last) {
       const start = from.get(view);
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
       if (!layer) continue;
       if (!start) {
-        move(
-          layer,
-          [{ opacity: kind === 'switch' ? 0.5 : 0.2 }, { opacity: 1 }],
-          kind === 'switch' ? 155 : 140
-        );
+        // Once a broadcast stops its last frame must disappear immediately.
+        // Settle the remaining surface without retaining any pixels from it.
+        if (ended)
+          move(
+            view,
+            [
+              { opacity: 0.55, scale: 0.935 },
+              { opacity: 1, scale: 1 },
+            ],
+            196
+          );
+        else if (kind === 'switch') move(layer, [{ opacity: 0.58 }, { opacity: 1 }], 155);
+        else move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
       if (view !== selected) continue;
@@ -520,7 +564,7 @@ function callLayoutMotion(stage) {
         height = start.h / to.h;
       if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
       if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
-      if (view.classList.contains('rtc-casting') && view.classList.contains('rtc-visible') && !start.zoomed) {
+      if (view.classList.contains('rtc-casting') && view.classList.contains('rtc-visible')) {
         focusScreen(view, layer, start, to);
         continue;
       }
@@ -538,7 +582,7 @@ function callLayoutMotion(stage) {
     }
   }
   function before(kind = 'grid', view = null) {
-    if (destroyed || document.hidden || reduced.matches || !stage.isConnected) return;
+    if (destroyed || collapsed || document.hidden || reduced.matches || !stage.isConnected) return;
     if (first) {
       if (kind !== 'grid') {
         mode = kind;
@@ -559,6 +603,10 @@ function callLayoutMotion(stage) {
   return {
     before,
     stop,
+    collapse(value) {
+      collapsed = value;
+      if (value) stop();
+    },
     destroy() {
       destroyed = true;
       stop();

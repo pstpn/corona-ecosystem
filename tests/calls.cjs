@@ -578,6 +578,43 @@ async function waitForMedia(page, count, video) {
       console.log('Selected screen restored 720p independently and returned to the grid');
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
+      // A third camera uses a thumbnail while both screens are open.
+      // Only the viewer asking for the full camera should receive it.
+      const owner = pages[3];
+      const id = await owner.locator('.rtc-faces [data-local="true"]').getAttribute('data-peer');
+      const seat = '.rtc-faces .rtc-tile[data-peer="' + id + '"]';
+      await click(owner, 'camera');
+      // A shared test camera can supply 320×240 even when asked for 640×360.
+      // Compare against the live source. Never count an unchanged tile as a win.
+      const source = owner.locator(seat + '.rtc-visible video');
+      const readSource = () =>
+        source.evaluate((el) => {
+          const track = el.srcObject.getVideoTracks()[0];
+          const { width, height } = track.getSettings();
+          return { id: track.id, edge: Math.min(width, height) };
+        });
+      const original = await readSource();
+      assert(original.edge > 180, 'camera must have detail beyond the thumbnail');
+      const expectSize = (viewer, large) =>
+        viewer.waitForFunction(
+          ([selector, large, full]) => {
+            const video = document.querySelector(selector + '.rtc-visible video');
+            const edge = Math.min(video?.videoWidth || 0, video?.videoHeight || 0);
+            return large ? edge > 180 && edge >= full - 2 : edge > 0 && edge <= 180;
+          },
+          [seat, large, Math.min(original.edge, 360)],
+          { timeout: 17000 }
+        );
+      await Promise.all([expectSize(a, false), expectSize(c, false)]);
+      await c.locator(seat + ' .rtc-focus').click();
+      await expectSize(c, true);
+      await expectSize(a, false);
+      await c.keyboard.press('Escape');
+      await expectSize(c, false);
+      assert.deepEqual(await readSource(), original, 'remote focus must not change capture');
+      await click(owner, 'camera');
+      await c.waitForSelector(seat + '.rtc-visible', { state: 'detached' });
+      console.log('The focused camera returned to full size without enlarging other receivers');
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) await click(p, 'leave');
       await a.waitForSelector('.rtc-stage[data-total="3"]');

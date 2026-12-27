@@ -58,13 +58,15 @@ Reuse `device` only when retrying the same join. The same session, channel and d
 
 Set `splitVideo: true` at join if the client supports separate displays. When both peers advertise it, negotiate audio, camera and screen in that order. Otherwise use audio and one video track.
 
-With `screenDetail: true` on both peers, a viewer can request a sharper presentation for its own connection. Send `signal` with `data.screenDetail` set to `full` on expand or `grid` on return. The sender decides the resolution within its existing budget.
+When both devices advertise `screenDetail: true`, the viewer can request a sharper presentation for that connection. Send `signal` with `data.screenDetail` set to `full` on expand and `grid` on return. Use `data.cameraDetail` for the camera if both devices advertise `cameraDetail: true`. Send one request per source. The sender chooses the resolution within its existing budget. A request never turns on a camera or starts a presentation.
+
+If `join` includes `mediaRevision`, start at the returned value. Increment it for each new media state and reuse the same number on retries. The server ignores older or duplicate updates for that peer. If the field is absent, send updates in order and wait for each response.
 
 | Action | Send with the peer and key |
 | --- | --- |
 | `poll` | Roster `version` and highest processed sequence `after`, starting at zero |
-| `signal` | Destination `to` and `data` containing `description`, `candidate`, `restart` or `screenDetail` |
-| `media` | Boolean `mic`, `camera` and `screen` flags |
+| `signal` | Destination `to` and `data` containing `description`, `candidate`, `restart`, `screenDetail` or `cameraDetail` |
+| `media` | Boolean `mic`, `camera` and `screen` flags and the negotiated `mediaRevision` |
 | `contacts` | Get members who can be invited |
 | `ring` | Target member ID in `user` |
 | `hand` | Boolean `raised` |

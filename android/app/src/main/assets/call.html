@@ -2244,6 +2244,22 @@
   width: min(2.4em, 43cqw, 49cqh);
   font-size: clamp(13px, min(14cqw, 20cqh), 23px);
 }
+/* Preserve two readable rows, with space below each portrait for the name. */
+@media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait span {
+    width: min(30px, 65cqh, 42cqw);
+    font-size: clamp(13px, 27cqh, 16px);
+  }
+  .rtc .rtc-stage[data-shares='2'] .rtc-portrait .rtc-voice {
+    width: min(128cqh, 86cqw);
+  }
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 6px);
+    width: max-content;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .rtc .rtc-label {
     transition: none;
@@ -2686,6 +2702,7 @@ const translations = {
   'Test audio and video': 'Проверка устройств',
   'Join call': 'Войти в звонок',
   'Reconnecting…': 'Восстанавливаем связь…',
+  'Invalid detail request.': 'Не удалось изменить качество видео для этого участника.',
   'No TURN relay. Ask the host to enable it for calls across networks.':
     'Нет ретранслятора TURN. Для звонков между сетями попросите администратора включить его.',
   'TURN relay configured': 'Ретранслятор TURN настроен',
@@ -4221,7 +4238,8 @@ function coronaGridPath(items) {
 function callLayoutMotion(stage) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
-  let destroyed = false;
+  let destroyed = false,
+    collapsed = false;
   let first,
     pending = 0,
     mode = 'grid',
@@ -4243,25 +4261,23 @@ function callLayoutMotion(stage) {
       const media = view.querySelector('video');
       const screen = view.classList.contains('rtc-casting');
       const image = screen ? media.getBoundingClientRect() : rect;
-      const usable =
-        screen && view.classList.contains('rtc-reading-screen')
-          ? image.height - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)
-          : image.height;
-      const width =
-        screen && media.videoHeight
-          ? Math.min(image.width, (Math.max(1, usable) * media.videoWidth) / media.videoHeight)
-          : image.width;
+      const reading = screen && view.classList.contains('rtc-reading-screen');
+      const pose =
+        reading && media.style.transform && window.DOMMatrix ? new DOMMatrix(media.style.transform) : null;
+      const scale = pose ? Math.hypot(pose.a, pose.b) : 1;
+      const width = reading ? media.clientWidth * scale : image.width;
+      const height = reading
+        ? (media.clientHeight - 2 * (view.querySelector('.rtc-zoom')?.offsetHeight || 0)) * scale
+        : image.height;
       result.set(view, {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
-        w: width,
-        h: Math.max(1, usable),
-        zoomed:
-          screen &&
-          (view.classList.contains('rtc-magnified') ||
-            view.hasAttribute('data-zooming') ||
-            image.width > rect.width * 1.01 ||
-            image.height > rect.height * 1.01),
+        w:
+          screen && media.videoHeight
+            ? Math.min(width, (Math.max(1, height) * media.videoWidth) / media.videoHeight)
+            : width,
+        h: Math.max(1, height),
+        angle: pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0,
         seat: {
           x: rect.left + rect.width / 2,
           y: rect.top + rect.height / 2,
@@ -4359,8 +4375,10 @@ function callLayoutMotion(stage) {
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(box.w - to.w) + Math.abs(box.h - to.h) > 0.5) moving = true;
       const size =
         Math.min(from.avatar + (to.avatar - from.avatar) * progress, box.w * 0.55, box.h * 0.55) / to.avatar;
-      const fit = screen ? Math.min(x, Math.max(0.82, y)) : Math.max(x, y);
-      const opacity = entering ? Math.min(1, box.h / 46, box.w / 46) : 1;
+      const fit = screen ? Math.min(x, y) : Math.max(x, y);
+      const opacity = entering
+        ? Math.max(0, Math.min(1, (box.h - 18) / 42, (box.w - 16) / 42, screen ? (y - 0.29) / 0.37 : 1))
+        : 1;
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       if (!camera) portrait.push({ scale: size / x + ' ' + size / y });
       else video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
@@ -4385,6 +4403,35 @@ function callLayoutMotion(stage) {
         move(icon, glyphs, duration);
     }
   }
+  // Setting the selected item to absolute makes the grid redistribute
+  // its other children. Keep those live tiles in their old bounds until
+  // the expanding view covers them. Removed streams never leave a copy.
+  function backdrop(old, selected) {
+    const bounds = stage.getBoundingClientRect();
+    for (const [tile, { seat }] of old) {
+      if (tile === selected || !tile.isConnected || !tile.inert) continue;
+      const frame = {
+        position: 'absolute',
+        inset: 'auto',
+        left: seat.x - seat.w / 2 - bounds.left + 'px',
+        top: seat.y - seat.h / 2 - bounds.top + 'px',
+        width: seat.w + 'px',
+        height: seat.h + 'px',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        zIndex: 0,
+      };
+      move(
+        tile,
+        [
+          { ...frame, opacity: 1 },
+          { ...frame, opacity: 0.55, offset: 0.46 },
+          { ...frame, opacity: 0 },
+        ],
+        223
+      );
+    }
+  }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
   function focusScreen(view, video, from, to) {
@@ -4402,11 +4449,14 @@ function callLayoutMotion(stage) {
         dy = (a.y - b.y) * left;
       const width = (from.w * left + to.w * t) / to.w;
       const shift = ((from.y - a.y) * left + (to.y - b.y) * t) / sy - (to.y - b.y);
+      const pan = ((from.x - a.x) * left + (to.x - b.x) * t) / sx - (to.x - b.x);
       outer.push({
         zIndex: 4,
         transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')',
       });
-      image.push({ translate: '0px ' + shift + 'px', scale: width / sx + ' ' + width / sy });
+      const pose = { translate: pan + 'px ' + shift + 'px', scale: width / sx + ' ' + width / sy };
+      if (from.angle) pose.transform = 'rotate(' + from.angle * left + 'deg)';
+      image.push(pose);
     }
     move(view, outer, duration);
     move(video, image, duration);
@@ -4424,19 +4474,30 @@ function callLayoutMotion(stage) {
     first = null;
     mode = 'grid';
     target = null;
-    if (destroyed || !from?.size || !stage.isConnected || document.hidden || reduced.matches) return;
+    if (destroyed || collapsed || !from?.size || !stage.isConnected || document.hidden || reduced.matches)
+      return;
     const last = boxes();
     if (kind === 'grid') return grid(from, last);
+    if (kind === 'enter') backdrop(from, selected);
+    const ended = kind === 'exit' && !selected?.isConnected;
     for (const [view, to] of last) {
       const start = from.get(view);
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
       if (!layer) continue;
       if (!start) {
-        move(
-          layer,
-          [{ opacity: kind === 'switch' ? 0.5 : 0.2 }, { opacity: 1 }],
-          kind === 'switch' ? 155 : 140
-        );
+        // Once a broadcast stops its last frame must disappear immediately.
+        // Settle the remaining surface without retaining any pixels from it.
+        if (ended)
+          move(
+            view,
+            [
+              { opacity: 0.55, scale: 0.935 },
+              { opacity: 1, scale: 1 },
+            ],
+            196
+          );
+        else if (kind === 'switch') move(layer, [{ opacity: 0.58 }, { opacity: 1 }], 155);
+        else move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
       if (view !== selected) continue;
@@ -4446,7 +4507,7 @@ function callLayoutMotion(stage) {
         height = start.h / to.h;
       if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
       if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(width - 1) + Math.abs(height - 1) < 0.01) continue;
-      if (view.classList.contains('rtc-casting') && view.classList.contains('rtc-visible') && !start.zoomed) {
+      if (view.classList.contains('rtc-casting') && view.classList.contains('rtc-visible')) {
         focusScreen(view, layer, start, to);
         continue;
       }
@@ -4464,7 +4525,7 @@ function callLayoutMotion(stage) {
     }
   }
   function before(kind = 'grid', view = null) {
-    if (destroyed || document.hidden || reduced.matches || !stage.isConnected) return;
+    if (destroyed || collapsed || document.hidden || reduced.matches || !stage.isConnected) return;
     if (first) {
       if (kind !== 'grid') {
         mode = kind;
@@ -4485,6 +4546,10 @@ function callLayoutMotion(stage) {
   return {
     before,
     stop,
+    collapse(value) {
+      collapsed = value;
+      if (value) stop();
+    },
     destroy() {
       destroyed = true;
       stop();
@@ -5119,6 +5184,17 @@ async function setVideoLimits(sender, plan) {
   return null;
 }
 
+function videoProfileKey(track, plan) {
+  return [track.id, plan.bitrate, plan.fps, videoScale(track, plan.height), plan.preference].join('/');
+}
+function videoProfileDue(profile, track, plan, now) {
+  if (track.readyState === 'ended') return false;
+  return (
+    !profile ||
+    profile.signature !== videoProfileKey(track, plan) ||
+    (!profile.complete && now >= profile.retryAfter)
+  );
+}
 function videoScale(track, height) {
   const input = track.getSettings?.() || {};
   const short = Math.min(input.height || height, input.width || height);
@@ -5319,6 +5395,42 @@ function coronaVideoPlan(links, tier, sharing, dual, saver) {
   camera.preference = 'maintain-framerate';
   display.bitrate -= camera.bitrate;
   return { total, video: camera, display };
+}
+
+// One in-flight request per source. A quick expand/restore sequence
+// delivers its final choice even if the first response is late.
+function coronaDetailWriter(send) {
+  let requested = 'grid',
+    sent = 'grid',
+    busy = false;
+  return async function choose(next) {
+    requested = next;
+    if (busy) return;
+    busy = true;
+    try {
+      while (requested !== sent) {
+        const value = requested;
+        const ok = await send(value);
+        if (ok === false) {
+          sent = null;
+          if (value === requested) break;
+        } else sent = value;
+      }
+    } finally {
+      busy = false;
+    }
+  };
+}
+
+// In a meeting with two presentations the camera seats occupy a narrow
+// strip. Keep the normal frame rate and original plan in a focused view.
+function coronaTileHeight(links, screens, enlarged) {
+  if (links < 2 || screens < 2 || enlarged) return 0;
+  return links >= 4 ? 180 : 270;
+}
+function coronaCameraTarget(video, height) {
+  if (!height || height >= video.height) return video;
+  return { ...video, height };
 }
 
 // Capture the largest picture any link needs. With five recipients and a
@@ -6251,18 +6363,29 @@ function coronaRoom(host, options) {
   const movement = callLayoutMotion(stage);
   const screensView = presentationViewer(stage, glyph, showTile);
   let featured = null;
+  function updateDetail(view) {
+    if (!view || !active) return;
+    const peer = connections.get(view.dataset.peer);
+    if (!peer || peer.closed) return;
+    const field = view.classList.contains('rtc-casting') ? 'screenDetail' : 'cameraDetail';
+    if (!peer[field]) return;
+    const video = view.querySelector('video');
+    const full =
+      view.isConnected &&
+      (view === featured ||
+        document.pictureInPictureElement === video ||
+        video.webkitPresentationMode === 'picture-in-picture');
+    peer.choices[field] ??= coronaDetailWriter((value) => peer.transmit({ [field]: value }));
+    peer.choices[field](full ? 'full' : 'grid');
+  }
   function showTile(selected) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
       movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
       silk.refresh();
-      for (const tile of [previous, selected]) {
-        if (!tile?.classList.contains('rtc-casting')) continue;
-        const peer = connections.get(tile.dataset.peer);
-        if (peer?.screenDetail && !peer.closed)
-          peer.transmit({ screenDetail: tile === selected ? 'full' : 'grid' });
-      }
+      updateDetail(previous);
+      updateDetail(selected);
     }
     for (const view of tiles.values()) {
       const enlarged = view === featured;
@@ -6618,6 +6741,8 @@ function coronaRoom(host, options) {
           options.androidPip)
       );
     };
+    for (const event of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
+      video.addEventListener(event, () => updateDetail(view));
     video.addEventListener('loadedmetadata', ready);
     video.addEventListener('resize', ready);
     video.addEventListener('playing', ready);
@@ -6819,6 +6944,8 @@ function coronaRoom(host, options) {
       remote,
       display: new MediaStream(),
       screenDetail: !!other.screenDetail,
+      cameraDetail: !!other.cameraDetail,
+      choices: {},
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
       sources: {},
       profiles: {},
@@ -6876,8 +7003,10 @@ function coronaRoom(host, options) {
       if (!active || peer.closed) return;
       try {
         await send('signal', { to: peer.id, data: { ...data, viaRelay: peer.viaRelay } });
+        return true;
       } catch (e) {
         if (!peer.closed && e.code !== 404) tell(tr('A connection is being retried.'));
+        return false;
       }
     };
     pc.onicecandidate = ({ candidate }) => {
@@ -7004,6 +7133,13 @@ function coronaRoom(host, options) {
     capturePreset = '';
   button('saver').setAttribute('aria-pressed', String(saver));
   button('saver').querySelector('span').textContent = saver ? tr('Save data') : tr('Auto');
+  function cameraTileHeight(peer) {
+    if (screen || connections.size < 2) return 0;
+    // Do not resize the physical camera when one viewer changes focus.
+    // Some devices cannot grow a running track to its original resolution.
+    const full = !peer.cameraDetail || peer.cameraExpanded;
+    return coronaTileHeight(connections.size, peers.filter((p) => p.screen).length, full);
+  }
   function limits(peer, baseline = false) {
     const tier = baseline ? 0 : peer.tier || 0;
     const plan = coronaVideoPlan(
@@ -7025,6 +7161,7 @@ function coronaRoom(host, options) {
     ) {
       plan.display.height = 540;
     }
+    if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
     return plan;
   }
@@ -7051,13 +7188,7 @@ function coronaRoom(host, options) {
   }
   async function tuneSender(peer, role, sender, plan) {
     const track = sender.track;
-    const signature = [
-      track.id,
-      plan.bitrate,
-      plan.fps,
-      videoScale(track, plan.height),
-      plan.preference,
-    ].join('/');
+    const signature = videoProfileKey(track, plan);
     const prior = peer.profiles[role];
     if (prior?.signature === signature && (prior.complete || performance.now() < prior.retryAfter)) return;
     const applied = await setVideoLimits(sender, plan);
@@ -7132,11 +7263,19 @@ function coronaRoom(host, options) {
       )
         return;
       const pressureChanged = updateEncoderPressure(peer, stats);
-      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, limits(peer).total);
-      const partial = Object.values(peer.profiles).some(
-        (p) => !p.complete && performance.now() >= p.retryAfter
-      );
-      if (networkChanged || pressureChanged || partial) {
+      const current = limits(peer);
+      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, current.total);
+      // A shared window can resize or rotate without replacing its track.
+      // Refresh per-viewer scaling only when the effective size changed.
+      const needsUpdate = ['video', 'display'].some((role) => {
+        const track = peer.sources[role]?.track;
+        return (
+          track &&
+          current[role] &&
+          videoProfileDue(peer.profiles[role], track, current[role], performance.now())
+        );
+      });
+      if (networkChanged || pressureChanged || needsUpdate) {
         updateState();
         queue(peer, () => tune(peer));
       }
@@ -7195,6 +7334,14 @@ function coronaRoom(host, options) {
     if (peer.screenDetail && (data.screenDetail === 'full' || data.screenDetail === 'grid')) {
       peer.expanded = data.screenDetail === 'full';
       await tune(peer);
+      return;
+    }
+    if (peer.cameraDetail && (data.cameraDetail === 'full' || data.cameraDetail === 'grid')) {
+      const expanded = data.cameraDetail === 'full';
+      if (peer.cameraExpanded !== expanded) {
+        peer.cameraExpanded = expanded;
+        await tune(peer);
+      }
       return;
     }
     if (data.restart) {
@@ -7504,6 +7651,7 @@ function coronaRoom(host, options) {
         switchRoute: true,
         splitVideo: true,
         screenDetail: true,
+        cameraDetail: true,
         ...media(),
       });
       if (destroyed) {
@@ -7877,7 +8025,7 @@ function coronaRoom(host, options) {
     resume: resumeCall,
     collapse(value) {
       minimized = value;
-      if (value) movement.stop();
+      movement.collapse(value);
       silk.collapse(value);
       if (!value && active) levels();
     },

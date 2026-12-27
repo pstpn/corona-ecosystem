@@ -236,6 +236,7 @@ private val russianLabels = mapOf(
     "Invalid GitHub payload." to "Не удалось прочитать данные от GitHub.",
     "Invalid Nearby code." to "Неверный код Wi-Fi.",
     "Invalid address." to "Неверный адрес.",
+    "Invalid detail request." to "Не удалось изменить качество видео для этого участника.",
     "Invalid negotiation data." to "Не удалось согласовать параметры звонка. Подключитесь заново.",
     "Invalid notification subscription." to "Проверьте настройки уведомлений.",
     "Invalid response." to "Неверный ответ.",

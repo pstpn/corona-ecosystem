@@ -168,3 +168,78 @@ test('fallback makes a fresh parameters transaction and reports actual support',
   assert.equal(await api.setVideoLimits(replaced, plan), null);
   assert.equal(await api.setVideoLimits({ track: null }, plan), null);
 });
+
+test('a focused camera keeps the normal capture while other viewers use tiles', () => {
+  for (let links = 1; links <= 5; links++) {
+    for (const n of [0, 1, 2]) {
+      const expected = n < 2 || links < 2 ? 0 : links >= 4 ? 180 : 270;
+      const normal = api.coronaCapturePlan(links, false, false);
+      const tile = api.coronaTileHeight(links, n, false);
+      assert.equal(tile, expected);
+      const standard = api.coronaVideoPlan(links, 0, false, false, false).video;
+      assert.equal(normal.frameRate.ideal, standard.fps);
+      assert.equal(normal.height.ideal, standard.height);
+      assert.equal(api.coronaTileHeight(links, n, true), 0);
+      for (const tier of [0, 1, 2]) {
+        const original = api.coronaVideoPlan(links, tier, false, false, false).video;
+        const scaled = api.coronaCameraTarget(original, tile);
+        assert.equal(scaled.bitrate, original.bitrate);
+        assert.equal(scaled.fps, original.fps);
+        assert.equal(scaled.height, Math.min(expected || Infinity, original.height));
+      }
+    }
+  }
+});
+test('a late selection cannot replace a newer focus or leave an expanded sender behind', async () => {
+  const requested = [],
+    replies = [];
+  const choose = api.coronaDetailWriter(
+    (value) =>
+      new Promise((resolve) => {
+        requested.push(value);
+        replies.push(resolve);
+      })
+  );
+  const first = choose('full');
+  await choose('grid');
+  await choose('full');
+  await choose('grid');
+  assert.deepEqual(requested, ['full']);
+  replies.shift()(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(requested, ['full', 'grid']);
+  replies.shift()(true);
+  await first;
+  await choose('grid');
+  assert.equal(replies.length, 0);
+  const failed = choose('full');
+  replies.shift()(false);
+  await failed;
+  const again = choose('full');
+  replies.shift()(true);
+  await again;
+  assert.deepEqual(requested, ['full', 'grid', 'full', 'full']);
+});
+
+test('a late native size or rotation retunes the same sender only when needed', () => {
+  let size = { width: 0, height: 0 };
+  const source = { id: 'window', getSettings: () => size };
+  const plan = { height: 540, fps: 24, bitrate: 340000, preference: 'maintain-resolution' };
+  const profile = { signature: api.videoProfileKey(source, plan), complete: true };
+  const due = (now) => api.videoProfileDue(profile, source, plan, now);
+  assert(!due(100));
+  size = { width: 1280, height: 720 };
+  assert(due(101));
+  profile.signature = api.videoProfileKey(source, plan);
+  size = { width: 720, height: 1280 };
+  assert(!due(102));
+  size = { width: 900, height: 1600 };
+  assert(due(103));
+  profile.signature = api.videoProfileKey(source, plan);
+  profile.complete = false;
+  profile.retryAfter = 15000;
+  assert(!due(14999));
+  assert(due(15000));
+  source.readyState = 'ended';
+  assert(!due(15001));
+});

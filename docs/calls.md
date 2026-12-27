@@ -47,7 +47,11 @@ To keep video above other apps, select **Picture in Picture** on another person'
 1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
 2. On Android or iOS 27 and later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On older iOS versions you can watch.
 3. Keep the camera on if you like. Several people can share at once.
-4. Expand a screen to see it in detail. **Esc** returns to the grid. **Stop sharing** ends only your presentation.
+4. Tap a shared screen. If two people are presenting, tap a name at the top to switch. At the original scale, you can also swipe sideways.
+5. Pinch or use **+** and **−** to zoom. Drag to move around the image. Tap the scale to fit the whole screen. **Rotate view** affects only your view.
+6. Choose **Return to grid** or press **Esc**. **Stop sharing** ends only your presentation.
+
+During two presentations, Corona can send smaller camera images to people watching the grid. Enlarge a camera to request more detail for your device. The result depends on the sender and connection.
 
 ## Change a device
 

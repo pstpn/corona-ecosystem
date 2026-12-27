@@ -3209,6 +3209,9 @@
                   "screenDetail": {
                     "type": "boolean"
                   },
+                  "cameraDetail": {
+                    "type": "boolean"
+                  },
                   "room": {
                     "type": "integer",
                     "format": "int64",
@@ -3603,6 +3606,9 @@
                     "type": "boolean"
                   },
                   "screenDetail": {
+                    "type": "boolean"
+                  },
+                  "cameraDetail": {
                     "type": "boolean"
                   }
                 },
@@ -5580,6 +5586,9 @@
           "screenDetail": {
             "type": "boolean"
           },
+          "cameraDetail": {
+            "type": "boolean"
+          },
           "raised": {
             "type": "boolean"
           },
@@ -5599,6 +5608,7 @@
           "screen",
           "splitVideo",
           "screenDetail",
+          "cameraDetail",
           "raised",
           "switchRoute",
           "preferRelay"

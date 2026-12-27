@@ -143,3 +143,34 @@ func TestMediaRevisionIsScopedToOneSeat(t *testing.T) {
 		t.Fatal("new seat inherited a revision")
 	}
 }
+
+func TestCameraDetailDependsOnBothParticipants(t *testing.T) {
+	_, h := fixture(t)
+	user := setup(t, h)
+	const path = "/spaces/1/rooms/1/call"
+	join := func(device string, capable bool) obj {
+		return api(t, h, "POST", path, user, obj{"action": "join", "device": device, "cameraDetail": capable, "screenDetail": true}, 200)
+	}
+	a, b, c := join("a", true), join("b", true), join("c", false)
+	revision := c["version"]
+	signal := func(from, to obj, data obj, status int) {
+		api(t, h, "POST", path, user, obj{"action": "signal", "peer": from["peer"], "key": from["key"], "to": to["peer"], "data": data}, status)
+	}
+	full := obj{"cameraDetail": "full"}
+	signal(a, b, full, 200)
+	signal(a, b, obj{"cameraDetail": "grid"}, 200)
+	signal(c, b, full, 400)
+	signal(a, c, full, 400)
+	signal(a, b, obj{"cameraDetail": "auto"}, 400)
+	signal(a, b, obj{"cameraDetail": "grid", "screenDetail": "full"}, 400)
+	reply := api(t, h, "POST", path, user, obj{"action": "poll", "peer": b["peer"], "key": b["key"]}, 200)
+	if reply["version"] != revision || len(reply["signals"].([]any)) != 2 {
+		t.Fatal("only two camera requests should reach the sender, without a roster change")
+	}
+	for _, row := range reply["peers"].([]any) {
+		p := row.(obj)
+		if p["camera"] != false || p["cameraDetail"] != (p["id"] != c["peer"]) {
+			t.Fatal("a view request changed capture or lost the capability")
+		}
+	}
+}

@@ -917,18 +917,29 @@ function coronaRoom(host, options) {
   const movement = callLayoutMotion(stage);
   const screensView = presentationViewer(stage, glyph, showTile);
   let featured = null;
+  function updateDetail(view) {
+    if (!view || !active) return;
+    const peer = connections.get(view.dataset.peer);
+    if (!peer || peer.closed) return;
+    const field = view.classList.contains('rtc-casting') ? 'screenDetail' : 'cameraDetail';
+    if (!peer[field]) return;
+    const video = view.querySelector('video');
+    const full =
+      view.isConnected &&
+      (view === featured ||
+        document.pictureInPictureElement === video ||
+        video.webkitPresentationMode === 'picture-in-picture');
+    peer.choices[field] ??= coronaDetailWriter((value) => peer.transmit({ [field]: value }));
+    peer.choices[field](full ? 'full' : 'grid');
+  }
   function showTile(selected) {
     const previous = featured;
     featured = selected;
     if (previous !== selected) {
       movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
       silk.refresh();
-      for (const tile of [previous, selected]) {
-        if (!tile?.classList.contains('rtc-casting')) continue;
-        const peer = connections.get(tile.dataset.peer);
-        if (peer?.screenDetail && !peer.closed)
-          peer.transmit({ screenDetail: tile === selected ? 'full' : 'grid' });
-      }
+      updateDetail(previous);
+      updateDetail(selected);
     }
     for (const view of tiles.values()) {
       const enlarged = view === featured;
@@ -1284,6 +1295,8 @@ function coronaRoom(host, options) {
           options.androidPip)
       );
     };
+    for (const event of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
+      video.addEventListener(event, () => updateDetail(view));
     video.addEventListener('loadedmetadata', ready);
     video.addEventListener('resize', ready);
     video.addEventListener('playing', ready);
@@ -1485,6 +1498,8 @@ function coronaRoom(host, options) {
       remote,
       display: new MediaStream(),
       screenDetail: !!other.screenDetail,
+      cameraDetail: !!other.cameraDetail,
+      choices: {},
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
       sources: {},
       profiles: {},
@@ -1542,8 +1557,10 @@ function coronaRoom(host, options) {
       if (!active || peer.closed) return;
       try {
         await send('signal', { to: peer.id, data: { ...data, viaRelay: peer.viaRelay } });
+        return true;
       } catch (e) {
         if (!peer.closed && e.code !== 404) tell(tr('A connection is being retried.'));
+        return false;
       }
     };
     pc.onicecandidate = ({ candidate }) => {
@@ -1670,6 +1687,13 @@ function coronaRoom(host, options) {
     capturePreset = '';
   button('saver').setAttribute('aria-pressed', String(saver));
   button('saver').querySelector('span').textContent = saver ? tr('Save data') : tr('Auto');
+  function cameraTileHeight(peer) {
+    if (screen || connections.size < 2) return 0;
+    // Do not resize the physical camera when one viewer changes focus.
+    // Some devices cannot grow a running track to its original resolution.
+    const full = !peer.cameraDetail || peer.cameraExpanded;
+    return coronaTileHeight(connections.size, peers.filter((p) => p.screen).length, full);
+  }
   function limits(peer, baseline = false) {
     const tier = baseline ? 0 : peer.tier || 0;
     const plan = coronaVideoPlan(
@@ -1691,6 +1715,7 @@ function coronaRoom(host, options) {
     ) {
       plan.display.height = 540;
     }
+    if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
     return plan;
   }
@@ -1717,13 +1742,7 @@ function coronaRoom(host, options) {
   }
   async function tuneSender(peer, role, sender, plan) {
     const track = sender.track;
-    const signature = [
-      track.id,
-      plan.bitrate,
-      plan.fps,
-      videoScale(track, plan.height),
-      plan.preference,
-    ].join('/');
+    const signature = videoProfileKey(track, plan);
     const prior = peer.profiles[role];
     if (prior?.signature === signature && (prior.complete || performance.now() < prior.retryAfter)) return;
     const applied = await setVideoLimits(sender, plan);
@@ -1798,11 +1817,19 @@ function coronaRoom(host, options) {
       )
         return;
       const pressureChanged = updateEncoderPressure(peer, stats);
-      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, limits(peer).total);
-      const partial = Object.values(peer.profiles).some(
-        (p) => !p.complete && performance.now() >= p.retryAfter
-      );
-      if (networkChanged || pressureChanged || partial) {
+      const current = limits(peer);
+      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, current.total);
+      // A shared window can resize or rotate without replacing its track.
+      // Refresh per-viewer scaling only when the effective size changed.
+      const needsUpdate = ['video', 'display'].some((role) => {
+        const track = peer.sources[role]?.track;
+        return (
+          track &&
+          current[role] &&
+          videoProfileDue(peer.profiles[role], track, current[role], performance.now())
+        );
+      });
+      if (networkChanged || pressureChanged || needsUpdate) {
         updateState();
         queue(peer, () => tune(peer));
       }
@@ -1861,6 +1888,14 @@ function coronaRoom(host, options) {
     if (peer.screenDetail && (data.screenDetail === 'full' || data.screenDetail === 'grid')) {
       peer.expanded = data.screenDetail === 'full';
       await tune(peer);
+      return;
+    }
+    if (peer.cameraDetail && (data.cameraDetail === 'full' || data.cameraDetail === 'grid')) {
+      const expanded = data.cameraDetail === 'full';
+      if (peer.cameraExpanded !== expanded) {
+        peer.cameraExpanded = expanded;
+        await tune(peer);
+      }
       return;
     }
     if (data.restart) {
@@ -2170,6 +2205,7 @@ function coronaRoom(host, options) {
         switchRoute: true,
         splitVideo: true,
         screenDetail: true,
+        cameraDetail: true,
         ...media(),
       });
       if (destroyed) {
@@ -2543,7 +2579,7 @@ function coronaRoom(host, options) {
     resume: resumeCall,
     collapse(value) {
       minimized = value;
-      if (value) movement.stop();
+      movement.collapse(value);
       silk.collapse(value);
       if (!value && active) levels();
     },

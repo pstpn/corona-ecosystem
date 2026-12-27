@@ -235,6 +235,7 @@ const peer = schema(
     screen: bool,
     splitVideo: bool,
     screenDetail: bool,
+    cameraDetail: bool,
     raised: bool,
     switchRoute: bool,
     preferRelay: bool,
@@ -927,6 +928,7 @@ const signal = obj(
     screen: bool,
     splitVideo: bool,
     screenDetail: bool,
+    cameraDetail: bool,
   },
   ['action']
 );
