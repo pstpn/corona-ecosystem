@@ -809,6 +809,36 @@ function coronaRoom(host, options) {
   const events = { signal: hidden.signal };
   const shade = $('.rtc-shade');
   let pressedShade = false;
+  // Touch browsers can defer :active until the finger lifts. Give the
+  // physical press immediate feedback, without firing its action early.
+  let pressed;
+  function releasePress() {
+    pressed?.button.removeAttribute('data-touching');
+    pressed = null;
+  }
+  host.addEventListener(
+    'pointermove',
+    (event) => {
+      if (
+        pressed?.id === event.pointerId &&
+        Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 12
+      )
+        releasePress();
+    },
+    events
+  );
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    window.addEventListener(
+      name,
+      (event) => {
+        if (pressed?.id === event.pointerId) releasePress();
+      },
+      { ...events, capture: true }
+    );
+  }
+  window.addEventListener('blur', releasePress, events);
+  document.addEventListener('visibilitychange', releasePress, events);
+  hidden.signal.addEventListener('abort', releasePress, { once: true });
   // Restoring focus inside a sheet must keep keyboard navigation available.
   // Pointer users already see the pressed state under their finger.
   host.addEventListener(
@@ -816,6 +846,12 @@ function coronaRoom(host, options) {
     (event) => {
       host.dataset.modality = 'pointer';
       pressedShade = event.target === shade;
+      releasePress();
+      const target = event.target.closest('button:enabled');
+      if (target && event.isPrimary && event.pointerType === 'touch' && event.buttons) {
+        pressed = { button: target, id: event.pointerId, x: event.clientX, y: event.clientY };
+        target.setAttribute('data-touching', '');
+      }
     },
     { ...events, capture: true }
   );

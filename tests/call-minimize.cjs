@@ -55,6 +55,17 @@ async function checkPullDown(page) {
     });
   try {
     await settled();
+    const settings = page.locator('[data-rtc=settings]');
+    const box = await settings.boundingBox();
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }],
+    });
+    assert.equal(await settings.getAttribute('data-touching'), '', 'press draws before releasing');
+    assert.equal(await settings.getAttribute('aria-expanded'), 'false');
+    await touch('touchCancel');
+    assert.equal(await settings.getAttribute('data-touching'), null);
+    assert.equal(await settings.getAttribute('aria-expanded'), 'false', 'no action after a cancelled tap');
     await touch('touchStart');
     await touch('touchMove', 44);
     assert(Math.abs((await offset()) - 44) < 2, 'the viewport follows the finger');

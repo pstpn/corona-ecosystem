@@ -69,7 +69,7 @@
     }
   }
 }
-.rtc button:active {
+.rtc button:is(:active, [data-touching]) {
   filter: brightness(0.88);
 }
 .rtc button:disabled {
@@ -914,7 +914,7 @@
     transition: transform 165ms cubic-bezier(0.18, 0.88, 0.24, 1);
     pointer-events: none;
   }
-  .rtc .rtc-button:active:not([data-rtc='leave']) svg {
+  .rtc .rtc-button:is(:active, [data-touching]):not([data-rtc='leave']) svg {
     transform: scale(0.93);
     transition-duration: 75ms;
   }
