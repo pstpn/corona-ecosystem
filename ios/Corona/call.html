@@ -2275,13 +2275,13 @@
     gap: 2px;
   }
   .rtc .rtc-stage {
-    gap: 7px;
+    gap: 5px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(118px, 29.3%, 170px);
+    grid-template-rows: minmax(0, 1fr) clamp(118px, 26.3%, 170px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 24px;
+    --rail: 22px;
     background: #101520;
     border-radius: 12px;
   }
@@ -4219,7 +4219,7 @@ function coronaSixSeats(items, mix) {
     const lower = upper.map((b) => ({ ...b, x: left + right - b.x, y: top + bottom - b.y })).reverse();
     return upper.concat(lower);
   }
-  const times = anchored ? [reverse ? 0.3 : 0.7] : reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
+  const times = anchored ? [reverse ? 0.4 : 0.6] : reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
   const crossing = times.map((t, i) => pivot(t, anchored ? 2 : reverse ? 2 - i : i));
   // Skip already completed parts of the turn if another event intervenes.
   const end = times.length - 1;
@@ -4504,11 +4504,13 @@ function callLayoutMotion(stage) {
       const dy = before ? before.y - after.y : 0;
       // Move the entire portrait so the initial, voice and light stay
       // centred on the same point. No camera pixels survive the change.
-      const startSize = before?.avatar;
+      // When the previous tile showed a camera there was no visible
+      // letter. Size the new portrait to that seat, not its hidden badge.
+      const startSize = before?.showingVideo ? Math.min(before.w, before.h) * 0.58 : before?.avatar;
       const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
       const ease = 'cubic-bezier(.29,.31,.33,1)';
       const portrait = tile.querySelector('.rtc-portrait');
-      const light = Math.max(0.61, scale);
+      const light = Math.max(0.73, scale);
       move(
         portrait,
         [
@@ -4518,8 +4520,7 @@ function callLayoutMotion(stage) {
         222,
         ease
       );
-      // Start the ambient light wider than a thumbnail, while the
-      // speaker's own initial stays exactly the size of the old one.
+      // Let the light spread beyond the initial as the seat expands.
       if (portrait && light > scale) {
         for (const child of portrait.children)
           move(child, [{ scale: scale / light }, { scale: 1 }], 222, ease);

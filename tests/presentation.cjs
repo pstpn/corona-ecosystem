@@ -871,7 +871,8 @@ async function inspect(engine) {
       };
       await frame();
       const from = centre(survivor);
-      const startWidth = survivor.querySelector('.rtc-portrait span').getBoundingClientRect().width;
+      const oldSize = survivor.getBoundingClientRect();
+      const cameraSize = Math.min(oldSize.width, oldSize.height);
       const movement = window.callLayoutMotion(stage);
       movement.before();
       screens.replaceChildren();
@@ -900,7 +901,7 @@ async function inspect(engine) {
         from,
         positions,
         glow,
-        startWidth,
+        cameraSize,
         widths,
         to,
         stillVisible: stage.querySelectorAll('.rtc-visible,:scope > video').length,
@@ -913,7 +914,8 @@ async function inspect(engine) {
       positions.every((p, i) => distance(p, continuity.glow[i]) < 1),
       JSON.stringify(continuity)
     );
-    assert(Math.abs(continuity.startWidth - continuity.widths[0]) < 1, JSON.stringify(continuity));
+    const openingSize = continuity.widths[0] / continuity.cameraSize;
+    assert(openingSize > 0.5 && openingSize < 0.7, JSON.stringify(continuity));
     assert(continuity.widths.slice(1).every((width, i) => width >= continuity.widths[i] - 0.01));
     assert(distance(from, to) > 80, JSON.stringify(continuity));
     assert(
