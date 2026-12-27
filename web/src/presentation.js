@@ -298,6 +298,9 @@ function presentationViewer(stage, glyph, select) {
     if (video) video.style.removeProperty('transform');
     tile?.classList.remove('rtc-magnified', 'rtc-reading-screen');
     toolbar.remove();
+    // The labels may finish their exit animation. Release their references
+    // to the old presenters and players as soon as the viewer closes.
+    for (const choice of choices.children) choice.onclick = null;
     choices.remove();
     delete choices.dataset.list;
     scale = 1;

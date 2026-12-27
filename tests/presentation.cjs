@@ -667,6 +667,7 @@ async function inspect(engine) {
         exiting.inert &&
         exiting.contains(zoomButtons) &&
         exiting.contains(titles) &&
+        Array.from(titles.children).every((choice) => choice.onclick === null) &&
         !exiting.querySelector('video,img,canvas') &&
         getComputedStyle(exiting).pointerEvents === 'none' &&
         [titles, zoomButtons].every((control) => {

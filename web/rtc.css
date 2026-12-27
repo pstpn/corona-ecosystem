@@ -2264,24 +2264,24 @@
 }
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
   .rtc {
-    padding-block: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+    padding-block: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .rtc .rtc-top {
-    padding-bottom: 4px;
+    padding-bottom: 3px;
   }
   .rtc .rtc-bottom {
-    padding: 10px 0 0;
+    padding: 9px 0 0;
     gap: 2px;
   }
   .rtc .rtc-stage {
     gap: 5px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(118px, 27.8%, 170px);
+    grid-template-rows: minmax(0, 1fr) clamp(118px, 27.3%, 170px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 21px;
+    --rail: 20px;
     background: #101520;
     border-radius: 12px;
   }

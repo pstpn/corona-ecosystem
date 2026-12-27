@@ -239,6 +239,12 @@ function callLayoutMotion(stage) {
       const image = screen ? media.getBoundingClientRect() : rect;
       const reading = screen && view.classList.contains('rtc-reading-screen');
       const moving = screen && animations.has(media);
+      // On phones the video element can be smaller than its container.
+      // Use the available frame once, including empty space above a slide.
+      const frame =
+        screen && !reading && !moving && media.parentElement.classList.contains('rtc-display-frame')
+          ? media.parentElement.getBoundingClientRect()
+          : image;
       const transform = moving ? getComputedStyle(media).transform : reading && media.style.transform;
       const pose = transform && transform !== 'none' && window.DOMMatrix ? new DOMMatrix(transform) : null;
       const angle = pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0;
@@ -269,11 +275,13 @@ function callLayoutMotion(stage) {
           screen,
           showingVideo: view.classList.contains('rtc-visible'),
           letterbox:
-            screen && media.videoWidth
-              ? Math.max(1, (image.height * media.videoWidth) / (image.width * media.videoHeight))
-              : screen
-                ? Math.max(1, (image.height * 16) / (image.width * 9))
-                : 1,
+            screen && frame.width > 0
+              ? Math.max(
+                  1,
+                  (frame.height / frame.width) *
+                    (media.videoHeight ? media.videoWidth / media.videoHeight : 16 / 9)
+                )
+              : 1,
           x: rect.left + rect.width / 2,
           y: rect.top + rect.height / 2,
           w: rect.width,
@@ -643,18 +651,19 @@ function callLayoutMotion(stage) {
     if (kind === 'exit' && !selected?.isConnected) {
       // The gallery was hidden. Reveal the remaining live windows together
       // at their new positions, never from an old, possibly empty row.
-      const show = (element) =>
+      const show = (element, shift = 8) =>
         move(
           element,
           [
-            { opacity: 0.61, translate: '0px 8px' },
+            { opacity: 0.55, translate: '0px ' + shift + 'px' },
             { opacity: 1, translate: '0px 0px' },
           ],
           174,
-          'ease-out'
+          'cubic-bezier(.27,.40,.32,1)'
         );
       for (const [view, target] of last) {
-        if (target.seat.screen) show(view.querySelector('.rtc-display-frame'));
+        if (target.seat.screen)
+          show(view.querySelector('.rtc-display-frame'), Math.min(20, target.seat.h * 0.1));
       }
       show(stage.querySelector('.rtc-faces'));
       return;
