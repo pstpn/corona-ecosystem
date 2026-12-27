@@ -138,7 +138,9 @@ function coronaGridPath(items) {
 // without revealing an isolated fragment of a word or clipping the page.
 function coronaScreenReveal(box, x, y, letterbox = 1) {
   const edge = Math.min(x, y);
-  const fit = Math.min(1, x, y * Math.min(6, letterbox));
+  // Ease off the last third of the width even if a tall slot already
+  // has room for the entire landscape page.
+  const fit = Math.min(0.61 + 0.39 * edge, x, y * Math.min(6, letterbox));
   const fade = Math.max(0, Math.min(1, (edge - 0.075) / 0.175, (box.h - 16) / 30, (box.w - 16) / 30));
   return {
     scale: fit / x + ' ' + fit / y,
@@ -409,9 +411,10 @@ function callLayoutMotion(stage) {
       if (from) retained.push({ view, to, from, entering: true });
     }
     const path = coronaGridPath(retained);
-    retained.forEach((item, i) => seat(item, (t) => path(i, t)));
+    const duration = arriving.some((item) => item.to.screen) ? 216 : 256;
+    retained.forEach((item, i) => seat(item, (t) => path(i, t), duration));
   }
-  function seat({ view, from, to, entering }, path) {
+  function seat({ view, from, to, entering }, path, duration) {
     const frames = [],
       portrait = [],
       video = [],
@@ -466,12 +469,16 @@ function callLayoutMotion(stage) {
       });
     }
     if (!moving) return;
-    const duration = 256;
     move(view, frames, duration);
     if (opening) {
       // The new seat can take its space immediately. Let bright paper
       // come in a little later, as the first lines become legible.
-      move(view.querySelector('.rtc-display-frame'), [{ opacity: 0.14 }, { opacity: 1 }], 112, 'ease-in-out');
+      move(
+        view.querySelector('.rtc-display-frame'),
+        [{ opacity: 0 }, { opacity: 0, offset: 0.19 }, { opacity: 1 }],
+        148,
+        'ease-in-out'
+      );
     }
     if (camera) move(view.querySelector('video'), video, duration);
     if (keepPortrait)
@@ -670,7 +677,14 @@ function callLayoutMotion(stage) {
     }
     if (kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible')) {
       dismissControls(from.get(selected)?.controls);
-      move(stage.querySelector('.rtc-faces'), [{ opacity: 0.22 }, { opacity: 1 }], 160, 'ease-in-out');
+      const turning = Math.abs(from.get(selected)?.angle || 0) > 0.01;
+      const reveal = turning ? 0.57 : 0.34;
+      move(
+        stage.querySelector('.rtc-faces'),
+        [{ opacity: 0 }, { opacity: 0, offset: reveal }, { opacity: 1 }],
+        turning ? 252 : 201,
+        'linear'
+      );
     }
     for (const [view, to] of last) {
       const start = from.get(view);
@@ -681,7 +695,7 @@ function callLayoutMotion(stage) {
         else if (kind === 'exit' && to.seat.screen) {
           // Avoid flashing a thin strip of the neighbouring slide under
           // the header as the foreground presentation turns back.
-          move(view, [{ opacity: 0 }, { opacity: 0, offset: 0.42 }, { opacity: 1 }], 216, 'linear');
+          move(view, [{ opacity: 0 }, { opacity: 0, offset: 0.37 }, { opacity: 1 }], 197, 'linear');
         } else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }

@@ -2264,24 +2264,24 @@
 }
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait) {
   .rtc {
-    padding-block: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+    padding-block: max(12px, env(safe-area-inset-top)) max(15px, env(safe-area-inset-bottom));
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
   }
   .rtc .rtc-top {
-    padding-bottom: 3px;
+    padding-bottom: 5px;
   }
   .rtc .rtc-bottom {
-    padding: 9px 0 0;
+    padding: 10px 0 0;
     gap: 2px;
   }
   .rtc .rtc-stage {
-    gap: 5px;
+    gap: 6px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
-    grid-template-rows: minmax(0, 1fr) clamp(118px, 27.3%, 170px);
+    grid-template-rows: minmax(0, 1fr) clamp(120px, 29%, 170px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 20px;
+    --rail: 21px;
     background: #101520;
     border-radius: 12px;
   }
@@ -2438,8 +2438,8 @@
     width: min(123cqh, 87cqw);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait {
-    bottom: 25px;
-    height: calc(100% - 25px);
+    bottom: 26px;
+    height: calc(100% - 26px);
     background: radial-gradient(ellipse at 50% 49%, hsl(var(--tone) 31% 24%), #171d28 78%);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) {

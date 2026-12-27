@@ -216,7 +216,7 @@ test('an arriving screen fits its entire slot without cropping or stretching eit
         const [sx, sy] = room.coronaScreenReveal(box, x, y, ratio).scale.split(' ').map(Number);
         assert(Math.abs(x * sx - y * sy) < 1e-8);
         assert(sx <= 1.00001 && sy <= Math.min(6, ratio) + 0.00001);
-        assert(Math.abs(x * sx - Math.min(1, x, y * Math.min(6, ratio))) < 1e-8);
+        assert(Math.abs(x * sx - Math.min(0.61 + 0.39 * Math.min(x, y), x, y * Math.min(6, ratio))) < 1e-8);
       }
       const page = room.coronaScreenReveal(box, x, y);
       assert(page.opacity >= opacity && page.opacity <= 1);
