@@ -109,6 +109,17 @@ function coronaGridPath(items) {
   };
 }
 
+// Fit a document into the visible window at any instant of a quarter
+// turn. The same geometry is used in the reader and on return to a tile.
+function coronaTurnFit(w, h, angle, width, height) {
+  const radians = (angle * Math.PI) / 180;
+  const sine = Math.abs(Math.sin(radians));
+  const cosine = Math.abs(Math.cos(radians));
+  const across = w * cosine + h * sine;
+  const down = w * sine + h * cosine;
+  return { across, down, scale: Math.min(width / across, height / down) };
+}
+
 // Match Android's system window to the selected media. Provide the
 // visible rectangle as fractions so WebView scaling and insets stay native.
 function coronaPictureGeometry(view, video) {
@@ -188,6 +199,7 @@ function callLayoutMotion(stage) {
         h: Math.max(1, height),
         angle: pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0,
         reading: reading ? media.style.transform : null,
+        magnified: reading && view.classList.contains('rtc-magnified'),
         seat: {
           screen,
           showingVideo: view.classList.contains('rtc-visible'),
@@ -253,9 +265,9 @@ function callLayoutMotion(stage) {
       const distance = Math.hypot(dx, dy);
       // When the last camera disappears together with the other seats
       // there is no previous portrait. Begin closer, at a readable size.
-      const travel = before?.showingVideo && distance > 0 ? Math.min(1, (after.avatar * 0.68) / distance) : 1;
+      const travel = before?.showingVideo && distance > 0 ? Math.min(1, (after.avatar * 0.32) / distance) : 1;
       const scale =
-        before && !before.showingVideo && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.76;
+        before && !before.showingVideo && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.85;
       const start = { translate: dx * travel + 'px ' + dy * travel + 'px', opacity: 0.9, scale };
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         move(
@@ -314,9 +326,11 @@ function callLayoutMotion(stage) {
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(box.w - to.w) + Math.abs(box.h - to.h) > 0.5) moving = true;
       const size =
         Math.min(from.avatar + (to.avatar - from.avatar) * progress, box.w * 0.55, box.h * 0.55) / to.avatar;
-      const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
+      // Reveal a new screen through its frame. Don't squeeze a full
+      // document into a line or show a name before its seat has opened.
+      const fit = screen ? Math.min(x, Math.max(entering ? 0.86 : 0, y * to.letterbox)) : Math.max(x, y);
       const opacity = entering
-        ? Math.max(0, Math.min(1, (box.h - 18) / 42, (box.w - 16) / 42, screen ? (y - 0.04) / 0.28 : 1))
+        ? Math.max(0, Math.min(1, (box.h - 18) / 42, (box.w - 16) / 42, (x - 0.26) / 0.45, (y - 0.18) / 0.46))
         : (box.opacity ?? 1);
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       if (!camera) portrait.push({ scale: size / x + ' ' + size / y });
@@ -409,17 +423,27 @@ function callLayoutMotion(stage) {
       b = to.seat,
       outer = [],
       image = [];
-    const duration = 256;
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16,
+    const turning = Math.abs(from.angle) > 0.01 && video.videoWidth && video.videoHeight;
+    const naturalH = turning ? (to.w * video.videoHeight) / video.videoWidth : 0;
+    const steps = turning ? 48 : 16;
+    const duration = turning ? 304 : 256;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
         left = 1 - t;
       const sx = (a.w * left + b.w * t) / b.w,
         sy = (a.h * left + b.h * t) / b.h;
       const dx = (a.x - b.x) * left,
         dy = (a.y - b.y) * left;
-      const width = (from.w * left + to.w * t) / to.w;
+      let width = (from.w * left + to.w * t) / to.w;
       const shift = ((from.y - a.y) * left + (to.y - b.y) * t) / sy - (to.y - b.y);
       const pan = ((from.x - a.x) * left + (to.x - b.x) * t) / sx - (to.x - b.x);
+      if (turning && !from.magnified) {
+        // The grid already reserved its caption. Allow for both that
+        // inset and the vertical shift while the outer tile shrinks.
+        const areaW = Math.max(1, (b.w - 2 * Math.abs(pan)) * sx);
+        const areaH = Math.max(1, (to.h - 2 * Math.abs(shift)) * sy);
+        width = Math.min(width, coronaTurnFit(to.w, naturalH, from.angle * left, areaW, areaH).scale);
+      }
       outer.push({
         zIndex: 4,
         transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')',

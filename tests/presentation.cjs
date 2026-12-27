@@ -207,6 +207,47 @@ async function inspect(engine) {
       const [x0, y0, x1, y1] = picture.source;
       assert(x0 < x1 && y0 < y1);
       if (height > width * 1.5) assert(rotated.mag > 1.4);
+      // Return to the smaller grid slot while the slide also turns back.
+      // Measure the document corners rather than the black letterbox.
+      const overflow = await page.evaluate(async () => {
+        const stage = document.querySelector('.rtc-stage');
+        const tile = stage.querySelector('.rtc-featured');
+        const video = tile.querySelector('video');
+        const port = tile.querySelector('.rtc-display-frame');
+        const motion = window.callLayoutMotion(stage);
+        motion.before('exit', tile);
+        window.selectForTest(null);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const effects = tile.getAnimations({ subtree: true });
+        for (const effect of effects) effect.pause();
+        const scale = Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+        const w = video.videoWidth * scale,
+          h = video.videoHeight * scale;
+        let spill = 0,
+          tilted = false;
+        for (let i = 0; i <= 60; i++) {
+          for (const effect of effects) effect.currentTime = (effect.effect.getTiming().duration * i) / 60;
+          const box = port.getBoundingClientRect(),
+            screen = video.getBoundingClientRect();
+          const style = getComputedStyle(video);
+          const m = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
+          const [sx, sy = sx] = style.scale === 'none' ? [1] : style.scale.split(' ').map(Number);
+          if (Math.abs(m.a) > 0.1 && Math.abs(m.b) > 0.1) tilted = true;
+          const width = ((Math.abs(m.a * w) + Math.abs(m.c * h)) * sx * box.width) / port.clientWidth;
+          const height = ((Math.abs(m.b * w) + Math.abs(m.d * h)) * sy * box.height) / port.clientHeight;
+          const dx = (screen.left + screen.right - box.left - box.right) / 2;
+          const dy = (screen.top + screen.bottom - box.top - box.bottom) / 2;
+          spill = Math.max(
+            spill,
+            Math.abs(dx) + (width - box.width) / 2,
+            Math.abs(dy) + (height - box.height) / 2
+          );
+        }
+        motion.destroy();
+        window.selectForTest(tile);
+        return { spill, tilted };
+      });
+      assert(overflow.tilted && overflow.spill < 2, JSON.stringify({ width, height, overflow }));
       await page.locator('.rtc-presenters button').nth(1).click();
       assert.equal(await page.locator('.rtc-featured').getAttribute('data-peer'), '1');
       assert.equal((await read()).quarter, false);

@@ -6,6 +6,34 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const room = vm.createContext({});
 vm.runInContext(fs.readFileSync('web/src/call-layout.js', 'utf8'), room);
+test('all four turns fit wide slides and tall phone captures into the visible window', () => {
+  for (const [w, h] of [
+    [1280, 720],
+    [720, 1280],
+    [1024, 768],
+    [640, 640],
+  ]) {
+    for (const [width, height] of [
+      [300, 143],
+      [280, 500],
+      [284, 119],
+      [824, 316],
+      [1097, 592],
+    ]) {
+      for (let angle = -180; angle <= 180; angle++) {
+        const { across, down, scale } = room.coronaTurnFit(w, h, angle, width, height);
+        const x = (across * scale) / width,
+          y = (down * scale) / height;
+        assert(x > 0 && y > 0);
+        assert(Math.abs(Math.max(x, y) - 1) < 1e-8);
+        if (angle % 90 === 0) {
+          assert(Math.abs(across - (angle % 180 ? h : w)) < 1e-8);
+          assert(Math.abs(down - (angle % 180 ? w : h)) < 1e-8);
+        }
+      }
+    }
+  }
+});
 function tiles(columns, total, width, height, bottom = 0) {
   const gap = 8,
     rows = Math.ceil(total / columns);

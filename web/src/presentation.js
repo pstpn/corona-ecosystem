@@ -135,14 +135,10 @@ function presentationViewer(stage, glyph, select) {
         // A diagonal can be wider than either endpoint of a turn. Fit the
         // live document at the current angle, including interrupted turns.
         if (from.rotation !== angle) {
-          const radians = (visual.rotation * Math.PI) / 180;
-          const sine = Math.abs(Math.sin(radians));
-          const cosine = Math.abs(Math.cos(radians));
-          const w = geometry.unturnedW * cosine + geometry.unturnedH * sine;
-          const h = geometry.unturnedW * sine + geometry.unturnedH * cosine;
-          visual.actual = visual.z * Math.min(width / w, height / h);
-          visual.w = visual.actual * w;
-          visual.h = visual.actual * h;
+          const fit = coronaTurnFit(geometry.unturnedW, geometry.unturnedH, visual.rotation, width, height);
+          visual.actual = visual.z * fit.scale;
+          visual.w = visual.actual * fit.across;
+          visual.h = visual.actual * fit.down;
           visual.tx = clamp(visual.tx, Math.max(0, (visual.w - width) / 2));
           visual.ty = clamp(visual.ty, Math.max(0, (visual.h - height) / 2));
         }
