@@ -257,7 +257,7 @@
   background: radial-gradient(ellipse at 50% 49%, hsl(var(--tone) 32% 21%), #14161f 72%);
 }
 .rtc-visible .rtc-portrait {
-  display: none;
+  visibility: hidden;
 }
 .rtc-portrait span {
   border-radius: 100%;
@@ -852,6 +852,9 @@
   border-radius: 5px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .rtc-visible:not(.rtc-casting) .rtc-portrait {
+    transition: visibility 0s linear 150ms;
+  }
   .rtc-visible video {
     transition: opacity 150ms ease-out;
   }
@@ -1379,7 +1382,8 @@
   outline-offset: -3px;
   border-radius: inherit;
 }
-.rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='true']:not(.rtc-visible, .rtc-featured) {
+.rtc-stage[data-total='2'][data-shares='0']
+  .rtc-tile[data-local='true']:not(.rtc-visible, .rtc-featured, .rtc-camera-pending) {
   display: none;
 }
 .rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='true']:not(.rtc-featured) .rtc-label {

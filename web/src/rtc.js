@@ -1422,6 +1422,11 @@ function coronaRoom(host, options) {
       video.before(viewport);
       viewport.append(video);
       watchPresentationShape(view, video);
+    } else {
+      const ready = () => showCallVideo(view, video);
+      video.addEventListener('loadeddata', ready);
+      video.addEventListener('playing', ready);
+      video.addEventListener('resize', ready);
     }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));
@@ -1466,9 +1471,9 @@ function coronaRoom(host, options) {
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);
     } else if (input && video.paused && enabled) play(video);
-    const track = video.srcObject?.getVideoTracks()[0];
-    const visible = enabled && track?.readyState === 'live' && !track.muted;
-    view.classList.toggle('rtc-visible', !!visible);
+    const wasVisible = view.classList.contains('rtc-visible');
+    showCallVideo(view, video);
+    if (wasVisible && !view.classList.contains('rtc-visible')) silk.reset(view);
     if (!enabled) exitPicture(view);
     if (featured === view && !enabled) showTile(null);
   }

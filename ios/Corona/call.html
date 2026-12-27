@@ -257,7 +257,7 @@
   background: radial-gradient(ellipse at 50% 49%, hsl(var(--tone) 32% 21%), #14161f 72%);
 }
 .rtc-visible .rtc-portrait {
-  display: none;
+  visibility: hidden;
 }
 .rtc-portrait span {
   border-radius: 100%;
@@ -852,6 +852,9 @@
   border-radius: 5px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .rtc-visible:not(.rtc-casting) .rtc-portrait {
+    transition: visibility 0s linear 150ms;
+  }
   .rtc-visible video {
     transition: opacity 150ms ease-out;
   }
@@ -1379,7 +1382,8 @@
   outline-offset: -3px;
   border-radius: inherit;
 }
-.rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='true']:not(.rtc-visible, .rtc-featured) {
+.rtc-stage[data-total='2'][data-shares='0']
+  .rtc-tile[data-local='true']:not(.rtc-visible, .rtc-featured, .rtc-camera-pending) {
   display: none;
 }
 .rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='true']:not(.rtc-featured) .rtc-label {
@@ -4108,51 +4112,47 @@ function coronaSixSeats(items, mix) {
   }
   const straight = (i, t) => mix(items[i].from, items[i].to, t);
   if (clear(faces.map((cell) => cell.to))) return straight;
-  const middle = (t, crossed) => {
+  // The crossing occupies two centre rows only until the two faces
+  // have passed each other. Then close the gap vertically while the
+  // cameras travel out to their columns. Neither face needs to disappear.
+  function pivot(t, position) {
     const first = mix(faces[0].from, faces[0].to, t);
     const end = mix(faces[5].from, faces[5].to, t);
     const left = first.x - first.w / 2,
       right = end.x + end.w / 2;
     const top = first.y - first.h / 2,
       bottom = end.y + end.h / 2;
-    // Keep the camera's aspect ratio as it leaves and enters its row.
-    // At each turn both axes have clearance, even between keyframes.
-    const gap = 3;
-    const small = crossed === reverse ? faces[0].from : faces[0].to;
-    const scale = crossed ? 0.36 : 0.32;
-    const width = small.w * scale,
-      height = small.h * scale;
-    const w = (right - left - gap - (crossed ? width + gap : 0)) / 2;
-    const h = (bottom - top - 3 * gap) / 2 - height;
+    const gap = 2;
+    const side = position === 2;
+    const reference = side === reverse ? faces[0].from : faces[0].to;
+    const scale = side ? 0.75 : 0.37;
+    const width = reference.w * scale,
+      height = reference.h * scale;
+    const w = (right - left - gap - (side ? width + gap : 0)) / 2;
+    const h = (bottom - top - 2 * gap - (side ? height : 2 * height + gap)) / 2;
     const y = top + h / 2;
+    const x = side ? right - width / 2 : (left + right + (position === 1 ? 1 : -1) * (gap + width)) / 2;
     const upper = [
       { x: left + w / 2, y, w, h },
       { x: left + 1.5 * w + gap, y, w, h },
-      {
-        x: crossed ? right - width / 2 : (left + right - gap - width) / 2,
-        y: top + h + gap + height / 2,
-        w: width,
-        h: height,
-      },
+      { x, y: top + h + gap + height / 2, w: width, h: height },
     ];
-    const lower = upper
-      .map((box) => ({ ...box, x: left + right - box.x, y: top + bottom - box.y }))
-      .reverse();
+    const lower = upper.map((b) => ({ ...b, x: left + right - b.x, y: top + bottom - b.y })).reverse();
     return upper.concat(lower);
-  };
-  const p0 = 0.3,
-    p1 = 0.7;
-  const join = middle(p1, !reverse);
-  const split = clear(join) ? null : middle(p0, reverse);
-  if (split && !clear(split)) return null;
+  }
+  const times = reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
+  const crossing = times.map((t, i) => pivot(t, reverse ? 2 - i : i));
+  // Skip already completed parts of the turn if another event intervenes.
+  let start = 2;
+  while (start >= 0 && !clear(crossing[start])) start--;
+  if (start < 0) return null;
   return (index, t) => {
-    const cell = items[index];
-    const i = faces.indexOf(cell);
+    const i = faces.indexOf(items[index]);
     if (i < 0) return straight(index, t);
-    if (t > p1) return mix(join[i], cell.to, (t - p1) / (1 - p1));
-    if (!split) return mix(cell.from, join[i], t / p1);
-    if (t < p0) return mix(cell.from, split[i], t / p0);
-    return mix(split[i], join[i], (t - p0) / (p1 - p0));
+    if (t <= times[start]) return mix(items[index].from, crossing[start][i], t / times[start]);
+    if (t >= times[2]) return mix(crossing[2][i], items[index].to, (t - times[2]) / (1 - times[2]));
+    const k = t < times[1] ? 0 : 1;
+    return mix(crossing[k][i], crossing[k + 1][i], (t - times[k]) / (times[k + 1] - times[k]));
   };
 }
 
@@ -4251,6 +4251,20 @@ function coronaPictureGeometry(view, video) {
     (y + h / 2) / innerHeight,
   ];
   return { width, height, source };
+}
+
+// A live WebRTC track can precede its first decoded frame. Keep the
+// portrait in place until the attached camera has a picture. Read the
+// current source even when a late media event belongs to an old track.
+function showCallVideo(view, video) {
+  const track = video.srcObject?.getVideoTracks()[0];
+  const live = track?.readyState === 'live' && !track.muted;
+  const waiting =
+    live &&
+    !view.classList.contains('rtc-casting') &&
+    (video.readyState < 2 || !video.videoWidth || !video.videoHeight);
+  view.classList.toggle('rtc-camera-pending', !!waiting);
+  view.classList.toggle('rtc-visible', !!live && !waiting);
 }
 
 // Preserve media nodes and their decoders on each layout change. Measure the
@@ -4422,7 +4436,9 @@ function callLayoutMotion(stage) {
       video = [],
       caption = [];
     const screen = view.classList.contains('rtc-casting');
-    const camera = screen || view.classList.contains('rtc-visible');
+    const camera =
+      screen || view.classList.contains('rtc-visible') || view.classList.contains('rtc-camera-pending');
+    const keepPortrait = !screen && (!camera || !from.showingVideo);
     const opening = entering && screen;
     const count = opening ? 40 : 20;
     let moving = false;
@@ -4450,7 +4466,8 @@ function callLayoutMotion(stage) {
         if (camera) {
           const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
           video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
-        } else portrait.push({ scale: size / x + ' ' + size / y });
+        }
+        if (keepPortrait) portrait.push({ scale: size / x + ' ' + size / y });
       }
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       caption.push({
@@ -4471,7 +4488,8 @@ function callLayoutMotion(stage) {
     const duration = 256;
     move(view, frames, duration);
     if (camera) move(view.querySelector('video'), video, duration);
-    else for (const child of view.querySelectorAll('.rtc-portrait > *')) move(child, portrait, duration);
+    if (keepPortrait)
+      for (const child of view.querySelectorAll('.rtc-portrait > *')) move(child, portrait, duration);
     move(view.querySelector('.rtc-label'), caption, duration);
     if (camera) {
       const glyphs = caption.map((step) => ({ ...step, transformOrigin: 'center' }));
@@ -4531,41 +4549,38 @@ function callLayoutMotion(stage) {
       transform: picture.reading || 'none',
       borderRadius: '0px',
     };
-    const duration = 176;
+    const duration = 144;
     // The control changes immediately for keyboards and assistive
     // technology. Reveal the underline with its own document so the
     // previous page is never attributed to the next presenter.
-    const cut = 0.46;
+    const cut = 0.39;
     const mark = selected.querySelector('.rtc-presenter-mark');
     const neutral = { opacity: 0.8 };
     const hidden = { opacity: 0, scale: '0.55 1' };
-    move(
-      mark?.parentElement,
-      [neutral, { ...neutral, offset: cut }, { opacity: 1 }],
-      duration,
-      'ease-in-out'
-    );
-    move(mark, [hidden, { ...hidden, offset: cut }, { opacity: 1, scale: '1 1' }], duration, 'ease-in-out');
+    move(mark?.parentElement, [neutral, { ...neutral, offset: cut }, { opacity: 1 }], duration, 'linear');
+    move(mark, [hidden, { ...hidden, offset: cut }, { opacity: 1, scale: '1 1' }], duration, 'linear');
     move(
       prior,
       [
         { ...slot, opacity: 1 },
         { ...slot, opacity: 1, offset: cut },
+        { ...slot, opacity: 0.19, offset: 0.66 },
         { ...slot, opacity: 0 },
       ],
       duration,
-      'ease-in-out'
+      'linear'
     );
     move(prior.querySelector('.rtc-display-frame'), [full, full], duration);
     move(
       prior.querySelector('video'),
       [
         { ...fit, opacity: 1 },
+        { ...fit, opacity: 0.81, offset: 0.21 },
         { ...fit, opacity: 0, offset: cut },
         { ...fit, opacity: 0 },
       ],
       duration,
-      'ease-in-out'
+      'linear'
     );
     return true;
   }
@@ -7418,6 +7433,11 @@ function coronaRoom(host, options) {
       video.before(viewport);
       viewport.append(video);
       watchPresentationShape(view, video);
+    } else {
+      const ready = () => showCallVideo(view, video);
+      video.addEventListener('loadeddata', ready);
+      video.addEventListener('playing', ready);
+      video.addEventListener('resize', ready);
     }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));
@@ -7462,9 +7482,9 @@ function coronaRoom(host, options) {
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);
     } else if (input && video.paused && enabled) play(video);
-    const track = video.srcObject?.getVideoTracks()[0];
-    const visible = enabled && track?.readyState === 'live' && !track.muted;
-    view.classList.toggle('rtc-visible', !!visible);
+    const wasVisible = view.classList.contains('rtc-visible');
+    showCallVideo(view, video);
+    if (wasVisible && !view.classList.contains('rtc-visible')) silk.reset(view);
     if (!enabled) exitPicture(view);
     if (featured === view && !enabled) showTile(null);
   }

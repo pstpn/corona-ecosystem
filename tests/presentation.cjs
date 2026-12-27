@@ -4,6 +4,61 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium, webkit, firefox } = require('playwright');
 
+async function checkCameraReveal(page) {
+  const states = await page.evaluate(() => {
+    const tile = document.createElement('section');
+    tile.className = 'rtc-tile';
+    tile.innerHTML = '<div class="rtc-portrait"><span>K</span></div><video muted playsinline></video>';
+    document.querySelector('.rtc').append(tile);
+    const portrait = tile.firstElementChild,
+      player = tile.lastElementChild;
+    const track = { readyState: 'live', muted: false };
+    const source = { getVideoTracks: () => [track] };
+    const frame = { srcObject: source, readyState: 0, videoWidth: 0, videoHeight: 0 };
+    const read = () => ({
+      present: tile.classList.contains('rtc-visible'),
+      pending: tile.classList.contains('rtc-camera-pending'),
+      alpha: Number(getComputedStyle(player).opacity),
+      portrait:
+        getComputedStyle(portrait).visibility === 'visible' && getComputedStyle(portrait).display !== 'none',
+    });
+    const update = () => {
+      window.showCallVideo(tile, frame);
+      return read();
+    };
+    const waiting = update();
+    Object.assign(frame, { readyState: 2, videoWidth: 640, videoHeight: 360 });
+    update();
+    const effects = tile.getAnimations({ subtree: true });
+    const phases = [0, 70, 149, 160].map((t) => {
+      for (const effect of effects) {
+        effect.pause();
+        effect.currentTime = t;
+      }
+      return read();
+    });
+    for (const effect of effects) effect.finish();
+    track.muted = true;
+    const muted = update();
+    track.muted = false;
+    frame.srcObject = null;
+    const late = update();
+    frame.srcObject = source;
+    track.readyState = 'ended';
+    const ended = update();
+    tile.remove();
+    return { waiting, phases, muted, late, ended };
+  });
+  assert.deepEqual(states.waiting, { present: false, pending: true, alpha: 0, portrait: true });
+  for (const s of states.phases) {
+    assert(s.present && !s.pending);
+    assert(s.portrait || s.alpha >= 0.99, JSON.stringify(states));
+  }
+  assert(!states.phases.at(-1).portrait && states.phases.at(-1).alpha === 1);
+  for (const s of [states.muted, states.late, states.ended])
+    assert.deepEqual(s, { present: false, pending: false, alpha: 0, portrait: true });
+}
+
 async function inspect(engine) {
   const browser = await engine.launch(
     engine === chromium
@@ -25,6 +80,7 @@ async function inspect(engine) {
     await page.addStyleTag({ path: path.resolve('web/rtc.css') });
     for (const name of ['locale', 'call-layout', 'presentation'])
       await page.addScriptTag({ path: path.resolve('web/src/' + name + '.js') });
+    await checkCameraReveal(page);
     await page.evaluate(() => {
       const stage = document.querySelector('.rtc-stage');
       const screens = document.querySelector('.rtc-screens');

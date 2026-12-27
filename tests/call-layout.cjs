@@ -148,7 +148,7 @@ test('both crossing cameras keep their proportions and their place in the portra
           b = to.w / to.h;
         assert(box.w / box.h >= Math.min(a, b) - 0.001);
         assert(box.w / box.h <= Math.max(a, b) + 0.001);
-        assert(Math.min(box.w, box.h) >= Math.min(to.w, to.h) * 0.3);
+        assert(Math.min(box.w, box.h) >= Math.min(to.w, to.h) * 0.55);
       }
     }
   }
@@ -163,7 +163,7 @@ test('a second screen or an immediate reversal can interrupt the six-seat crossi
     [one, seats],
   ]) {
     const at = room.coronaGridPath(before.map((from, i) => ({ from, to: after[i] })));
-    for (const t of [0.05, 0.27, 0.3, 0.42, 0.58, 0.7, 0.76, 0.97]) {
+    for (const t of Array.from({ length: 99 }, (_, i) => (i + 1) / 100)) {
       for (const target of [seats, one, two]) {
         check(target.map((to, i) => ({ from: at(i, t), to })));
       }
