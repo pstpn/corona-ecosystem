@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Rational
+import android.view.ViewGroup.LayoutParams
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -588,6 +589,9 @@ fun CallSurface(hub: Hub, d: CallTarget) {
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // Compose can measure a full-size child while WebView
+                    // still reports zero CSS height for WRAP_CONTENT.
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
                     bridge.view = this
                     setBackgroundColor(android.graphics.Color.rgb(11, 10, 16))
                     settings.apply {

@@ -55,9 +55,15 @@ async function inspect(engine) {
           name +
           '</b></div><button class="rtc-focus"><svg width="18" height="18"></svg></button>';
         const vid = surface.querySelector('video');
+        window.watchPresentationShape(surface, vid);
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
         canvas.height = 720;
+        if (i === 0)
+          window.turnTestDocument = (portrait) => {
+            canvas.width = portrait ? 720 : 1280;
+            canvas.height = portrait ? 1280 : 720;
+          };
         surface.querySelector('button').onclick = () => select(shown === surface ? null : surface);
         screens.append(surface);
         vid.muted = true;
@@ -74,6 +80,8 @@ async function inspect(engine) {
       }
       for (let i = 0; i < 6; i++)
         faces.append(Object.assign(document.createElement('section'), { className: 'rtc-tile' }));
+      // The room sets this value as soon as the roster changes.
+      faces.style.setProperty('--people', String(faces.childElementCount));
       window.cleanViewer = () => {
         viewer.close();
         timers.forEach(clearInterval);
@@ -91,6 +99,56 @@ async function inspect(engine) {
         const m = new DOMMatrix(getComputedStyle(v).transform);
         return { mag: Math.hypot(m.a, m.b), quarter: Math.abs(m.b) > 0.2, x: m.e, y: m.f };
       });
+    // A phone sending a system capture hides its own screen to avoid
+    // recursion. One remote document and all six camera seats remain.
+    await page.evaluate(() => {
+      document.querySelector('.rtc-stage').dataset.shares = '1';
+      document.querySelector('.rtc-screens').lastElementChild.hidden = true;
+    });
+    for (const [width, height] of [
+      [412, 839],
+      [863, 360],
+      [412, 839],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.rtc-stage').classList.contains('rtc-stack') ===
+          innerHeight > innerWidth * 1.12
+      );
+      const positions = await page.locator('.rtc-faces .rtc-tile').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x, y, width, height };
+        })
+      );
+      const portrait = height > width;
+      assert.equal(positions.length, 6);
+      assert.equal(new Set(positions.map((item) => item.y)).size, portrait ? 2 : 1);
+      assert(
+        positions.every(
+          (r) => r.height >= (portrait ? 90 : 44) && r.width >= 44 && r.x >= 0 && r.y + r.height <= height + 1
+        ),
+        JSON.stringify(positions)
+      );
+      if (portrait) {
+        const seat = page.locator('.rtc-faces .rtc-tile').first();
+        const slide = page.locator('.rtc-screens .rtc-tile').first();
+        assert((await slide.getAttribute('class')).includes('rtc-wide-screen'));
+        const wide = (await seat.boundingBox()).height;
+        assert(wide >= 135, 'camera grid can use the wide document letterbox');
+        await page.evaluate(() => window.turnTestDocument(true));
+        await page.waitForSelector('.rtc-screens .rtc-tile:first-child:not(.rtc-wide-screen)');
+        const tall = (await seat.boundingBox()).height;
+        assert(tall < wide && tall >= 90, JSON.stringify({ wide, tall }));
+        await page.evaluate(() => window.turnTestDocument(false));
+        await page.waitForSelector('.rtc-screens .rtc-tile:first-child.rtc-wide-screen');
+      }
+    }
+    await page.evaluate(() => {
+      document.querySelector('.rtc-stage').dataset.shares = '2';
+      document.querySelector('.rtc-screens').lastElementChild.hidden = false;
+    });
     const idle = () => page.waitForFunction(() => !document.querySelector('.rtc-featured[data-zooming]'));
     for (const [width, height] of [
       [320, 640],

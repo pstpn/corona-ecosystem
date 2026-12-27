@@ -1421,6 +1421,7 @@ function coronaRoom(host, options) {
       viewport.className = 'rtc-display-frame';
       video.before(viewport);
       viewport.append(video);
+      watchPresentationShape(view, video);
     }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));

@@ -1,5 +1,19 @@
 'use strict';
 
+// A wide slide leaves space for larger camera seats on a tall phone.
+// A phone screen needs that space back as soon as the presenter rotates.
+function watchPresentationShape(tile, video) {
+  const refresh = () => {
+    tile.classList.toggle(
+      'rtc-wide-screen',
+      video.videoHeight > 0 && video.videoWidth >= video.videoHeight * 1.45
+    );
+  };
+  video.addEventListener('loadedmetadata', refresh);
+  video.addEventListener('resize', refresh);
+  refresh();
+}
+
 // A shared screen is a live surface. Move the actual video, never a bitmap
 // copy. Zoom, pan and rotation stay local and never change what is sent.
 function presentationViewer(stage, glyph, select) {
