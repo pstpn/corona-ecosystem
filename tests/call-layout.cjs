@@ -154,6 +154,39 @@ test('both crossing cameras keep their proportions and their place in the portra
   }
 });
 
+test('six portrait seats align before the screen finishes opening', () => {
+  for (const [w, h, strip] of [
+    [288, 400, 168],
+    [361, 685, 288],
+    [361, 685, 208],
+    [392, 732, 292],
+  ]) {
+    const grid = tiles(2, 6, w, h);
+    [grid[2], grid[3]] = [grid[3], grid[2]];
+    const compact = tiles(3, 6, w, strip, h - strip);
+    const items = grid.map((from, i) => ({ from, to: compact[i] }));
+    const path = room.coronaGridPath(items);
+    const back = room.coronaGridPath(items.map(({ from, to }) => ({ from: to, to: from })));
+    check(items);
+    let previous = path(2, 0);
+    for (let i = 1; i <= 100; i++) {
+      const t = i / 100;
+      const promoted = path(2, t);
+      const other = path(1, t);
+      assert(promoted.y >= previous.y - 0.1, 'the camera should not overshoot and bounce back');
+      if (t <= 0.2) assert(Math.abs(promoted.x - other.x) < 0.01, 'move entire columns together on entry');
+      if (t >= 0.85)
+        assert(Math.abs(promoted.y - other.y) < 0.01, 'new row settles before final compression');
+      for (let seat = 0; seat < 6; seat++) {
+        const a = path(seat, t),
+          b = back(seat, 1 - t);
+        for (const key of ['x', 'y', 'w', 'h']) assert(Math.abs(a[key] - b[key]) < 0.01);
+      }
+      previous = promoted;
+    }
+  }
+});
+
 test('a second screen or an immediate reversal can interrupt the six-seat crossing', () => {
   const seats = tiles(2, 6, 361, 685);
   const one = tiles(3, 6, 361, 288, 397);

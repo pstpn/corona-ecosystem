@@ -1456,7 +1456,15 @@ function coronaRoom(host, options) {
       viewport.className = 'rtc-display-frame';
       video.before(viewport);
       viewport.append(video);
-      watchPresentationShape(view, video);
+      watchPresentationShape(view, video, () => {
+        if (
+          !featured &&
+          screens.childElementCount === 1 &&
+          peers.length >= 4 &&
+          stage.classList.contains('rtc-stack')
+        )
+          movement.before();
+      });
     } else {
       const ready = () => showCallVideo(view, video);
       video.addEventListener('loadeddata', ready);

@@ -551,6 +551,12 @@ async function exercise(engine, origin) {
     assert(await page.evaluate(() => window.displayTest.media.at(-1)?.screen));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');
     await checkFrameChanges(page);
+    if (engine === chromium) {
+      const readback = await page.evaluate(
+        () => window.displayTest.lastCanvas.getContext('2d').getContextAttributes?.().willReadFrequently
+      );
+      assert.equal(readback, true, 'the display encoder reads every frame');
+    }
     await checkInterruptedFrame(page, 'screen');
     assert(await page.evaluate((token) => window.screenFrame(token, ''), first));
     assert.equal(await display.getAttribute('aria-pressed'), 'true');

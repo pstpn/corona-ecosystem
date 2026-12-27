@@ -14,6 +14,31 @@ async function setup(page) {
   await page.evaluate(async () => {
     const stage = document.querySelector('.rtc-stage');
     const screens = stage.querySelector('.rtc-screens');
+    // The first remote frame can arrive after the grid started moving.
+    // Resolution changes on the same display must not restart that move.
+    const pending = document.createElement('section');
+    const media = new EventTarget();
+    const history = [];
+    screens.append(pending);
+    window.watchPresentationShape(pending, media, () =>
+      history.push(pending.classList.contains('rtc-wide-screen'))
+    );
+    for (const [w, h] of [
+      [0, 0],
+      [960, 540],
+      [1280, 720],
+      [720, 1280],
+      [0, 0],
+      [540, 960],
+      [1280, 720],
+    ]) {
+      media.videoWidth = w;
+      media.videoHeight = h;
+      media.dispatchEvent(new Event('resize'));
+    }
+    if (history.length !== 2 || !history[0] || history[1])
+      throw Error('Unexpected layout change on metadata');
+    pending.remove();
     stage.addEventListener(
       'pointerdown',
       (e) => {
@@ -125,6 +150,18 @@ async function run(engine) {
     const box = await stage.boundingBox(),
       x = Math.round(box.x + box.width * 0.52),
       y = Math.round(box.y + box.height * 0.49);
+    const setMotion = async (reducedMotion) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.waitForFunction(
+        (value) => matchMedia('(prefers-reduced-motion: ' + value + ')').matches,
+        reducedMotion
+      );
+      // Wait until the browser delivers the media preference change. The
+      // app intentionally stops a gesture if that changes mid-swipe.
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))
+      );
+    };
     const down = async () => {
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -198,11 +235,27 @@ async function run(engine) {
     await page.keyboard.press('ArrowLeft');
     await settle();
     assert.equal(await current(), '0');
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setMotion('reduce');
     await page.click('.rtc-zoom-plus');
     const zoom = await page.evaluate(() => window.scene.scale);
     await page.locator('.rtc-presenters button').nth(1).click();
     assert.equal(await page.evaluate(() => window.scene.scale), '1×');
+    // Drag toward a previously enlarged page. Receiving a sharper copy
+    // mid-drag must leave the page attached to the pointer.
+    await setMotion('no-preference');
+    await down();
+    await move(-80);
+    assert.equal(await page.evaluate(() => window.scene.scale), '1×');
+    await page.evaluate(() => window.scene.role.querySelector('video').dispatchEvent(new Event('resize')));
+    await move(-Math.round(box.width * 0.525));
+    assert.equal(await page.evaluate(() => window.scene.scale), zoom);
+    assert(await page.locator('.rtc-viewport-map').isVisible());
+    await move(-25);
+    assert.equal(await page.evaluate(() => window.scene.scale), '1×');
+    await up();
+    await settle();
+    assert.equal(await current(), '1');
+    await setMotion('reduce');
     await page.locator('.rtc-presenters button').first().click();
     assert.equal(await page.evaluate(() => window.scene.scale), zoom);
     await page.locator('.rtc-featured .rtc-focus').click();
@@ -213,7 +266,7 @@ async function run(engine) {
     assert.equal(await stage.evaluate((t) => t.getAnimations({ subtree: true }).length), 0);
     await up();
     assert.equal(await current(), '1');
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await setMotion('no-preference');
     await down();
     await move(92);
     assert(await page.evaluate(() => window.scene.removeOther()));

@@ -63,6 +63,12 @@ FULL_CALL=1 ALL_CAMERAS=1 SHARE_SECONDS=180 node tests/calls.cjs
 
 Decoded frames can be dropped before display. Where available, `minimumPresentedFps` uses changes in the browser's `presentedFrames` counter. This measures frames sent to the compositor. Physical display timing and speaker output require device checks.
 
+For a heavier workload, set `MOVING_SHARES=1`. One person scrolls a page while the other shares moving shapes. Each source requests 24 frames per second. A run longer than four minutes per group can catch periodic interruptions that a short sample misses.
+
+```sh
+FULL_CALL=1 ALL_CAMERAS=1 MOVING_SHARES=1 SHARE_SECONDS=300 node tests/calls.cjs
+```
+
 ### Mix engines in one meeting
 
 1. Use a host where the Playwright builds of Firefox, WebKit and Chromium all support WebRTC and canvas capture. Use the same binary as in the camera test.
@@ -88,7 +94,7 @@ MOBILE_PEERS=5 MOBILE_SECONDS=320 node tests/mobile-room.cjs
 3. Share the test display and wait for `Phone screen playing portrait 5`. Rotate to landscape and back. The fixture checks that the playback counters advance on every viewer in each orientation.
 4. Stop the mobile presentation. Check for `Phone screen off 5` and confirm that the first document is still updating. Leave, stop the fixture and remove the temporary port forwarding rules.
 
-### Two concurrent presentations
+### Earlier measurements with two cameras
 
 Two Chrome clients each sent a camera and a moving 1280 × 720 test card. One viewer sampled both inbound displays with WebRTC `getStats()`. In the six-device stage, three more participants sent audio. Each row is a separate 60-second run on the same Mac. Values are the mean of the viewer's two screen tracks. Frozen time is the change in `totalFreezesDuration` over the interval.
 

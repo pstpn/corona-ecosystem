@@ -17,9 +17,12 @@ struct Chat: View {
           Button(localCopy("Plan event"), systemImage: "calendar.badge.plus") { h.sheet = .plan }
             .disabled(h.group == nil)
           let entry = h.current.map { h.callEntry(for: $0) } ?? .unavailable
-          Button(localCopy(entry == .restore ? "Return to call" : "Call channel"), systemImage: "phone") {
-            if let room = h.current { h.openCall(room) }
-          }.disabled(entry == .unavailable)
+          // The return strip already owns this action for the live room.
+          if entry != .restore {
+            Button(localCopy("Call channel"), systemImage: "phone") {
+              if let room = h.current { h.openCall(room) }
+            }.disabled(entry == .unavailable)
+          }
         }
       }
   }

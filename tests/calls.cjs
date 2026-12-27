@@ -469,6 +469,11 @@ async function waitForMedia(page, count, video) {
     await shot(a, 'call-grid');
     // Keep two independent camera senders live, even when both owners
     // present. The third participant must decode all four video tracks.
+    if (process.env.MOVING_SHARES === '1') {
+      const moving = require('./moving-shares.cjs');
+      await Promise.all([a, b].map((page, i) => page.evaluate(moving, i)));
+      console.log('Presenting a scrolling document and moving shapes at 24 fps');
+    }
     await Promise.all([a, b].map((p) => click(p, 'display')));
     for (const p of [a, b, c]) {
       await p.waitForSelector('.rtc-stage[data-shares="2"]');

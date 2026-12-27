@@ -121,7 +121,10 @@ function createDisplaySource(kind = 'screen') {
           reject,
           timeout,
           canvas,
-          context: canvas.getContext('2d', { alpha: false }),
+          // Both native feeds hand every painted frame to the WebRTC
+          // encoder. Prefer readback-friendly storage for these canvases
+          // without changing how the UI or the speaking rings are drawn.
+          context: canvas.getContext('2d', { alpha: false, willReadFrequently: true }),
           image: new Image(),
           generation: 0,
           revision: 0,

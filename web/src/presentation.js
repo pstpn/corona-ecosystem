@@ -2,12 +2,16 @@
 
 // A wide slide leaves space for larger camera seats on a tall phone.
 // A phone screen needs that space back as soon as the presenter rotates.
-function watchPresentationShape(tile, video) {
+function watchPresentationShape(tile, video, beforeChange) {
+  // Reserve the usual landscape slot while metadata is in flight.
+  // A temporary mute must not resize six camera seats underneath it.
+  tile.classList.add('rtc-wide-screen');
   const refresh = () => {
-    tile.classList.toggle(
-      'rtc-wide-screen',
-      video.videoHeight > 0 && video.videoWidth >= video.videoHeight * 1.45
-    );
+    if (!video.videoWidth || !video.videoHeight) return;
+    const wide = video.videoWidth >= video.videoHeight * 1.45;
+    if (wide === tile.classList.contains('rtc-wide-screen')) return;
+    if (tile.isConnected) beforeChange?.();
+    tile.classList.toggle('rtc-wide-screen', wide);
   };
   video.addEventListener('loadedmetadata', refresh);
   video.addEventListener('resize', refresh);
@@ -83,12 +87,20 @@ function presentationViewer(stage, glyph, select, movement) {
   // independent CSS animation for the image put the number one frame ahead.
   const magnification = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
   let progressFrame = 0,
-    visible = null;
+    visible = null,
+    incomingReading = null;
+  movement?.onReading((view) => {
+    incomingReading = view ? savedPosition(view)?.reading || { z: 1 } : null;
+    if (visible && geometry) readout(incomingReading || visible);
+  });
   function paint(value) {
     visible = value;
-    const { w, h, tx, ty, rotation, actual, z } = value;
+    const { tx, ty, rotation, actual } = value;
     video.style.transform =
       'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+    readout(incomingReading || value);
+  }
+  function readout({ w, h, tx, ty, z }) {
     const label = magnification.format(z) + '×';
     if (reset.textContent !== label) reset.textContent = label;
     locator.hidden = label === '1×';
@@ -352,7 +364,28 @@ function presentationViewer(stage, glyph, select, movement) {
     measure();
     render();
   }
-  const observer = window.ResizeObserver ? new ResizeObserver(resize) : null;
+  function sourceResize() {
+    // A detail request often replaces 540p with 720p during the first
+    // gesture. Equal proportions leave all coordinates unchanged.
+    if (geometry && video?.videoHeight) {
+      const ratio = video.videoWidth / video.videoHeight;
+      if (Math.abs((ratio * geometry.unturnedH) / geometry.unturnedW - 1) < 0.002) return;
+    }
+    resize();
+  }
+  function viewportResize(entries) {
+    if (!tile || !entries.some((entry) => entry.target === tile)) return;
+    // The observer also reports the initial size asynchronously. A new
+    // drag may already be in progress on the freshly selected page.
+    if (
+      geometry &&
+      tile.clientWidth === geometry.width &&
+      tile.clientHeight - 2 * toolbar.offsetHeight === geometry.height
+    )
+      return;
+    resize();
+  }
+  const observer = window.ResizeObserver ? new ResizeObserver(viewportResize) : null;
   function close(switching = false) {
     if (!switching) positions = new WeakMap();
     else if (tile?.isConnected && geometry && video.videoHeight && video.videoWidth) {
@@ -363,6 +396,7 @@ function presentationViewer(stage, glyph, select, movement) {
         angle: angle % 360,
         x: x / geometry.imageW,
         y: y / geometry.imageH,
+        reading: visible,
         transform:
           'translate3d(' +
           x +
@@ -379,7 +413,7 @@ function presentationViewer(stage, glyph, select, movement) {
     observer?.disconnect();
     cancelAnimationFrame(progressFrame);
     progressFrame = 0;
-    visible = null;
+    visible = incomingReading = null;
     tile?.removeAttribute('data-zooming');
     stopGesture();
     if (video) video.style.removeProperty('transform');
@@ -505,7 +539,7 @@ function presentationViewer(stage, glyph, select, movement) {
       { ...events, passive: false }
     );
     tile.addEventListener('keydown', keys, events);
-    video.addEventListener('resize', resize, events);
+    video.addEventListener('resize', sourceResize, events);
     motion.addEventListener('change', resize, events);
     document.addEventListener('visibilitychange', resize, events);
     observer?.observe(tile);

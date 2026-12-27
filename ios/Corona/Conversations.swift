@@ -345,6 +345,7 @@ struct RoomPage: UIViewRepresentable {
     view.uiDelegate = context.coordinator
     view.navigationDelegate = context.coordinator
     view.isOpaque = false
+    view.accessibilityViewIsModal = !minimized
     view.backgroundColor = UIColor(Color.coal)
     view.scrollView.isScrollEnabled = false
     if let page = Bundle.main.url(forResource: "call", withExtension: "html"),
@@ -359,6 +360,7 @@ struct RoomPage: UIViewRepresentable {
       context.coordinator.hidden = minimized
       uiView.isUserInteractionEnabled = !minimized
       uiView.accessibilityElementsHidden = minimized
+      uiView.accessibilityViewIsModal = !minimized
       uiView.evaluateJavaScript("window.collapseCall?.(\(minimized))")
       if !minimized { uiView.evaluateJavaScript("window.resumeCall?.()") }
     }

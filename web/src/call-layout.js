@@ -6,16 +6,16 @@
 function coronaSixSeats(items, mix) {
   const faces = items.filter((cell) => !cell.to.screen);
   if (faces.length !== 6 || faces.some((c) => c.entering)) return null;
-  function regular(columns) {
-    const seats = faces.slice();
-    if (columns === 2 && seats[2].to.x > seats[3].to.x) [seats[2], seats[3]] = [seats[3], seats[2]];
-    return seats.every(({ to }, i) => {
-      const row = seats[i - (i % columns)].to;
-      const col = seats[i % columns].to;
+  function regular(columns, side = 'to') {
+    const seats = faces.map((item) => item[side]);
+    if (columns === 2 && seats[2].x > seats[3].x) [seats[2], seats[3]] = [seats[3], seats[2]];
+    return seats.every((seat, i) => {
+      const row = seats[i - (i % columns)];
+      const col = seats[i % columns];
       return (
-        Math.abs(to.x - col.x) < 0.5 &&
-        Math.abs(to.y - row.y) < 0.5 &&
-        (!i || (i % columns === 0 ? to.y > seats[i - 1].to.y : to.x > seats[i - 1].to.x))
+        Math.abs(seat.x - col.x) < 0.5 &&
+        Math.abs(seat.y - row.y) < 0.5 &&
+        (!i || (i % columns === 0 ? seat.y > seats[i - 1].y : seat.x > seats[i - 1].x))
       );
     });
   }
@@ -66,6 +66,38 @@ function coronaSixSeats(items, mix) {
     ];
     const lower = upper.map((b) => ({ ...b, x: left + right - b.x, y: top + bottom - b.y })).reverse();
     return upper.concat(lower);
+  }
+  // Finish the column change before the screen reaches its final
+  // height. Whole rows move together on both sides of the crossing.
+  if (anchored && regular(reverse ? 3 : 2, 'from')) {
+    const start = reverse ? 0.15 : 0.2;
+    const finish = reverse ? 0.8 : 0.85;
+    const hinge = reverse ? 0.6 : 0.4;
+    const middle = pivot(hinge, 2);
+    function aligned(side, t) {
+      const first = mix(faces[0].from, faces[0].to, t);
+      const last = mix(faces[5].from, faces[5].to, t);
+      const top = first.y - first.h / 2,
+        bottom = last.y + last.h / 2;
+      const origin = faces[0][side].y - faces[0][side].h / 2;
+      const span = faces[5][side].y + faces[5][side].h / 2 - origin;
+      const ratio = (bottom - top) / span;
+      return faces.map((pair) => {
+        const cell = pair[side];
+        return { ...cell, y: top + (cell.y - origin) * ratio, h: cell.h * ratio };
+      });
+    }
+    const entering = aligned('from', start);
+    const settled = aligned('to', finish);
+    return (index, t) => {
+      const item = items[index],
+        i = faces.indexOf(item);
+      if (i < 0) return straight(index, t);
+      if (t < start) return mix(item.from, entering[i], t / start);
+      if (t < hinge) return mix(entering[i], middle[i], (t - start) / (hinge - start));
+      if (t < finish) return mix(middle[i], settled[i], (t - hinge) / (finish - hinge));
+      return mix(settled[i], item.to, (t - finish) / (1 - finish));
+    };
   }
   const times = anchored ? [reverse ? 0.4 : 0.6] : reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
   const crossing = times.map((t, i) => pivot(t, anchored ? 2 : reverse ? 2 - i : i));
@@ -220,13 +252,32 @@ function callLayoutMotion(stage) {
     mode = 'grid',
     target = null;
   let exitingControls, slide;
+  let showReading,
+    readingFrame = 0;
+  function clearSlide() {
+    cancelAnimationFrame(readingFrame);
+    readingFrame = 0;
+    if (slide?.showPrior) showReading?.(null);
+    slide = null;
+  }
+  // Follow the same eased position as the pages and tab underline.
+  // Only a crossing of the middle changes the text and minimap.
+  function syncReading() {
+    if (!slide || !showReading) return;
+    const prior = slideDistance() > 0.5;
+    if (slide.showPrior !== prior) {
+      slide.showPrior = prior;
+      showReading(prior ? slide.from : null);
+    }
+    if (prior && !slide.scrub && !slide.held) readingFrame = requestAnimationFrame(syncReading);
+  }
   function clearControls() {
     exitingControls?.remove();
     exitingControls = null;
   }
   function stop() {
     clearControls();
-    slide = null;
+    clearSlide();
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
     first = null;
@@ -311,7 +362,7 @@ function callLayoutMotion(stage) {
     animation.onfinish = () => {
       if (animations.get(el) === animation) animations.delete(el);
       if (el === exitingControls?.firstElementChild) clearControls();
-      if (slide?.animation === animation) slide = null;
+      if (slide?.animation === animation) clearSlide();
     };
   }
   // Only for a manual return to the grid. The viewer has released its
@@ -548,6 +599,7 @@ function callLayoutMotion(stage) {
   // A tap, a swipe and an interrupted return all use the same seam.
   // Only the foreground page and its controls can receive input.
   function slidePages(prior, selected, reading, options) {
+    if (!prior.animate || !selected.animate) return false;
     if (!prior.isConnected || !prior.inert || !prior.classList.contains('rtc-visible')) return false;
     const rail = selected.querySelector('.rtc-zoom')?.offsetHeight;
     if (!rail) return false;
@@ -616,13 +668,14 @@ function callLayoutMotion(stage) {
       direction,
       scrub: options.scrub,
     };
+    if (!slide.scrub) syncReading();
     return true;
   }
   function slideDistance() {
     if (!slide) return 0;
     if (slide.scrub) return slide.distance;
     const progress = slide.animation?.effect?.getComputedTiming()?.progress;
-    return Number.isFinite(progress) ? (1 - slide.start) * (1 - progress) : 0;
+    return (1 - slide.start) * (1 - (progress ?? 0));
   }
   // Take over the current position when a second gesture catches the
   // page in flight. No canvas copies or new media players are needed.
@@ -655,6 +708,7 @@ function callLayoutMotion(stage) {
     slide.distance = Math.min(1, Math.abs(amount));
     // The animation's 1000 ms timeline is a normalized ruler, never played.
     for (const animation of animations.values()) animation.currentTime = (1 - slide.distance) * 1000;
+    syncReading();
   }
   function returnPage(animated = true) {
     if (!slide?.scrub && !slide?.held) return;
@@ -822,7 +876,7 @@ function callLayoutMotion(stage) {
       if (picture) {
         picture.reverse = { page: slide.from, start: slideDistance(), direction: -slide.direction };
       }
-      slide = null;
+      clearSlide();
     }
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
@@ -839,6 +893,9 @@ function callLayoutMotion(stage) {
     catchPage,
     dragPage,
     returnPage,
+    onReading(callback) {
+      showReading = callback;
+    },
     collapse(value) {
       collapsed = value;
       if (value) stop();
@@ -846,6 +903,7 @@ function callLayoutMotion(stage) {
     destroy() {
       destroyed = true;
       stop();
+      showReading = null;
       document.removeEventListener('visibilitychange', stop);
       window.removeEventListener('resize', stop);
       reduced.removeEventListener('change', stop);
