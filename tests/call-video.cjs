@@ -33,11 +33,48 @@ test('screen codecs use only native capabilities and preserve recovery and legac
       throw new Error('Unsupported');
     },
   };
-  api.preferPresentationCodecs(t);
+  api.preferVideoCodecs(t, 'display');
   assert.equal(calls, 0);
   api.window.RTCRtpReceiver = { getCapabilities: () => ({ codecs: list }) };
-  api.preferPresentationCodecs(t);
+  api.preferVideoCodecs(t, 'video');
+  assert.equal(calls, 0);
+  api.preferVideoCodecs(t, 'display');
   assert.equal(calls, 1);
+});
+test('Firefox answers explicitly with VP8 on both slots without filtering H.264 or repair codecs', () => {
+  const context = vm.createContext({
+    window: { navigator: { userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/162.0' } },
+  });
+  vm.runInContext(fs.readFileSync('web/src/call-video.js', 'utf8'), context);
+  const list = ['H264', 'rtx', 'VP8', 'VP9', 'ulpfec', 'H264', 'red'].map((name) => ({
+    mimeType: 'video/' + name,
+  }));
+  const want = [list[2], list[0], list[1], ...list.slice(3)];
+  const accepted = [];
+  const receiver = (codecs) => ({ getCapabilities: () => ({ codecs }) });
+  const t = {
+    setCodecPreferences(values) {
+      accepted.push([...values]);
+    },
+  };
+  for (const codecs of [list, want]) {
+    context.window.RTCRtpReceiver = receiver(Object.freeze(codecs));
+    for (const role of ['video', 'display']) context.preferVideoCodecs(t, role);
+  }
+  assert.equal(accepted.length, 4);
+  for (const result of accepted) {
+    assert.deepEqual(result, want);
+    result.forEach((value, i) => assert.equal(value, want[i]));
+  }
+  context.window.RTCRtpReceiver = receiver([list[0]]);
+  context.preferVideoCodecs(t, 'video');
+  assert.equal(accepted.length, 4);
+  context.window.navigator.userAgent = 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 FxiOS/142.0';
+  context.window.RTCRtpReceiver = receiver(list);
+  context.preferVideoCodecs(t, 'video');
+  assert.equal(accepted.length, 4);
+  context.preferVideoCodecs(t, 'display');
+  assert.equal(accepted.at(-1)[0].mimeType, 'video/H264');
 });
 test('only the congested grid copy gives up pixels, then recovers in steps', () => {
   for (const links of [2, 5]) {

@@ -52,14 +52,12 @@ function check(items) {
     const seats = items.map((_, index) => interpolate(index, i / 100));
     for (const [index, box] of seats.entries()) {
       assert.ok(box.w > 0 && box.h > 0);
+      assert.equal(box.opacity ?? 1, 1, 'retained seats stay visible');
       if (i === 0 || i === 100) {
         const target = i ? items[index].to : items[index].from;
         for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(box[k] - target[k]) < 0.001);
       }
       for (const other of seats.slice(index + 1)) {
-        // Only the two folded seats may exchange positions while fully
-        // transparent. Even one visible pixel must stay in its own cell.
-        if (box.opacity === 0 || other.opacity === 0) continue;
         const dx = Math.abs(box.x - other.x) - (box.w + other.w) / 2;
         const dy = Math.abs(box.y - other.y) - (box.h + other.h) / 2;
         assert.ok(Math.max(dx, dy) > -0.01, 'overlapping seats at ' + i + '%');
@@ -111,12 +109,86 @@ test('the first screen and last screen preserve a clear seam above six seats', (
       const p = i / 100;
       const view = at(0, p);
       const faces = items.slice(1).map((_, j) => at(j + 1, p));
-      const shown = faces.filter((box) => box.opacity !== 0);
-      assert(shown.length >= 4);
-      assert(shown.every((b) => b.y - b.h / 2 >= view.y + view.h / 2 - 0.01));
+      assert(faces.every((b) => b.y - b.h / 2 >= view.y + view.h / 2 - 0.01));
       assert(Math.abs(faces[0].y - faces[1].y) < 0.01, 'top row aligned');
       assert(Math.abs(faces[4].y - faces[5].y) < 0.01, 'bottom row aligned');
     }
     check(items);
+  }
+});
+
+test('both crossing cameras keep their proportions and their place in the portrait grid', () => {
+  for (const [w, h, stripHeight] of [
+    [288, 400, 168],
+    [320, 510, 212],
+    [361, 685, 288],
+    [361, 685, 208],
+  ]) {
+    const seats = tiles(2, 6, w, h);
+    const strip = tiles(3, 6, w, stripHeight, h - stripHeight);
+    const slide = {
+      from: { x: w / 2, y: -1, w, h: 1, screen: true },
+      to: { x: w / 2, y: (h - stripHeight - 8) / 2, w, h: h - stripHeight - 8, screen: true },
+    };
+    const items = [slide, ...seats.map((from, i) => ({ from, to: strip[i] }))];
+    check(items);
+    const at = room.coronaGridPath(items);
+    for (let frame = 0; frame <= 100; frame++) {
+      const positions = items.map((_, i) => at(i, frame / 100));
+      const screen = positions[0];
+      const page = room.coronaScreenReveal(screen, 1, screen.h / slide.to.h);
+      const area = positions
+        .slice(1)
+        .reduce((sum, box) => sum + box.w * box.h, screen.w * screen.h * page.opacity);
+      assert(area >= w * h * 0.77);
+      for (const i of [3, 4]) {
+        const { from, to } = items[i];
+        const box = positions[i];
+        const a = from.w / from.h,
+          b = to.w / to.h;
+        assert(box.w / box.h >= Math.min(a, b) - 0.001);
+        assert(box.w / box.h <= Math.max(a, b) + 0.001);
+        assert(Math.min(box.w, box.h) >= Math.min(to.w, to.h) * 0.3);
+      }
+    }
+  }
+});
+
+test('a second screen or an immediate reversal can interrupt the six-seat crossing', () => {
+  const seats = tiles(2, 6, 361, 685);
+  const one = tiles(3, 6, 361, 288, 397);
+  const two = tiles(3, 6, 361, 192, 493);
+  for (const [before, after] of [
+    [seats, one],
+    [one, seats],
+  ]) {
+    const at = room.coronaGridPath(before.map((from, i) => ({ from, to: after[i] })));
+    for (const t of [0.05, 0.27, 0.3, 0.42, 0.58, 0.7, 0.76, 0.97]) {
+      for (const target of [seats, one, two]) {
+        check(target.map((to, i) => ({ from: at(i, t), to })));
+      }
+    }
+  }
+});
+
+test('an arriving screen reveals its page early without stretching either axis', () => {
+  for (const vertical of [true, false]) {
+    let opacity = 0;
+    for (let i = 0; i <= 40; i++) {
+      const progress = i / 40;
+      const x = vertical ? 1 : (1 + 360 * progress) / 361;
+      const y = vertical ? (1 + 237 * progress) / 238 : 1;
+      const page = room.coronaScreenReveal({ w: 361 * x, h: 238 * y }, x, y);
+      const [sx, sy] = page.scale.split(' ').map(Number);
+      assert(Math.abs(x * sx - y * sy) < 1e-8);
+      assert(page.opacity >= opacity && page.opacity <= 1);
+      if (progress <= 0.05) assert.equal(page.opacity, 0);
+      if (progress >= 0.25) {
+        assert.equal(page.opacity, 1);
+        assert(x * sx > 0.85);
+      }
+      if (progress === 1) assert.equal(page.scale, '1 1');
+      opacity = page.opacity;
+    }
   }
 });

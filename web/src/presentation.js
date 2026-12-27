@@ -318,6 +318,12 @@ function presentationViewer(stage, glyph, select) {
       if (items.length > 1) {
         element.type = 'button';
         element.setAttribute('aria-pressed', String(item === tile));
+        if (item === tile) {
+          const mark = document.createElement('span');
+          mark.className = 'rtc-presenter-mark';
+          mark.setAttribute('aria-hidden', 'true');
+          element.append(mark);
+        }
         element.onclick = () => {
           if (item !== tile) select(item);
           choices.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });

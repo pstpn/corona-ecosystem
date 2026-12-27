@@ -490,8 +490,8 @@ async function inspect(engine) {
       await frame();
       const onlySecond = second.classList.contains('rtc-featured') && first.inert && !second.inert;
       motion.stop();
-      // When both senders are still active only the previous picture
-      // blends away. The active caption and controls switch immediately.
+      // Controls switch immediately. The selected underline appears with
+      // the new document, never while the old one is still readable.
       select(second, first);
       await frame();
       mid();
@@ -505,12 +505,17 @@ async function inspect(engine) {
         second.querySelector('video').srcObject === track &&
         getComputedStyle(second).pointerEvents === 'none' &&
         getComputedStyle(second).clipPath !== 'none';
-      let doubleText = false;
+      const mark = first.querySelector('.rtc-presenters [aria-pressed=true] .rtc-presenter-mark');
+      const indicatorVisible = () => Number(getComputedStyle(mark).opacity) > 0.005;
+      let doubleText = false,
+        wrongPresenter = false;
       for (let i = 0; i < 20; i++) {
-        for (const a of second.getAnimations({ subtree: true }))
+        for (const a of stage.getAnimations({ subtree: true }))
           a.currentTime = (i * a.effect.getTiming().duration) / 20;
         if (opacity() < 0.995 && Number(getComputedStyle(oldPage).opacity) > 0.005) doubleText = true;
+        if (indicatorVisible() && Number(getComputedStyle(oldPage).opacity) > 0.005) wrongPresenter = true;
       }
+      const attributed = indicatorVisible() && !wrongPresenter;
       select(first, second);
       await frame();
       motion.stop();
@@ -558,6 +563,7 @@ async function inspect(engine) {
         reversed,
         blend,
         doubleText,
+        attributed,
         stopped,
         reset,
         independent,
@@ -584,6 +590,7 @@ async function inspect(engine) {
       JSON.stringify(transition.reversed)
     );
     assert(transition.blend && transition.stopped && !transition.doubleText, JSON.stringify(transition));
+    assert(transition.attributed, 'the active mark must belong to the visible document');
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)

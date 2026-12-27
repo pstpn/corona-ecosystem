@@ -2005,13 +2005,13 @@
 .rtc .rtc-presenters button[aria-pressed='true'] {
   color: #f1f5ff;
 }
-.rtc .rtc-presenters button[aria-pressed='true']::after {
-  content: '';
+.rtc .rtc-presenter-mark {
   position: absolute;
   inset: auto 9px 2px;
   height: 3px;
   border-radius: 2px;
   background: #a1e5d0;
+  pointer-events: none;
 }
 .rtc .rtc-zoom {
   inset: auto 0 0;

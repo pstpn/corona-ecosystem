@@ -1521,6 +1521,7 @@ function coronaRoom(host, options) {
       screenDetail: !!other.screenDetail,
       cameraDetail: !!other.cameraDetail,
       choices: {},
+      configuredVideo: new WeakSet(),
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
       sources: {},
       profiles: {},
@@ -1869,9 +1870,9 @@ function coronaRoom(host, options) {
         continue;
       }
       if (transceiver.direction !== 'sendrecv') transceiver.direction = 'sendrecv';
-      if (kind === 'display' && transceiver !== peer.screenSlot) {
-        preferPresentationCodecs(transceiver);
-        peer.screenSlot = transceiver;
+      if (kind !== 'audio' && !peer.configuredVideo.has(transceiver)) {
+        preferVideoCodecs(transceiver, kind);
+        peer.configuredVideo.add(transceiver);
       }
       peer.sources[kind] = transceiver.sender;
       const source =

@@ -1,8 +1,7 @@
 'use strict';
 
-// Screen updates contain a different kind of motion from a face. Reorder
-// only the dedicated screen slot, keeping every advertised codec and repair
-// mechanism available to the other browser. Never rewrite an SDP string.
+// Prefer hardware-friendly presentation codecs. Keep the original capability
+// objects, including all repair and fallback formats, in the negotiation.
 function coronaPresentationCodecs(codecs) {
   const rank = (c) => {
     const name = c.mimeType.toLowerCase();
@@ -13,11 +12,23 @@ function coronaPresentationCodecs(codecs) {
   return codecs.slice().sort((a, b) => rank(a) - rank(b));
 }
 
-function preferPresentationCodecs(transceiver) {
+function preferVideoCodecs(transceiver, role) {
   if (typeof transceiver.setCodecPreferences !== 'function') return;
+  // A fresh Firefox profile can advertise H.264 and decode it but fail to
+  // encode a single frame. Even encodingInfo() may report support. Apply
+  // VP8 explicitly on both slots, including when answering an H.264 offer.
+  const firefox = /\bFirefox\/\d/.test(window.navigator?.userAgent || '');
+  if (role !== 'display' && !firefox) return;
   try {
     const codecs = window.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
     if (!codecs?.length) return;
+    if (firefox) {
+      const vp8 = (codec) => codec.mimeType.toLowerCase() === 'video/vp8';
+      if (codecs.some(vp8)) {
+        transceiver.setCodecPreferences([...codecs.filter(vp8), ...codecs.filter((c) => !vp8(c))]);
+      }
+      return;
+    }
     const preferred = coronaPresentationCodecs(codecs);
     if (preferred.some((codec, i) => codec !== codecs[i])) transceiver.setCodecPreferences(preferred);
   } catch {

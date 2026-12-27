@@ -63,6 +63,12 @@ FULL_CALL=1 ALL_CAMERAS=1 SHARE_SECONDS=180 node tests/calls.cjs
 
 Decoded frames can be dropped before display. Where available, `minimumPresentedFps` uses changes in the browser's `presentedFrames` counter. This measures frames sent to the compositor. Physical display timing and speaker output require device checks.
 
+### Mix engines in one meeting
+
+1. Use a host where the Playwright builds of Firefox, WebKit and Chromium all support WebRTC and canvas capture. Use the same binary as in the camera test.
+2. Run `node tests/browser-calls.cjs`. The fixture launches three participants and then six in a fresh room. All media comes from moving test cards and synthetic audio. Only the local TURN relay is available.
+3. Firefox and WebKit present at the same time. The test checks the playback clock of every remote microphone and the frame callbacks of every remote camera and screen. It then stops and restarts the Firefox presentation. A connection that only works in one direction fails this check.
+
 ### Receive two screens on a phone
 
 1. Stop other test servers on ports 7480 and 7482. Use a disposable simulator or emulator and a debug build. The fixture binds to loopback, starts its own demo server and TURN relay, and sends synthetic videos. It does not open a real camera or microphone.

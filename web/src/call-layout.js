@@ -1,68 +1,86 @@
 'use strict';
 
 // In portrait, six seats form three rows until the first screen opens.
-// The two middle seats change sides. Fold them into the centre seam
-// before opening the outer columns, keeping the other four as anchors.
+// The two middle seats change sides. Give each a lane across the centre,
+// then grow them into the outer columns once their neighbours are clear.
 function coronaSixSeats(items, mix) {
   const faces = items.filter((cell) => !cell.to.screen);
   if (faces.length !== 6 || faces.some((c) => c.entering)) return null;
-  function regular(key, columns) {
-    return faces.every((cell, i) => {
-      const row = faces[i - (i % columns)][key];
-      const col = faces[i % columns][key];
+  function regular(columns) {
+    return faces.every(({ to }, i) => {
+      const row = faces[i - (i % columns)].to;
+      const col = faces[i % columns].to;
       return (
-        Math.abs(cell[key].x - col.x) < 0.5 &&
-        Math.abs(cell[key].y - row.y) < 0.5 &&
-        (!i || (i % columns === 0 ? cell[key].y > faces[i - 1][key].y : cell[key].x > faces[i - 1][key].x))
+        Math.abs(to.x - col.x) < 0.5 &&
+        Math.abs(to.y - row.y) < 0.5 &&
+        (!i || (i % columns === 0 ? to.y > faces[i - 1].to.y : to.x > faces[i - 1].to.x))
       );
     });
   }
-  const reverse = regular('from', 3) && regular('to', 2);
-  if (!reverse && !(regular('from', 2) && regular('to', 3))) return null;
-  const before = reverse ? 'to' : 'from',
-    after = reverse ? 'from' : 'to';
-  const position = (key, i) => faces[i][key];
-  const middle = (i, t, vertical) => {
-    const a = position(before, 0),
-      b = position(before, 5);
-    const gap = Math.max(2, position(before, 1).x - a.x - a.w);
-    const first = mix(a, position(after, 0), t);
-    const end = mix(b, position(after, 5), t);
+  const reverse = regular(2);
+  if (!reverse && !regular(3)) return null;
+  // Another screen may arrive or disappear halfway through the crossing.
+  // A straight segment is safe if every pair keeps a separating edge.
+  function clear(goal) {
+    function apart(i, j, axis, size) {
+      const before = (a, b) => a[axis] + (a[size] + b[size]) / 2 <= b[axis];
+      return before(faces[i].from, faces[j].from) && before(goal[i], goal[j]);
+    }
+    const separate = (i, j) => apart(i, j, 'x', 'w') || apart(i, j, 'y', 'h');
+    for (let i = 0; i < faces.length; i++) {
+      for (let j = 0; j < i; j++) {
+        if (!separate(i, j) && !separate(j, i)) return false;
+      }
+    }
+    return true;
+  }
+  const straight = (i, t) => mix(items[i].from, items[i].to, t);
+  if (clear(faces.map((cell) => cell.to))) return straight;
+  const middle = (t, crossed) => {
+    const first = mix(faces[0].from, faces[0].to, t);
+    const end = mix(faces[5].from, faces[5].to, t);
     const left = first.x - first.w / 2,
       right = end.x + end.w / 2;
     const top = first.y - first.h / 2,
       bottom = end.y + end.h / 2;
-    const w = (right - left - gap) / 2,
-      h = (bottom - top - gap) / 2;
-    const x = i % 2 ? right - w / 2 : left + w / 2;
-    const y = i < 3 ? top + h / 2 : bottom - h / 2;
-    if (i === 2 || i === 3)
-      return vertical
-        ? { x, y: (top + bottom) / 2, w, h: 1 }
-        : { x: i === 2 ? right + 0.5 : left - 0.5, y, w: 1, h };
-    return { x, y, w, h };
+    // Keep the camera's aspect ratio as it leaves and enters its row.
+    // At each turn both axes have clearance, even between keyframes.
+    const gap = 3;
+    const small = crossed === reverse ? faces[0].from : faces[0].to;
+    const scale = crossed ? 0.36 : 0.32;
+    const width = small.w * scale,
+      height = small.h * scale;
+    const w = (right - left - gap - (crossed ? width + gap : 0)) / 2;
+    const h = (bottom - top - 3 * gap) / 2 - height;
+    const y = top + h / 2;
+    const upper = [
+      { x: left + w / 2, y, w, h },
+      { x: left + 1.5 * w + gap, y, w, h },
+      {
+        x: crossed ? right - width / 2 : (left + right - gap - width) / 2,
+        y: top + h + gap + height / 2,
+        w: width,
+        h: height,
+      },
+    ];
+    const lower = upper
+      .map((box) => ({ ...box, x: left + right - box.x, y: top + bottom - box.y }))
+      .reverse();
+    return upper.concat(lower);
   };
-  return (index, phase) => {
+  const p0 = 0.3,
+    p1 = 0.7;
+  const join = middle(p1, !reverse);
+  const split = clear(join) ? null : middle(p0, reverse);
+  if (split && !clear(split)) return null;
+  return (index, t) => {
     const cell = items[index];
     const i = faces.indexOf(cell);
-    if (i < 0) return mix(cell.from, cell.to, phase);
-    const t = reverse ? 1 - phase : phase;
-    const p0 = 0.55,
-      p1 = 0.6;
-    const fold = middle(i, p0, true),
-      open = middle(i, p1, false);
-    const box =
-      t < p0
-        ? mix(cell[before], fold, t / p0)
-        : t > p1
-          ? mix(open, cell[after], (t - p1) / (1 - p1))
-          : mix(fold, open, (t - p0) / (p1 - p0));
-    if (i === 2 || i === 3)
-      box.opacity = Math.max(
-        0,
-        Math.min(1, (box.w - 8) / 42, (box.h - 8) / 40, t <= p0 ? (p0 - t) / 0.17 : (t - p1) / 0.17)
-      );
-    return box;
+    if (i < 0) return straight(index, t);
+    if (t > p1) return mix(join[i], cell.to, (t - p1) / (1 - p1));
+    if (!split) return mix(cell.from, join[i], t / p1);
+    if (t < p0) return mix(cell.from, split[i], t / p0);
+    return mix(split[i], join[i], (t - p0) / (p1 - p0));
   };
 }
 
@@ -70,6 +88,8 @@ function coronaSixSeats(items, mix) {
 // rows that need to split first, slide into the free space, and only then
 // merge rows. Never snapshot or keep a departing participant on screen.
 function coronaGridPath(items) {
+  const six = coronaSixSeats(items, mix);
+  if (six) return six;
   function band(item, key, other) {
     const row = item[key];
     const across = items.filter((cell) => Math.abs(cell[key].y - row.y) < 1);
@@ -100,12 +120,22 @@ function coronaGridPath(items) {
       h: a.h + (b.h - a.h) * t,
     };
   }
-  const six = coronaSixSeats(items, mix);
-  if (six) return six;
   return (i, t) => {
     if (t < begin) return mix(items[i].from, lines[i].from, t / begin);
     if (t > finish) return mix(lines[i].to, items[i].to, (t - finish) / (1 - finish));
     return mix(lines[i].from, lines[i].to, (t - begin) / (finish - begin));
+  };
+}
+
+// The display frame clips an incoming page. Keep its title near full size
+// even when the frame is still narrow, with bounded inverse scaling.
+function coronaScreenReveal(box, x, y) {
+  const edge = Math.min(x, y);
+  const fit = Math.min(6 * edge, 0.84 + 0.16 * edge);
+  const fade = Math.max(0, Math.min(1, (edge - 0.075) / 0.175, (box.h - 16) / 30, (box.w - 16) / 30));
+  return {
+    scale: fit / x + ' ' + fit / y,
+    opacity: fade * fade * (3 - 2 * fade),
   };
 }
 
@@ -321,7 +351,8 @@ function callLayoutMotion(stage) {
       caption = [];
     const screen = view.classList.contains('rtc-casting');
     const camera = screen || view.classList.contains('rtc-visible');
-    const count = 20;
+    const opening = entering && screen;
+    const count = opening ? 40 : 20;
     let moving = false;
     for (let i = 0; i <= count; i++) {
       const progress = i / count,
@@ -333,31 +364,34 @@ function callLayoutMotion(stage) {
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(box.w - to.w) + Math.abs(box.h - to.h) > 0.5) moving = true;
       const size =
         Math.min(from.avatar + (to.avatar - from.avatar) * progress, box.w * 0.55, box.h * 0.55) / to.avatar;
-      // Reveal a new screen through its frame. Don't squeeze a full
-      // document into a line or show a name before its seat has opened.
-      const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
-      const opacity = entering
-        ? Math.max(
+      let opacity = 1;
+      if (opening) {
+        const page = coronaScreenReveal(box, x, y);
+        opacity = page.opacity;
+        video.push({ scale: page.scale, transformOrigin: from.w < to.w ? 'left center' : 'center top' });
+      } else {
+        if (entering)
+          opacity = Math.max(
             0,
-            Math.min(
-              1,
-              (box.h - 18) / 42,
-              (box.w - 16) / 42,
-              (x - 0.26) / 0.45,
-              (y - 0.18) / 0.46,
-              screen ? (fit - 0.44) / 0.38 : 1
-            )
-          )
-        : (box.opacity ?? 1);
+            Math.min(1, (box.h - 18) / 42, (box.w - 16) / 42, (x - 0.26) / 0.45, (y - 0.18) / 0.46)
+          );
+        if (camera) {
+          const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
+          video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
+        } else portrait.push({ scale: size / x + ' ' + size / y });
+      }
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
-      if (!camera) portrait.push({ scale: size / x + ' ' + size / y });
-      else video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
       caption.push({
         scale: Math.min(4, 1 / x) + ' ' + Math.min(4, 1 / y),
         transformOrigin: 'left bottom',
         opacity: Math.max(
           0,
-          Math.min(1, (box.h - 24) / 16, (box.w - 40) / 22, screen ? (y - 0.64) / 0.22 : 1)
+          Math.min(
+            1,
+            (box.h - 24) / 16,
+            (box.w - 40) / 22,
+            screen ? (y - 0.64) / 0.22 : (box.w / Math.min(from.w, to.w) - 0.56) / 0.24
+          )
         ),
       });
     }
@@ -426,11 +460,25 @@ function callLayoutMotion(stage) {
       borderRadius: '0px',
     };
     const duration = 176;
+    // The control changes immediately for keyboards and assistive
+    // technology. Reveal the underline with its own document so the
+    // previous page is never attributed to the next presenter.
+    const cut = 0.46;
+    const mark = selected.querySelector('.rtc-presenter-mark');
+    const neutral = { opacity: 0.8 };
+    const hidden = { opacity: 0, scale: '0.55 1' };
+    move(
+      mark?.parentElement,
+      [neutral, { ...neutral, offset: cut }, { opacity: 1 }],
+      duration,
+      'ease-in-out'
+    );
+    move(mark, [hidden, { ...hidden, offset: cut }, { opacity: 1, scale: '1 1' }], duration, 'ease-in-out');
     move(
       prior,
       [
         { ...slot, opacity: 1 },
-        { ...slot, opacity: 1, offset: 0.46 },
+        { ...slot, opacity: 1, offset: cut },
         { ...slot, opacity: 0 },
       ],
       duration,
@@ -441,7 +489,7 @@ function callLayoutMotion(stage) {
       prior.querySelector('video'),
       [
         { ...fit, opacity: 1 },
-        { ...fit, opacity: 0, offset: 0.46 },
+        { ...fit, opacity: 0, offset: cut },
         { ...fit, opacity: 0 },
       ],
       duration,
