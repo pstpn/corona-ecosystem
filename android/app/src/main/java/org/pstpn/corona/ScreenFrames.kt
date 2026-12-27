@@ -3,6 +3,24 @@ package org.pstpn.corona
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * Preserve the 12 Hz presentation cadence even when the display refresh
+ * period does not divide it (for example 30 or 90 Hz). A missed deadline
+ * never creates a backlog or permits two immediate frames.
+ */
+internal class ScreenCadence {
+    private val interval = 1_000_000_000L / 12
+    private var next = 0L
+
+    fun take(now: Long): Boolean {
+        if (now < next) return false
+        next =
+            if (next == 0L || now - next >= interval) now + interval
+            else maxOf(next + interval, now + interval / 2)
+        return true
+    }
+}
+
 /** One worker submits frames. The UI can acknowledge one before post() returns. */
 internal class ScreenFrameSlot {
     private val current = AtomicInteger()

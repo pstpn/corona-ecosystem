@@ -40,7 +40,10 @@ import os
       $0.resume()
       // Advance the deadline instead of rounding every interval up to the
       // next input frame. After a stall never catch up in a burst.
-      $0.nextFrame = max($0.nextFrame + 1 / fps, now + 0.5 / fps)
+      let interval = 1 / fps
+      $0.nextFrame =
+        now - $0.nextFrame >= interval
+        ? now + interval : max($0.nextFrame + interval, now + interval / 2)
       $0.busy = true
       return $0.generation
     }

@@ -354,14 +354,7 @@ async function inspect(engine) {
       await frame();
       const remaining = stage.querySelectorAll('video[src],.rtc-casting video').length;
       const media = second.querySelector('video');
-      const emptyPanel = stage.querySelector('.rtc-fading-seat');
-      const noImageCopies =
-        !stage.querySelector('img,canvas') &&
-        !!emptyPanel &&
-        !emptyPanel.textContent &&
-        emptyPanel.childElementCount === 0 &&
-        emptyPanel.getAttribute('aria-hidden') === 'true' &&
-        getComputedStyle(emptyPanel).pointerEvents === 'none';
+      const noImageCopies = !stage.querySelector('img,canvas,.rtc-fading-seat');
       const independent =
         media.srcObject === track && track.active && removed.srcObject === null && !old.active;
       motion.destroy();
@@ -397,6 +390,57 @@ async function inspect(engine) {
     assert.equal(transition.remaining, 1);
     assert.equal(transition.animations, 0);
     assert.equal(transition.stale, 0);
+    const cleanup = await page.evaluate(async () => {
+      const stage = document.querySelector('.rtc-stage');
+      const screen = stage.querySelector('.rtc-casting');
+      const source = screen.querySelector('video').srcObject;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const results = [];
+      for (const finish of ['abort', 'collapse', 'visibility', 'timeout']) {
+        const motion = window.callLayoutMotion(stage);
+        const tile = screen.cloneNode(true);
+        const player = tile.querySelector('video');
+        player.srcObject = source;
+        player.muted = true;
+        screen.after(tile);
+        await player.play();
+        await frame();
+        motion.before();
+        tile.dataset.local = 'true';
+        const local = motion.dismissScreen(tile, player);
+        tile.dataset.local = 'false';
+        tile.inert = true;
+        const background = motion.dismissScreen(tile, player);
+        tile.inert = false;
+        const faded = motion.dismissScreen(tile, player);
+        tile.remove();
+        const paused =
+          player.paused &&
+          player.muted &&
+          !player.autoplay &&
+          player.getAttribute('aria-hidden') === 'true' &&
+          getComputedStyle(player).pointerEvents === 'none';
+        if (finish === 'abort') motion.destroy();
+        if (finish === 'collapse') motion.collapse(true);
+        if (finish === 'visibility') document.dispatchEvent(new Event('visibilitychange'));
+        if (finish === 'timeout') await new Promise((resolve) => setTimeout(resolve, 240));
+        results.push({
+          finish,
+          local,
+          background,
+          faded,
+          paused,
+          removed: !player.isConnected && player.srcObject === null,
+          original: source.active && screen.querySelector('video').srcObject === source,
+        });
+        motion.destroy();
+      }
+      return results;
+    });
+    for (const result of cleanup) {
+      assert(!result.local && !result.background && result.faded && result.paused, JSON.stringify(result));
+      assert(result.removed && result.original, JSON.stringify(result));
+    }
     await page.evaluate(() => window.cleanViewer());
     assert.deepEqual(errors, []);
     console.log(

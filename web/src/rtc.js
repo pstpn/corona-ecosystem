@@ -1328,8 +1328,20 @@ function coronaRoom(host, options) {
     const restore = featured === view;
     if (active) movement.before();
     const hadFocus = view.contains(document.activeElement);
-    view.querySelector('video').srcObject = null;
-    exitPicture(view);
+    const video = view.querySelector('video');
+    const peer = connections.get(view.dataset.peer);
+    const fading =
+      active &&
+      !activeSheet &&
+      peer &&
+      !peer.closed &&
+      view.parentElement === screens &&
+      coronaTransportConnected(peer.pc) &&
+      movement.dismissScreen(view, video);
+    if (!fading) {
+      exitPicture(view);
+      video.srcObject = null;
+    }
     silk.remove(view);
     view.remove();
     tiles.delete(key);

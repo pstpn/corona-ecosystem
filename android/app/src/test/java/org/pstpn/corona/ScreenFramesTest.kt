@@ -8,6 +8,32 @@ class ScreenFramesTest {
     private val pixels = ScreenPixels()
 
     @Test
+    fun keepsTwelveFramesOnDifferentRefreshRates() {
+        for (rate in listOf(24, 30, 50, 60, 75, 90, 120, 144)) {
+            val clock = ScreenCadence()
+            val times =
+                (0 until 10 * rate)
+                    .map { it * 1_000_000_000L / rate }
+                    .filter { clock.take(it) }
+            assertEquals("display rate $rate", 120, times.size)
+            assertTrue(times.zipWithNext().all { (a, b) -> b - a >= 41_666_666L })
+        }
+    }
+
+    @Test
+    fun aSlowEncoderDoesNotCreateACatchUpBurst() {
+        val clock = ScreenCadence()
+        assertTrue(clock.take(0L))
+        assertFalse(clock.take(40_000_000L))
+        assertTrue(clock.take(1_000_000_000L))
+        assertFalse(clock.take(1_000_000_001L))
+        assertFalse(clock.take(1_050_000_000L))
+        assertTrue(clock.take(1_083_333_334L))
+        assertTrue(clock.take(1_240_000_000L))
+        assertFalse(clock.take(1_250_000_000L))
+    }
+
+    @Test
     fun exceptionsRejectedPostsAndImmediateRepliesReleaseTheSlot() {
         val slot = ScreenFrameSlot()
         assertThrows(IllegalStateException::class.java) {

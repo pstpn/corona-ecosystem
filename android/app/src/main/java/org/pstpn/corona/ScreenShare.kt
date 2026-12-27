@@ -142,11 +142,10 @@ private class ScreenEncoder(token: Int) {
     private var bitmap: Bitmap? = null
     private val prefix = "window.screenFrame($token,'".toByteArray()
     private val script = ByteArrayOutputStream()
-    private var previous = 0L
+    private val cadence = ScreenCadence()
 
     fun copy(image: Image): Bitmap? {
-        val now = SystemClock.elapsedRealtime()
-        if (slot.busy || now - previous < 83) return null
+        if (slot.busy || !cadence.take(SystemClock.elapsedRealtimeNanos())) return null
         val plane = image.planes.first()
         val width = image.width
         val height = image.height
@@ -159,7 +158,6 @@ private class ScreenEncoder(token: Int) {
                 }
         check(frame.byteCount == buffer.remaining())
         frame.copyPixelsFromBuffer(buffer)
-        previous = now
         return frame
     }
 
