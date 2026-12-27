@@ -134,11 +134,11 @@ function coronaGridPath(items) {
   };
 }
 
-// The display frame clips an incoming page. Keep its title near full size
-// even when the frame is still narrow, with bounded inverse scaling.
-function coronaScreenReveal(box, x, y) {
+// A new page grows with its seat. Include any spare letterbox height
+// without revealing an isolated fragment of a word or clipping the page.
+function coronaScreenReveal(box, x, y, letterbox = 1) {
   const edge = Math.min(x, y);
-  const fit = Math.min(6 * edge, 0.84 + 0.16 * edge);
+  const fit = Math.min(1, x, y * Math.min(6, letterbox));
   const fade = Math.max(0, Math.min(1, (edge - 0.075) / 0.175, (box.h - 16) / 30, (box.w - 16) / 30));
   return {
     scale: fit / x + ' ' + fit / y,
@@ -427,9 +427,9 @@ function callLayoutMotion(stage) {
         Math.min(from.avatar + (to.avatar - from.avatar) * progress, box.w * 0.55, box.h * 0.55) / to.avatar;
       let opacity = 1;
       if (opening) {
-        const page = coronaScreenReveal(box, x, y);
+        const page = coronaScreenReveal(box, x, y, to.letterbox);
         opacity = page.opacity;
-        video.push({ scale: page.scale, transformOrigin: from.w < to.w ? 'left center' : 'center top' });
+        video.push({ scale: page.scale });
       } else {
         if (entering)
           opacity = Math.max(
@@ -609,12 +609,21 @@ function callLayoutMotion(stage) {
       if (from.angle) pose.transform = 'rotate(' + from.angle * left + 'deg)';
       image.push(pose);
     }
-    move(view, outer, duration);
-    move(video, image, duration);
+    const easing = turning ? 'cubic-bezier(.30,.38,.32,1)' : undefined;
+    move(view, outer, duration, easing);
+    move(video, image, duration, easing);
+    const returning = from.reading !== null;
+    // Let the page clear the participants before its caption fades in.
+    const reveal = returning && turning ? 0.76 : 0.64;
     for (const control of view.querySelectorAll(
       '.rtc-label, .rtc-pip, .rtc-focus, .rtc-presenters, .rtc-zoom'
     )) {
-      move(control, [{ opacity: 0 }, { opacity: 0, offset: 0.64 }, { opacity: 1 }], duration);
+      move(
+        control,
+        [{ opacity: 0 }, { opacity: 0, offset: reveal }, { opacity: 1 }],
+        duration,
+        returning ? 'linear' : undefined
+      );
     }
   }
   function finish() {

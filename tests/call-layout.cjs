@@ -204,21 +204,25 @@ test('portrait neighbours hold their side as the grid changes between two and th
       }
   }
 });
-test('an arriving screen reveals its page early without stretching either axis', () => {
+test('an arriving screen fits its entire slot without cropping or stretching either axis', () => {
   for (const vertical of [true, false]) {
     let opacity = 0;
     for (let i = 0; i <= 40; i++) {
       const progress = i / 40;
       const x = vertical ? 1 : (1 + 360 * progress) / 361;
       const y = vertical ? (1 + 237 * progress) / 238 : 1;
-      const page = room.coronaScreenReveal({ w: 361 * x, h: 238 * y }, x, y);
-      const [sx, sy] = page.scale.split(' ').map(Number);
-      assert(Math.abs(x * sx - y * sy) < 1e-8);
+      const box = { w: 361 * x, h: 238 * y };
+      for (const ratio of [1, 1.3, 1.9, 8]) {
+        const [sx, sy] = room.coronaScreenReveal(box, x, y, ratio).scale.split(' ').map(Number);
+        assert(Math.abs(x * sx - y * sy) < 1e-8);
+        assert(sx <= 1.00001 && sy <= Math.min(6, ratio) + 0.00001);
+        assert(Math.abs(x * sx - Math.min(1, x, y * Math.min(6, ratio))) < 1e-8);
+      }
+      const page = room.coronaScreenReveal(box, x, y);
       assert(page.opacity >= opacity && page.opacity <= 1);
       if (progress <= 0.05) assert.equal(page.opacity, 0);
       if (progress >= 0.25) {
         assert.equal(page.opacity, 1);
-        assert(x * sx > 0.85);
       }
       if (progress === 1) assert.equal(page.scale, '1 1');
       opacity = page.opacity;

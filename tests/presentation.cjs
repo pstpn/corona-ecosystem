@@ -655,6 +655,7 @@ async function inspect(engine) {
       await frame();
       mid();
       const neighbourHidden = Number(getComputedStyle(first).opacity) === 0;
+      const footerHidden = Number(getComputedStyle(second.querySelector('.rtc-label')).opacity) === 0;
       const neighbourMotion = first
         .getAnimations()
         .find((a) => a.effect.getKeyframes().some((k) => k.opacity !== undefined));
@@ -722,6 +723,7 @@ async function inspect(engine) {
         travelled,
         reversalError,
         neighbourHidden,
+        footerHidden,
         neighbourReady,
         chromeFade,
         stopped,
@@ -755,6 +757,7 @@ async function inspect(engine) {
     );
     assert(transition.edgeError < 1.5 && transition.markError < 2, JSON.stringify(transition));
     assert(transition.reversalError < 2, JSON.stringify(transition));
+    assert(transition.footerHidden, 'wait for the turning page to clear the row of cameras');
     assert(
       transition.neighbourHidden && transition.neighbourReady,
       'show the other document after the title fits'
