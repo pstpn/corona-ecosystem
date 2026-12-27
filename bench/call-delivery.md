@@ -73,7 +73,14 @@ MOBILE_PEERS=5 MOBILE_SECONDS=320 node tests/mobile-room.cjs
 ```
 
 3. Follow the [iOS test](../ios/readme.md#two-screen-test) or [Android steps](../android/readme.md#two-screen-test). Check that both timers advance before and after restoring the call. The console reports the number of connected devices as the phone joins and leaves.
-4. Stop the fixture with **Ctrl+C** before switching group sizes. The default lifetime is four minutes. The test checks reception and controls. Testing actual mobile screen capture requires separate devices.
+4. Stop the fixture with **Ctrl+C** before switching group sizes. The default lifetime is four minutes. Set `MOBILE_LANGUAGE=ru` to use Russian names and documents.
+
+### Send the second presentation from an Android emulator
+
+1. Use a disposable emulator with no personal apps or notifications. Start the same fixture with `MOBILE_PRESENTER=1 MOBILE_PEERS=5 MOBILE_SECONDS=320 node tests/mobile-room.cjs`. One browser shares a moving document. The other four wait for the phone.
+2. Follow the [port forwarding instructions](../android/readme.md#two-screen-test), join and choose **Share screen**. Cancel the first request. The control should let you try again immediately.
+3. Share the test display and wait for `Phone screen playing portrait 5`. Rotate to landscape and back. The fixture checks that the playback counters advance on every viewer in each orientation.
+4. Stop the mobile presentation. Check for `Phone screen off 5` and confirm that the first document is still updating. Leave, stop the fixture and remove the temporary port forwarding rules.
 
 ### Two concurrent presentations
 

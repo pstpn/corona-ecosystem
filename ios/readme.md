@@ -86,7 +86,7 @@ TEST_RUNNER_CORONA_TEST_PRESENTATIONS=6 xcodebuild \
   -only-testing:CoronaUITests/CoronaUITests/testConcurrentPresentations test
 ```
 
-3. Check the test report for the two documents in portrait and landscape, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode.
+3. Check the test report for the two documents in portrait and landscape, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode. For the Russian version, start the fixture with `MOBILE_LANGUAGE=ru` and set `TEST_RUNNER_CORONA_TEST_LANGUAGE=ru` on the same command as `xcodebuild`.
 
 ### Check delivery after a pause
 

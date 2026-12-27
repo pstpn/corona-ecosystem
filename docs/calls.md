@@ -51,7 +51,9 @@ To keep video above other apps, select **Picture in Picture** on another person'
 5. Pinch or use **+** and **−** to zoom. Drag to move around the image. Tap the scale to fit the whole screen. **Rotate view** affects only your view.
 6. Choose **Return to grid** or press **Esc**. **Stop sharing** ends only your presentation.
 
-During two presentations, Corona can send smaller camera images to people watching the grid. Enlarge a camera to request more detail for your device. The result depends on the sender and connection.
+When two people present, Corona can reduce the size of camera previews and shared screens in the grid. If one connection slows down, Corona gives speech priority on that connection. Small text may temporarily blur.
+
+Tap the document or camera you want to see in more detail. Corona requests a sharper picture for your device. The result depends on the sender and connection.
 
 ## Change a device
 
@@ -66,5 +68,5 @@ Echo cancellation keeps your speaker from feeding the other person’s voice bac
 ## If video breaks up
 
 1. Tap the channel name, then **Network details** to inspect delay and loss.
-2. Use **Quality** → **Save data** to reduce camera detail first and keep shared text readable. Or turn the camera off.
+2. Use **Quality** → **Save data** to reduce video traffic. If you are presenting a document, turning off your camera leaves more bandwidth for your screen.
 3. Use **Reconnect** for a failed connection. If a direct path is unreliable, try **Retry via TURN**. It requires a [configured relay](relay.md) and compatible clients.

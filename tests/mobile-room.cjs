@@ -1,5 +1,5 @@
-// Start a disposable room for a phone simulator. Two browser participants
-// share different moving documents. No microphone, camera, or desktop is read.
+// Start a disposable room. Browsers use synthetic video. In the optional
+// sender check, only the tester can approve sharing the emulator's screen.
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
-function demoDevices({ name, index }) {
+function demoDevices({ name, index, russian }) {
   // Synthetic moving sources make a frozen WebView distinguishable from
   // a still diagram. Avoid noisy audio in unattended simulator runs.
   const source = (display) => {
@@ -31,9 +31,10 @@ function demoDevices({ name, index }) {
       if (display) {
         g.fillStyle = '#f0f3ff';
         g.font = '600 64px system-ui';
-        g.fillText(index === 0 ? 'Night walk' : 'Trail profile', 72, 112);
+        const titles = russian ? ['Вечерний маршрут', 'Профиль тропы'] : ['Night walk', 'Trail profile'];
+        g.fillText(titles[index], 72, 112);
         g.font = '34px system-ui';
-        g.fillText(name + '    ' + Math.floor(t) + ' s', 76, 171);
+        g.fillText(name + '    ' + Math.floor(t) + (russian ? ' с' : ' s'), 76, 171);
         g.fillStyle = '#94e5cd';
         for (let i = 0; i < 34; i++) {
           const v = 100 * (1 + Math.sin(i * 0.27 + t * 0.86)) + 70 * (1 + Math.sin(i * 0.65 - t));
@@ -67,10 +68,49 @@ function demoDevices({ name, index }) {
   navigator.mediaDevices.getDisplayMedia = async () => source(true);
 }
 
+// A resize can change dimensions without delivering any new pixels. Wait
+// for all viewers to advance in the same orientation before logging it.
+function phoneMonitor(pages, presenter) {
+  let state = '',
+    counts = null;
+  return async () => {
+    const views = await Promise.all(
+      pages.map((page) =>
+        page.evaluate((id) => {
+          const tiles = [...document.querySelectorAll('.rtc-screens .rtc-tile')];
+          const other = tiles.find((tile) => tile.dataset.peer !== id);
+          if (!other) return { state: 'off' };
+          const v = other.querySelector('video');
+          if (!v.videoWidth || !v.videoHeight || v.paused || !other.classList.contains('rtc-visible'))
+            return { state: 'waiting' };
+          return {
+            state: v.videoWidth > v.videoHeight ? 'landscape' : 'portrait',
+            frames: v.getVideoPlaybackQuality().totalVideoFrames,
+          };
+        }, presenter)
+      )
+    );
+    if (!views.every((v) => v.state === views[0].state)) return;
+    const mode = views[0].state;
+    if (mode === 'waiting') return;
+    if (mode !== state) {
+      state = mode;
+      counts = mode === 'off' ? null : views.map((v) => v.frames);
+      if (!counts) console.log('Phone screen off', views.length);
+    } else if (counts && views.every((v, i) => v.frames >= counts[i] + 3)) {
+      console.log('Phone screen playing', mode, views.length);
+      counts = null;
+    }
+  };
+}
+
 async function start() {
   const seats = Number(process.env.MOBILE_PEERS || 2);
   assert([2, 5].includes(seats), 'Use two or five browsers plus one phone');
   const duration = Number(process.env.MOBILE_SECONDS || 240);
+  const fromPhone = process.env.MOBILE_PRESENTER === '1';
+  const russian = process.env.MOBILE_LANGUAGE === 'ru';
+  const presenters = fromPhone ? 1 : 2;
   assert(Number.isInteger(duration) && duration >= 12 && duration <= 900);
   let browser,
     stopping = false;
@@ -128,29 +168,38 @@ async function start() {
     const owner = await browser.newPage({ serviceWorkers: 'block' });
     await create(owner, '/demo');
     const errors = [];
-    for (const [index, name] of ['Nika', 'Lev', 'Masha', 'Anna', 'Ilya'].slice(0, seats).entries()) {
+    const names = ['Nika', 'Lev', 'Masha', 'Anna', 'Ilya'];
+    const labels = russian ? ['Ника', 'Лев', 'Маша', 'Анна', 'Илья'] : names;
+    for (const [index, handle] of names.slice(0, seats).entries()) {
+      const name = labels[index];
       const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 980, height: 708 } });
       pages.push(page);
       page.on('pageerror', (error) => errors.push(error.name));
       page.setDefaultTimeout(20000);
       const { invite } = await create(owner, '/spaces/1/invites');
-      await create(page, '/register', { invite, handle: name, name, password: randomUUID() });
-      await page.addInitScript(demoDevices, { name, index });
+      await create(page, '/register', { invite, handle, name, password: randomUUID() });
+      await page.addInitScript(demoDevices, { name, index, russian });
       await page.goto(origin + '/calls?space=1');
       await page.click('[data-action=listen]');
       await page.waitForSelector('.rtc-stage[data-total="' + (index + 1) + '"]');
       await page.click('[data-rtc=camera]');
-      if (index < 2) await page.click('[data-rtc=display]');
+      if (index < presenters) await page.click('[data-rtc=display]');
     }
     await Promise.all(
       pages.map((page) =>
         page.waitForFunction((n) => {
           const videos = document.querySelectorAll('.rtc-visible video');
-          return videos.length === n + 2 && [...videos].every((v) => v.videoWidth > 0 && !v.paused);
-        }, seats)
+          return videos.length === n && [...videos].every((v) => v.videoWidth > 0 && !v.paused);
+        }, seats + presenters)
       )
     );
     assert.deepEqual(errors, []);
+    const monitor = fromPhone
+      ? phoneMonitor(
+          pages,
+          await pages[0].locator('.rtc-screens .rtc-tile[data-local=true]').getAttribute('data-peer')
+        )
+      : null;
     const deadline = Date.now() + duration * 1000;
     let last = 0;
     console.log('Mobile room ready', seats);
@@ -160,6 +209,7 @@ async function start() {
         console.log('Connected devices', size);
         last = size;
       }
+      if (monitor && Number(size) === seats + 1) await monitor();
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     assert.deepEqual(errors, []);
