@@ -270,28 +270,21 @@ function callLayoutMotion(stage) {
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
       const cameFromCamera = before?.showingVideo;
-      const startSize = cameFromCamera ? Math.min(before.w, before.h) * 0.62 : before?.avatar;
-      const scale = startSize && after.avatar ? Math.min(1, startSize / after.avatar) : 0.8;
-      // Move from the surviving person's seat. Only the new portrait and
-      // its own light remain on screen after their camera has stopped.
-      const glow = cameFromCamera ? 0.47 : 0;
-      const vector = (ratio) => dx * ratio + 'px ' + dy * ratio + 'px';
-      const ease = 'cubic-bezier(.22,.44,.27,1)';
-      if (glow)
-        move(
-          tile.querySelector('.rtc-portrait'),
-          [{ translate: vector(glow) }, { translate: '0px 0px' }],
-          252,
-          ease
-        );
+      // A stopped camera has no image to carry across. Keep the person's
+      // new portrait legible from the first frame and lead with its light.
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const travel = cameFromCamera ? Math.min(1, (after.avatar * 0.27) / distance) : 1;
+      const scale =
+        before && !cameFromCamera && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.92;
+      const ease = 'cubic-bezier(.15,.64,.26,1)';
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         const silk = cameFromCamera && node.classList.contains('rtc-voice');
         const start = {
-          translate: vector(1 - glow),
-          opacity: silk ? 0.64 : 1,
-          scale: silk ? 0.84 * scale : scale,
+          translate: dx * travel + 'px ' + dy * travel + 'px',
+          opacity: silk ? 0.83 : 1,
+          scale: silk ? 0.89 * scale : scale,
         };
-        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 276 : 230, ease);
+        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 261 : 224, ease);
       }
       return;
     }
@@ -450,7 +443,7 @@ function callLayoutMotion(stage) {
   }
   // Scale the tile and its video separately. The shared document keeps
   // its proportions, with the caption and toolbar outside its aperture.
-  function focusScreen(view, video, from, to, duration = 256) {
+  function focusScreen(view, video, from, to) {
     const a = from.seat,
       b = to.seat,
       outer = [],
@@ -458,7 +451,7 @@ function callLayoutMotion(stage) {
     const turning = Math.abs(from.angle) > 0.01 && video.videoWidth && video.videoHeight;
     const naturalH = turning ? (to.w * video.videoHeight) / video.videoWidth : 0;
     const steps = turning ? 48 : 16;
-    if (turning) duration = 304;
+    const duration = turning ? 304 : 256;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
         left = 1 - t;
@@ -513,29 +506,20 @@ function callLayoutMotion(stage) {
       const anchors = overview || from;
       overview = null;
       if (!selected?.isConnected) {
-        // The former source has stopped. Use only its geometry to start
-        // the surviving document in the same reading position.
+        // Reveal only surviving content. Start at its final reading
+        // position, with enough contrast to read the first visible frame.
         const remaining = new Map();
-        const origin = from.get(selected)?.seat;
-        const onlyScreen = stage.dataset.shares === '1' && origin?.screen;
         for (const [tile, target] of last) {
           if (target.seat.screen) {
             remaining.set(tile, target);
-            if (onlyScreen && target.w > 0 && tile.classList.contains('rtc-visible')) {
-              const start = {
-                seat: origin,
-                x: origin.x,
-                y: origin.y,
-                w: Math.min(target.w, origin.w),
-                angle: 0,
-              };
-              focusScreen(tile, tile.querySelector('video'), start, target, 208);
-            }
             move(
               tile.querySelector('.rtc-display-frame'),
-              [{ opacity: 0.36 }, { opacity: 1 }],
-              208,
-              'ease-in-out'
+              [
+                { opacity: 0.71, scale: 0.97 },
+                { opacity: 1, scale: 1 },
+              ],
+              196,
+              'ease-out'
             );
           } else if (anchors.has(tile)) remaining.set(tile, anchors.get(tile));
         }
@@ -544,12 +528,11 @@ function callLayoutMotion(stage) {
           move(
             stage.querySelector('.rtc-faces'),
             [
-              { opacity: 0.32, translate: '0px 10px' },
-              { opacity: 0.58, offset: 0.34 },
+              { opacity: 0.74, translate: '0px 5px' },
               { opacity: 1, translate: '0px 0px' },
             ],
-            247,
-            'ease-in-out'
+            197,
+            'ease-out'
           );
         }
         return;
@@ -561,7 +544,7 @@ function callLayoutMotion(stage) {
       if (!layer) continue;
       if (!start) {
         if (kind === 'switch') move(layer, [{ opacity: 0.26 }, { opacity: 1 }], 165, 'ease-out');
-        else move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
+        else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
       if (view !== selected) continue;
