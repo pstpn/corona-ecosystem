@@ -1,19 +1,21 @@
 'use strict';
 
 // In portrait, six seats form three rows until the first screen opens.
-// The two middle seats change sides. Give each a lane across the centre,
-// then grow them into the outer columns once their neighbours are clear.
+// The two middle seats usually keep their side. A reflow interrupted by
+// another change may still need room for them to pass each other.
 function coronaSixSeats(items, mix) {
   const faces = items.filter((cell) => !cell.to.screen);
   if (faces.length !== 6 || faces.some((c) => c.entering)) return null;
   function regular(columns) {
-    return faces.every(({ to }, i) => {
-      const row = faces[i - (i % columns)].to;
-      const col = faces[i % columns].to;
+    const seats = faces.slice();
+    if (columns === 2 && seats[2].to.x > seats[3].to.x) [seats[2], seats[3]] = [seats[3], seats[2]];
+    return seats.every(({ to }, i) => {
+      const row = seats[i - (i % columns)].to;
+      const col = seats[i % columns].to;
       return (
         Math.abs(to.x - col.x) < 0.5 &&
         Math.abs(to.y - row.y) < 0.5 &&
-        (!i || (i % columns === 0 ? to.y > faces[i - 1].to.y : to.x > faces[i - 1].to.x))
+        (!i || (i % columns === 0 ? to.y > seats[i - 1].to.y : to.x > seats[i - 1].to.x))
       );
     });
   }
@@ -36,6 +38,7 @@ function coronaSixSeats(items, mix) {
   }
   const straight = (i, t) => mix(items[i].from, items[i].to, t);
   if (clear(faces.map((cell) => cell.to))) return straight;
+  const anchored = faces[2].from.x > faces[3].from.x && faces[2].to.x > faces[3].to.x;
   // The crossing occupies two centre rows only until the two faces
   // have passed each other. Then close the gap vertically while the
   // cameras travel out to their columns. Neither face needs to disappear.
@@ -49,7 +52,7 @@ function coronaSixSeats(items, mix) {
     const gap = 2;
     const side = position === 2;
     const reference = side === reverse ? faces[0].from : faces[0].to;
-    const scale = side ? 0.75 : 0.37;
+    const scale = anchored ? 1 : side ? 0.75 : 0.37;
     const width = reference.w * scale,
       height = reference.h * scale;
     const w = (right - left - gap - (side ? width + gap : 0)) / 2;
@@ -64,17 +67,18 @@ function coronaSixSeats(items, mix) {
     const lower = upper.map((b) => ({ ...b, x: left + right - b.x, y: top + bottom - b.y })).reverse();
     return upper.concat(lower);
   }
-  const times = reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
-  const crossing = times.map((t, i) => pivot(t, reverse ? 2 - i : i));
+  const times = anchored ? [reverse ? 0.3 : 0.7] : reverse ? [0.25, 0.45, 0.65] : [0.35, 0.55, 0.75];
+  const crossing = times.map((t, i) => pivot(t, anchored ? 2 : reverse ? 2 - i : i));
   // Skip already completed parts of the turn if another event intervenes.
-  let start = 2;
+  const end = times.length - 1;
+  let start = end;
   while (start >= 0 && !clear(crossing[start])) start--;
   if (start < 0) return null;
   return (index, t) => {
     const i = faces.indexOf(items[index]);
     if (i < 0) return straight(index, t);
     if (t <= times[start]) return mix(items[index].from, crossing[start][i], t / times[start]);
-    if (t >= times[2]) return mix(crossing[2][i], items[index].to, (t - times[2]) / (1 - times[2]));
+    if (t >= times[end]) return mix(crossing[end][i], items[index].to, (t - times[end]) / (1 - times[end]));
     const k = t < times[1] ? 0 : 1;
     return mix(crossing[k][i], crossing[k + 1][i], (t - times[k]) / (times[k + 1] - times[k]));
   };
@@ -89,12 +93,19 @@ function coronaGridPath(items) {
   function band(item, key, other) {
     const row = item[key];
     const across = items.filter((cell) => Math.abs(cell[key].y - row.y) < 1);
-    const groups = [...new Set(across.map((cell) => cell[other].y))].sort((a, b) => a - b);
+    const rows = [...new Set(across.map((cell) => cell[other].y))].sort((a, b) => a - b);
+    // Two neighbours can trade sides if someone ahead of them leaves.
+    // Give them separate lanes in the same order at both ends.
+    const groups = rows.flatMap((y) => {
+      const line = across.filter((cell) => cell[other].y === y);
+      const reverse = line.some((a) => line.some((b) => (a.from.x - b.from.x) * (a.to.x - b.to.x) < 0));
+      return reverse ? line.map((cell) => [cell]) : [line];
+    });
     if (groups.length < 2) return row;
     const h = row.h / groups.length;
     return {
       ...row,
-      y: row.y - row.h / 2 + h * (groups.indexOf(item[other].y) + 0.5),
+      y: row.y - row.h / 2 + h * (groups.findIndex((line) => line.includes(item)) + 0.5),
       h: Math.max(1, h - 4),
     };
   }
@@ -450,8 +461,8 @@ function callLayoutMotion(stage) {
       );
     }
   }
-  // Only for two live screens. Fade the first page to the viewer's
-  // background before revealing the next, so two texts never overlap.
+  // Slide two live pages edge to edge, keeping both documents opaque.
+  // Never reuse a tile after its presenter leaves or stops sharing.
   function switchPresenters(from, selected) {
     if (from.size !== 1 || !selected?.matches('.rtc-casting.rtc-visible')) return false;
     const [prior, picture] = from.entries().next().value;
@@ -473,38 +484,44 @@ function callLayoutMotion(stage) {
       transform: picture.reading || 'none',
       borderRadius: '0px',
     };
-    const duration = 144;
-    // The control changes immediately for keyboards and assistive
-    // technology. Reveal the underline with its own document so the
-    // previous page is never attributed to the next presenter.
-    const cut = 0.39;
     const mark = selected.querySelector('.rtc-presenter-mark');
-    const neutral = { opacity: 0.8 };
-    const hidden = { opacity: 0, scale: '0.55 1' };
-    move(mark?.parentElement, [neutral, { ...neutral, offset: cut }, { opacity: 1 }], duration, 'linear');
-    move(mark, [hidden, { ...hidden, offset: cut }, { opacity: 1, scale: '1 1' }], duration, 'linear');
+    const active = mark?.parentElement;
+    const source = Array.from(prior.parentElement.children).indexOf(prior);
+    const previous = selected.querySelectorAll('.rtc-presenters button')[source];
+    if (!active || !previous || previous === active) return false;
+    const distance =
+      previous.offsetLeft - active.offsetLeft + (previous.offsetWidth - active.offsetWidth) / 2;
+    const ratio = (previous.offsetWidth - 18) / Math.max(1, active.offsetWidth - 18);
+    const direction = distance > 0 ? 1 : -1;
+    const duration = 224;
+    const glide = 'cubic-bezier(.27,.58,.23,1)';
+    // Keep the title indicator attached to the same horizontal movement.
+    // The pointer and keyboard control the new page from the first frame.
+    move(
+      mark,
+      [
+        { translate: distance + 'px', scale: ratio + ' 1' },
+        { translate: '0px', scale: '1 1' },
+      ],
+      duration,
+      glide
+    );
     move(
       prior,
       [
-        { ...slot, opacity: 1 },
-        { ...slot, opacity: 1, offset: cut },
-        { ...slot, opacity: 0.19, offset: 0.66 },
-        { ...slot, opacity: 0 },
+        { ...slot, translate: '0%', opacity: 1 },
+        { ...slot, translate: direction * 100 + '%', opacity: 1 },
       ],
       duration,
-      'linear'
+      glide
     );
     move(prior.querySelector('.rtc-display-frame'), [full, full], duration);
+    move(prior.querySelector('video'), [fit, fit], duration);
     move(
-      prior.querySelector('video'),
-      [
-        { ...fit, opacity: 1 },
-        { ...fit, opacity: 0.81, offset: 0.21 },
-        { ...fit, opacity: 0, offset: cut },
-        { ...fit, opacity: 0 },
-      ],
+      selected.querySelector('video'),
+      [{ translate: -direction * 100 + '%' }, { translate: '0%' }],
       duration,
-      'linear'
+      glide
     );
     return true;
   }

@@ -546,32 +546,41 @@ async function inspect(engine) {
       await frame();
       const onlySecond = second.classList.contains('rtc-featured') && first.inert && !second.inert;
       motion.stop();
-      // Controls switch immediately. The selected underline appears with
-      // the new document, never while the old one is still readable.
+      // Controls switch immediately. During the slide both live documents
+      // meet at one edge. The active underline travels with that edge.
       select(second, first);
       await frame();
       mid();
       const oldPage = second.querySelector('video');
-      const overlap = Number(getComputedStyle(oldPage).opacity);
-      const opacity = () => Number(getComputedStyle(second).opacity);
-      const blend =
-        overlap > 0 &&
-        overlap < 1 &&
+      const freshPage = first.querySelector('video');
+      const moving =
+        Number(getComputedStyle(oldPage).opacity) === 1 &&
         second.inert &&
-        second.querySelector('video').srcObject === track &&
+        oldPage.srcObject === track &&
         getComputedStyle(second).pointerEvents === 'none' &&
         getComputedStyle(second).clipPath !== 'none';
       const mark = first.querySelector('.rtc-presenters [aria-pressed=true] .rtc-presenter-mark');
-      const indicatorVisible = () => Number(getComputedStyle(mark).opacity) > 0.005;
-      let doubleText = false,
-        wrongPresenter = false;
+      const center = (el) => {
+        const box = el.getBoundingClientRect();
+        return box.left + box.width / 2;
+      };
+      const [to, from] = [...first.querySelectorAll('.rtc-presenters button')].map(center);
+      const full = first.getBoundingClientRect();
+      let edgeError = 0,
+        markError = 0,
+        hidden = false;
       for (let i = 0; i < 20; i++) {
         for (const a of stage.getAnimations({ subtree: true }))
           a.currentTime = (i * a.effect.getTiming().duration) / 20;
-        if (opacity() < 0.995 && Number(getComputedStyle(oldPage).opacity) > 0.005) doubleText = true;
-        if (indicatorVisible() && Number(getComputedStyle(oldPage).opacity) > 0.005) wrongPresenter = true;
+        const leaving = second.getBoundingClientRect();
+        const incoming = freshPage.getBoundingClientRect();
+        const portion = (leaving.left - full.left) / full.width;
+        edgeError = Math.max(edgeError, Math.abs(leaving.left - incoming.right));
+        markError = Math.max(markError, Math.abs(center(mark) - (from + (to - from) * portion)));
+        if ([oldPage, freshPage, second, mark].some((el) => Number(getComputedStyle(el).opacity) < 0.99))
+          hidden = true;
       }
-      const attributed = indicatorVisible() && !wrongPresenter;
+      const travelled = second.getBoundingClientRect().left - full.left > full.width * 0.9;
       select(first, second);
       await frame();
       motion.stop();
@@ -617,9 +626,11 @@ async function inspect(engine) {
         inert,
         onlySecond,
         reversed,
-        blend,
-        doubleText,
-        attributed,
+        moving,
+        hidden,
+        edgeError,
+        markError,
+        travelled,
         stopped,
         reset,
         independent,
@@ -645,8 +656,11 @@ async function inspect(engine) {
       transition.reversed.every((v) => Math.abs(v) < 2),
       JSON.stringify(transition.reversed)
     );
-    assert(transition.blend && transition.stopped && !transition.doubleText, JSON.stringify(transition));
-    assert(transition.attributed, 'the active mark must belong to the visible document');
+    assert(
+      transition.moving && transition.travelled && transition.stopped && !transition.hidden,
+      JSON.stringify(transition)
+    );
+    assert(transition.edgeError < 1.5 && transition.markError < 2, JSON.stringify(transition));
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)

@@ -171,6 +171,39 @@ test('a second screen or an immediate reversal can interrupt the six-seat crossi
   }
 });
 
+test('portrait neighbours hold their side as the grid changes between two and three columns', () => {
+  const width = 361,
+    height = 685;
+  const seats = (count, sharing) => {
+    const h = sharing ? 212 : height;
+    const columns = sharing && count !== 4 ? 3 : count === 3 ? 1 : 2;
+    const layout = tiles(columns, count, width, h, height - h);
+    if (columns === 2 && count >= 4) [layout[2], layout[3]] = [layout[3], layout[2]];
+    if (count === 5 && !sharing) layout[4] = { ...layout[4], w: width, x: width / 2 };
+    return layout;
+  };
+  for (const start of [false, true]) {
+    const target = seats(6, !start);
+    const items = seats(6, start).map((from, i) => ({ from, to: target[i] }));
+    check(items);
+    const path = room.coronaGridPath(items);
+    for (let i = 0; i <= 100; i++) {
+      const right = path(2, i / 100),
+        left = path(3, i / 100);
+      assert(right.x > width / 2 && left.x < width / 2);
+      assert(Math.min(right.w, left.w) >= target[0].w * (start ? 0.63 : 1) - 0.01);
+    }
+    for (const n of [4, 5, 6])
+      for (const finish of [false, true]) {
+        const next = seats(n - 1, finish);
+        for (let index = 0; index < n; index++) {
+          const remaining = seats(n, start);
+          remaining.splice(index, 1);
+          check(remaining.map((from, i) => ({ from, to: next[i] })));
+        }
+      }
+  }
+});
 test('an arriving screen reveals its page early without stretching either axis', () => {
   for (const vertical of [true, false]) {
     let opacity = 0;

@@ -1995,9 +1995,7 @@
   display: block;
   flex-shrink: 0;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
   padding-inline: 10px;
   color: #c0c8da;
   font-size: 15px;
@@ -2008,6 +2006,12 @@
 .rtc .rtc-presenters strong,
 .rtc .rtc-presenters button[aria-pressed='true'] {
   color: #f1f5ff;
+}
+.rtc .rtc-presenter-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .rtc .rtc-presenter-mark {
   position: absolute;
@@ -2131,11 +2135,7 @@
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label b {
     font-size: 13px;
   }
-  .rtc
-    .rtc-stage:not([data-shares='0'])
-    .rtc-faces
-    .rtc-tile:not(.rtc-featured):not(.rtc-visible)
-    .rtc-portrait {
+  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait {
     bottom: 19px;
     height: calc(100% - 19px);
   }
@@ -2308,6 +2308,16 @@
   grid-area: auto;
 }
 
+/* Follow a continuous path through two columns. The third person stays
+   on the right and the fourth stays on the left when a screen opens.
+   The actual media elements and focus order stay in the room. */
+.rtc-stage.rtc-stack:is([data-total='4'], [data-shares='0']) .rtc-faces .rtc-tile:nth-child(3) {
+  order: 1;
+}
+.rtc-stage.rtc-stack[data-shares='0'] .rtc-faces .rtc-tile:nth-child(n + 5) {
+  order: 2;
+}
+
 /* A pan guide shows which part of the shared surface is visible without
    copying the presenter's pixels. No extra gesture is required. */
 .rtc .rtc-viewport-map {
@@ -2346,26 +2356,21 @@
   padding-inline: 3px;
   color: #e4e9f8;
 }
-.rtc
-  .rtc-stage:not([data-shares='0'])
-  .rtc-faces
-  .rtc-tile:not(.rtc-visible, .rtc-featured)
-  .rtc-portrait
-  span {
+.rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
   width: min(2.4em, 43cqw, 49cqh);
   font-size: clamp(13px, min(14cqw, 20cqh), 23px);
 }
 /* Keep room below the portrait for a full line of text. */
 @media (max-width: 620px) and (max-height: 720px) and (orientation: portrait),
   (max-height: 485px) and (orientation: landscape) {
-  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait span {
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait span {
     width: min(26px, 69cqh, 38cqw);
     font-size: clamp(13px, 27cqh, 16px);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-portrait .rtc-voice {
     width: min(99cqh, 85cqw);
   }
-  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-visible, .rtc-featured) .rtc-portrait {
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait {
     bottom: 26px;
     height: calc(100% - 26px);
   }

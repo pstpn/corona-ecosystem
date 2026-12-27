@@ -313,7 +313,10 @@ function presentationViewer(stage, glyph, select) {
     for (const item of items) {
       const label = item.dataset.title;
       const element = document.createElement(items.length > 1 ? 'button' : 'strong');
-      element.textContent = label;
+      const title = document.createElement('span');
+      title.className = 'rtc-presenter-name';
+      title.textContent = label;
+      element.append(title);
       element.title = label;
       if (items.length > 1) {
         element.type = 'button';
