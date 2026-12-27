@@ -145,6 +145,45 @@ async function inspect(engine) {
         for (const el of screens.querySelectorAll('video')) el.srcObject.getTracks()[0].stop();
       };
     });
+    // In a short split window the camera row can be narrower than two
+    // neighbouring controls. Hit the actual icons, not just their boxes.
+    for (const [width, height] of [
+      [412, 500],
+      [320, 412],
+      [390, 455],
+      [568, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const buttons = await page.evaluate(async () => {
+        const stage = document.querySelector('.rtc-stage');
+        stage.style.flex = '0 0 62dvh';
+        const cell = stage.querySelector('.rtc-faces .rtc-tile');
+        cell.dataset.local = 'true';
+        cell.classList.add('rtc-visible');
+        cell.innerHTML =
+          '<button class="rtc-focus"><svg width="23" height="23"></svg></button><button class="rtc-button" data-rtc="flip"><svg width="23" height="23"></svg></button>';
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        await frame();
+        await frame();
+        const hit = [...cell.querySelectorAll('button')].map((button) => {
+          const icon = button.querySelector('svg').getBoundingClientRect();
+          const target = document.elementFromPoint(icon.x + icon.width / 2, icon.y + icon.height / 2);
+          const r = button.getBoundingClientRect();
+          return [r.width, r.height, button.contains(target)];
+        });
+        const stacked = stage.classList.contains('rtc-stack');
+        cell.removeAttribute('data-local');
+        cell.classList.remove('rtc-visible');
+        cell.replaceChildren();
+        stage.style.flex = '';
+        return { stacked, hit };
+      });
+      assert(
+        !buttons.stacked && buttons.hit.every(([w, h, right]) => w >= 44 && h >= 44 && right),
+        JSON.stringify({ width, height, buttons })
+      );
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
     const first = page.locator('.rtc-focus').first();
     await page.waitForFunction(() =>
       [...document.querySelectorAll('video')].every((v) => v.videoWidth === 1280)
@@ -382,6 +421,17 @@ async function inspect(engine) {
     assert.equal(await video.evaluate((v) => v.getAnimations().length), 0);
     await page.keyboard.press('0');
     assert.equal((await read()).mag, 1);
+    for (let i = 0; i < 4; i++) await page.locator('.rtc-zoom-plus').press('Enter');
+    assert.equal((await read()).mag, 5);
+    assert(await page.locator('.rtc-zoom-reset:focus').count(), 'focus survives maximum zoom');
+    await page.keyboard.press('0');
+    assert.equal((await read()).mag, 1);
+    await page.locator('.rtc-zoom-plus').press('Enter');
+    await page.locator('.rtc-zoom-minus').press('Enter');
+    assert(await page.locator('.rtc-zoom-reset:focus').count(), 'focus survives minimum zoom');
+    await page.keyboard.press('+');
+    assert.equal((await read()).mag, 1.5);
+    await page.keyboard.press('0');
     // Forward two pointers to the same viewport and pan until it clamps.
     // These are synthetic browser events, not a physical pinch.
     const pinch = await page.evaluate(() => {
@@ -581,8 +631,19 @@ async function inspect(engine) {
           hidden = true;
       }
       const travelled = second.getBoundingClientRect().left - full.left > full.width * 0.9;
+      mid();
+      const seam = oldPage.getBoundingClientRect().left;
+      const pointerX = center(mark);
       select(first, second);
       await frame();
+      for (const effect of stage.getAnimations({ subtree: true })) {
+        effect.pause();
+        effect.currentTime = 0;
+      }
+      const reversalError = Math.max(
+        Math.abs(oldPage.getBoundingClientRect().left - seam),
+        Math.abs(center(second.querySelector('.rtc-presenter-mark')) - pointerX)
+      );
       motion.stop();
       const stopped = second.getAnimations({ subtree: true }).length === 0;
       second.querySelector('.rtc-zoom-plus').click();
@@ -601,8 +662,16 @@ async function inspect(engine) {
         exiting.contains(titles) &&
         !exiting.querySelector('video,img,canvas') &&
         getComputedStyle(exiting).pointerEvents === 'none' &&
-        Number(getComputedStyle(exiting).opacity) > 0 &&
-        Number(getComputedStyle(exiting).opacity) < 1;
+        [titles, zoomButtons].every((control) => {
+          const opacity = Number(getComputedStyle(control).opacity);
+          const strip = getComputedStyle(control.parentElement);
+          return (
+            opacity > 0 &&
+            opacity < 1 &&
+            Number(strip.opacity) === 1 &&
+            strip.backgroundColor === 'rgb(23, 29, 40)'
+          );
+        });
       const height = second.getBoundingClientRect().height;
       motion.stop();
       const reset =
@@ -645,6 +714,7 @@ async function inspect(engine) {
         edgeError,
         markError,
         travelled,
+        reversalError,
         chromeFade,
         stopped,
         reset,
@@ -676,6 +746,7 @@ async function inspect(engine) {
       JSON.stringify(transition)
     );
     assert(transition.edgeError < 1.5 && transition.markError < 2, JSON.stringify(transition));
+    assert(transition.reversalError < 2, JSON.stringify(transition));
     assert(
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)
@@ -801,12 +872,14 @@ async function inspect(engine) {
       const effects = stage.getAnimations({ subtree: true });
       const positions = [];
       const widths = [];
+      const glow = [];
       for (const t of [0, 0.25, 0.5, 0.75, 1]) {
         for (const a of effects) {
           a.pause();
           a.currentTime = t * a.effect.getTiming().duration;
         }
         positions.push(centre(badge));
+        glow.push(centre(badge.parentElement));
         widths.push(badge.getBoundingClientRect().width);
       }
       movement.destroy();
@@ -814,6 +887,7 @@ async function inspect(engine) {
       return {
         from,
         positions,
+        glow,
         startWidth,
         widths,
         to,
@@ -823,6 +897,10 @@ async function inspect(engine) {
     const { from, positions, to } = continuity;
     const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     assert.equal(continuity.stillVisible, 0);
+    assert(
+      positions.every((p, i) => distance(p, continuity.glow[i]) < 1),
+      JSON.stringify(continuity)
+    );
     assert(Math.abs(continuity.startWidth - continuity.widths[0]) < 1, JSON.stringify(continuity));
     assert(continuity.widths.slice(1).every((width, i) => width >= continuity.widths[i] - 0.01));
     assert(distance(from, to) > 80, JSON.stringify(continuity));

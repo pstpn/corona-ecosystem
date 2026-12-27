@@ -161,6 +161,12 @@ function presentationViewer(stage, glyph, select) {
       };
       progressFrame = requestAnimationFrame(frame);
     } else done();
+    // Disabling the focused button can send keyboard input to the page
+    // instead of the viewer. Keep reset and Escape reachable at both ends.
+    const focused = document.activeElement;
+    if ((scale <= 1 && focused === smaller) || (scale >= 5 && focused === larger)) {
+      reset.focus({ preventScroll: true });
+    }
     smaller.disabled = scale <= 1;
     larger.disabled = scale >= 5;
     tile.classList.toggle('rtc-magnified', scale > 1);

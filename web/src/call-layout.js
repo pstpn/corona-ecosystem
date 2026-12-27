@@ -213,13 +213,14 @@ function callLayoutMotion(stage) {
     pending = 0,
     mode = 'grid',
     target = null;
-  let exitingControls;
+  let exitingControls, slide;
   function clearControls() {
     exitingControls?.remove();
     exitingControls = null;
   }
   function stop() {
     clearControls();
+    slide = null;
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
     first = null;
@@ -295,11 +296,13 @@ function callLayoutMotion(stage) {
     animations.set(el, animation);
     animation.onfinish = () => {
       if (animations.get(el) === animation) animations.delete(el);
-      if (el === exitingControls) clearControls();
+      if (el === exitingControls?.firstElementChild) clearControls();
+      if (slide?.animation === animation) slide = null;
     };
   }
   // Only for a manual return to the grid. The viewer has released its
-  // controls. Fade those same nodes in place without retaining any media.
+  // controls. Move each rail behind its edge, keeping an opaque backing
+  // between the fading text and the returning grid. Never hold a video.
   function dismissControls(controls) {
     if (!controls?.tabs || controls.tabs.isConnected || controls.zoom.isConnected || !stage.animate) return;
     const bars = document.createElement('div');
@@ -307,10 +310,16 @@ function callLayoutMotion(stage) {
     bars.inert = true;
     bars.setAttribute('aria-hidden', 'true');
     bars.style.setProperty('--rail', controls.rail + 'px');
-    bars.append(controls.tabs, controls.zoom);
     stage.append(bars);
     exitingControls = bars;
-    move(bars, [{ opacity: 1 }, { opacity: 0 }], 96, 'ease-out');
+    for (const control of [controls.tabs, controls.zoom]) {
+      const strip = document.createElement('div');
+      strip.append(control);
+      bars.append(strip);
+      const end = control === controls.tabs ? '0 -100%' : '0 100%';
+      move(strip, [{ translate: '0 0' }, { translate: end }], 100, 'ease-out');
+      move(control, [{ opacity: 1 }, { opacity: 0 }], 84, 'ease-out');
+    }
   }
   function grid(previous, next) {
     const retained = [];
@@ -341,23 +350,20 @@ function callLayoutMotion(stage) {
       }
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
-      const cameFromCamera = before?.showingVideo;
-      // Start the replacement at the old camera's centre. Only the seat
-      // geometry survives; the camera and stopped screens are gone.
+      // Move the entire portrait so the initial, voice and light stay
+      // centred on the same point. No camera pixels survive the change.
       const startSize = before?.avatar;
       const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
       const ease = 'cubic-bezier(.32,.23,.31,1)';
-      if (cameFromCamera)
-        move(tile.querySelector('.rtc-portrait'), [{ opacity: 0.78 }, { opacity: 1 }], 156, 'ease-out');
-      for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
-        const silk = cameFromCamera && node.classList.contains('rtc-voice');
-        const start = {
-          translate: dx + 'px ' + dy + 'px',
-          opacity: silk ? 0.58 : 1,
-          scale,
-        };
-        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], 222, ease);
-      }
+      move(
+        tile.querySelector('.rtc-portrait'),
+        [
+          { translate: dx + 'px ' + dy + 'px', scale },
+          { translate: '0px 0px', scale: 1 },
+        ],
+        222,
+        ease
+      );
       return;
     }
     // Start new seats in a free seam of the previous layout. A participant
@@ -516,14 +522,18 @@ function callLayoutMotion(stage) {
       previous.offsetLeft - active.offsetLeft + (previous.offsetWidth - active.offsetWidth) / 2;
     const ratio = (previous.offsetWidth - 18) / Math.max(1, active.offsetWidth - 18);
     const direction = distance > 0 ? 1 : -1;
-    const duration = 224;
+    // A second tap can reverse a slide while both documents are visible.
+    // Resume from the displayed seam and travel only the distance left.
+    const start = picture.reverse?.page === selected ? picture.reverse.start : 0;
+    const remaining = 1 - start;
+    const duration = Math.max(80, 224 * remaining);
     const glide = 'cubic-bezier(.27,.58,.23,1)';
     // Keep the title indicator attached to the same horizontal movement.
     // The pointer and keyboard control the new page from the first frame.
     move(
       mark,
       [
-        { translate: distance + 'px', scale: ratio + ' 1' },
+        { translate: distance * remaining + 'px', scale: 1 + (ratio - 1) * remaining + ' 1' },
         { translate: '0px', scale: '1 1' },
       ],
       duration,
@@ -532,7 +542,7 @@ function callLayoutMotion(stage) {
     move(
       prior,
       [
-        { ...slot, translate: '0%', opacity: 1 },
+        { ...slot, translate: direction * start * 100 + '%', opacity: 1 },
         { ...slot, translate: direction * 100 + '%', opacity: 1 },
       ],
       duration,
@@ -542,10 +552,11 @@ function callLayoutMotion(stage) {
     move(prior.querySelector('video'), [fit, fit], duration);
     move(
       selected.querySelector('video'),
-      [{ translate: -direction * 100 + '%' }, { translate: '0%' }],
+      [{ translate: -direction * remaining * 100 + '%' }, { translate: '0%' }],
       duration,
       glide
     );
+    slide = { from: prior, to: selected, animation: animations.get(prior), start };
     return true;
   }
   // Scale the tile and its video separately. The shared document keeps
@@ -673,6 +684,14 @@ function callLayoutMotion(stage) {
       return;
     }
     first = boxes();
+    if (slide) {
+      const picture = first.get(slide.to);
+      const progress = slide.animation?.effect?.getComputedTiming()?.progress;
+      if (picture && Number.isFinite(progress)) {
+        picture.reverse = { page: slide.from, start: (1 - slide.start) * (1 - progress) };
+      }
+      slide = null;
+    }
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
     mode = kind;
