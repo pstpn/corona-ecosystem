@@ -268,23 +268,21 @@ function callLayoutMotion(stage) {
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
       const cameFromCamera = before?.showingVideo;
-      // A stopped camera has no image to carry across. Keep the person's
-      // new portrait legible from the first frame and lead with its light.
-      const distance = Math.max(1, Math.hypot(dx, dy));
-      const travel = cameFromCamera ? Math.min(1, (after.avatar * 0.77) / distance) : 1;
-      const scale =
-        before && !cameFromCamera && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.83;
-      const ease = 'cubic-bezier(.18,.58,.25,1)';
+      // Start the replacement at the old camera's centre. Only the seat
+      // geometry survives; the camera and stopped screens are gone.
+      const startSize = cameFromCamera ? Math.min(before.w, before.h) * 0.86 : before?.avatar;
+      const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
+      const ease = 'cubic-bezier(.23,.48,.27,1)';
       if (cameFromCamera)
         move(tile.querySelector('.rtc-portrait'), [{ opacity: 0.78 }, { opacity: 1 }], 156, 'ease-out');
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         const silk = cameFromCamera && node.classList.contains('rtc-voice');
         const start = {
-          translate: dx * travel + 'px ' + dy * travel + 'px',
-          opacity: silk ? 0.85 : 1,
-          scale: silk ? 0.89 * scale : scale,
+          translate: dx + 'px ' + dy + 'px',
+          opacity: silk ? 0.42 : 1,
+          scale: silk ? 0.61 * scale : scale,
         };
-        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 261 : 224, ease);
+        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], 215, ease);
       }
       return;
     }
@@ -516,10 +514,10 @@ function callLayoutMotion(stage) {
         move(
           element,
           [
-            { opacity: 0.74, translate: '0px 5px' },
+            { opacity: 0.61, translate: '0px 8px' },
             { opacity: 1, translate: '0px 0px' },
           ],
-          192,
+          174,
           'ease-out'
         );
       for (const [view, target] of last) {

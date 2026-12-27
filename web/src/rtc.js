@@ -1724,23 +1724,17 @@ function coronaRoom(host, options) {
       peer.split && !!camera,
       saver && tier !== 2
     );
-    // Two slides side by side use smaller video streams. A viewer who expands
-    // one asks only that presenter for detail, without restarting capture.
-    if (
-      screen &&
-      peer.split &&
-      peer.screenDetail &&
-      !peer.expanded &&
-      connections.size >= 2 &&
-      peers.some((other) => other.id !== session.peer && other.screen)
-    ) {
-      adaptPresentationGrid(
-        plan,
-        connections.size,
-        baseline ? 0 : peer.networkTier,
-        peer.cameraExpanded,
-        saver
-      );
+    if (screen && peer.split) {
+      const grid =
+        peer.screenDetail &&
+        !peer.expanded &&
+        connections.size >= 2 &&
+        peers.some((other) => other.id !== session.peer && other.screen);
+      adaptPresentationLink(plan, connections.size, baseline ? 0 : peer.networkTier, {
+        grid,
+        cameraExpanded: peer.cameraExpanded,
+        saver,
+      });
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);

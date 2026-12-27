@@ -4340,23 +4340,21 @@ function callLayoutMotion(stage) {
       const dx = before ? before.x - after.x : 0;
       const dy = before ? before.y - after.y : 0;
       const cameFromCamera = before?.showingVideo;
-      // A stopped camera has no image to carry across. Keep the person's
-      // new portrait legible from the first frame and lead with its light.
-      const distance = Math.max(1, Math.hypot(dx, dy));
-      const travel = cameFromCamera ? Math.min(1, (after.avatar * 0.77) / distance) : 1;
-      const scale =
-        before && !cameFromCamera && after.avatar > 0 ? Math.min(1, before.avatar / after.avatar) : 0.83;
-      const ease = 'cubic-bezier(.18,.58,.25,1)';
+      // Start the replacement at the old camera's centre. Only the seat
+      // geometry survives; the camera and stopped screens are gone.
+      const startSize = cameFromCamera ? Math.min(before.w, before.h) * 0.86 : before?.avatar;
+      const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
+      const ease = 'cubic-bezier(.23,.48,.27,1)';
       if (cameFromCamera)
         move(tile.querySelector('.rtc-portrait'), [{ opacity: 0.78 }, { opacity: 1 }], 156, 'ease-out');
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         const silk = cameFromCamera && node.classList.contains('rtc-voice');
         const start = {
-          translate: dx * travel + 'px ' + dy * travel + 'px',
-          opacity: silk ? 0.85 : 1,
-          scale: silk ? 0.89 * scale : scale,
+          translate: dx + 'px ' + dy + 'px',
+          opacity: silk ? 0.42 : 1,
+          scale: silk ? 0.61 * scale : scale,
         };
-        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], silk ? 261 : 224, ease);
+        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], 215, ease);
       }
       return;
     }
@@ -4588,10 +4586,10 @@ function callLayoutMotion(stage) {
         move(
           element,
           [
-            { opacity: 0.74, translate: '0px 5px' },
+            { opacity: 0.61, translate: '0px 8px' },
             { opacity: 1, translate: '0px 0px' },
           ],
-          192,
+          174,
           'ease-out'
         );
       for (const [view, target] of last) {
@@ -5718,32 +5716,44 @@ function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   state.bad = state.good = 0;
   return true;
 }
-// Two moving screens can exceed a narrow uplink even with a bitrate cap.
-// Scale only the small grid copy on that connection. A focused viewer
-// keeps the regular document profile and the capture source never changes.
+// Scale the grid per connection. Enlarging one screen leaves the source
+// capture and the copies going to other viewers untouched.
 function coronaGridScreenHeight(height, links, networkTier) {
   if (networkTier === 2) return Math.min(height, 360);
   if (networkTier === 1 || links >= 3) return Math.min(height, 540);
   return height;
 }
 
-function adaptPresentationGrid(plan, links, networkTier, cameraExpanded, saver) {
+function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded, saver }) {
   const { video, display } = plan;
-  display.height = coronaGridScreenHeight(display.height, links, networkTier);
-  if (networkTier !== 2 || links < 4 || cameraExpanded || video === display) return;
-  // Four or five outbound copies compete with speech, headers and repairs.
-  // Reserve more headroom on a congested path. Keep the document moving
-  // and give it priority over the small camera thumbnail, below the mic.
-  video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
-  video.height = Math.min(video.height, 120);
-  video.fps = Math.min(video.fps, 8);
-  video.priority = 'very-low';
-  display.bitrate = Math.min(display.bitrate, Math.floor(510000 / links));
-  display.height = Math.min(display.height, 240);
+  if (grid) display.height = coronaGridScreenHeight(display.height, links, networkTier);
+  if (!networkTier || cameraExpanded) return;
+  if (networkTier === 1) {
+    // Restore a congested path one step at a time.
+    if (!grid) display.height = Math.min(display.height, links >= 4 ? 540 : 720);
+    return;
+  }
+  if (links < 4) {
+    if (!grid) display.height = Math.min(display.height, links === 3 ? 450 : 540);
+    return;
+  }
+
+  // With four or five recipients, reserve room for speech and packet
+  // repairs. A focused document can spend the thumbnail's spare budget,
+  // but must not force full resolution while its path is still congested.
+  if (video !== display) {
+    video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
+    video.height = Math.min(video.height, 120);
+    video.fps = Math.min(video.fps, 8);
+    video.priority = 'very-low';
+    const available = plan.total - video.bitrate;
+    display.bitrate = grid ? Math.min(available, Math.floor(510000 / links)) : available;
+    plan.total = video.bitrate + display.bitrate;
+  }
+  display.height = Math.min(display.height, grid ? 240 : links === 4 ? 360 : 270);
   if (!saver) display.fps = 12;
-  display.preference = 'maintain-framerate';
+  display.preference = grid ? 'maintain-framerate' : 'maintain-resolution';
   display.priority = 'medium';
-  plan.total = video.bitrate + display.bitrate;
 }
 
 function coronaMetrics(report, roles = new Map()) {
@@ -7645,23 +7655,17 @@ function coronaRoom(host, options) {
       peer.split && !!camera,
       saver && tier !== 2
     );
-    // Two slides side by side use smaller video streams. A viewer who expands
-    // one asks only that presenter for detail, without restarting capture.
-    if (
-      screen &&
-      peer.split &&
-      peer.screenDetail &&
-      !peer.expanded &&
-      connections.size >= 2 &&
-      peers.some((other) => other.id !== session.peer && other.screen)
-    ) {
-      adaptPresentationGrid(
-        plan,
-        connections.size,
-        baseline ? 0 : peer.networkTier,
-        peer.cameraExpanded,
-        saver
-      );
+    if (screen && peer.split) {
+      const grid =
+        peer.screenDetail &&
+        !peer.expanded &&
+        connections.size >= 2 &&
+        peers.some((other) => other.id !== session.peer && other.screen);
+      adaptPresentationLink(plan, connections.size, baseline ? 0 : peer.networkTier, {
+        grid,
+        cameraExpanded: peer.cameraExpanded,
+        saver,
+      });
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);

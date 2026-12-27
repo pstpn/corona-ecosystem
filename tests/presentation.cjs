@@ -665,6 +665,76 @@ async function inspect(engine) {
     });
     assert(keyboardReturn, 'focus stays in the room when only one presenter remains');
     await page.evaluate(() => window.cleanViewer());
+    await page.setViewportSize({ width: 393, height: 852 });
+    const continuity = await page.evaluate(async () => {
+      // Three participants become two in one roster update. Both
+      // presentations and the remaining person's camera stop together.
+      const stage = document.querySelector('.rtc-stage');
+      stage.classList.add('rtc-stack');
+      stage.dataset.shares = '2';
+      stage.dataset.total = '3';
+      stage.innerHTML = '<div class="rtc-screens"></div><div class="rtc-faces" style="--people:3"></div>';
+      const seats = stage.querySelector('.rtc-faces'),
+        screens = stage.querySelector('.rtc-screens');
+      const cell = (grid, style) => {
+        const view = document.createElement('section');
+        view.className = 'rtc-tile ' + style;
+        view.innerHTML = '<div class="rtc-portrait"><span>N</span></div><video muted></video>';
+        grid.append(view);
+        return view;
+      };
+      for (let i = 0; i < 2; i++) cell(screens, 'rtc-casting rtc-visible');
+      const self = cell(seats, '');
+      self.dataset.local = 'true';
+      const survivor = cell(seats, 'rtc-visible');
+      survivor.dataset.local = 'false';
+      const leaving = cell(seats, 'rtc-visible');
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const centre = (node) => {
+        const rect = node.getBoundingClientRect();
+        return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+      };
+      await frame();
+      const from = centre(survivor);
+      const movement = window.callLayoutMotion(stage);
+      movement.before();
+      screens.replaceChildren();
+      survivor.classList.remove('rtc-visible');
+      leaving.remove();
+      stage.dataset.shares = '0';
+      stage.dataset.total = '2';
+      await frame();
+      const badge = survivor.querySelector('.rtc-portrait span');
+      const effects = stage.getAnimations({ subtree: true });
+      const positions = [];
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        for (const a of effects) {
+          a.pause();
+          a.currentTime = t * a.effect.getTiming().duration;
+        }
+        positions.push(centre(badge));
+      }
+      movement.destroy();
+      const to = centre(badge);
+      return {
+        from,
+        positions,
+        to,
+        stillVisible: stage.querySelectorAll('.rtc-visible,:scope > video').length,
+      };
+    });
+    const { from, positions, to } = continuity;
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    assert.equal(continuity.stillVisible, 0);
+    assert(distance(from, to) > 80, JSON.stringify(continuity));
+    assert(
+      distance(positions[0], from) < 1 && distance(positions.at(-1), to) < 1,
+      JSON.stringify(continuity)
+    );
+    assert(
+      positions.slice(1).every((p, i) => distance(p, to) < distance(positions[i], to)),
+      JSON.stringify(continuity)
+    );
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),

@@ -89,11 +89,11 @@ test('only a severely congested dual stream uses the small camera budget', () =>
         const grid = base(),
           fullCamera = base(),
           single = api.coronaVideoPlan(links, tier, true, false, saver);
-        api.adaptPresentationGrid(grid, links, tier, false, saver);
-        api.adaptPresentationGrid(fullCamera, links, tier, true, saver);
-        api.adaptPresentationGrid(single, links, tier, false, saver);
+        api.adaptPresentationLink(grid, links, tier, { grid: true, cameraExpanded: false, saver });
+        api.adaptPresentationLink(fullCamera, links, tier, { grid: true, cameraExpanded: true, saver });
+        api.adaptPresentationLink(single, links, tier, { grid: true, cameraExpanded: false, saver });
         assert.equal(single.video, single.display);
-        assert.equal(single.video.priority, undefined);
+        assert.equal(single.display.bitrate, single.total);
         assert.deepEqual(fullCamera.video, base().video);
         assert.equal(grid.total, grid.video.bitrate + grid.display.bitrate);
         assert(grid.total <= base().total);
@@ -109,6 +109,32 @@ test('only a severely congested dual stream uses the small camera budget', () =>
           assert.equal(grid.display.priority, 'medium');
           assert.equal(grid.display.preference, 'maintain-framerate');
         }
+      }
+    }
+});
+test('a focused document keeps extra detail within the congested connection budget', () => {
+  for (const links of [1, 2, 3, 4, 5])
+    for (const dual of [false, true]) {
+      const profile = (tier, grid = false, saver = false) => {
+        const plan = api.coronaVideoPlan(links, saver ? 2 : tier, true, dual, saver);
+        api.adaptPresentationLink(plan, links, tier, { grid, cameraExpanded: false, saver });
+        return plan;
+      };
+      const grid = profile(2, true),
+        full = profile(2),
+        healthy = profile(0);
+      assert.deepEqual(healthy, api.coronaVideoPlan(links, 0, true, dual, false));
+      assert(full.display.height > grid.display.height);
+      assert(full.display.height < healthy.display.height);
+      assert(full.display.height <= profile(1).display.height);
+      assert(full.display.bitrate >= grid.display.bitrate);
+      assert.equal(full.total, full.display.bitrate + (dual ? full.video.bitrate : 0));
+      assert(full.total * links <= 950000);
+      assert(profile(2, false, true).display.fps <= 10);
+      if (links === 5 && dual) {
+        assert.equal(full.display.bitrate, 164000);
+        assert.equal(full.display.priority, 'medium');
+        assert.equal(full.video.priority, 'very-low');
       }
     }
 });

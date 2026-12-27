@@ -180,32 +180,44 @@ function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   state.bad = state.good = 0;
   return true;
 }
-// Two moving screens can exceed a narrow uplink even with a bitrate cap.
-// Scale only the small grid copy on that connection. A focused viewer
-// keeps the regular document profile and the capture source never changes.
+// Scale the grid per connection. Enlarging one screen leaves the source
+// capture and the copies going to other viewers untouched.
 function coronaGridScreenHeight(height, links, networkTier) {
   if (networkTier === 2) return Math.min(height, 360);
   if (networkTier === 1 || links >= 3) return Math.min(height, 540);
   return height;
 }
 
-function adaptPresentationGrid(plan, links, networkTier, cameraExpanded, saver) {
+function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded, saver }) {
   const { video, display } = plan;
-  display.height = coronaGridScreenHeight(display.height, links, networkTier);
-  if (networkTier !== 2 || links < 4 || cameraExpanded || video === display) return;
-  // Four or five outbound copies compete with speech, headers and repairs.
-  // Reserve more headroom on a congested path. Keep the document moving
-  // and give it priority over the small camera thumbnail, below the mic.
-  video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
-  video.height = Math.min(video.height, 120);
-  video.fps = Math.min(video.fps, 8);
-  video.priority = 'very-low';
-  display.bitrate = Math.min(display.bitrate, Math.floor(510000 / links));
-  display.height = Math.min(display.height, 240);
+  if (grid) display.height = coronaGridScreenHeight(display.height, links, networkTier);
+  if (!networkTier || cameraExpanded) return;
+  if (networkTier === 1) {
+    // Restore a congested path one step at a time.
+    if (!grid) display.height = Math.min(display.height, links >= 4 ? 540 : 720);
+    return;
+  }
+  if (links < 4) {
+    if (!grid) display.height = Math.min(display.height, links === 3 ? 450 : 540);
+    return;
+  }
+
+  // With four or five recipients, reserve room for speech and packet
+  // repairs. A focused document can spend the thumbnail's spare budget,
+  // but must not force full resolution while its path is still congested.
+  if (video !== display) {
+    video.bitrate = Math.min(video.bitrate, Math.floor(130000 / links));
+    video.height = Math.min(video.height, 120);
+    video.fps = Math.min(video.fps, 8);
+    video.priority = 'very-low';
+    const available = plan.total - video.bitrate;
+    display.bitrate = grid ? Math.min(available, Math.floor(510000 / links)) : available;
+    plan.total = video.bitrate + display.bitrate;
+  }
+  display.height = Math.min(display.height, grid ? 240 : links === 4 ? 360 : 270);
   if (!saver) display.fps = 12;
-  display.preference = 'maintain-framerate';
+  display.preference = grid ? 'maintain-framerate' : 'maintain-resolution';
   display.priority = 'medium';
-  plan.total = video.bitrate + display.bitrate;
 }
 
 function coronaMetrics(report, roles = new Map()) {
