@@ -98,9 +98,22 @@ function videoProfileDue(profile, track, plan, now) {
   );
 }
 function videoScale(track, height) {
-  const input = track.getSettings?.() || {};
-  const short = Math.min(input.height || height, input.width || height);
-  return Math.max(1, short / height);
+  const { width, height: rows } = track.getSettings?.() || {};
+  const short = Math.min(width, rows);
+  const long = Math.max(width, rows);
+  const target = 2 * Math.floor(Math.min(short, height) / 2);
+  if (!(target >= 2 && Number.isFinite(long))) return 1;
+  const scale = short / target;
+  const other = long / scale;
+  if (Math.round(other) % 2 === 0) return scale;
+
+  // An odd output dimension can force a software encoder. WebRTC rounds
+  // both axes after applying one scale. Find the overlap of the two
+  // rounding intervals, so 1280 × 720 can produce 854 × 480, for example.
+  const even = 2 * Math.min(Math.floor(long / 2), Math.round(other / 2));
+  const low = Math.max((target - 0.5) / short, (even - 0.5) / long);
+  const high = Math.min(1, (target + 0.5) / short, (even + 0.5) / long);
+  return high > low ? 2 / (low + high) : scale;
 }
 
 // Compare the same encoder over adjacent samples only. A silent or static
@@ -231,6 +244,82 @@ function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded,
   display.priority = 'medium';
 }
 
+// The ordinary budget is enough for speech and small camera views.
+// A moving page can need more room for its occasional full frames. Give
+// that room only to a screen that is actually using its budget, after
+// multiple clean samples on the same connection.
+function presentationCeiling(plan, links) {
+  if (!plan.display || links < 3) return 0;
+  const camera = plan.video === plan.display ? 0 : plan.video.bitrate;
+  const screen = plan.display.height > 540 ? 840000 : 600000;
+  return Math.min(screen, Math.floor(4000000 / links) - camera);
+}
+
+function presentationHeadroom(previous, metrics, plan, links) {
+  const sample = metrics.outgoing.display;
+  const ceiling = presentationCeiling(plan, links);
+  if (!sample || !ceiling || ceiling < plan.display.bitrate * 1.1) return null;
+  if (sample.source == null || ![sample.time, sample.frames, sample.bytes].every(Number.isFinite))
+    return null;
+  const total = plan.total + ceiling - plan.display.bitrate;
+  // Enlarging this view or enabling a camera can cost more on the same
+  // link. A smaller previous grant is not evidence for the new target.
+  const samePlan =
+    previous?.links === links && previous.total === total && previous.base === plan.display.bitrate;
+  const keep = samePlan && previous.active;
+  const loss = coronaLoss(metrics);
+  if (
+    !Number.isFinite(metrics.available) ||
+    metrics.available < total * (keep ? 1.04 : 1.15) ||
+    !Number.isFinite(metrics.rtt) ||
+    metrics.rtt < 0 ||
+    metrics.rtt > (keep ? 0.28 : 0.16) ||
+    !Number.isFinite(loss) ||
+    loss > (keep ? 0.025 : 0.01) ||
+    metrics.cpu ||
+    sample.cpu ||
+    metrics.outgoing.video?.cpu
+  )
+    return null;
+
+  const state = { sample, links, total, base: plan.display.bitrate, active: false, busy: 0, idle: 0 };
+  const prior = previous?.sample;
+  if (!prior || !samePlan || sample.source !== prior.source) return state;
+  const elapsed = sample.time - prior.time;
+  const sent = sample.bytes - prior.bytes;
+  const frames = sample.frames - prior.frames;
+  if (elapsed < 0 || elapsed > 3500 || sent < 0 || frames < 0) return state;
+  if (elapsed < 500) return previous;
+  if (frames > 0 && (sent * 8000) / elapsed >= plan.display.bitrate * 0.8) {
+    state.busy = Math.min(3, previous.busy + 1);
+    state.active = keep || state.busy === 3;
+  } else if (keep) {
+    state.idle = previous.idle + elapsed;
+    state.active = state.idle < 5000;
+  }
+  return state;
+}
+
+function updatePresentationHeadroom(peer, metrics, plan, links, enabled) {
+  const active = !!peer.headroom?.active;
+  const steady = enabled && !peer.tier && !peer.pressure.video?.limited && !peer.pressure.display?.limited;
+  peer.headroom = steady ? presentationHeadroom(peer.headroom, metrics, plan, links) : null;
+  return active !== !!peer.headroom?.active;
+}
+
+function applyPresentationHeadroom(plan, state, links) {
+  if (!state?.active || state.links !== links) return;
+  const ceiling = presentationCeiling(plan, links);
+  if (
+    !ceiling ||
+    state.base !== plan.display.bitrate ||
+    state.total !== plan.total + ceiling - plan.display.bitrate
+  )
+    return;
+  plan.total = state.total;
+  plan.display.bitrate = ceiling;
+}
+
 function coronaMetrics(report, roles = new Map()) {
   const stats = {
     limited: false,
@@ -294,6 +383,7 @@ function coronaMetrics(report, roles = new Map()) {
           source: r.ssrc ?? r.id,
           frames: r.framesEncoded,
           work: r.totalEncodeTime,
+          bytes: r.bytesSent,
           time: r.timestamp,
           cpu,
         };

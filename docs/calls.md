@@ -55,6 +55,8 @@ When two people present, Corona can reduce the size of camera previews and share
 
 Tap the document or camera you want to see in more detail. Corona requests a sharper picture for your device. The result depends on the sender and connection.
 
+With four or more people, **Auto** can give a moving document extra bandwidth on a stable connection. The presenter's combined video budget starts at up to 2.3 Mbps and can reach 4 Mbps across all recipients. **Save data** keeps it at or below 0.95 Mbps. Audio and network overhead are separate.
+
 ## Change a device
 
 Open **Call settings** with the sliders at the top.

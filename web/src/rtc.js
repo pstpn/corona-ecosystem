@@ -1647,10 +1647,15 @@ function coronaRoom(host, options) {
     peer.refreshRoute = function refreshRoute() {
       if (peer.closed || !active || !connected()) return;
       peer.reading = null;
+      resetPresentationHeadroom(peer);
       linkMetrics(peer).catch(() => {});
     };
     peer.connectionChanged = () => {
       if (!active || peer.closed) return;
+      if (!connected()) {
+        peer.reading = null;
+        peer.headroom = null;
+      }
       if (connected()) {
         clearTimeout(peer.timer);
         clearTimeout(peer.hint);
@@ -1741,6 +1746,7 @@ function coronaRoom(host, options) {
         cameraExpanded: peer.cameraExpanded,
         saver,
       });
+      if (!baseline && !tier && !saver) applyPresentationHeadroom(plan, peer.headroom, connections.size);
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
@@ -1805,7 +1811,7 @@ function coronaRoom(host, options) {
     const now = performance.now();
     if (peer.reading && now - peer.readAt < 450) return peer.reading;
     peer.readAt = now;
-    peer.reading = peer.pc
+    const reading = peer.pc
       .getStats()
       .then((report) => {
         const roles = new Map();
@@ -1818,13 +1824,21 @@ function coronaRoom(host, options) {
         return coronaMetrics(report, roles);
       })
       .then((stats) => {
+        // A route change can finish a new read before the old one.
+        // Keep the details panel on the same measurement as the header.
+        if (reading !== peer.reading) return peer.reading || {};
         if (!peer.closed && active && peer.route !== stats.route) {
           peer.route = stats.route;
           updateState();
         }
         return stats;
       });
-    return peer.reading;
+    peer.reading = reading;
+    return reading;
+  }
+  function resetPresentationHeadroom(peer) {
+    if (peer.headroom?.active && active && !peer.closed) queue(peer, () => tune(peer));
+    peer.headroom = null;
   }
   async function sample(peer) {
     if (peer.sampling || peer.closed || !active || !coronaTransportConnected(peer.pc)) return;
@@ -1832,7 +1846,9 @@ function coronaRoom(host, options) {
       display = peer.sources.display?.track;
     peer.sampling = true;
     try {
-      const stats = await linkMetrics(peer);
+      const reading = linkMetrics(peer);
+      const stats = await reading;
+      if (reading !== peer.reading) return;
       monitorAudio(peer, stats);
       if (!track && !display) return;
       if (
@@ -1845,7 +1861,15 @@ function coronaRoom(host, options) {
         return;
       const pressureChanged = updateEncoderPressure(peer, stats);
       const current = limits(peer);
-      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, current.total);
+      const base = limits(peer, true);
+      const networkChanged = coronaQualityStep(peer, stats, base.total, Math.min(current.total, base.total));
+      const budgetChanged = updatePresentationHeadroom(
+        peer,
+        stats,
+        base,
+        connections.size,
+        !!display && display === screen && !saver
+      );
       // A shared window can resize or rotate without replacing its track.
       // Refresh per-viewer scaling only when the effective size changed.
       const needsUpdate = ['video', 'display'].some((role) => {
@@ -1856,11 +1880,12 @@ function coronaRoom(host, options) {
           videoProfileDue(peer.profiles[role], track, current[role], performance.now())
         );
       });
-      if (networkChanged || pressureChanged || needsUpdate) {
+      if (networkChanged || pressureChanged || budgetChanged || needsUpdate) {
         updateState();
         queue(peer, () => tune(peer));
       }
     } catch {
+      resetPresentationHeadroom(peer);
     } finally {
       peer.sampling = false;
     }
@@ -1882,7 +1907,10 @@ function coronaRoom(host, options) {
       peer.sources[kind] = transceiver.sender;
       const source =
         kind === 'audio' ? audio : kind === 'display' ? screen : peer.split ? camera : screen || camera;
-      if (transceiver.sender.track !== source) updates.push({ kind, source });
+      if (transceiver.sender.track !== source) {
+        if (kind === 'display') peer.headroom = null;
+        updates.push({ kind, source });
+      }
     }
     if (!updates.length || (await coronaReplaceTracks(peer, updates)) || !active || peer.closed) return;
     if (attempt >= 2) {
@@ -2352,6 +2380,7 @@ function coronaRoom(host, options) {
       saver = !saver;
       for (const peer of connections.values()) {
         peer.bad = peer.good = 0;
+        peer.headroom = null;
         peer.profiles = {};
       }
       button('saver').setAttribute('aria-pressed', String(saver));

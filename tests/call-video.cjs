@@ -230,6 +230,7 @@ test('motion and slides have separate pressure and individual observations', () 
   assert.equal(read().incoming.display.fps, 0);
   assert.equal(read().incoming.video.fps, 18);
   assert.equal(read().outgoing.display.cpu, false);
+  assert.equal(read().outgoing.display.bytes, 100);
   assert.equal(read().cpu, false);
   api.updateEncoderPressure(state, read());
   function step() {
@@ -420,6 +421,180 @@ test('a focus change during a restore retry wins without parallel writes', async
   await pending;
   await choose.recover();
   assert.deepEqual(sent, ['full', 'grid', 'grid', 'full']);
+});
+
+// The ceiling applies to one viewer, after three independent samples of real demand.
+function screenRun({ links = 5, dual = true, grid = true } = {}) {
+  const peer = { pressure: {}, tier: 0 };
+  const makePlan = () => {
+    const plan = api.coronaVideoPlan(links, 0, true, dual, false);
+    api.adaptPresentationLink(plan, links, 0, { grid });
+    return plan;
+  };
+  const plan = makePlan();
+  function observe(tick, { measurements = {}, stream = {}, enabled = true, demand = 1 } = {}) {
+    const display = {
+      time: tick * 1000,
+      frames: tick * 24,
+      source: 37,
+      bytes: Math.floor((plan.display.bitrate * tick * demand) / 8),
+      ...stream,
+    };
+    const metrics = {
+      outgoing: { display },
+      rtt: 0.03,
+      loss: 0,
+      audioLoss: 0,
+      available: 2000000,
+      ...measurements,
+    };
+    return api.updatePresentationHeadroom(peer, metrics, plan, links, enabled);
+  }
+  function actual() {
+    const result = makePlan();
+    api.applyPresentationHeadroom(result, peer.headroom, links);
+    return result;
+  }
+  return { peer, plan, observe, actual };
+}
+
+test('spare capacity needs sustained demand and expires after a quiet page', () => {
+  const { plan, peer, observe, actual } = screenRun();
+  assert.equal(plan.total, 460000);
+  for (const tick of [0, 0, 1, 1.3, 2, 2.1]) {
+    assert.equal(observe(tick), false);
+    assert.deepEqual(actual(), plan);
+  }
+  assert.equal(observe(3), true);
+  assert(actual().display.bitrate > plan.display.bitrate);
+  assert.deepEqual(actual().video, plan.video);
+  assert.equal(observe(4, { measurements: { rtt: 0.19, loss: 0.02 } }), false);
+  assert.equal(peer.headroom.active, true, 'a small fluctuation should not make a sender oscillate');
+  const idle = { stream: { frames: 96, bytes: peer.headroom.sample.bytes } };
+  for (const tick of [5, 6, 7, 8]) {
+    assert.equal(observe(tick, idle), false);
+    assert.equal(peer.headroom.active, true);
+  }
+  assert.equal(observe(9, idle), true);
+  assert.deepEqual(actual(), plan);
+  for (let tick = 10; tick < 20; tick++) assert.equal(observe(tick, { demand: 0.35 }), false);
+  assert.deepEqual(actual(), plan);
+});
+
+test('one viewer cannot raise another budget, starve speech or outrun the aggregate cap', () => {
+  for (const links of [1, 2, 3, 4, 5, 6, 9, 16])
+    for (const dual of [true, false])
+      for (const grid of [true, false]) {
+        const { plan, peer, observe, actual } = screenRun({ links, dual, grid });
+        const neighbor = screenRun({ links, dual, grid });
+        for (let i = 0; i < 5; i++) observe(i);
+        const result = actual();
+        assert.deepEqual(neighbor.actual(), plan);
+        assert.equal(result.total, result.display.bitrate + (dual ? result.video.bitrate : 0));
+        if (dual) assert.deepEqual(result.video, plan.video);
+        else assert.equal(result.video, result.display);
+        assert(result.total * links <= 4000000);
+        if (links <= 2) assert.deepEqual(result, plan);
+        if (links === 5) assert(result.display.bitrate > plan.display.bitrate);
+        const other = neighbor.actual();
+        api.applyPresentationHeadroom(other, peer.headroom, links + 1);
+        assert.deepEqual(other, plan);
+      }
+});
+
+test('switching view size or enabling a camera requires a fresh bandwidth measurement', () => {
+  const links = 4;
+  for (const dual of [true, false]) {
+    const grid = screenRun({ links, dual, grid: dual });
+    for (let i = 0; i < 4; i++) grid.observe(i);
+    assert.equal(grid.peer.headroom.active, true);
+    const larger = screenRun({ links, dual: true, grid: false });
+    larger.peer.headroom = grid.peer.headroom;
+    assert.deepEqual(larger.actual(), larger.plan);
+    larger.observe(4, { measurements: { available: 1050000 } });
+    assert.deepEqual(larger.actual(), larger.plan);
+    for (let i = 5; i < 8; i++) larger.observe(i);
+    assert.deepEqual(larger.actual(), larger.plan);
+    larger.observe(8);
+    assert(larger.actual().total > larger.plan.total);
+  }
+});
+
+test('saving, poor estimates, changing the display and CPU pressure withdraw spare capacity immediately', () => {
+  for (const trouble of [
+    { enabled: false },
+    { tier: 1 },
+    { tier: 2 },
+    { pressure: { video: { limited: true } } },
+    { pressure: { display: { limited: true } } },
+    { measurements: { cpu: true } },
+    { stream: { cpu: true } },
+    { measurements: { available: 730000 } },
+    { measurements: { available: undefined } },
+    { measurements: { rtt: 0.4 } },
+    { measurements: { rtt: NaN } },
+    { measurements: { loss: 0.035 } },
+    { measurements: { audioLoss: 0.03 } },
+    { measurements: { loss: undefined, audioLoss: undefined } },
+    { measurements: { outgoing: {} } },
+    { stream: { source: 95 } },
+    { stream: { bytes: undefined } },
+    { stream: { time: 0 } },
+    { stream: { time: 9000 } },
+    { stream: { bytes: 50 } },
+    { stream: { frames: 3 } },
+    { stream: { frames: NaN } },
+    { stream: { source: null } },
+    { stream: { bytes: Infinity } },
+  ]) {
+    const { plan, peer, observe, actual } = screenRun();
+    for (let tick = 0; tick <= 3; tick++) observe(tick);
+    assert.equal(peer.headroom.active, true);
+    if (trouble.tier) peer.tier = trouble.tier;
+    if (trouble.pressure) peer.pressure = trouble.pressure;
+    assert.equal(observe(4, trouble), true, JSON.stringify(trouble));
+    assert.deepEqual(actual(), plan);
+    assert.equal(observe(5), false);
+  }
+  const { observe, actual, plan } = screenRun();
+  for (let tick = 0; tick < 8; tick++) observe(tick, { measurements: { available: 750000 } });
+  assert.deepEqual(actual(), plan, 'do not expand on a marginal connection');
+});
+
+test('one scale keeps both axes even for wide windows, phone shares and thumbnail cameras', () => {
+  const factor = (width, height, target) =>
+    api.videoScale({ getSettings: () => ({ width, height }) }, target);
+  assert.equal(factor(1280, 720, 540), 4 / 3);
+  assert.equal(factor(640, 360, 720), 1);
+  assert.equal(factor(0, 0, 180), 1);
+  assert.equal(factor(1, 1, 1), 1);
+  assert.equal(api.videoScale({}, 480), 1);
+  const pair = factor(1280, 720, 480);
+  assert.deepEqual([Math.round(1280 / pair), Math.round(720 / pair)], [854, 480]);
+  for (const [w, h] of [
+    [1280, 720],
+    [720, 1280],
+    [591, 1280],
+    [590, 1280],
+    [1512, 982],
+    [1920, 1080],
+    [320, 568],
+    [1755, 1756],
+    [1281, 719],
+    [2560, 1440],
+    [3840, 2160],
+    [1440, 900],
+  ]) {
+    for (const limit of [120, 180, 240, 270, 360, 450, 480, 486, 504, 540, 720, 900, 1080]) {
+      const down = factor(w, h, limit);
+      assert(down >= 1 && Number.isFinite(down));
+      assert.equal(down, factor(h, w, limit));
+      const a = Math.round(w / down),
+        b = Math.round(h / down);
+      assert(a <= w && b <= h && a % 2 === 0 && b % 2 === 0, [w, h, limit, a, b].join(' / '));
+      assert.equal(Math.min(a, b), Math.floor(Math.min(w, h, limit) / 2) * 2);
+    }
+  }
 });
 
 test('a late native size or rotation retunes the same sender only when needed', () => {

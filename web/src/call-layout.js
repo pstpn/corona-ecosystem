@@ -261,6 +261,7 @@ function callLayoutMotion(stage) {
         width = media.clientWidth * fit.scale;
         height = (media.clientHeight - 2 * rail) * fit.scale;
       }
+      const badge = screen ? null : view.querySelector('.rtc-portrait span')?.getBoundingClientRect();
       result.set(view, {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
@@ -288,10 +289,9 @@ function callLayoutMotion(stage) {
           y: rect.top + rect.height / 2,
           w: rect.width,
           h: rect.height,
-          avatar: screen
-            ? 1
-            : view.querySelector('.rtc-portrait span')?.getBoundingClientRect().width ||
-              Math.min(rect.width, rect.height) * 0.34,
+          avatar: screen ? 1 : badge?.width || Math.min(rect.width, rect.height) * 0.34,
+          // A narrow grid reserves space below each portrait for the name.
+          avatarOffset: badge?.height ? badge.top + badge.height / 2 - rect.top - rect.height / 2 : 0,
         },
       });
     }
@@ -366,7 +366,9 @@ function callLayoutMotion(stage) {
         return;
       }
       const dx = before ? before.x - after.x : 0;
-      const dy = before ? before.y - after.y : 0;
+      const dy = before
+        ? before.y + (before.showingVideo ? 0 : before.avatarOffset) - after.y - after.avatarOffset
+        : 0;
       // Move the entire portrait so the initial, voice and light stay
       // centred on the same point. No camera pixels survive the change.
       // When the previous tile showed a camera there was no visible
@@ -462,7 +464,15 @@ function callLayoutMotion(stage) {
           const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
           video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
         }
-        if (keepPortrait) portrait.push({ scale: size / x + ' ' + size / y });
+        if (keepPortrait) {
+          // The name moves independently of the camera crop. Compensate
+          // its inset inside the scale so the first frame keeps its centre.
+          const inset = from.avatarOffset + (to.avatarOffset - from.avatarOffset) * progress;
+          portrait.push({
+            translate: entering ? '0 0' : '0 ' + (inset / y - to.avatarOffset) + 'px',
+            scale: size / x + ' ' + size / y,
+          });
+        }
       }
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       caption.push({
@@ -679,9 +689,10 @@ function callLayoutMotion(stage) {
       show(stage.querySelector('.rtc-faces'));
       return;
     }
-    if (kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible')) {
+    const returning = kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible');
+    const turning = returning && Math.abs(from.get(selected)?.angle || 0) > 0.01;
+    if (returning) {
       dismissControls(from.get(selected)?.controls);
-      const turning = Math.abs(from.get(selected)?.angle || 0) > 0.01;
       const reveal = turning ? 0.57 : 0.34;
       move(
         stage.querySelector('.rtc-faces'),
@@ -699,7 +710,13 @@ function callLayoutMotion(stage) {
         else if (kind === 'exit' && to.seat.screen) {
           // Avoid flashing a thin strip of the neighbouring slide under
           // the header as the foreground presentation turns back.
-          move(view, [{ opacity: 0 }, { opacity: 0, offset: 0.37 }, { opacity: 1 }], 197, 'linear');
+          const reveal = turning ? 0.57 : 0.4;
+          move(
+            view,
+            [{ opacity: 0 }, { opacity: 0, offset: reveal }, { opacity: 1 }],
+            turning ? 292 : 202,
+            'linear'
+          );
         } else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }

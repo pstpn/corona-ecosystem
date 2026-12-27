@@ -4413,6 +4413,7 @@ function callLayoutMotion(stage) {
         width = media.clientWidth * fit.scale;
         height = (media.clientHeight - 2 * rail) * fit.scale;
       }
+      const badge = screen ? null : view.querySelector('.rtc-portrait span')?.getBoundingClientRect();
       result.set(view, {
         x: image.left + image.width / 2,
         y: image.top + image.height / 2,
@@ -4440,10 +4441,9 @@ function callLayoutMotion(stage) {
           y: rect.top + rect.height / 2,
           w: rect.width,
           h: rect.height,
-          avatar: screen
-            ? 1
-            : view.querySelector('.rtc-portrait span')?.getBoundingClientRect().width ||
-              Math.min(rect.width, rect.height) * 0.34,
+          avatar: screen ? 1 : badge?.width || Math.min(rect.width, rect.height) * 0.34,
+          // A narrow grid reserves space below each portrait for the name.
+          avatarOffset: badge?.height ? badge.top + badge.height / 2 - rect.top - rect.height / 2 : 0,
         },
       });
     }
@@ -4518,7 +4518,9 @@ function callLayoutMotion(stage) {
         return;
       }
       const dx = before ? before.x - after.x : 0;
-      const dy = before ? before.y - after.y : 0;
+      const dy = before
+        ? before.y + (before.showingVideo ? 0 : before.avatarOffset) - after.y - after.avatarOffset
+        : 0;
       // Move the entire portrait so the initial, voice and light stay
       // centred on the same point. No camera pixels survive the change.
       // When the previous tile showed a camera there was no visible
@@ -4614,7 +4616,15 @@ function callLayoutMotion(stage) {
           const fit = screen ? Math.min(x, y * to.letterbox) : Math.max(x, y);
           video.push({ scale: Math.min(5, fit / x) + ' ' + Math.min(5, fit / y) });
         }
-        if (keepPortrait) portrait.push({ scale: size / x + ' ' + size / y });
+        if (keepPortrait) {
+          // The name moves independently of the camera crop. Compensate
+          // its inset inside the scale so the first frame keeps its centre.
+          const inset = from.avatarOffset + (to.avatarOffset - from.avatarOffset) * progress;
+          portrait.push({
+            translate: entering ? '0 0' : '0 ' + (inset / y - to.avatarOffset) + 'px',
+            scale: size / x + ' ' + size / y,
+          });
+        }
       }
       frames.push({ transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + x + ',' + y + ')', opacity });
       caption.push({
@@ -4831,9 +4841,10 @@ function callLayoutMotion(stage) {
       show(stage.querySelector('.rtc-faces'));
       return;
     }
-    if (kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible')) {
+    const returning = kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible');
+    const turning = returning && Math.abs(from.get(selected)?.angle || 0) > 0.01;
+    if (returning) {
       dismissControls(from.get(selected)?.controls);
-      const turning = Math.abs(from.get(selected)?.angle || 0) > 0.01;
       const reveal = turning ? 0.57 : 0.34;
       move(
         stage.querySelector('.rtc-faces'),
@@ -4851,7 +4862,13 @@ function callLayoutMotion(stage) {
         else if (kind === 'exit' && to.seat.screen) {
           // Avoid flashing a thin strip of the neighbouring slide under
           // the header as the foreground presentation turns back.
-          move(view, [{ opacity: 0 }, { opacity: 0, offset: 0.37 }, { opacity: 1 }], 197, 'linear');
+          const reveal = turning ? 0.57 : 0.4;
+          move(
+            view,
+            [{ opacity: 0 }, { opacity: 0, offset: reveal }, { opacity: 1 }],
+            turning ? 292 : 202,
+            'linear'
+          );
         } else if (kind !== 'exit') move(view, [{ opacity: 0.22 }, { opacity: 1 }], 211);
         continue;
       }
@@ -5909,9 +5926,22 @@ function videoProfileDue(profile, track, plan, now) {
   );
 }
 function videoScale(track, height) {
-  const input = track.getSettings?.() || {};
-  const short = Math.min(input.height || height, input.width || height);
-  return Math.max(1, short / height);
+  const { width, height: rows } = track.getSettings?.() || {};
+  const short = Math.min(width, rows);
+  const long = Math.max(width, rows);
+  const target = 2 * Math.floor(Math.min(short, height) / 2);
+  if (!(target >= 2 && Number.isFinite(long))) return 1;
+  const scale = short / target;
+  const other = long / scale;
+  if (Math.round(other) % 2 === 0) return scale;
+
+  // An odd output dimension can force a software encoder. WebRTC rounds
+  // both axes after applying one scale. Find the overlap of the two
+  // rounding intervals, so 1280 × 720 can produce 854 × 480, for example.
+  const even = 2 * Math.min(Math.floor(long / 2), Math.round(other / 2));
+  const low = Math.max((target - 0.5) / short, (even - 0.5) / long);
+  const high = Math.min(1, (target + 0.5) / short, (even + 0.5) / long);
+  return high > low ? 2 / (low + high) : scale;
 }
 
 // Compare the same encoder over adjacent samples only. A silent or static
@@ -6042,6 +6072,82 @@ function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded,
   display.priority = 'medium';
 }
 
+// The ordinary budget is enough for speech and small camera views.
+// A moving page can need more room for its occasional full frames. Give
+// that room only to a screen that is actually using its budget, after
+// multiple clean samples on the same connection.
+function presentationCeiling(plan, links) {
+  if (!plan.display || links < 3) return 0;
+  const camera = plan.video === plan.display ? 0 : plan.video.bitrate;
+  const screen = plan.display.height > 540 ? 840000 : 600000;
+  return Math.min(screen, Math.floor(4000000 / links) - camera);
+}
+
+function presentationHeadroom(previous, metrics, plan, links) {
+  const sample = metrics.outgoing.display;
+  const ceiling = presentationCeiling(plan, links);
+  if (!sample || !ceiling || ceiling < plan.display.bitrate * 1.1) return null;
+  if (sample.source == null || ![sample.time, sample.frames, sample.bytes].every(Number.isFinite))
+    return null;
+  const total = plan.total + ceiling - plan.display.bitrate;
+  // Enlarging this view or enabling a camera can cost more on the same
+  // link. A smaller previous grant is not evidence for the new target.
+  const samePlan =
+    previous?.links === links && previous.total === total && previous.base === plan.display.bitrate;
+  const keep = samePlan && previous.active;
+  const loss = coronaLoss(metrics);
+  if (
+    !Number.isFinite(metrics.available) ||
+    metrics.available < total * (keep ? 1.04 : 1.15) ||
+    !Number.isFinite(metrics.rtt) ||
+    metrics.rtt < 0 ||
+    metrics.rtt > (keep ? 0.28 : 0.16) ||
+    !Number.isFinite(loss) ||
+    loss > (keep ? 0.025 : 0.01) ||
+    metrics.cpu ||
+    sample.cpu ||
+    metrics.outgoing.video?.cpu
+  )
+    return null;
+
+  const state = { sample, links, total, base: plan.display.bitrate, active: false, busy: 0, idle: 0 };
+  const prior = previous?.sample;
+  if (!prior || !samePlan || sample.source !== prior.source) return state;
+  const elapsed = sample.time - prior.time;
+  const sent = sample.bytes - prior.bytes;
+  const frames = sample.frames - prior.frames;
+  if (elapsed < 0 || elapsed > 3500 || sent < 0 || frames < 0) return state;
+  if (elapsed < 500) return previous;
+  if (frames > 0 && (sent * 8000) / elapsed >= plan.display.bitrate * 0.8) {
+    state.busy = Math.min(3, previous.busy + 1);
+    state.active = keep || state.busy === 3;
+  } else if (keep) {
+    state.idle = previous.idle + elapsed;
+    state.active = state.idle < 5000;
+  }
+  return state;
+}
+
+function updatePresentationHeadroom(peer, metrics, plan, links, enabled) {
+  const active = !!peer.headroom?.active;
+  const steady = enabled && !peer.tier && !peer.pressure.video?.limited && !peer.pressure.display?.limited;
+  peer.headroom = steady ? presentationHeadroom(peer.headroom, metrics, plan, links) : null;
+  return active !== !!peer.headroom?.active;
+}
+
+function applyPresentationHeadroom(plan, state, links) {
+  if (!state?.active || state.links !== links) return;
+  const ceiling = presentationCeiling(plan, links);
+  if (
+    !ceiling ||
+    state.base !== plan.display.bitrate ||
+    state.total !== plan.total + ceiling - plan.display.bitrate
+  )
+    return;
+  plan.total = state.total;
+  plan.display.bitrate = ceiling;
+}
+
 function coronaMetrics(report, roles = new Map()) {
   const stats = {
     limited: false,
@@ -6105,6 +6211,7 @@ function coronaMetrics(report, roles = new Map()) {
           source: r.ssrc ?? r.id,
           frames: r.framesEncoded,
           work: r.totalEncodeTime,
+          bytes: r.bytesSent,
           time: r.timestamp,
           cpu,
         };
@@ -7864,10 +7971,15 @@ function coronaRoom(host, options) {
     peer.refreshRoute = function refreshRoute() {
       if (peer.closed || !active || !connected()) return;
       peer.reading = null;
+      resetPresentationHeadroom(peer);
       linkMetrics(peer).catch(() => {});
     };
     peer.connectionChanged = () => {
       if (!active || peer.closed) return;
+      if (!connected()) {
+        peer.reading = null;
+        peer.headroom = null;
+      }
       if (connected()) {
         clearTimeout(peer.timer);
         clearTimeout(peer.hint);
@@ -7958,6 +8070,7 @@ function coronaRoom(host, options) {
         cameraExpanded: peer.cameraExpanded,
         saver,
       });
+      if (!baseline && !tier && !saver) applyPresentationHeadroom(plan, peer.headroom, connections.size);
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
@@ -8022,7 +8135,7 @@ function coronaRoom(host, options) {
     const now = performance.now();
     if (peer.reading && now - peer.readAt < 450) return peer.reading;
     peer.readAt = now;
-    peer.reading = peer.pc
+    const reading = peer.pc
       .getStats()
       .then((report) => {
         const roles = new Map();
@@ -8035,13 +8148,21 @@ function coronaRoom(host, options) {
         return coronaMetrics(report, roles);
       })
       .then((stats) => {
+        // A route change can finish a new read before the old one.
+        // Keep the details panel on the same measurement as the header.
+        if (reading !== peer.reading) return peer.reading || {};
         if (!peer.closed && active && peer.route !== stats.route) {
           peer.route = stats.route;
           updateState();
         }
         return stats;
       });
-    return peer.reading;
+    peer.reading = reading;
+    return reading;
+  }
+  function resetPresentationHeadroom(peer) {
+    if (peer.headroom?.active && active && !peer.closed) queue(peer, () => tune(peer));
+    peer.headroom = null;
   }
   async function sample(peer) {
     if (peer.sampling || peer.closed || !active || !coronaTransportConnected(peer.pc)) return;
@@ -8049,7 +8170,9 @@ function coronaRoom(host, options) {
       display = peer.sources.display?.track;
     peer.sampling = true;
     try {
-      const stats = await linkMetrics(peer);
+      const reading = linkMetrics(peer);
+      const stats = await reading;
+      if (reading !== peer.reading) return;
       monitorAudio(peer, stats);
       if (!track && !display) return;
       if (
@@ -8062,7 +8185,15 @@ function coronaRoom(host, options) {
         return;
       const pressureChanged = updateEncoderPressure(peer, stats);
       const current = limits(peer);
-      const networkChanged = coronaQualityStep(peer, stats, limits(peer, true).total, current.total);
+      const base = limits(peer, true);
+      const networkChanged = coronaQualityStep(peer, stats, base.total, Math.min(current.total, base.total));
+      const budgetChanged = updatePresentationHeadroom(
+        peer,
+        stats,
+        base,
+        connections.size,
+        !!display && display === screen && !saver
+      );
       // A shared window can resize or rotate without replacing its track.
       // Refresh per-viewer scaling only when the effective size changed.
       const needsUpdate = ['video', 'display'].some((role) => {
@@ -8073,11 +8204,12 @@ function coronaRoom(host, options) {
           videoProfileDue(peer.profiles[role], track, current[role], performance.now())
         );
       });
-      if (networkChanged || pressureChanged || needsUpdate) {
+      if (networkChanged || pressureChanged || budgetChanged || needsUpdate) {
         updateState();
         queue(peer, () => tune(peer));
       }
     } catch {
+      resetPresentationHeadroom(peer);
     } finally {
       peer.sampling = false;
     }
@@ -8099,7 +8231,10 @@ function coronaRoom(host, options) {
       peer.sources[kind] = transceiver.sender;
       const source =
         kind === 'audio' ? audio : kind === 'display' ? screen : peer.split ? camera : screen || camera;
-      if (transceiver.sender.track !== source) updates.push({ kind, source });
+      if (transceiver.sender.track !== source) {
+        if (kind === 'display') peer.headroom = null;
+        updates.push({ kind, source });
+      }
     }
     if (!updates.length || (await coronaReplaceTracks(peer, updates)) || !active || peer.closed) return;
     if (attempt >= 2) {
@@ -8569,6 +8704,7 @@ function coronaRoom(host, options) {
       saver = !saver;
       for (const peer of connections.values()) {
         peer.bad = peer.good = 0;
+        peer.headroom = null;
         peer.profiles = {};
       }
       button('saver').setAttribute('aria-pressed', String(saver));

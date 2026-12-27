@@ -518,6 +518,11 @@ async function inspect(engine) {
       const whileHidden = first.getAnimations({ subtree: true }).length;
       movement.collapse(false);
       stage.dataset.shares = '0';
+      const badgeCentre = () => {
+        const box = first.querySelector('span').getBoundingClientRect();
+        return box.top + box.height / 2;
+      };
+      const resting = badgeCentre();
       movement.before();
       stage.dataset.shares = '2';
       await frame();
@@ -531,6 +536,7 @@ async function inspect(engine) {
         }
         entry.push({
           top: first.getBoundingClientRect().top,
+          centre: badgeCentre(),
           opacity: Number(getComputedStyle(sourceFrame).opacity),
         });
       }
@@ -542,6 +548,7 @@ async function inspect(engine) {
       await frame();
       return {
         whileHidden,
+        resting,
         entry,
         start: old.top,
         end: end.top,
@@ -553,6 +560,11 @@ async function inspect(engine) {
     assert.equal(reflow.same, true);
     assert.equal(reflow.whileHidden, 0);
     const [closed, early, middle, open] = reflow.entry;
+    assert(Math.abs(reflow.resting - closed.centre) < 1, JSON.stringify(reflow));
+    assert(
+      reflow.entry.slice(1).every((f, i) => f.centre > reflow.entry[i].centre),
+      'the portrait must not reverse when its caption appears'
+    );
     const distanceToStrip = open.top - closed.top;
     const firstStep = early.top - closed.top;
     assert(
@@ -681,6 +693,8 @@ async function inspect(engine) {
       const neighbourMotion = first
         .getAnimations()
         .find((a) => a.effect.getKeyframes().some((k) => k.opacity !== undefined));
+      if (neighbourMotion) neighbourMotion.currentTime = 134;
+      const clearDuringTurn = Number(getComputedStyle(first).opacity) === 0;
       if (neighbourMotion) neighbourMotion.currentTime = neighbourMotion.effect.getTiming().duration * 0.9;
       const neighbourReady = Number(getComputedStyle(first).opacity) > 0.75;
       const exiting = stage.querySelector('.rtc-exiting-controls');
@@ -753,6 +767,7 @@ async function inspect(engine) {
         travelled,
         reversalError,
         neighbourHidden,
+        clearDuringTurn,
         footerHidden,
         neighbourReady,
         chromeFade,
@@ -789,6 +804,7 @@ async function inspect(engine) {
     assert(transition.edgeError < 1.5 && transition.markError < 2, JSON.stringify(transition));
     assert(transition.reversalError < 2, JSON.stringify(transition));
     assert(transition.footerHidden, 'wait for the turning page to clear the row of cameras');
+    assert(transition.clearDuringTurn, 'do not reveal a clipped page halfway through a turn');
     assert(
       transition.neighbourHidden && transition.neighbourReady,
       'show the other document after the title fits'
