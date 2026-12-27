@@ -2223,8 +2223,8 @@
     grid-template-rows: minmax(0, 1fr) clamp(118px, 29.3%, 170px);
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
-    --rail: 21px;
-    background: #0d1117;
+    --rail: 24px;
+    background: #101520;
     border-radius: 12px;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-display-frame {
@@ -2235,9 +2235,13 @@
     font-weight: 625;
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) :is(.rtc-label, .rtc-focus) svg {
-    width: 15px;
-    height: 15px;
-    flex-basis: 15px;
+    width: 16px;
+    height: 16px;
+    flex-basis: 16px;
+  }
+  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
+    padding-bottom: calc((var(--rail) - 16px) / 2);
+    color: #dae1f0;
   }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) {
     border-radius: 13px;

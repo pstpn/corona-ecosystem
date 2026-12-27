@@ -195,14 +195,20 @@ async function inspect(engine) {
             display,
             actual: matrix.a,
             visible: !map.hidden,
-            x: plus.getBoundingClientRect().x,
+            x: [...document.querySelectorAll('.rtc-zoom button')].map(
+              (button) => button.getBoundingClientRect().x
+            ),
           });
         } while (document.querySelector('.rtc-featured[data-zooming]'));
         return samples;
       });
       assert(progress.every((s) => Math.abs(s.actual - s.display) < 0.0051));
       assert(progress.every((s) => s.visible === s.display > 1));
-      assert(progress.every((s) => Math.abs(s.x - zoom[2].x) < 0.5));
+      const shift = Math.max(
+        ...progress.flatMap((s) => s.x.map((left, index) => Math.abs(left - zoom[index].x)))
+      );
+      assert(shift < 0.5, JSON.stringify({ width, height, shift }));
+      if (process.env.TRACE_GEOMETRY) console.log(engine.name(), width, height, 'toolbar shift in px', shift);
       assert(Math.abs((await read()).mag - 1.5) < 0.01);
       await page.click('.rtc-zoom-plus');
       await idle();
