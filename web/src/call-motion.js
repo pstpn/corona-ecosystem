@@ -55,7 +55,7 @@ function drawSilk(state) {
   ctx.lineWidth = Math.max(0.82, Math.min(1.7, 1.05 / scale));
   // A small number of translucent strokes still needs an edge that can
   // be seen against both a resting portrait and a live camera strip.
-  const opacity = 0.15 + amplitude * 0.15;
+  const opacity = (lines === 12 ? 0.22 : 0.15) + amplitude * 0.15;
   for (let i = 0; i < lines; i++) {
     const q = i / lines,
       a = t + q * 3,

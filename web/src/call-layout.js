@@ -213,7 +213,13 @@ function callLayoutMotion(stage) {
     pending = 0,
     mode = 'grid',
     target = null;
+  let exitingControls;
+  function clearControls() {
+    exitingControls?.remove();
+    exitingControls = null;
+  }
   function stop() {
+    clearControls();
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
     first = null;
@@ -235,13 +241,14 @@ function callLayoutMotion(stage) {
       const transform = moving ? getComputedStyle(media).transform : reading && media.style.transform;
       const pose = transform && transform !== 'none' && window.DOMMatrix ? new DOMMatrix(transform) : null;
       const angle = pose ? (Math.atan2(pose.b, pose.a) * 180) / Math.PI : 0;
+      const zoom = reading && view.querySelector('.rtc-zoom');
+      const rail = zoom?.offsetHeight || 0;
       let width = image.width,
         height = image.height;
       if ((reading || moving) && media.clientWidth && media.clientHeight) {
         // An early return can interrupt two nested scales. Use the actual
         // on-screen size before canceling them, including partial turns.
         const fit = coronaTurnFit(media.clientWidth, media.clientHeight, angle, width, height);
-        const rail = reading ? view.querySelector('.rtc-zoom')?.offsetHeight || 0 : 0;
         width = media.clientWidth * fit.scale;
         height = (media.clientHeight - 2 * rail) * fit.scale;
       }
@@ -255,6 +262,7 @@ function callLayoutMotion(stage) {
         h: Math.max(1, height),
         angle,
         reading: reading ? media.style.transform : null,
+        controls: rail ? { rail, zoom, tabs: view.querySelector('.rtc-presenters') } : null,
         magnified: reading && view.classList.contains('rtc-magnified'),
         seat: {
           screen,
@@ -287,7 +295,22 @@ function callLayoutMotion(stage) {
     animations.set(el, animation);
     animation.onfinish = () => {
       if (animations.get(el) === animation) animations.delete(el);
+      if (el === exitingControls) clearControls();
     };
+  }
+  // Only for a manual return to the grid. The viewer has released its
+  // controls. Fade those same nodes in place without retaining any media.
+  function dismissControls(controls) {
+    if (!controls?.tabs || controls.tabs.isConnected || controls.zoom.isConnected || !stage.animate) return;
+    const bars = document.createElement('div');
+    bars.className = 'rtc-exiting-controls';
+    bars.inert = true;
+    bars.setAttribute('aria-hidden', 'true');
+    bars.style.setProperty('--rail', controls.rail + 'px');
+    bars.append(controls.tabs, controls.zoom);
+    stage.append(bars);
+    exitingControls = bars;
+    move(bars, [{ opacity: 1 }, { opacity: 0 }], 96, 'ease-out');
   }
   function grid(previous, next) {
     const retained = [];
@@ -321,19 +344,19 @@ function callLayoutMotion(stage) {
       const cameFromCamera = before?.showingVideo;
       // Start the replacement at the old camera's centre. Only the seat
       // geometry survives; the camera and stopped screens are gone.
-      const startSize = cameFromCamera ? Math.min(before.w, before.h) * 0.86 : before?.avatar;
+      const startSize = before?.avatar;
       const scale = startSize && after.avatar > 0 ? Math.min(1, startSize / after.avatar) : 0.86;
-      const ease = 'cubic-bezier(.23,.48,.27,1)';
+      const ease = 'cubic-bezier(.32,.23,.31,1)';
       if (cameFromCamera)
         move(tile.querySelector('.rtc-portrait'), [{ opacity: 0.78 }, { opacity: 1 }], 156, 'ease-out');
       for (const node of tile.querySelectorAll('.rtc-portrait > *')) {
         const silk = cameFromCamera && node.classList.contains('rtc-voice');
         const start = {
           translate: dx + 'px ' + dy + 'px',
-          opacity: silk ? 0.42 : 1,
-          scale: silk ? 0.61 * scale : scale,
+          opacity: silk ? 0.58 : 1,
+          scale,
         };
-        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], 215, ease);
+        move(node, [start, { translate: '0px 0px', opacity: 1, scale: 1 }], 222, ease);
       }
       return;
     }
@@ -602,6 +625,10 @@ function callLayoutMotion(stage) {
       show(stage.querySelector('.rtc-faces'));
       return;
     }
+    if (kind === 'exit' && selected?.matches('.rtc-casting.rtc-visible')) {
+      dismissControls(from.get(selected)?.controls);
+      move(stage.querySelector('.rtc-faces'), [{ opacity: 0.22 }, { opacity: 1 }], 160, 'ease-in-out');
+    }
     for (const [view, to] of last) {
       const start = from.get(view);
       const layer = view.querySelector(view.classList.contains('rtc-visible') ? 'video' : '.rtc-portrait');
@@ -637,6 +664,7 @@ function callLayoutMotion(stage) {
   }
   function before(kind = 'grid', view = null) {
     if (destroyed || collapsed || document.hidden || reduced.matches || !stage.isConnected) return;
+    clearControls();
     if (first) {
       if (kind !== 'grid') {
         mode = kind;

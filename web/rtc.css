@@ -858,6 +858,18 @@
   .rtc-visible video {
     transition: opacity 150ms ease-out;
   }
+  .rtc-faces .rtc-visible:not(.rtc-featured) .rtc-focus {
+    animation: rtc-ready-control 150ms ease-out;
+  }
+  @keyframes rtc-ready-control {
+    from,
+    20% {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
   .rtc .rtc-button svg {
     transition: transform 165ms cubic-bezier(0.18, 0.88, 0.24, 1);
     pointer-events: none;
@@ -1962,7 +1974,16 @@
 .rtc .rtc-reading-screen .rtc-pip {
   right: 48px;
 }
-.rtc .rtc-reading-screen::before {
+.rtc .rtc-exiting-controls {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+}
+.rtc .rtc-reading-screen::before,
+.rtc .rtc-exiting-controls::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -2368,11 +2389,15 @@
     font-size: clamp(13px, 27cqh, 16px);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-portrait .rtc-voice {
-    width: min(99cqh, 85cqw);
+    width: min(123cqh, 87cqw);
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-portrait {
-    bottom: 26px;
-    height: calc(100% - 26px);
+    bottom: 23px;
+    height: calc(100% - 23px);
+    background: radial-gradient(ellipse at 50% 49%, hsl(var(--tone) 31% 24%), #171d28 78%);
+  }
+  .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) {
+    background: #171d28;
   }
   .rtc .rtc-stage[data-shares='2'] .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     left: 50%;

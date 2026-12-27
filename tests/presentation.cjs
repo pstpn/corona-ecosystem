@@ -588,13 +588,27 @@ async function inspect(engine) {
       second.querySelector('.rtc-zoom-plus').click();
       second.querySelector('.rtc-zoom-rotate').click();
       await frame();
+      const zoomButtons = second.querySelector('.rtc-zoom');
+      const titles = second.querySelector('.rtc-presenters');
       select(second, null);
       await frame();
       mid();
+      const exiting = stage.querySelector('.rtc-exiting-controls');
+      const chromeFade =
+        !!exiting &&
+        exiting.inert &&
+        exiting.contains(zoomButtons) &&
+        exiting.contains(titles) &&
+        !exiting.querySelector('video,img,canvas') &&
+        getComputedStyle(exiting).pointerEvents === 'none' &&
+        Number(getComputedStyle(exiting).opacity) > 0 &&
+        Number(getComputedStyle(exiting).opacity) < 1;
       const height = second.getBoundingClientRect().height;
       motion.stop();
       const reset =
-        second.querySelector('video').style.transform === '' && !second.hasAttribute('data-zooming');
+        !exiting?.isConnected &&
+        second.querySelector('video').style.transform === '' &&
+        !second.hasAttribute('data-zooming');
       // Stop an expanded share while its zoom is unfinished. The source
       // is disposed before the remaining video or its controls are drawn.
       select(null, first);
@@ -631,6 +645,7 @@ async function inspect(engine) {
         edgeError,
         markError,
         travelled,
+        chromeFade,
         stopped,
         reset,
         independent,
@@ -665,7 +680,7 @@ async function inspect(engine) {
       transition.geometry.every((value) => Math.abs(value) < 1.5),
       JSON.stringify(transition)
     );
-    assert(transition.height > 1 && transition.reset);
+    assert(transition.height > 1 && transition.reset && transition.chromeFade, JSON.stringify(transition));
     assert(
       transition.independent && transition.noImageCopies && transition.softReturn,
       JSON.stringify(transition)
@@ -773,6 +788,7 @@ async function inspect(engine) {
       };
       await frame();
       const from = centre(survivor);
+      const startWidth = survivor.querySelector('.rtc-portrait span').getBoundingClientRect().width;
       const movement = window.callLayoutMotion(stage);
       movement.before();
       screens.replaceChildren();
@@ -784,18 +800,22 @@ async function inspect(engine) {
       const badge = survivor.querySelector('.rtc-portrait span');
       const effects = stage.getAnimations({ subtree: true });
       const positions = [];
+      const widths = [];
       for (const t of [0, 0.25, 0.5, 0.75, 1]) {
         for (const a of effects) {
           a.pause();
           a.currentTime = t * a.effect.getTiming().duration;
         }
         positions.push(centre(badge));
+        widths.push(badge.getBoundingClientRect().width);
       }
       movement.destroy();
       const to = centre(badge);
       return {
         from,
         positions,
+        startWidth,
+        widths,
         to,
         stillVisible: stage.querySelectorAll('.rtc-visible,:scope > video').length,
       };
@@ -803,6 +823,8 @@ async function inspect(engine) {
     const { from, positions, to } = continuity;
     const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     assert.equal(continuity.stillVisible, 0);
+    assert(Math.abs(continuity.startWidth - continuity.widths[0]) < 1, JSON.stringify(continuity));
+    assert(continuity.widths.slice(1).every((width, i) => width >= continuity.widths[i] - 0.01));
     assert(distance(from, to) > 80, JSON.stringify(continuity));
     assert(
       distance(positions[0], from) < 1 && distance(positions.at(-1), to) < 1,
