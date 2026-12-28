@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// All requests go to throwaway loopback fixtures, never to the signed-in server.
@@ -35,6 +36,39 @@ final class CoronaUITests: XCTestCase {
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
+  }
+  // Both synthetic documents contain bright mint bars. A correct accessibility
+  // frame alone cannot tell whether WebKit has actually painted both videos.
+  @MainActor private func captureLandscape(_ name: String) throws {
+    let screenshot = XCUIScreen.main.screenshot()
+    let attachment = XCTAttachment(screenshot: screenshot)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+
+    let width = 128
+    let height = 64
+    let image = try XCTUnwrap(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 4 * width,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    // UIImage drawing respects the orientation stored on the screenshot.
+    UIGraphicsPushContext(image)
+    screenshot.image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+    UIGraphicsPopContext()
+    let pixels = try XCTUnwrap(image.data).assumingMemoryBound(to: UInt8.self)
+    for columns in [12..<62, 66..<116] {
+      var bars = 0
+      for y in 18..<46 {
+        for x in columns {
+          let i = (y * width + x) * 4
+          if pixels[i + 1] > 125 && pixels[i + 2] > 100 && Int(pixels[i + 1]) > Int(pixels[i]) + 20 {
+            bars += 1
+          }
+        }
+      }
+      XCTAssertGreaterThan(bars, 8, "Missing presentation in columns \(columns)")
+    }
   }
   @MainActor private func exerciseHistory(_ app: XCUIApplication) async throws {
     let server = TestServer(.demo)
@@ -131,7 +165,7 @@ final class CoronaUITests: XCTestCase {
   }
   // Opt in with the isolated meeting from tests/mobile-room.cjs. The
   // simulator listens and never asks for a real capture permission.
-  @MainActor func testConcurrentPresentations() throws {
+  @MainActor func testConcurrentPresentations() async throws {
     guard let count = ProcessInfo.processInfo.environment["CORONA_TEST_PRESENTATIONS"],
       ["3", "6"].contains(count)
     else { throw XCTSkip("Requires two synthetic presenters on the local demo server.") }
@@ -162,7 +196,40 @@ final class CoronaUITests: XCTestCase {
     let route = web(russian ? "Развернуть экран Лев" : "Expand screen Lev")
     XCTAssertTrue(schedule.waitForExistence(timeout: 25))
     XCTAssertTrue(route.waitForExistence(timeout: 25))
-    XCTAssertTrue(web(russian ? "Завершить звонок" : "End call").exists)
+    let share = web(russian ? "Показать экран" : "Share screen")
+    let leave = web(russian ? "Завершить звонок" : "End call")
+    // UIKit can rotate before WebKit has laid out the live room. The old
+    // portrait controls can still be hittable on the left of the window.
+    func checkGrid(landscape: Bool) async throws {
+      let end = ContinuousClock.now + .seconds(10)
+      var previous: [CGRect] = []
+      while .now < end {
+        let window = app.windows.firstMatch.frame
+        // Either presenter can negotiate first. Compare their on-screen
+        // positions without requiring a particular participant order.
+        let screens = [schedule.frame, route.frame].sorted {
+          landscape ? $0.minX < $1.minX : $0.minY < $1.minY
+        }
+        let first = screens[0]
+        let second = screens[1]
+        let frames = screens + [share.frame, leave.frame]
+        let inside = frames.allSatisfy { !$0.isEmpty && window.insetBy(dx: -1, dy: -1).contains($0) }
+        let placed =
+          landscape
+          ? first.maxX <= second.minX && first.minX < window.width * 0.2 && second.maxX > window.width * 0.8
+            && abs(first.minY - second.minY) < 2
+          : first.maxY <= second.minY && abs(first.minX - second.minX) < 2
+        if (window.width > window.height) == landscape && inside && placed && previous == frames {
+          for action in [schedule, route, share, leave] { XCTAssertTrue(action.isHittable, action.label) }
+          return
+        }
+        previous = frames
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      XCTFail("Unsettled call grid in \(app.windows.firstMatch.frame), controls \(previous)")
+    }
+    XCTAssertTrue(share.waitForExistence(timeout: 5))
+    try await checkGrid(landscape: false)
     capture("Dual-\(count)-portrait")
     tap(schedule)
     tap(web(russian ? "Увеличить" : "Zoom in"))
@@ -173,10 +240,13 @@ final class CoronaUITests: XCTestCase {
     tap(web(russian ? "К сетке" : "Return to grid"))
 
     phone.orientation = .landscapeLeft
-    XCTAssertTrue(schedule.waitForExistence(timeout: 10))
-    XCTAssertTrue(route.isHittable)
-    capture("Dual-\(count)-landscape")
+    try await checkGrid(landscape: true)
+    try captureLandscape("Dual-\(count)-landscape")
+    phone.orientation = .landscapeRight
+    try await checkGrid(landscape: true)
+    try captureLandscape("Dual-\(count)-right")
     phone.orientation = .portrait
+    try await checkGrid(landscape: false)
     tap(web(russian ? "Свернуть звонок" : "Minimize call"))
     let resume = app.buttons[russian ? "К звонку" : "Return to call"].firstMatch
     XCTAssertTrue(resume.waitForExistence(timeout: 6))
@@ -185,7 +255,7 @@ final class CoronaUITests: XCTestCase {
     app.activate()
     tap(resume)
     XCTAssertTrue(route.waitForExistence(timeout: 12))
-    XCTAssertTrue(schedule.isHittable)
+    try await checkGrid(landscape: false)
     capture("Dual-\(count)-restored")
     tap(web(russian ? "Завершить звонок" : "End call"))
     XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 8))
@@ -231,6 +301,15 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
     control("Закрыть").tap()
     XCTAssertTrue(control("Камера").exists)
+    let share = control("Показать экран")
+    XCTAssertTrue(share.isHittable)
+    #if targetEnvironment(simulator) && !canImport(ScreenCaptureKit)
+      share.tap()
+      let explanation = control("В симуляторе показ экрана недоступен. Откройте звонок на iPhone или iPad.")
+      XCTAssertTrue(explanation.waitForExistence(timeout: 4))
+      XCTAssertTrue(share.isEnabled && share.isHittable && leave.isHittable)
+      capture("Share-retry")
+    #endif
     XCTAssertTrue(control("Пригласить в звонок").exists)
     control("Свернуть звонок").tap()
     let resume = app.buttons["К звонку"].firstMatch

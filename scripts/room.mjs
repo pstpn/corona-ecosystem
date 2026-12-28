@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (source) => fs.readFileSync(path.join(root, source), 'utf8');
+// Follow the native view's layout in both axes. During rotation the visual
+// viewport can still report the portrait height after the view has turned.
 const html =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'\">" +
-  '<style>html,body{min-height:100vh;height:100vh;padding:0;margin:0;background:#09090e;overflow:hidden}' +
+  '<style>html,body{height:100%;padding:0;margin:0;background:#09090e;overflow:hidden}' +
   read('web/rtc.css') +
   '</style></head>' +
-  '<body><div class="rtc"></div><script>' +
+  '<body><div class="rtc rtc-embedded"></div><script>' +
   read('web/src/locale.js') +
   '\n' +
   read('web/src/light.js') +

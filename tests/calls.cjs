@@ -168,6 +168,9 @@ async function waitForMedia(page, count, video) {
     browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL || undefined,
       args: [
+        // All the peers run on this host. A VPN or a restricted LAN can
+        // prevent the browser from reaching its own interface address.
+        '--allow-loopback-in-peer-connection',
         '--enable-unsafe-swiftshader',
         '--use-fake-device-for-media-stream',
         '--use-fake-ui-for-media-stream',

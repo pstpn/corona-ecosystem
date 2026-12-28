@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'"><style>html,body{min-height:100vh;height:100vh;padding:0;margin:0;background:#09090e;overflow:hidden}/* A call view shared by the browser and the local native WebRTC surfaces. */
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'"><style>html,body{height:100%;padding:0;margin:0;background:#09090e;overflow:hidden}/* A call view shared by the browser and the local native WebRTC surfaces. */
 .rtc {
   box-sizing: border-box;
   --ice: #e5e9f4;
@@ -531,10 +531,12 @@
     margin-block: 9px 14px;
   }
 }
-.rtc.room-tall .rtc-orb {
-  display: block;
-  width: 118px;
-  height: 118px;
+@media (min-height: 611px) {
+  .rtc.rtc-embedded .rtc-orb {
+    display: block;
+    width: 118px;
+    height: 118px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .rtc * {
@@ -2538,7 +2540,7 @@
     grid-row: span 2;
   }
 }
-</style></head><body><div class="rtc"></div><script>'use strict';
+</style></head><body><div class="rtc rtc-embedded"></div><script>'use strict';
 const lang = (() => {
   try {
     const explicit = localStorage.getItem('corona:language');
@@ -3286,6 +3288,12 @@ const translations = {
   'Only while open. This browser has no Web Push support.':
     'Только при открытой вкладке. Браузер не поддерживает Web Push.',
   'Screen sharing is unavailable.': 'Не удалось начать показ экрана.',
+  'To share your screen, open the call on an iPhone or iPad.':
+    'В симуляторе показ экрана недоступен. Откройте звонок на iPhone или iPad.',
+  'Screen sharing requires iOS 27 or later and an updated Corona app.':
+    'Для показа экрана обновите Corona и установите iOS или iPadOS 27 или новее.',
+  'Screen recording is unavailable. Check device restrictions and try again.':
+    'Запись экрана недоступна. Проверьте ограничения устройства и попробуйте снова.',
   'Input gain': 'Усиление микрофона',
   'Mirror my preview': 'Отразить своё видео',
   dB: 'дБ',
@@ -5752,6 +5760,42 @@ function watchPresentationShape(tile, video, beforeChange) {
   refresh();
 }
 
+// A viewport can briefly fit one axis in full when the phone turns. Keep
+// each scroll fraction even then, so turning back recovers the same column.
+function presentationFit(width, height, aspect, angle) {
+  const w = Math.min(width, height * aspect),
+    h = w / aspect;
+  const turned = angle % 180 !== 0;
+  const correction = turned ? Math.min(width / h, height / w) : 1;
+  return {
+    width,
+    height,
+    unturnedW: w,
+    unturnedH: h,
+    correction,
+    imageW: (turned ? h : w) * correction,
+    imageH: (turned ? w : h) * correction,
+  };
+}
+
+function presentationCrop(area, angle, scale, scroll) {
+  const w = area.imageW * scale,
+    h = area.imageH * scale;
+  return {
+    w,
+    h,
+    tx: scroll.x * Math.max(0, (w - area.width) / 2),
+    ty: scroll.y * Math.max(0, (h - area.height) / 2),
+    rotation: angle,
+    actual: scale * area.correction,
+    z: scale,
+  };
+}
+
+function presentationTransform({ tx, ty, rotation, actual }) {
+  return 'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+}
+
 // A shared screen is a live surface. Move the actual video, never a bitmap
 // copy. Zoom, pan and rotation stay local and never change what is sent.
 function presentationViewer(stage, glyph, select, movement) {
@@ -5771,6 +5815,7 @@ function presentationViewer(stage, glyph, select, movement) {
     y = 0,
     geometry;
   const fingers = new Map();
+  const scroll = { x: 0, y: 0 };
   // Keep the reading position for each live presentation only while
   // switching tabs. Store coordinates, never a frame or a media stream.
   let positions = new WeakMap();
@@ -5786,6 +5831,12 @@ function presentationViewer(stage, glyph, select, movement) {
     )
       return null;
     return saved;
+  }
+  function savedCrop(view) {
+    const saved = savedPosition(view);
+    if (!saved || !geometry) return null;
+    const area = presentationFit(geometry.width, geometry.height, saved.aspect, saved.angle);
+    return presentationCrop(area, saved.angle, saved.scale, saved.scroll);
   }
   let gesture,
     lastTap,
@@ -5810,7 +5861,7 @@ function presentationViewer(stage, glyph, select, movement) {
     scale = 1;
     x = y = 0;
     measure();
-    render(true, true);
+    render({ animated: true, rotating: true });
   });
   const locator = document.createElement('span');
   locator.className = 'rtc-viewport-map';
@@ -5824,20 +5875,22 @@ function presentationViewer(stage, glyph, select, movement) {
     visible = null,
     incomingReading = null;
   movement?.onReading((view) => {
-    incomingReading = view ? savedPosition(view)?.reading || { z: 1 } : null;
+    incomingReading = view ? savedCrop(view) || { z: 1 } : null;
     if (visible && geometry) readout(incomingReading || visible);
   });
   function paint(value) {
     visible = value;
-    const { tx, ty, rotation, actual } = value;
-    video.style.transform =
-      'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+    video.style.transform = presentationTransform(value);
     readout(incomingReading || value);
   }
+  let shownScale;
   function readout({ w, h, tx, ty, z }) {
-    const label = magnification.format(z) + '×';
-    if (reset.textContent !== label) reset.textContent = label;
-    locator.hidden = label === '1×';
+    if (z !== shownScale) {
+      shownScale = z;
+      const label = magnification.format(z) + '×';
+      if (reset.textContent !== label) reset.textContent = label;
+      locator.hidden = label === '1×';
+    }
     if (locator.hidden) return;
     const rx = Math.min(1, geometry.width / w),
       ry = Math.min(1, geometry.height / h);
@@ -5857,42 +5910,30 @@ function presentationViewer(stage, glyph, select, movement) {
       return;
     }
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
-    const w = Math.min(width, height * aspect),
-      h = w / aspect;
-    const portrait = angle % 180 !== 0;
-    const correction = portrait ? Math.min(width / h, height / w) : 1;
-    geometry = {
-      left: rect.left + rect.width / 2,
-      top: rect.top + rect.height / 2,
-      width,
-      height,
-      unturnedW: w,
-      unturnedH: h,
-      correction,
-      imageW: (portrait ? h : w) * correction,
-      imageH: (portrait ? w : h) * correction,
-    };
+    geometry = presentationFit(width, height, aspect, angle);
+    geometry.left = rect.left + rect.width / 2;
+    geometry.top = rect.top + rect.height / 2;
   }
-  function render(animated = false, rotating = false) {
+  function render({ animated = false, rotating = false, restore = false } = {}) {
     if (!geometry || !video) return;
-    const { width, height, imageW, imageH, correction } = geometry;
-    x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
-    y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
-    const target = {
-      w: imageW * scale,
-      h: imageH * scale,
-      tx: x,
-      ty: y,
-      rotation: angle,
-      actual: scale * correction,
-      z: scale,
-    };
+    const { width, height, imageW, imageH } = geometry;
+    if (!restore) {
+      const dx = (imageW * scale - width) / 2;
+      const dy = (imageH * scale - height) / 2;
+      if (dx > 0) scroll.x = clamp(x / dx, 1);
+      if (dy > 0) scroll.y = clamp(y / dy, 1);
+      if (scale === 1) scroll.x = scroll.y = 0;
+    }
+    const target = presentationCrop(geometry, angle, scale, scroll);
+    x = target.tx;
+    y = target.ty;
     cancelAnimationFrame(progressFrame);
     const from = visible;
     const done = () => {
       paint(target);
       tile.removeAttribute('data-zooming');
-      reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + reset.textContent);
+      const label = tr('Fit to window') + ' · ' + reset.textContent;
+      if (reset.getAttribute('aria-label') !== label) reset.setAttribute('aria-label', label);
       progressFrame = 0;
     };
     if (animated && from && !motion.matches && !document.hidden) {
@@ -5954,7 +5995,7 @@ function presentationViewer(stage, glyph, select, movement) {
     x = dx + ((x - dx) * next) / scale;
     y = dy + ((y - dy) * next) / scale;
     scale = next;
-    render(animated);
+    render({ animated });
   }
   function pointers() {
     const [a, b] = fingers.values();
@@ -5971,7 +6012,8 @@ function presentationViewer(stage, glyph, select, movement) {
     if (current < 0) return null;
     const index = (current + direction + buttons.length) % buttons.length;
     const view = stage.querySelectorAll('.rtc-screens .rtc-tile.rtc-casting')[index];
-    return { button: buttons[index], view, reading: savedPosition(view)?.transform };
+    const crop = savedCrop(view);
+    return { button: buttons[index], view, reading: crop && presentationTransform(crop) };
   }
   function start(afterPinch = false) {
     const pinch = fingers.size > 1;
@@ -6080,7 +6122,7 @@ function presentationViewer(stage, glyph, select, movement) {
     else if (scale > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
       x += k === 'ArrowLeft' ? 42 : k === 'ArrowRight' ? -42 : 0;
       y += k === 'ArrowUp' ? 42 : k === 'ArrowDown' ? -42 : 0;
-      render(true);
+      render({ animated: true });
     } else if (scale === 1 && (k === 'ArrowLeft' || k === 'ArrowRight')) {
       const next = adjacent(k === 'ArrowLeft' ? -1 : 1);
       if (!next) return;
@@ -6096,7 +6138,7 @@ function presentationViewer(stage, glyph, select, movement) {
     progressFrame = 0;
     tile.removeAttribute('data-zooming');
     measure();
-    render();
+    render({ restore: true });
   }
   function sourceResize() {
     // A detail request often replaces 540p with 720p during the first
@@ -6128,19 +6170,7 @@ function presentationViewer(stage, glyph, select, movement) {
         aspect: video.videoWidth / video.videoHeight,
         scale,
         angle: angle % 360,
-        x: x / geometry.imageW,
-        y: y / geometry.imageH,
-        reading: visible,
-        transform:
-          'translate3d(' +
-          x +
-          'px,' +
-          y +
-          'px,0) rotate(' +
-          angle +
-          'deg) scale(' +
-          scale * geometry.correction +
-          ')',
+        scroll: { ...scroll },
       });
     }
     active?.abort();
@@ -6161,6 +6191,7 @@ function presentationViewer(stage, glyph, select, movement) {
     scale = 1;
     angle = 0;
     x = y = 0;
+    scroll.x = scroll.y = 0;
     geometry = null;
     tile = video = active = null;
   }
@@ -6223,11 +6254,7 @@ function presentationViewer(stage, glyph, select, movement) {
     if (saved) {
       angle = saved.angle;
       scale = saved.scale;
-      measure();
-      if (geometry) {
-        x = saved.x * geometry.imageW;
-        y = saved.y * geometry.imageH;
-      }
+      Object.assign(scroll, saved.scroll);
     }
     refresh();
     tile.addEventListener('pointerdown', press, events);
@@ -9560,7 +9587,16 @@ function coronaRoom(host, options) {
 function createDisplaySource(kind = 'screen') {
   let nextToken = 0;
   let current = null;
-  function end(token, failed = false) {
+  function failure(code) {
+    if (kind === 'camera') return tr('Device unavailable. Choose another way to join.');
+    if (code === 'simulator') return tr('To share your screen, open the call on an iPhone or iPad.');
+    if (code === 'requiresUpdate')
+      return tr('Screen sharing requires iOS 27 or later and an updated Corona app.');
+    if (code === 'restricted')
+      return tr('Screen recording is unavailable. Check device restrictions and try again.');
+    return tr('Screen sharing is unavailable.');
+  }
+  function end(token, failed = false, code) {
     const source = current;
     if (!source || token !== source.token) return;
     current = null;
@@ -9571,14 +9607,7 @@ function createDisplaySource(kind = 'screen') {
       source.track.stop();
       source.track.dispatchEvent(new Event('ended'));
     }
-    if (failed)
-      source.reject(
-        Error(
-          kind === 'camera'
-            ? tr('Device unavailable. Choose another way to join.')
-            : tr('Screen sharing is unavailable.')
-        )
-      );
+    if (failed) source.reject(Error(failure(code)));
     else source.resolve(null);
   }
 
@@ -9661,6 +9690,7 @@ function createDisplaySource(kind = 'screen') {
     },
     start(facing) {
       if (current) return Promise.resolve(null);
+      if (!HTMLCanvasElement.prototype.captureStream) return Promise.reject(Error(failure()));
       const token = ++nextToken;
       return new Promise((resolve, reject) => {
         // Some system pickers disappear without firing their dismissal callback.
@@ -9690,7 +9720,7 @@ function createDisplaySource(kind = 'screen') {
           .then((accepted) => {
             if (!accepted) end(token, true);
           })
-          .catch(() => end(token, true));
+          .catch((error) => end(token, true, error.code));
       });
     },
     stop() {
@@ -9700,8 +9730,8 @@ function createDisplaySource(kind = 'screen') {
 }
 
 const nativeDisplay =
-  (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) &&
-  HTMLCanvasElement.prototype.captureStream
+  window.webkit?.messageHandlers?.corona ||
+  (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
     ? createDisplaySource()
     : null;
 const nativeCamera =
@@ -9794,17 +9824,5 @@ window.endCall = () => instance?.leave();
 // Audio route changes and foregrounding can also occur while the room is minimized.
 window.resumeCall = () => instance?.resume();
 window.collapseCall = (value = true) => instance?.collapse(value);
-let roomHeight = 0;
-function fitRoom() {
-  const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
-  if (!height || height === roomHeight) return;
-  roomHeight = height;
-  const room = document.querySelector('.rtc');
-  room.classList.toggle('room-tall', height > 610);
-  for (const node of [document.documentElement, document.body, room]) node.style.height = height + 'px';
-}
-window.addEventListener('resize', fitRoom);
-window.visualViewport?.addEventListener('resize', fitRoom);
-fitRoom();
 ready('Corona Calls');
 </script></body></html>

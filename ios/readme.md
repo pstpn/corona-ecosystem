@@ -37,6 +37,8 @@ In **Calls**, choose **Listen only** to join without using the microphone or cam
 
 Build with Xcode 27 or later for full-display sharing on iOS 27. Start a call, tap **Share screen**, and confirm the system picker. ScreenCaptureKit sends only video frames to the local call view. The camera and voice have their own controls. Earlier systems and builds without ScreenCaptureKit can watch a presentation.
 
+The share button stays in the toolbar. Corona checks recording availability each time you tap it. If the simulator cannot capture a display, it explains how to try on a physical device. To check a real grant, cancel the picker once, reopen it, share a test document, turn the phone both ways and verify the image on another participant's device. Stop the share and confirm that the camera and call remain connected.
+
 Open a photo from Chat or Drive to zoom. The viewer deletes its local copy when closed. Use **Share** explicitly to export the original.
 
 ## Development
@@ -86,7 +88,7 @@ TEST_RUNNER_CORONA_TEST_PRESENTATIONS=6 xcodebuild \
   -only-testing:CoronaUITests/CoronaUITests/testConcurrentPresentations test
 ```
 
-3. Check the test report for the two documents in portrait and landscape, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode. For the Russian version, start the fixture with `MOBILE_LANGUAGE=ru` and set `TEST_RUNNER_CORONA_TEST_LANGUAGE=ru` on the same command as `xcodebuild`.
+3. Check the two documents, the enlarged view and the grid after returning from the Home Screen. The simulator joins in listen-only mode. The test verifies both landscape directions, the return to portrait and the positions of the share and hangup controls. For the Russian version, start the fixture with `MOBILE_LANGUAGE=ru` and set `TEST_RUNNER_CORONA_TEST_LANGUAGE=ru` on the same command as `xcodebuild`.
 
 ### Check delivery after a pause
 

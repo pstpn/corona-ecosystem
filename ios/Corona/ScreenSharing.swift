@@ -97,6 +97,42 @@ struct CameraFrameEncoder {
   }
 }
 
+// Request an encoder-friendly size from ScreenCaptureKit and use the same
+// bounds if a picker has no size yet or a later buffer changes dimensions.
+struct ScreenFrameEncoder {
+  private let context = CIContext(options: [.cacheIntermediates: false])
+  private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+  private let options: [CIImageRepresentationOption: Any] = [
+    CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.78
+  ]
+
+  static func outputSize(_ size: CGSize, pixelScale: CGFloat = 1) -> CGSize? {
+    guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+      pixelScale.isFinite, pixelScale > 0
+    else { return nil }
+    let ratio = min(pixelScale, 1280 / max(size.width, size.height))
+    func even(_ value: CGFloat) -> CGFloat { 2 * (value * ratio / 2).rounded(.down) }
+    let result = CGSize(width: even(size.width), height: even(size.height))
+    return result.width >= 2 && result.height >= 2 ? result : nil
+  }
+
+  func encode(_ source: CIImage, orientation: CGImagePropertyOrientation) -> String? {
+    let upright = orientation == .up ? source : source.oriented(orientation)
+    let size = upright.extent.size
+    guard let target = Self.outputSize(size) else { return nil }
+    let image: CIImage
+    if target == size {
+      image = upright
+    } else {
+      image = upright.transformed(
+        by: CGAffineTransform(scaleX: target.width / size.width, y: target.height / size.height)
+      )
+      .cropped(to: CGRect(origin: .zero, size: target))
+    }
+    return context.jpegRepresentation(of: image, colorSpace: rgb, options: options)?.base64EncodedString()
+  }
+}
+
 // Each capture queue reserves one JPEG through the end of WebKit's decode.
 // A privacy clear bypasses that reservation and invalidates older pixels.
 @MainActor private final class FrameSink {
@@ -212,18 +248,30 @@ struct CameraFrameEncoder {
 }
 
 @MainActor enum DisplaySupport {
-  static var available: Bool {
-    #if compiler(>=6.4) && canImport(ScreenCaptureKit)
-      if #available(iOS 27, *) { return SCContentSharingPicker.shared.isAvailable }
-    #endif
-    return false
+  enum Unavailable: String, Error {
+    case requiresUpdate, simulator, restricted
   }
 
-  static func source(for view: WKWebView, token: Int) -> CallDisplay? {
-    #if compiler(>=6.4) && canImport(ScreenCaptureKit)
-      if #available(iOS 27, *), available { return DisplayPicker(view: view, token: token) }
+  // Availability belongs to this request. A device can be busy when the
+  // room opens and become available later without a second join.
+  static func source(for view: WKWebView, token: Int) -> Result<CallDisplay, Unavailable> {
+    #if targetEnvironment(simulator) && !canImport(ScreenCaptureKit)
+      return .failure(.simulator)
+    #elseif compiler(>=6.4) && canImport(ScreenCaptureKit)
+      if #available(iOS 27, *) {
+        guard SCContentSharingPicker.shared.isAvailable else {
+          #if targetEnvironment(simulator)
+            return .failure(.simulator)
+          #else
+            return .failure(.restricted)
+          #endif
+        }
+        return .success(DisplayPicker(view: view, token: token))
+      }
+      return .failure(.requiresUpdate)
+    #else
+      return .failure(.requiresUpdate)
     #endif
-    return nil
   }
 }
 
@@ -295,11 +343,10 @@ struct CameraFrameEncoder {
       let config = SCStreamConfiguration()
       config.capturesAudio = false
       // On iOS the default stream uses the full native pixel dimensions.
-      let size = filter.contentRect.size
-      let scale = min(CGFloat(filter.pointPixelScale), 1280 / max(size.width, size.height))
-      if size.width > 0, size.height > 0, scale.isFinite, scale > 0 {
-        config.width = max(2, Int(size.width * scale) / 2 * 2)
-        config.height = max(2, Int(size.height * scale) / 2 * 2)
+      if let size = ScreenFrameEncoder.outputSize(filter.contentRect.size, pixelScale: CGFloat(filter.pointPixelScale))
+      {
+        config.width = Int(size.width)
+        config.height = Int(size.height)
       }
       let source = SCStream(filter: filter, configuration: config, delegate: self)
       let output = FrameSink(.screen, view: view, token: token) { [weak self] failed in
@@ -327,9 +374,12 @@ struct CameraFrameEncoder {
   private final class DisplayFrames: NSObject, SCStreamOutput, @unchecked Sendable {
     let queue = DispatchQueue(label: "org.pstpn.corona.display", qos: .userInitiated)
     let sink: FrameSink
-    private var mailbox = ScreenMailbox<CMSampleBuffer>()
-    private lazy var processor = CIContext(options: [.cacheIntermediates: false])
-    private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    private struct Frame {
+      let pixels: CVPixelBuffer
+      let orientation: CGImagePropertyOrientation
+    }
+    private var mailbox = ScreenMailbox<Frame>()
+    private lazy var encoder = ScreenFrameEncoder()
 
     init(_ sink: FrameSink) { self.sink = sink }
 
@@ -370,32 +420,22 @@ struct CameraFrameEncoder {
         default: break
         }
       }
-      guard sample.imageBuffer != nil else { return }
-      mailbox.put(sample)
+      guard let pixels = sample.imageBuffer else { return }
+      // Keep orientation with the latest pixels, even if a turn happens
+      // while WebKit is still decoding the previous frame.
+      let raw = info?[.videoOrientation] as? UInt32
+      let orientation = raw.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
+      mailbox.put(Frame(pixels: pixels, orientation: orientation))
       flush()
     }
 
     private func flush() {
       guard
-        let (sample, generation) = mailbox.take(
+        let (frame, generation) = mailbox.take(
           reserve: { [sink] in sink.reserve() }, schedule: schedule(after:))
       else { return }
-      guard let pixel = sample.imageBuffer else {
-        sink.send(nil, generation)
-        return
-      }
-      let info =
-        (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?
-        .first
       let jpeg: String? = autoreleasepool {
-        var image = CIImage(cvPixelBuffer: pixel)
-        if let n = info?[.videoOrientation] as? UInt32, let orientation = CGImagePropertyOrientation(rawValue: n) {
-          image = image.oriented(orientation)
-        }
-        let ratio = min(1, 1280 / max(image.extent.width, image.extent.height))
-        if ratio < 1 { image = image.transformed(by: CGAffineTransform(scaleX: ratio, y: ratio)) }
-        let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-        return processor.jpegRepresentation(of: image, colorSpace: rgb, options: [quality: 0.78])?.base64EncodedString()
+        encoder.encode(CIImage(cvPixelBuffer: frame.pixels), orientation: frame.orientation)
       }
       sink.send(jpeg, generation)
     }

@@ -414,11 +414,11 @@ struct RoomPage: UIViewRepresentable {
       joinedPage = true
       if ["audio", "video", "listen"].contains(route.mode) { try? startAudio() }
       view.callAsyncJavaScript(
-        "ready(title, mode, invite, canShare, origin, cameraSupport)",
+        "ready(title, mode, invite, true, origin, cameraSupport)",
         arguments: [
           "cameraSupport": CallCamera.supported,
           "origin": route.transport.nearby ? "" : route.transport.origin, "title": route.name, "mode": route.mode,
-          "invite": route.invite ?? "", "canShare": DisplaySupport.available,
+          "invite": route.invite ?? "",
         ],
         in: nil, in: .page, completionHandler: nil
       )
@@ -666,25 +666,28 @@ struct RoomPage: UIViewRepresentable {
         return
       }
       if action == "screenStart" || action == "screenStop" {
-        var accepted = false
+        var response: [String: Any] = ["data": false]
         if let token = body["token"] as? Int, token > 0 {
           if action == "screenStop" {
             if display?.token == token {
               display?.stop()
               display = nil
             }
-            accepted = true
-          } else if leave != nil, UIApplication.shared.applicationState == .active,
-            let source = DisplaySupport.source(for: view, token: token)
-          {
-            display?.stop()
-            display = source
-            source.present()
-            accepted = true
+            response = ["data": true]
+          } else if leave != nil, !hidden, UIApplication.shared.applicationState == .active {
+            switch DisplaySupport.source(for: view, token: token) {
+            case .success(let source):
+              display?.stop()
+              display = source
+              source.present()
+              response = ["data": true]
+            case .failure(let reason):
+              response = ["error": "screenStart", "code": reason.rawValue]
+            }
           }
         }
         view.callAsyncJavaScript(
-          "complete(id, {data: accepted})", arguments: ["id": id, "accepted": accepted], in: nil, in: .page,
+          "complete(id, response)", arguments: ["id": id, "response": response], in: nil, in: .page,
           completionHandler: nil)
         return
       }

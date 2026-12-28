@@ -18,6 +18,42 @@ function watchPresentationShape(tile, video, beforeChange) {
   refresh();
 }
 
+// A viewport can briefly fit one axis in full when the phone turns. Keep
+// each scroll fraction even then, so turning back recovers the same column.
+function presentationFit(width, height, aspect, angle) {
+  const w = Math.min(width, height * aspect),
+    h = w / aspect;
+  const turned = angle % 180 !== 0;
+  const correction = turned ? Math.min(width / h, height / w) : 1;
+  return {
+    width,
+    height,
+    unturnedW: w,
+    unturnedH: h,
+    correction,
+    imageW: (turned ? h : w) * correction,
+    imageH: (turned ? w : h) * correction,
+  };
+}
+
+function presentationCrop(area, angle, scale, scroll) {
+  const w = area.imageW * scale,
+    h = area.imageH * scale;
+  return {
+    w,
+    h,
+    tx: scroll.x * Math.max(0, (w - area.width) / 2),
+    ty: scroll.y * Math.max(0, (h - area.height) / 2),
+    rotation: angle,
+    actual: scale * area.correction,
+    z: scale,
+  };
+}
+
+function presentationTransform({ tx, ty, rotation, actual }) {
+  return 'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+}
+
 // A shared screen is a live surface. Move the actual video, never a bitmap
 // copy. Zoom, pan and rotation stay local and never change what is sent.
 function presentationViewer(stage, glyph, select, movement) {
@@ -37,6 +73,7 @@ function presentationViewer(stage, glyph, select, movement) {
     y = 0,
     geometry;
   const fingers = new Map();
+  const scroll = { x: 0, y: 0 };
   // Keep the reading position for each live presentation only while
   // switching tabs. Store coordinates, never a frame or a media stream.
   let positions = new WeakMap();
@@ -52,6 +89,12 @@ function presentationViewer(stage, glyph, select, movement) {
     )
       return null;
     return saved;
+  }
+  function savedCrop(view) {
+    const saved = savedPosition(view);
+    if (!saved || !geometry) return null;
+    const area = presentationFit(geometry.width, geometry.height, saved.aspect, saved.angle);
+    return presentationCrop(area, saved.angle, saved.scale, saved.scroll);
   }
   let gesture,
     lastTap,
@@ -76,7 +119,7 @@ function presentationViewer(stage, glyph, select, movement) {
     scale = 1;
     x = y = 0;
     measure();
-    render(true, true);
+    render({ animated: true, rotating: true });
   });
   const locator = document.createElement('span');
   locator.className = 'rtc-viewport-map';
@@ -90,20 +133,22 @@ function presentationViewer(stage, glyph, select, movement) {
     visible = null,
     incomingReading = null;
   movement?.onReading((view) => {
-    incomingReading = view ? savedPosition(view)?.reading || { z: 1 } : null;
+    incomingReading = view ? savedCrop(view) || { z: 1 } : null;
     if (visible && geometry) readout(incomingReading || visible);
   });
   function paint(value) {
     visible = value;
-    const { tx, ty, rotation, actual } = value;
-    video.style.transform =
-      'translate3d(' + tx + 'px,' + ty + 'px,0) rotate(' + rotation + 'deg) scale(' + actual + ')';
+    video.style.transform = presentationTransform(value);
     readout(incomingReading || value);
   }
+  let shownScale;
   function readout({ w, h, tx, ty, z }) {
-    const label = magnification.format(z) + '×';
-    if (reset.textContent !== label) reset.textContent = label;
-    locator.hidden = label === '1×';
+    if (z !== shownScale) {
+      shownScale = z;
+      const label = magnification.format(z) + '×';
+      if (reset.textContent !== label) reset.textContent = label;
+      locator.hidden = label === '1×';
+    }
     if (locator.hidden) return;
     const rx = Math.min(1, geometry.width / w),
       ry = Math.min(1, geometry.height / h);
@@ -123,42 +168,30 @@ function presentationViewer(stage, glyph, select, movement) {
       return;
     }
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
-    const w = Math.min(width, height * aspect),
-      h = w / aspect;
-    const portrait = angle % 180 !== 0;
-    const correction = portrait ? Math.min(width / h, height / w) : 1;
-    geometry = {
-      left: rect.left + rect.width / 2,
-      top: rect.top + rect.height / 2,
-      width,
-      height,
-      unturnedW: w,
-      unturnedH: h,
-      correction,
-      imageW: (portrait ? h : w) * correction,
-      imageH: (portrait ? w : h) * correction,
-    };
+    geometry = presentationFit(width, height, aspect, angle);
+    geometry.left = rect.left + rect.width / 2;
+    geometry.top = rect.top + rect.height / 2;
   }
-  function render(animated = false, rotating = false) {
+  function render({ animated = false, rotating = false, restore = false } = {}) {
     if (!geometry || !video) return;
-    const { width, height, imageW, imageH, correction } = geometry;
-    x = clamp(x, Math.max(0, (imageW * scale - width) / 2));
-    y = clamp(y, Math.max(0, (imageH * scale - height) / 2));
-    const target = {
-      w: imageW * scale,
-      h: imageH * scale,
-      tx: x,
-      ty: y,
-      rotation: angle,
-      actual: scale * correction,
-      z: scale,
-    };
+    const { width, height, imageW, imageH } = geometry;
+    if (!restore) {
+      const dx = (imageW * scale - width) / 2;
+      const dy = (imageH * scale - height) / 2;
+      if (dx > 0) scroll.x = clamp(x / dx, 1);
+      if (dy > 0) scroll.y = clamp(y / dy, 1);
+      if (scale === 1) scroll.x = scroll.y = 0;
+    }
+    const target = presentationCrop(geometry, angle, scale, scroll);
+    x = target.tx;
+    y = target.ty;
     cancelAnimationFrame(progressFrame);
     const from = visible;
     const done = () => {
       paint(target);
       tile.removeAttribute('data-zooming');
-      reset.setAttribute('aria-label', tr('Fit to window') + ' · ' + reset.textContent);
+      const label = tr('Fit to window') + ' · ' + reset.textContent;
+      if (reset.getAttribute('aria-label') !== label) reset.setAttribute('aria-label', label);
       progressFrame = 0;
     };
     if (animated && from && !motion.matches && !document.hidden) {
@@ -220,7 +253,7 @@ function presentationViewer(stage, glyph, select, movement) {
     x = dx + ((x - dx) * next) / scale;
     y = dy + ((y - dy) * next) / scale;
     scale = next;
-    render(animated);
+    render({ animated });
   }
   function pointers() {
     const [a, b] = fingers.values();
@@ -237,7 +270,8 @@ function presentationViewer(stage, glyph, select, movement) {
     if (current < 0) return null;
     const index = (current + direction + buttons.length) % buttons.length;
     const view = stage.querySelectorAll('.rtc-screens .rtc-tile.rtc-casting')[index];
-    return { button: buttons[index], view, reading: savedPosition(view)?.transform };
+    const crop = savedCrop(view);
+    return { button: buttons[index], view, reading: crop && presentationTransform(crop) };
   }
   function start(afterPinch = false) {
     const pinch = fingers.size > 1;
@@ -346,7 +380,7 @@ function presentationViewer(stage, glyph, select, movement) {
     else if (scale > 1 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
       x += k === 'ArrowLeft' ? 42 : k === 'ArrowRight' ? -42 : 0;
       y += k === 'ArrowUp' ? 42 : k === 'ArrowDown' ? -42 : 0;
-      render(true);
+      render({ animated: true });
     } else if (scale === 1 && (k === 'ArrowLeft' || k === 'ArrowRight')) {
       const next = adjacent(k === 'ArrowLeft' ? -1 : 1);
       if (!next) return;
@@ -362,7 +396,7 @@ function presentationViewer(stage, glyph, select, movement) {
     progressFrame = 0;
     tile.removeAttribute('data-zooming');
     measure();
-    render();
+    render({ restore: true });
   }
   function sourceResize() {
     // A detail request often replaces 540p with 720p during the first
@@ -394,19 +428,7 @@ function presentationViewer(stage, glyph, select, movement) {
         aspect: video.videoWidth / video.videoHeight,
         scale,
         angle: angle % 360,
-        x: x / geometry.imageW,
-        y: y / geometry.imageH,
-        reading: visible,
-        transform:
-          'translate3d(' +
-          x +
-          'px,' +
-          y +
-          'px,0) rotate(' +
-          angle +
-          'deg) scale(' +
-          scale * geometry.correction +
-          ')',
+        scroll: { ...scroll },
       });
     }
     active?.abort();
@@ -427,6 +449,7 @@ function presentationViewer(stage, glyph, select, movement) {
     scale = 1;
     angle = 0;
     x = y = 0;
+    scroll.x = scroll.y = 0;
     geometry = null;
     tile = video = active = null;
   }
@@ -489,11 +512,7 @@ function presentationViewer(stage, glyph, select, movement) {
     if (saved) {
       angle = saved.angle;
       scale = saved.scale;
-      measure();
-      if (geometry) {
-        x = saved.x * geometry.imageW;
-        y = saved.y * geometry.imageH;
-      }
+      Object.assign(scroll, saved.scroll);
     }
     refresh();
     tile.addEventListener('pointerdown', press, events);

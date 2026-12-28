@@ -9,8 +9,8 @@ const assert = require('node:assert/strict');
 
 const demoDevices = require('./call-devices.cjs');
 
-// A resize can change dimensions without delivering any new pixels. Wait
-// for all viewers to advance in the same orientation before logging it.
+// Wait for every receiver to present frames in the new orientation. Also
+// verify that the first presentation continues through the turn and stop.
 function phoneMonitor(pages, presenter) {
   let state = '',
     counts = null;
@@ -19,14 +19,21 @@ function phoneMonitor(pages, presenter) {
       pages.map((page) =>
         page.evaluate((id) => {
           const tiles = [...document.querySelectorAll('.rtc-screens .rtc-tile')];
+          const first = tiles.find((tile) => tile.dataset.peer === id)?.querySelector('video');
+          const shown = (video) => {
+            const quality = video.getVideoPlaybackQuality();
+            return quality.totalVideoFrames - quality.droppedVideoFrames;
+          };
+          if (!first?.videoWidth || first.paused) return { state: 'waiting' };
           const other = tiles.find((tile) => tile.dataset.peer !== id);
-          if (!other) return { state: 'off' };
+          if (!other) return { state: 'off', first: shown(first) };
           const v = other.querySelector('video');
           if (!v.videoWidth || !v.videoHeight || v.paused || !other.classList.contains('rtc-visible'))
             return { state: 'waiting' };
           return {
             state: v.videoWidth > v.videoHeight ? 'landscape' : 'portrait',
-            frames: v.getVideoPlaybackQuality().totalVideoFrames,
+            first: shown(first),
+            frames: shown(v),
           };
         }, presenter)
       )
@@ -36,10 +43,15 @@ function phoneMonitor(pages, presenter) {
     if (mode === 'waiting') return;
     if (mode !== state) {
       state = mode;
-      counts = mode === 'off' ? null : views.map((v) => v.frames);
-      if (!counts) console.log('Phone screen off', views.length);
-    } else if (counts && views.every((v, i) => v.frames >= counts[i] + 3)) {
-      console.log('Phone screen playing', mode, views.length);
+      counts = views;
+    } else if (
+      counts &&
+      views.every(
+        (v, i) => v.first >= counts[i].first + 3 && (mode === 'off' || v.frames >= counts[i].frames + 3)
+      )
+    ) {
+      if (mode === 'off') console.log('Phone screen off', views.length);
+      else console.log('Phone screen playing', mode, views.length);
       counts = null;
     }
   };

@@ -5,7 +5,16 @@
 function createDisplaySource(kind = 'screen') {
   let nextToken = 0;
   let current = null;
-  function end(token, failed = false) {
+  function failure(code) {
+    if (kind === 'camera') return tr('Device unavailable. Choose another way to join.');
+    if (code === 'simulator') return tr('To share your screen, open the call on an iPhone or iPad.');
+    if (code === 'requiresUpdate')
+      return tr('Screen sharing requires iOS 27 or later and an updated Corona app.');
+    if (code === 'restricted')
+      return tr('Screen recording is unavailable. Check device restrictions and try again.');
+    return tr('Screen sharing is unavailable.');
+  }
+  function end(token, failed = false, code) {
     const source = current;
     if (!source || token !== source.token) return;
     current = null;
@@ -16,14 +25,7 @@ function createDisplaySource(kind = 'screen') {
       source.track.stop();
       source.track.dispatchEvent(new Event('ended'));
     }
-    if (failed)
-      source.reject(
-        Error(
-          kind === 'camera'
-            ? tr('Device unavailable. Choose another way to join.')
-            : tr('Screen sharing is unavailable.')
-        )
-      );
+    if (failed) source.reject(Error(failure(code)));
     else source.resolve(null);
   }
 
@@ -106,6 +108,7 @@ function createDisplaySource(kind = 'screen') {
     },
     start(facing) {
       if (current) return Promise.resolve(null);
+      if (!HTMLCanvasElement.prototype.captureStream) return Promise.reject(Error(failure()));
       const token = ++nextToken;
       return new Promise((resolve, reject) => {
         // Some system pickers disappear without firing their dismissal callback.
@@ -135,7 +138,7 @@ function createDisplaySource(kind = 'screen') {
           .then((accepted) => {
             if (!accepted) end(token, true);
           })
-          .catch(() => end(token, true));
+          .catch((error) => end(token, true, error.code));
       });
     },
     stop() {
@@ -145,8 +148,8 @@ function createDisplaySource(kind = 'screen') {
 }
 
 const nativeDisplay =
-  (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) &&
-  HTMLCanvasElement.prototype.captureStream
+  window.webkit?.messageHandlers?.corona ||
+  (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
     ? createDisplaySource()
     : null;
 const nativeCamera =

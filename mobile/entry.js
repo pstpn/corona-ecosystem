@@ -83,16 +83,4 @@ window.endCall = () => instance?.leave();
 // Audio route changes and foregrounding can also occur while the room is minimized.
 window.resumeCall = () => instance?.resume();
 window.collapseCall = (value = true) => instance?.collapse(value);
-let roomHeight = 0;
-function fitRoom() {
-  const height = Math.max(window.visualViewport?.height || 0, window.innerHeight || 0);
-  if (!height || height === roomHeight) return;
-  roomHeight = height;
-  const room = document.querySelector('.rtc');
-  room.classList.toggle('room-tall', height > 610);
-  for (const node of [document.documentElement, document.body, room]) node.style.height = height + 'px';
-}
-window.addEventListener('resize', fitRoom);
-window.visualViewport?.addEventListener('resize', fitRoom);
-fitRoom();
 ready('Corona Calls');

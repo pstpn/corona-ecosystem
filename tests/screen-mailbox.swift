@@ -8,6 +8,45 @@ import Foundation
     init(_ index: Int) { self.index = index }
   }
 
+  static func checkScreenRotation() {
+    let phone = CGSize(width: 393, height: 852)
+    let target = CGSize(width: 590, height: 1280)
+    precondition(ScreenFrameEncoder.outputSize(phone, pixelScale: 3) == target)
+    precondition(ScreenFrameEncoder.outputSize(.zero) == nil)
+    precondition(ScreenFrameEncoder.outputSize(phone, pixelScale: .infinity) == nil)
+    precondition(ScreenFrameEncoder.outputSize(CGSize(width: 1, height: 8)) == nil)
+    precondition(ScreenFrameEncoder.outputSize(CGSize(width: 1280, height: 720)) == CGSize(width: 1280, height: 720))
+
+    // The asymmetric marker must turn with the image. A dimension-only
+    // check would miss an upside-down or twice-rotated frame.
+    let bounds = CGRect(x: 0, y: 0, width: 1179, height: 2556)
+    let dark = CIImage(color: .black).cropped(to: bounds)
+    let marker = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 128, height: 128))
+    let source = marker.composited(over: dark)
+    let encoder = ScreenFrameEncoder()
+    let context = CIContext(options: [.cacheIntermediates: false])
+    let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    for (orientation, corner) in [
+      (CGImagePropertyOrientation.up, 0), (.right, 2), (.down, 3), (.left, 1), (.up, 0),
+    ] {
+      let jpeg = encoder.encode(source, orientation: orientation)!
+      let output = CIImage(data: Data(base64Encoded: jpeg)!)!
+      let turned = orientation == .right || orientation == .left
+      let size = turned ? CGSize(width: target.height, height: target.width) : target
+      precondition(output.extent.size == size)
+      for i in 0..<4 {
+        let x = i.isMultiple(of: 2) ? 16 : size.width - 16
+        let y = i < 2 ? 16 : size.height - 16
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(
+          output, toBitmap: &pixel, rowBytes: 4,
+          bounds: CGRect(x: x, y: y, width: 1, height: 1), format: .RGBA8, colorSpace: rgb)
+        precondition((pixel[0] > 200) == (i == corner), "Unexpected marker for \(orientation.rawValue)")
+      }
+    }
+    print("Screen orientation, corner positions and even encoder sizes passed")
+  }
+
   static func checkCadence() {
     var camera = CaptureClock()
     // At 24 Hz, every other frame used to be rejected by an exact
@@ -64,6 +103,7 @@ import Foundation
 
   static func main() {
     checkCadence()
+    checkScreenRotation()
     var frames = ScreenMailbox<Sample>()
     var reservations = 0
     var accepting = false

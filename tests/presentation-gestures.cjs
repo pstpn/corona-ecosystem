@@ -238,8 +238,43 @@ async function run(engine) {
     await setMotion('reduce');
     await page.click('.rtc-zoom-plus');
     const zoom = await page.evaluate(() => window.scene.scale);
+    // At 1.5× the left edge is pinned in portrait, while landscape can
+    // fit the entire document width. Returning must recover column one.
+    const scroll = () =>
+      page.evaluate(() => {
+        const tile = window.scene.role;
+        const video = tile.querySelector('video');
+        const pose = new DOMMatrix(video.style.transform);
+        return { x: pose.m41, width: tile.clientWidth, scale: window.scene.scale, live: window.scene.valid };
+      });
+    const origin = await scroll();
+    assert(origin.x > 40);
+    const turn = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+      return scroll();
+    };
+    const wide = await turn(852, 393);
+    assert(wide.live && wide.scale === zoom && Math.abs(wide.x) < 1, JSON.stringify(wide));
+    const back = await turn(393, 852);
+    assert(
+      Math.abs(back.x - origin.x) < 1,
+      'turn lost the reading position ' + JSON.stringify({ origin, back })
+    );
     await page.locator('.rtc-presenters button').nth(1).click();
     assert.equal(await page.evaluate(() => window.scene.scale), '1×');
+    // Both tabs can open while in landscape. A saved pixel translation
+    // from portrait must not shift the narrower, letterboxed slide.
+    await turn(852, 393);
+    await page.locator('.rtc-presenters button').first().click();
+    assert.deepEqual(await scroll(), wide);
+    await page.locator('.rtc-presenters button').nth(1).click();
+    await turn(393, 852);
+    await page.locator('.rtc-presenters button').first().click();
+    assert.deepEqual(await scroll(), origin);
+    await page.locator('.rtc-presenters button').nth(1).click();
     // Drag toward a previously enlarged page. Receiving a sharper copy
     // mid-drag must leave the page attached to the pointer.
     await setMotion('no-preference');

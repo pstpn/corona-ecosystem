@@ -45,11 +45,13 @@ To keep video above other apps, select **Picture in Picture** on another person'
 ## Share your screen
 
 1. Choose **Share screen** on a computer. Select a tab, window or display from the available sources.
-2. On Android or iOS 27 and later, choose **Share screen** in the bottom bar in a compatible Corona build. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded. On older iOS versions you can watch.
+2. In the mobile app, tap **Share screen** between the camera and raised hand. Confirm the system prompt. Other apps and notifications may appear on the shared display. Audio from other apps is excluded.
 3. Keep the camera on if you like. Several people can share at once.
 4. Tap a shared screen. Switch by selecting a presenter's name at the top. At 1×, swipe sideways, drag with the mouse, or use the **Left** and **Right** arrow keys.
 5. Pinch or use **+** and **−** to zoom. Drag to move around the image. Tap the scale to fit the whole screen. **Rotate view** affects only your view. Corona keeps your position and zoom for each presentation until you return to the grid.
 6. Choose **Return to grid** or press **Esc**. **Stop sharing** ends only your presentation.
+
+On iPhone or iPad, sharing requires iOS or iPadOS 27 or later and an updated Corona app. You can watch presentations on earlier versions. If screen recording is unavailable, check your device restrictions and tap **Share screen** again. You can stay in the call.
 
 When two people present, Corona can reduce the size of camera previews and shared screens in the grid. If one connection slows down, Corona gives speech priority on that connection. Small text may temporarily blur.
 

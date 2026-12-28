@@ -162,6 +162,59 @@ async function checkPresenterUpdates(page) {
   assert(await page.locator('[data-rtc=leave]').evaluate((el) => el === document.activeElement));
 }
 
+// During a rotation a WebView can report the previous visual height for
+// longer than the layout viewport. No follow-up resize is guaranteed.
+async function checkRotation(page) {
+  for (const names of [
+    ['a', 'b'],
+    ['a', 'b', 'c', 'd', 'e'],
+  ]) {
+    await updateRoster(page, names, 2);
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 819 });
+    });
+    try {
+      for (const [width, height] of [
+        [852, 393],
+        [393, 819],
+        [844, 390],
+        [393, 819],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        );
+        const layout = await page.evaluate(() => {
+          const box = (el) => el.getBoundingClientRect().toJSON();
+          return {
+            room: box(document.querySelector('.rtc')),
+            shares: [...document.querySelectorAll('.rtc-screens .rtc-tile')].map(box),
+            actions: [...document.querySelectorAll('.rtc-bottom button:not([hidden])')].map(box),
+          };
+        });
+        assert.equal(layout.room.width, width);
+        assert.equal(layout.room.height, height, 'old visual height clipped the controls');
+        assert.equal(layout.shares.length, 2);
+        assert.equal(layout.actions.length, 6);
+        for (const box of [...layout.shares, ...layout.actions]) {
+          assert(box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0);
+          assert(box.right <= width + 0.5 && box.bottom <= height + 0.5, JSON.stringify(box));
+        }
+        const [left, right] = layout.shares;
+        if (width > height) {
+          assert(left.right <= right.left && right.right > width * 0.85);
+          assert(Math.abs(left.top - right.top) < 1);
+        } else assert(left.bottom <= right.top);
+      }
+    } finally {
+      await page.evaluate(() => {
+        delete window.visualViewport.height;
+      });
+    }
+  }
+  await updateRoster(page, []);
+}
+
 async function checkCameraProfile(page, token) {
   const others = ['a', 'b', 'c', 'd', 'e'];
   const saver = page.locator('[data-rtc=saver]');
@@ -380,6 +433,12 @@ async function exercise(engine, origin) {
               break;
             case 'screenStart':
               stats.last = body.token;
+              if (stats.blocked) {
+                const code = stats.blocked;
+                stats.blocked = '';
+                queueMicrotask(() => window.complete(id, { error: 'screenStart', code }));
+                return;
+              }
               if (stats.deny) {
                 stats.deny = false;
                 data = false;
@@ -432,7 +491,30 @@ async function exercise(engine, origin) {
     );
     const display = page.locator('[data-rtc=display]');
     await page.waitForSelector('[data-rtc=leave]:visible');
+    assert(await display.isVisible());
+    if (engine === webkit) {
+      for (const [code, detail] of [
+        ['simulator', 'В симуляторе'],
+        ['requiresUpdate', 'iOS или iPadOS 27'],
+        ['restricted', 'Проверьте ограничения'],
+      ]) {
+        await page.evaluate((code) => {
+          window.displayTest.blocked = code;
+        }, code);
+        await display.click();
+        await page.waitForFunction((text) => {
+          const notice = document.querySelector('.rtc-notice');
+          return !notice.hidden && notice.textContent.includes(text);
+        }, detail);
+        assert(await display.isEnabled());
+        assert(await display.isVisible());
+        assert.equal(await display.getAttribute('aria-pressed'), 'false');
+        assert.equal(await page.locator('[data-rtc=cancel-share]').isVisible(), false);
+        assert.equal(await page.evaluate(() => window.displayTest.tracks.length), 0);
+      }
+    }
     await checkPresenterUpdates(page);
+    await checkRotation(page);
     await checkDeviceChoices(page);
     for (const [width, height] of [
       [320, 568],
@@ -449,8 +531,7 @@ async function exercise(engine, origin) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction((height) => {
         const room = document.querySelector('.rtc');
-        const tall = room.classList.contains('room-tall');
-        return room.style.height === height + 'px' && tall === height > 610;
+        return room.clientHeight === height && room.clientWidth === window.innerWidth;
       }, height);
       const buttons = await page.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
         nodes.map((el) => {

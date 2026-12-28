@@ -31,7 +31,7 @@ const paths = (folder, ext) =>
     .readdirSync(folder)
     .filter((file) => file.endsWith(ext))
     .map((file) => folder + '/' + file);
-requireKeys(paths('web/src', '.js'), /\btr\('([^'\\]+)'\)/g, browser);
+requireKeys([...paths('web/src', '.js'), ...paths('mobile', '.js')], /\btr\('([^'\\]+)'\)/g, browser);
 requireKeys(
   [...paths('ios/Corona', '.swift'), ...paths('mac', '.swift'), ...paths(packageDir, '.kt')],
   /\blocalCopy\("([^"\\]+)"\)/g,

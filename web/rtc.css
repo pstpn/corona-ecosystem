@@ -531,10 +531,12 @@
     margin-block: 9px 14px;
   }
 }
-.rtc.room-tall .rtc-orb {
-  display: block;
-  width: 118px;
-  height: 118px;
+@media (min-height: 611px) {
+  .rtc.rtc-embedded .rtc-orb {
+    display: block;
+    width: 118px;
+    height: 118px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .rtc * {

@@ -746,6 +746,12 @@ const translations = {
   'Only while open. This browser has no Web Push support.':
     'Только при открытой вкладке. Браузер не поддерживает Web Push.',
   'Screen sharing is unavailable.': 'Не удалось начать показ экрана.',
+  'To share your screen, open the call on an iPhone or iPad.':
+    'В симуляторе показ экрана недоступен. Откройте звонок на iPhone или iPad.',
+  'Screen sharing requires iOS 27 or later and an updated Corona app.':
+    'Для показа экрана обновите Corona и установите iOS или iPadOS 27 или новее.',
+  'Screen recording is unavailable. Check device restrictions and try again.':
+    'Запись экрана недоступна. Проверьте ограничения устройства и попробуйте снова.',
   'Input gain': 'Усиление микрофона',
   'Mirror my preview': 'Отразить своё видео',
   dB: 'дБ',
