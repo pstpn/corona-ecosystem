@@ -296,6 +296,7 @@ function createCallStrip(name) {
     </span>
     <span class="return-action">${tr('Return to call')}</span>`;
   back.onclick = restoreCall;
+  bindCallNavigationTap(back);
   // Only watch replacement of the workspace itself. The call stays reachable
   // during a space switch, even if its first roster request never returns.
   function place() {

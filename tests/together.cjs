@@ -172,6 +172,11 @@ async function exercise(engine) {
     await shot(b, 'vote');
     await click(b, 'compare');
     await b.locator('.ballot-layer img').nth(1).waitFor();
+    const compareSize = await b.locator('.ballot-wipe').boundingBox();
+    assert(
+      Math.abs(compareSize.width / compareSize.height - 16 / 9) < 0.02,
+      'wide pictures should use the frame'
+    );
     const divider = b.locator('.ballot-wipe input');
     await divider.focus();
     await b.keyboard.press('ArrowRight');
@@ -183,6 +188,9 @@ async function exercise(engine) {
     await b.click('[data-option="1"]');
     await b.waitForSelector('[data-option="1"][aria-pressed=true]');
     await b.click('[data-option="2"]');
+    await b.waitForSelector('[data-option="2"][aria-pressed=true]');
+    await click(b, 'compare');
+    await b.getByRole('button', { name: 'К вариантам', exact: true }).click();
     await b.waitForSelector('[data-option="2"][aria-pressed=true]');
     await a.click('[data-option="2"]');
     await a.getByText('2 / 2', { exact: false }).first().waitFor();

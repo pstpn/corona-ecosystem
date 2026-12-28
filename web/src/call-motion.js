@@ -263,6 +263,59 @@ function sheetSpring(distance, velocity) {
   return result;
 }
 
+// Chromium can suppress the compatibility click after a swipe. Take a
+// complete touch on a navigation button at touchend and cancel its duplicate
+// click. Microphone, camera and hangup always keep the native activation path.
+function bindCallNavigationTap(button, events = {}) {
+  let tap;
+  const reset = () => {
+    tap = null;
+  };
+  const passive = { ...events, passive: true };
+  button.addEventListener(
+    'touchstart',
+    (event) => {
+      tap = event.touches.length === 1 ? event.touches[0] : null;
+    },
+    passive
+  );
+  const withinTap = (point) =>
+    tap &&
+    point &&
+    tap.identifier === point.identifier &&
+    Math.hypot(point.clientX - tap.clientX, point.clientY - tap.clientY) <= 12;
+  button.addEventListener(
+    'touchmove',
+    (event) => {
+      if (event.touches.length !== 1 || !withinTap(event.touches[0])) reset();
+    },
+    passive
+  );
+  button.addEventListener('touchcancel', reset, passive);
+  button.addEventListener('contextmenu', reset, passive);
+  button.addEventListener(
+    'touchend',
+    (event) => {
+      const end = event.changedTouches[0];
+      const same = withinTap(end);
+      reset();
+      if (
+        !same ||
+        event.touches.length ||
+        event.defaultPrevented ||
+        button.disabled ||
+        button.closest('[hidden], [inert]') ||
+        !button.contains(document.elementFromPoint(end.clientX, end.clientY))
+      )
+        return;
+      // Keep the same tap from reaching the newly exposed controls.
+      event.preventDefault();
+      button.click();
+    },
+    { ...events, passive: false }
+  );
+}
+
 function callSheetMotion(host, shade, events) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const slides = new Map();
@@ -481,6 +534,10 @@ function callSheetMotion(host, shade, events) {
     play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
     play(shade, [{ opacity }, { opacity: 1 }], 185);
   }
+  for (const button of host.querySelectorAll(
+    'aside header :is([data-rtc=dismiss],[data-watch=dismiss],[data-ballot=dismiss],[data-meeting=done])'
+  ))
+    bindCallNavigationTap(button, events);
   for (const header of host.querySelectorAll('aside header')) {
     header.addEventListener('pointerdown', press, events);
     header.addEventListener('pointermove', move, events);

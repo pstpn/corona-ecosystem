@@ -5,11 +5,21 @@
 function photoWipe(pair, loadImage, label) {
   const frame = document.createElement('div');
   frame.className = 'ballot-wipe';
+  const ratios = [];
   for (const file of pair) {
     const layer = document.createElement('div');
     layer.className = 'ballot-layer';
     frame.append(layer);
-    loadImage(layer, file);
+    loadImage(layer, file, (image) => {
+      if (!image.naturalWidth || !image.naturalHeight) return;
+      ratios.push(image.naturalWidth / image.naturalHeight);
+      if (ratios.length === 2) {
+        // Keep both originals visible and avoid square bars around two
+        // landscape pictures. Tall photos still respect the sheet height.
+        const ratio = Math.max(0.5, Math.min(...ratios, 3));
+        frame.style.setProperty('--photo-ratio', String(ratio));
+      }
+    });
   }
   const handle = document.createElement('span');
   handle.className = 'ballot-handle';
@@ -206,7 +216,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
         draft.first.trim().toLowerCase() !== draft.second.trim().toLowerCase();
     start.disabled = saving || !complete || !draft.question.trim();
   }
-  function loadImage(container, file) {
+  function loadImage(container, file, measured) {
     const wait = node('span', 'ballot-loading', tr('Loading…'));
     container.append(wait);
     const show = () => {
@@ -230,6 +240,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
           await image.decode();
           if (!panel.contains(wait) || panel.hidden) return;
           wait.replaceWith(image);
+          measured?.(image);
           lock();
         })
         .catch(() => {
@@ -400,7 +411,8 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     body.append(photoWipe(current.options, loadImage, tr('Compare photos')));
     const captions = node('div', 'ballot-pair');
     for (const item of current.options) captions.append(node('b', '', item.label));
-    body.append(captions, button('back', current.closed ? tr('Results') : tr('Vote'), 'ballot-primary'));
+    const next = current.closed ? tr('Results') : current.voted ? tr('Back to options') : tr('Vote');
+    body.append(captions, button('back', next, 'ballot-primary'));
   }
   function ballot() {
     title.textContent = current.closed ? tr('Results') : tr('Choose together');

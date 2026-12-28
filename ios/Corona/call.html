@@ -3268,7 +3268,11 @@ body {
 .rtc .ballot-wipe {
   --split: 50%;
   position: relative;
-  height: min(43dvh, 402px);
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  aspect-ratio: var(--photo-ratio, 16/9);
+  max-height: min(43dvh, 402px);
   border-radius: var(--ui-radius-regular);
   overflow: hidden;
   isolation: isolate;
@@ -3371,7 +3375,7 @@ body {
     gap: 6px;
   }
   .rtc .ballot-wipe {
-    height: calc(100dvh - 162px);
+    max-height: calc(100dvh - 162px);
   }
 }
 .rtc.rtc-sheet-phone .rtc-ballot {
@@ -3903,7 +3907,8 @@ const translations = {
     'Видео недоступно в плеере. Попробуйте другой источник.',
   'This copy has a different duration. Choose the same movie.':
     'Длительность не совпадает. Выберите ту же версию фильма.',
-  'The host ended the video.': 'Ведущий завершил просмотр.',
+  'The host ended the video.': 'Просмотр окончен',
+  'Back to options': 'К вариантам',
   'Could not read the video.': 'Не удалось прочитать видео.',
   Results: 'Итоги',
   Vote: 'Голосовать',
@@ -5189,11 +5194,21 @@ function meetingControls(host, room) {
 function photoWipe(pair, loadImage, label) {
   const frame = document.createElement('div');
   frame.className = 'ballot-wipe';
+  const ratios = [];
   for (const file of pair) {
     const layer = document.createElement('div');
     layer.className = 'ballot-layer';
     frame.append(layer);
-    loadImage(layer, file);
+    loadImage(layer, file, (image) => {
+      if (!image.naturalWidth || !image.naturalHeight) return;
+      ratios.push(image.naturalWidth / image.naturalHeight);
+      if (ratios.length === 2) {
+        // Keep both originals visible and avoid square bars around two
+        // landscape pictures. Tall photos still respect the sheet height.
+        const ratio = Math.max(0.5, Math.min(...ratios, 3));
+        frame.style.setProperty('--photo-ratio', String(ratio));
+      }
+    });
   }
   const handle = document.createElement('span');
   handle.className = 'ballot-handle';
@@ -5390,7 +5405,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
         draft.first.trim().toLowerCase() !== draft.second.trim().toLowerCase();
     start.disabled = saving || !complete || !draft.question.trim();
   }
-  function loadImage(container, file) {
+  function loadImage(container, file, measured) {
     const wait = node('span', 'ballot-loading', tr('Loading…'));
     container.append(wait);
     const show = () => {
@@ -5414,6 +5429,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
           await image.decode();
           if (!panel.contains(wait) || panel.hidden) return;
           wait.replaceWith(image);
+          measured?.(image);
           lock();
         })
         .catch(() => {
@@ -5584,7 +5600,8 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     body.append(photoWipe(current.options, loadImage, tr('Compare photos')));
     const captions = node('div', 'ballot-pair');
     for (const item of current.options) captions.append(node('b', '', item.label));
-    body.append(captions, button('back', current.closed ? tr('Results') : tr('Vote'), 'ballot-primary'));
+    const next = current.closed ? tr('Results') : current.voted ? tr('Back to options') : tr('Vote');
+    body.append(captions, button('back', next, 'ballot-primary'));
   }
   function ballot() {
     title.textContent = current.closed ? tr('Results') : tr('Choose together');
@@ -8591,6 +8608,59 @@ function sheetSpring(distance, velocity) {
   return result;
 }
 
+// Chromium can suppress the compatibility click after a swipe. Take a
+// complete touch on a navigation button at touchend and cancel its duplicate
+// click. Microphone, camera and hangup always keep the native activation path.
+function bindCallNavigationTap(button, events = {}) {
+  let tap;
+  const reset = () => {
+    tap = null;
+  };
+  const passive = { ...events, passive: true };
+  button.addEventListener(
+    'touchstart',
+    (event) => {
+      tap = event.touches.length === 1 ? event.touches[0] : null;
+    },
+    passive
+  );
+  const withinTap = (point) =>
+    tap &&
+    point &&
+    tap.identifier === point.identifier &&
+    Math.hypot(point.clientX - tap.clientX, point.clientY - tap.clientY) <= 12;
+  button.addEventListener(
+    'touchmove',
+    (event) => {
+      if (event.touches.length !== 1 || !withinTap(event.touches[0])) reset();
+    },
+    passive
+  );
+  button.addEventListener('touchcancel', reset, passive);
+  button.addEventListener('contextmenu', reset, passive);
+  button.addEventListener(
+    'touchend',
+    (event) => {
+      const end = event.changedTouches[0];
+      const same = withinTap(end);
+      reset();
+      if (
+        !same ||
+        event.touches.length ||
+        event.defaultPrevented ||
+        button.disabled ||
+        button.closest('[hidden], [inert]') ||
+        !button.contains(document.elementFromPoint(end.clientX, end.clientY))
+      )
+        return;
+      // Keep the same tap from reaching the newly exposed controls.
+      event.preventDefault();
+      button.click();
+    },
+    { ...events, passive: false }
+  );
+}
+
 function callSheetMotion(host, shade, events) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const slides = new Map();
@@ -8809,6 +8879,10 @@ function callSheetMotion(host, shade, events) {
     play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
     play(shade, [{ opacity }, { opacity: 1 }], 185);
   }
+  for (const button of host.querySelectorAll(
+    'aside header :is([data-rtc=dismiss],[data-watch=dismiss],[data-ballot=dismiss],[data-meeting=done])'
+  ))
+    bindCallNavigationTap(button, events);
   for (const header of host.querySelectorAll('aside header')) {
     header.addEventListener('pointerdown', press, events);
     header.addEventListener('pointermove', move, events);

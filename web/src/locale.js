@@ -505,7 +505,8 @@ const translations = {
     'Видео недоступно в плеере. Попробуйте другой источник.',
   'This copy has a different duration. Choose the same movie.':
     'Длительность не совпадает. Выберите ту же версию фильма.',
-  'The host ended the video.': 'Ведущий завершил просмотр.',
+  'The host ended the video.': 'Просмотр окончен',
+  'Back to options': 'К вариантам',
   'Could not read the video.': 'Не удалось прочитать видео.',
   Results: 'Итоги',
   Vote: 'Голосовать',

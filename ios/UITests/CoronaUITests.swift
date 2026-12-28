@@ -237,6 +237,15 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(end.waitForExistence(timeout: 8))
     tapReady(inRoom(room, "moonrise.jpg"))
     XCTAssertTrue(inRoom(room, "Голос можно изменить.").waitForExistence(timeout: 8))
+    tapReady(room.buttons["Сравнить фото"])
+    let options = room.buttons["К вариантам"]
+    XCTAssertTrue(options.waitForExistence(timeout: 6))
+    for name in ["moonrise.jpg", "north-light.jpg"] {
+      XCTAssertTrue(room.images[name].waitForExistence(timeout: 8), name)
+    }
+    capture("Together-slider-ru")
+    tapReady(options)
+    XCTAssertTrue(inRoom(room, "Голос можно изменить.").waitForExistence(timeout: 6))
     let share = room.buttons["Поделиться итогами"]
     XCTAssertFalse(share.exists)
     tapReady(end)

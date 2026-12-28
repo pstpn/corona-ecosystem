@@ -32,6 +32,11 @@ module.exports = async function groupMovie(pages, file) {
   const [host, ...audience] = pages;
   for (const p of pages) assert.equal(new URL(p.url()).hostname, '127.0.0.1');
   const size = fs.statSync(file).size;
+  const seconds = Number(process.env.WATCH_MOVIE_SECONDS || 8);
+  assert(
+    Number.isInteger(seconds) && seconds >= 8 && seconds <= 600,
+    'choose a playback window of 8 to 600 seconds'
+  );
   const watch = (p, key) => p.click('[data-watch="' + key + '"]:visible');
   const all = (fn) => Promise.all(pages.map(fn));
   const sample = () => all((p) => p.evaluate(snapshot));
@@ -54,13 +59,14 @@ module.exports = async function groupMovie(pages, file) {
     await Promise.all(audience.map((p) => watch(p, 'enter')));
     await all((p) => p.waitForFunction(() => document.querySelector('.movie-screen video')?.readyState >= 2));
     const duration = await video.evaluate((el) => el.duration);
+    assert(duration > seconds + 7, 'leave at least seven seconds for the final seek');
     const begin = await sample();
     const spread = [];
     await video.evaluate((el) => el.play());
     await all((p) =>
       p.waitForFunction(() => document.querySelector('.movie-screen video').currentTime > 0.3)
     );
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < seconds; i++) {
       await host.waitForTimeout(1000);
       const state = await sample();
       const positions = state.map((row) => row.position - (row.timestamp - state[0].timestamp) / 1000);
@@ -72,9 +78,9 @@ module.exports = async function groupMovie(pages, file) {
       assert(row.encoders > 0 && row.quiet === row.encoders, JSON.stringify(row));
       assert.equal(row.audio.length, audience.length);
       for (const [j, time] of row.audio.entries())
-        assert(time > begin[i].audio[j] + 6, 'voice playout must continue while watching');
+        assert(time > begin[i].audio[j] + seconds - 2, 'voice playout must continue while watching');
       assert(
-        row.position - begin[i].position > 6 && row.decoded > begin[i].decoded,
+        row.position - begin[i].position > seconds - 2 && row.decoded > begin[i].decoded,
         'movie must keep playing'
       );
     }
@@ -95,6 +101,7 @@ module.exports = async function groupMovie(pages, file) {
       'Movie in full call',
       JSON.stringify({
         participants: pages.length,
+        seconds,
         bytes: size,
         seek,
         uniqueParts: distinct.size,

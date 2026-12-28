@@ -608,7 +608,11 @@
 .rtc .ballot-wipe {
   --split: 50%;
   position: relative;
-  height: min(43dvh, 402px);
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  aspect-ratio: var(--photo-ratio, 16/9);
+  max-height: min(43dvh, 402px);
   border-radius: var(--ui-radius-regular);
   overflow: hidden;
   isolation: isolate;
@@ -711,7 +715,7 @@
     gap: 6px;
   }
   .rtc .ballot-wipe {
-    height: calc(100dvh - 162px);
+    max-height: calc(100dvh - 162px);
   }
 }
 .rtc.rtc-sheet-phone .rtc-ballot {

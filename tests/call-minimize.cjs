@@ -83,7 +83,21 @@ async function checkPullDown(page) {
     const panel = page.locator('.rtc-details');
     if (await panel.evaluate((el) => !el.hidden)) {
       await panel.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
-      if (await panel.evaluate((el) => !el.hidden)) await page.tap('[data-rtc=dismiss]');
+      if (await panel.evaluate((el) => !el.hidden)) {
+        const close = page.locator('[data-rtc=dismiss]');
+        const rect = await close.boundingBox();
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, id: 1 }],
+        });
+        await touch('touchCancel');
+        assert.equal(
+          await settings.getAttribute('aria-expanded'),
+          'true',
+          'a cancelled close must leave the panel open'
+        );
+        await close.tap();
+      }
     }
     await page.waitForSelector('.rtc-shade', { state: 'hidden' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -99,6 +113,10 @@ async function checkPullDown(page) {
     await touch('touchMove', 145);
     await touch('touchEnd');
     await page.locator('#return-call').waitFor();
+    // Reproduce touchend without a compatibility click after the swipe.
+    await page.locator('#return-call').evaluate((el) => {
+      el.addEventListener('touchend', (event) => event.preventDefault(), { once: true, passive: false });
+    });
     await page.tap('#return-call');
     await settled();
   } finally {

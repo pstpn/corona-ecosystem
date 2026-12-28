@@ -62,6 +62,20 @@ async function inspect(engine) {
       for (const animation of panel.getAnimations()) animation.cancel();
     });
     await expectClosed();
+    // Touchend can arrive without a compatibility click after a drag.
+    // Suppress that browser default on every engine and verify one action.
+    await open();
+    const dismiss = control('dismiss');
+    await dismiss.evaluate((button) => {
+      button.dataset.closes = '0';
+      button.addEventListener('click', () => {
+        button.dataset.closes = String(Number(button.dataset.closes) + 1);
+      });
+      button.addEventListener('touchend', (e) => e.preventDefault(), { once: true, passive: false });
+    });
+    await dismiss.tap();
+    await expectClosed();
+    assert.equal(await dismiss.getAttribute('data-closes'), '1', 'a single touch must close exactly once');
     await open();
     assert.equal(await sheet.getAttribute('aria-modal'), 'true');
     assert(await p.locator('.rtc-bottom').evaluate((el) => el.inert));
