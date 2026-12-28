@@ -150,6 +150,7 @@ fun SignIn(hub: Hub) {
                 ) {
                     Text(localCopy("Scan a code"))
                 }
+                NearbyCinemaButton()
                 if (
                     BuildConfig.DEBUG &&
                         (android.os.Build.FINGERPRINT.contains("generic") ||

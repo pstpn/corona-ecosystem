@@ -12,6 +12,8 @@ function watchTogether(
     uploadPart,
     pick,
     releaseMovie,
+    reshape,
+    videoRelay,
     setSheet,
     tell,
     events,
@@ -38,6 +40,7 @@ function watchTogether(
   finished.setAttribute('role', 'status');
   find('.rtc-summary').append(finished);
   let finishedTimer;
+  let routed = false;
   const openButton = find('[data-ballot=open]');
   let version = -1,
     enabled = false,
@@ -250,6 +253,7 @@ function watchTogether(
     files();
   }
   function form(key = 'main') {
+    if (!panel.hidden) reshape(panel);
     cancelSearch();
     closePreview?.();
     closePreview = null;
@@ -334,27 +338,42 @@ function watchTogether(
       create.onclick = () => start({ kind: 'timer', source: '', position: 0 });
       body.append(timerHint(), create);
     } else {
-      body.append(
-        menuItem('link', tr('Video link'), Object.values(videoServices).join(' · '), 'link'),
-        menuItem('drive', tr('From Drive'), tr('Videos already in this space'), 'movie')
-      );
       if (canStream)
         body.append(
           menuItem(
             'stream',
             tr('From my device'),
-            tr('One file for everyone, without adding it to Drive'),
+            bridge && !pick
+              ? tr('Pick a video from Photos or Files')
+              : tr('Share a video without uploading it to Drive'),
             'broadcastMovie'
           )
         );
       body.append(
-        menuItem('device', tr('Separate copies'), tr('Only playback time is shared'), 'localMovie')
+        menuItem('link', tr('Video link'), Object.values(videoServices).join(' · '), 'link'),
+        menuItem('drive', tr('From Drive'), tr('Videos already in this space'), 'movie')
       );
-      if (canTime)
-        body.append(menuItem('timer', tr('Shared timer'), tr('For a TV or another player'), 'timerMovie'));
-      body.append(
-        node('p', 'ballot-note', tr('Only space members in this call can join. You control pause and seek.'))
+      const local = menuItem(
+        'device',
+        tr('Separate copies'),
+        tr('Everyone opens the same file. Only timing is shared.'),
+        'localMovie'
       );
+      if (canTime) {
+        const tools = node('details', 'movie-tools');
+        const summary = node('summary', '', tr('More ways to watch'));
+        const mark = node('i');
+        mark.setAttribute('aria-hidden', 'true');
+        mark.innerHTML = glyph('plus');
+        summary.append(mark);
+        summary.onclick = () => reshape(panel);
+        tools.append(
+          summary,
+          local,
+          menuItem('timer', tr('Shared timer'), tr('Start your TVs together after a countdown'), 'timerMovie')
+        );
+        body.append(tools);
+      } else body.append(local);
     }
     if (!panel.hidden) (back.hidden ? close : back).focus({ preventScroll: true });
   }
@@ -437,6 +456,10 @@ function watchTogether(
     }
   }
   function resetPlayer() {
+    if (routed) {
+      routed = false;
+      window.coronaDesktop?.videoRoute(null).catch(() => {});
+    }
     load?.abort();
     load = null;
     clearInterval(tickTimer);
@@ -489,33 +512,34 @@ function watchTogether(
       return;
     }
     const now = target();
+    if (ready && player?.position) actual = player.position();
     const text =
       watchTime(ready && (running || !following) ? actual : now) +
       (snapshot.duration ? ' / ' + watchTime(snapshot.duration) : '');
     if (progress.textContent !== text) progress.textContent = text;
     if (!ready) return;
+    if (!snapshot.own && player.position) {
+      const behind = Math.abs(actual - now) > 0.75;
+      find('[data-watch=sync]').hidden = following && !blocked && !behind;
+    }
     if (blocked) setStatus(tr('Press play in the player.'));
     else if (!snapshot.own && !following) setStatus(tr('Paused on this device'));
     else if (buffered) setStatus(tr('Loading…'));
     else setStatus(snapshot.own ? tr('You control playback') : tr('Watching with') + ' ' + snapshot.owner);
-    if (
-      !snapshot.own &&
-      following &&
-      !blocked &&
-      !buffered &&
-      running &&
-      snapshot.playing &&
-      performance.now() - lastCorrection > 4000 &&
-      Math.abs(actual - now) > 1.5
-    )
-      align();
+    if (snapshot.own || !following || blocked || buffered || !running || !snapshot.playing) return;
+    const since = performance.now() - lastCorrection;
+    if (player.follow) {
+      if (player.follow(now, since > 1800)) lastCorrection = performance.now();
+    } else if (since > 4000 && Math.abs(actual - now) > 1.5) align();
   }
   function align(force = false) {
     if (!player || !ready || !snapshot) return;
     const at = Math.min(duration || 604800, target());
-    const tolerance = snapshot.playing ? 0.9 : 0.25;
+    if (player.position) actual = player.position();
+    const tolerance = player.position ? 0.18 : snapshot.playing ? 0.9 : 0.25;
+    player.normalSpeed?.();
     lastCorrection = performance.now();
-    if (Math.abs(actual - at) > tolerance || (force && at > 0)) {
+    if (Math.abs(actual - at) > tolerance || (force && at > 0 && !player.position)) {
       player.seek(at);
       actual = at;
     }
@@ -537,12 +561,13 @@ function watchTogether(
   }
   // Coalesce scrubbing into the last intent. A stalled request must not
   // reorder a later pause or keep an old session alive.
-  function publish(playing, position, attempt = 0) {
+  function publish(playing, position, attempt = 0, resample = true) {
     if (!snapshot?.own || aborted() || !validTime(position)) return;
     clearTimeout(retryTimer);
     if (duration > 0) position = Math.min(position, duration);
     queued = {
       attempt,
+      resample,
       data: {
         op: 'sync',
         id: snapshot.id,
@@ -563,15 +588,21 @@ function watchTogether(
       return;
     }
     writing = true;
-    const { data, attempt } = queued;
+    const { data, attempt, resample } = queued;
     queued = null;
     lastSent = performance.now();
+    const latest = () => !aborted() && snapshot?.own && snapshot.id === data.id && revision === data.revision;
+    const advancing = () => latest() && data.playing && player?.position && running && !buffered && !stalled;
     try {
+      // The playhead keeps moving while another request is in flight.
+      if (advancing()) data.position = player.position();
       const reply = await request(data, version);
       if (!aborted() && snapshot?.id === data.id) sync(reply);
+      // The server starts its clock on receipt. After a delayed start or
+      // seek, send one fresh sample without creating a feedback loop.
+      if (resample && advancing() && performance.now() - lastSent > 350 && snapshot.playing)
+        publish(true, player.position(), 0, false);
     } catch (error) {
-      const latest = () =>
-        !aborted() && snapshot?.own && snapshot.id === data.id && revision === data.revision;
       if (!latest()) return;
       if (
         attempt < 2 &&
@@ -580,7 +611,7 @@ function watchTogether(
         retryTimer = setTimeout(
           () => {
             if (latest())
-              publish(data.playing, data.playing && running ? actual : data.position, attempt + 1);
+              publish(data.playing, data.playing && running ? actual : data.position, attempt + 1, resample);
           },
           attempt ? 1500 : 400
         );
@@ -684,7 +715,7 @@ function watchTogether(
         publish(running && !stalled, actual);
     } else if (!snapshot.playing && info.playing === true) {
       player.pause();
-    } else if (now - lastCorrection > 900 && wasPlaying !== running) {
+    } else if ((player.position || now - lastCorrection > 900) && wasPlaying !== running) {
       if (!running && snapshot.playing && !info.ended) following = false;
       if (running && snapshot.playing) {
         following = true;
@@ -747,7 +778,7 @@ function watchTogether(
       return;
     }
     setStatus(tr('Loading…'));
-    tickTimer = setInterval(clock, 1000);
+    tickTimer = setInterval(clock, 500);
     clock();
     try {
       if (['local', 'drive', 'stream'].includes(current.kind)) {
@@ -766,7 +797,15 @@ function watchTogether(
         } else if (current.kind === 'stream') url = streamURL(current.id);
         else url = driveURL(current.source);
         player = ownedMovie(surface, url, change);
-      } else player = embeddedMovie(surface, current, change);
+      } else {
+        const relay = videoRelay?.();
+        if (relay && window.coronaDesktop?.videoRoute) {
+          routed = true;
+          await window.coronaDesktop.videoRoute(relay);
+          if (signal.aborted) return;
+        }
+        player = embeddedMovie(surface, current, change);
+      }
     } catch {
       if (!signal.aborted) change({ error: true });
     }
@@ -817,7 +856,8 @@ function watchTogether(
     if (!theater.hidden) {
       clock();
       find('[data-watch=stop]').hidden = !snapshot.own;
-      find('[data-watch=sync]').hidden = !!timerFace || (snapshot.own && !failed);
+      if (!ready || !player?.position || snapshot.own)
+        find('[data-watch=sync]').hidden = !!timerFace || (snapshot.own && !failed);
       if (
         tookOver ||
         (!snapshot.own && (before?.revision !== snapshot.revision || before.playing !== snapshot.playing))

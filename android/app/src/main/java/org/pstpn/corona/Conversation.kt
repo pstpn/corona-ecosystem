@@ -246,6 +246,7 @@ fun Calls(hub: Hub) {
                 }
         }
         item {
+            if (hub.callTarget == null) NearbyCinemaButton()
             HorizontalDivider(Modifier.padding(vertical = 9.dp))
             if (hub.calls.isNotEmpty())
                 Text(localCopy("Live now"), style = MaterialTheme.typography.titleLarge)
@@ -415,6 +416,7 @@ private class LocalMovie(
 }
 
 private class Signals(val hub: Hub, val route: CallTarget) {
+    val videoRoute = PlayerRoute()
     @Volatile var view: WebView? = null
     val display = ScreenShare { view }
     var activity: MainActivity? = null
@@ -782,6 +784,7 @@ private class Signals(val hub: Hub, val route: CallTarget) {
 
     fun close() {
         if (ended.getAndSet(true)) return
+        videoRoute.close()
         acknowledged = false
         handshake?.cancel()
         handshake = null
@@ -913,6 +916,9 @@ private class Signals(val hub: Hub, val route: CallTarget) {
                             audio.devices(params.opt("selected") as? String)
                         } else route.service.api(route.path, "POST", params)
                     if (action == "join") {
+                        val relay = result.remove("videoRelay") as? Obj
+                        if (!ended.get() && relay != null && videoRoute.configure(route.service.origin, relay))
+                            result.put("videoRelay", true)
                         if (leave?.text("peer") != result.text("peer")) clearWatch()
                         leave =
                             json(
@@ -1110,6 +1116,12 @@ fun CallSurface(hub: Hub, d: CallTarget) {
                         }
                     webViewClient =
                         object : WebViewClient() {
+                            override fun onReceivedHttpAuthRequest(
+                                view: WebView, handler: HttpAuthHandler, host: String, realm: String,
+                            ) {
+                                bridge.videoRoute.authenticate(host, realm, handler)
+                            }
+
                             override fun onRenderProcessGone(
                                 v: WebView,
                                 detail: RenderProcessGoneDetail,

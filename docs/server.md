@@ -121,3 +121,13 @@ For direct HTTPS without a proxy, run the executable with `-listen :443 -cert CE
 Keep [backups](sharing.md) of the entire data directory. If calls fail on restrictive networks, configure a [TURN relay](relay.md).
 
 To retire the host, follow the steps for your installation in [Uninstall Corona](uninstall.md).
+
+## Video services through the server
+
+Optional HTTPS listener for official YouTube, Vimeo, VK Video and RUTUBE players. It is off by default. Ordinary browsers use their own connection. Support in Corona Desktop, iOS and Android depends on the system and player version.
+
+1. Check that the server can reach the provider over IPv4. Choose an available TCP port such as 8443 and a valid certificate for the same host that members use to sign in.
+2. Set `CORONA_VIDEO_RELAY_ADDR=:8443`, `CORONA_VIDEO_RELAY_CERT` to the PEM certificate chain path and `CORONA_VIDEO_RELAY_KEY` to the private key path. Restrict key access. This listener terminates TLS itself. Corona checks for renewed certificates on new connections at most once a minute.
+3. Allow members to reach that port. Restart the service, enter a new call and try an embeddable clip. Remove the variables and restart to disable the listener.
+
+Joining a call issues a separate connection ticket. The server checks the current watch and service domain and can see destination hosts and traffic volumes. The official player still loads media from the provider. Account, advertising and embedding rules still apply. Budget for each viewer's traffic.

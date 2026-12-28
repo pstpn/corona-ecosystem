@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0119DE32811EF37C22463650 /* SpacePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6173A175796ED6170EDB2F /* SpacePicker.swift */; };
 		040BF08A0D4A7E2A6B4CEE36 /* MediaPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4C38210CA26BC1AA7D8C66 /* MediaPreview.swift */; };
+		E17ADEB0040F399E873AABB5 /* NearbyCinema.swift in Sources */ = {isa = PBXBuildFile; fileRef = E17ADEB0040F399E873AABB6 /* NearbyCinema.swift */; };
 		063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0231DE14A3DEC2186873B232 /* Conversations.swift */; };
 		0A5CFB3B8BE0FBB3D5353C82 /* Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1351CC2F197233B0273647E2 /* Tools.swift */; };
 		121DE2E93632D78E2C05C26E /* CoronaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7690480A1E4C1F056C4D2F /* CoronaUITests.swift */; };
@@ -68,6 +69,7 @@
 		9615FD05954D762CD3087A03 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
 		996A61CB370CFDC34DFFA2C6 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		9B4C38210CA26BC1AA7D8C66 /* MediaPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPreview.swift; sourceTree = "<group>"; };
+		E17ADEB0040F399E873AABB6 /* NearbyCinema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyCinema.swift; sourceTree = "<group>"; };
 		A1D0E191DEF9A9B0AEB68552 /* version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = version.xcconfig; sourceTree = "<group>"; };
 		B092BBCFBB8EB51446966AE0 /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
 		C0A52F242BA28DFA95149C67 /* audio.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = audio.plist; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				3A8AFA1C77009BE1665D75C0 /* Hub.swift */,
 				2712021803AF58101466A33E /* Localizable.strings */,
 				9B4C38210CA26BC1AA7D8C66 /* MediaPreview.swift */,
+				E17ADEB0040F399E873AABB6 /* NearbyCinema.swift */,
 				7BF545E9A2D9993B2CEE670B /* MessageComposer.swift */,
 				83463DEA45B67D3840C9DC8B /* Panel.swift */,
 				7DEAF3F0AE67D26B771D99C1 /* PhoneAlerts.swift */,
@@ -290,6 +293,7 @@
 				CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */,
 				4EC65CECF6A1C4A9182C33D4 /* Hub.swift in Sources */,
 				040BF08A0D4A7E2A6B4CEE36 /* MediaPreview.swift in Sources */,
+				E17ADEB0040F399E873AABB5 /* NearbyCinema.swift in Sources */,
 				E15B6A59CF4DE85BB2ABB230 /* MessageComposer.swift in Sources */,
 				5035CB206B165F7409510C84 /* Panel.swift in Sources */,
 				5C742BDD01DE0D63A30FB99D /* PhoneAlerts.swift in Sources */,

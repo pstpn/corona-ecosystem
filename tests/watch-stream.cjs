@@ -145,7 +145,7 @@ test('no read before demand, no overlapping upload and no bytes after close', as
   assert.equal(uploads.length, 0);
   calls[1].resolve({ offset: part, limit: data.length });
   await settle();
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3, 'overlap the next request with the current upload');
   assert.equal(uploads.length, 1);
   const [key, start, body] = uploads[0];
   assert.equal(key, id);

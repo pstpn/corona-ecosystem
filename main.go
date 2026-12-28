@@ -57,11 +57,12 @@ type server struct {
 	listeners   map[chan update]int64
 
 	// Live calls.
-	calls     callDirectory
-	ice       []iceOption
-	relay     *relaySwitch
-	relayOnly bool
-	push      *pushService
+	calls      callDirectory
+	videoRelay *videoRelay
+	ice        []iceOption
+	relay      *relaySwitch
+	relayOnly  bool
+	push       *pushService
 }
 
 func main() {

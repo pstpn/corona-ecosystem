@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 color = Quiet,
                             )
+                            NearbyCinemaButton()
                             TextButton(onClick = hub::logout) { Text(localCopy("Sign out")) }
                         }
                     } else if (!hub.spacesReady && hub.callTarget == null) {

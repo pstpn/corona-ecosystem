@@ -4,7 +4,7 @@ const sectionIds = {
   start: ['join', 'demo', 'host', 'shortcuts'],
   install: ['browser', 'mac', 'mobile', 'portable', 'verify'],
   uninstall: ['prepare', 'browser', 'mobile', 'mac', 'portable', 'systemd', 'ssh', 'compose', 'erase'],
-  host: ['private', 'prepare', 'compose', 'systemd', 'proxy', 'first', 'owner', 'operations'],
+  host: ['private', 'prepare', 'compose', 'systemd', 'proxy', 'first', 'owner', 'operations', 'video-relay'],
   linux: [
     'connect',
     'download',
@@ -39,6 +39,7 @@ const sectionIds = {
     'guest',
     'controls',
     'screen',
+    'nearby',
     'watch-together',
     'choose-together',
     'devices',
@@ -65,7 +66,7 @@ const sectionIds = {
     'sources',
   ],
   checks: ['video', 'audio', 'recovery', 'ranking', 'search', 'tasks', 'reproduce'],
-  release: ['changes', 'upgrade', 'downloads'],
+  release: ['nearby', 'changes', 'upgrade', 'downloads'],
 };
 function tag(name, cls = '', text) {
   const node = document.createElement(name);

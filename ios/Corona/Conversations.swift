@@ -1,4 +1,5 @@
 import AVFoundation
+import Network
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -286,6 +287,7 @@ struct PhoneCalls: View {
             .font(.subheadline).foregroundStyle(Color.quiet)
           }
           actions(room, active: active)
+          if h.call == nil { CinemaButton() }
           Divider()
           if !h.calls.isEmpty {
             Text(localCopy("Live now")).font(.title2.weight(.semibold))
@@ -412,6 +414,7 @@ extension CallDestination {
   var starting = false
   var session: String?
   var requested: Range<Int>?
+  var demand: Task<Void, Never>?
   var transfer: Task<Void, Never>?
 
   init(_ file: SharedMovie) {
@@ -981,6 +984,7 @@ struct RoomPage: UIViewRepresentable {
 
     private func releaseMovies() {
       if moviePicker?.sharing == true { moviePicker?.cancel() }
+      offer?.demand?.cancel()
       offer?.transfer?.cancel()
       offer?.transfer = nil
       offer = nil
@@ -1041,7 +1045,7 @@ struct RoomPage: UIViewRepresentable {
       guard leave != nil, let active = watch, active.sending, command?["id"] as? String == active.id,
         let offer, offer.session == active.id, offer.file.info == active.stream, !next || currentPeer(body)
       else { return movieError(id) }
-      guard offer.transfer == nil else { return movieError(id, code: 429) }
+      guard (next ? offer.demand : offer.transfer) == nil else { return movieError(id, code: 429) }
       let requested = offer.requested
       offer.requested = nil
       if !next {
@@ -1049,8 +1053,10 @@ struct RoomPage: UIViewRepresentable {
           watchNumber(body["limit"]) == requested.count
         else { return movieError(id) }
       }
-      offer.transfer = Task {
-        defer { offer.transfer = nil }
+      let job = Task {
+        defer {
+          if next { offer.demand = nil } else { offer.transfer = nil }
+        }
         do {
           try Task.checkCancellation()
           if next {
@@ -1082,6 +1088,7 @@ struct RoomPage: UIViewRepresentable {
           movieError(id, code: status)
         }
       }
+      if next { offer.demand = job } else { offer.transfer = job }
     }
     private func releaseAudio() {
       setWatch(nil, version: .max)
@@ -1264,7 +1271,18 @@ struct RoomPage: UIViewRepresentable {
         var answer: [String: Any]
         do {
           let data = try await route.transport.raw(route.endpoint, "POST", json: body)
-          let payload = try JSONSerialization.jsonObject(with: data)
+          var payload = try JSONSerialization.jsonObject(with: data)
+          if action == "join", var details = payload as? [String: Any] {
+            let relay = details.removeValue(forKey: "videoRelay") as? [String: Any]
+            if let store = view?.configuration.websiteDataStore {
+              store.proxyConfigurations = []
+              if let relay, let proxy = videoProxy(relay) {
+                store.proxyConfigurations = [proxy]
+                details["videoRelay"] = true
+              }
+            }
+            payload = details
+          }
           if action == "join", let info = payload as? [String: Any],
             let peer = info["peer"] as? String, let key = info["key"] as? String
           {
@@ -1308,6 +1326,28 @@ struct RoomPage: UIViewRepresentable {
           "complete(id,response)", arguments: ["id": id, "response": answer], in: nil, in: .page,
           completionHandler: nil)
       }
+    }
+
+    // Isolate player traffic in the call's ephemeral store. Never accept a
+    // proxy hostname or a list of destinations from a remote workspace.
+    private func videoProxy(_ grant: [String: Any]) -> ProxyConfiguration? {
+      guard let url = URL(string: route.transport.origin), url.scheme == "https", let host = url.host,
+        let number = watchNumber(grant["port"]), (1...65535).contains(number),
+        let port = NWEndpoint.Port(rawValue: UInt16(number)),
+        let user = grant["user"] as? String, let ticket = grant["ticket"] as? String,
+        ticket.utf8.count == 43, user.utf8.count <= 80
+      else { return nil }
+      var config = ProxyConfiguration(
+        httpCONNECTProxy: .hostPort(host: NWEndpoint.Host(host), port: port),
+        tlsOptions: NWProtocolTLS.Options())
+      config.matchDomains = [
+        "youtube-nocookie.com", "youtube.com", "googlevideo.com", "ytimg.com", "youtubei.googleapis.com",
+        "vimeo.com", "vimeocdn.com", "rutube.ru", "rutubelist.ru", "vkvideo.ru", "vk.com", "vk.ru", "vkuser.net",
+        "vk-cdn.net",
+      ]
+      config.allowFailover = false
+      config.applyCredential(username: user, password: ticket)
+      return config
     }
   }
 }

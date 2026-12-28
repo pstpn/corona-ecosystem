@@ -69,6 +69,7 @@ test('desktop, demo, persistent local host and isolation', { timeout: 90000 }, a
     await host.waitForSelector('[data-action=setup]');
     assert.notEqual(new URL(host.url()).origin, new URL(demo.url()).origin);
     assert(await host.evaluate(() => !window.launcher && !window.require));
+    await demo.bringToFront();
     await demo.click('[data-nav=calls]');
     await demo.waitForSelector('.calls-cover');
     await demo.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+k' : 'Control+Shift+k');
@@ -81,7 +82,17 @@ test('desktop, demo, persistent local host and isolation', { timeout: 90000 }, a
     await demo.click('[data-ballot=open]');
     await demo.click('[data-watch=movie]');
     await demo.waitForSelector('[data-watch=stream]');
-    await demo.click('[data-watch=timer]');
+    await demo.click('.movie-tools summary');
+    const timer = demo.locator('.movie-tools[open] [data-watch=timer]');
+    await timer.waitFor({ state: 'visible' });
+    // The newly revealed row can still be moving inside the sheet's
+    // scrolling area even when the button itself has a stable size.
+    await demo.waitForFunction(() => {
+      const sheet = document.querySelector('.rtc-watch:not([hidden])');
+      return sheet && !sheet.getAnimations({ subtree: true }).some((a) => a.playState === 'running');
+    });
+    await timer.click();
+    await demo.waitForSelector('[data-watch=begin-timer]:visible');
     await demo.click('[data-watch=begin-timer]');
     await demo.click('[data-watch=count]');
     await demo.waitForSelector('.movie-timer.on-cue');

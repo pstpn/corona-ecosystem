@@ -244,7 +244,15 @@ async function exercise(engine) {
       assert(Math.abs(restored.y - area.y) <= 1, 'keep call buttons in place when playback ends');
     };
     // A companion timer cues a separate player without embedding or loading it.
+    await openMovie(b);
+    await shot(b, 'mobile-sources');
+    await b.click('.movie-tools summary');
+    await b.waitForSelector('.movie-tools[open]');
+    await shot(b, 'mobile-options');
+    await watch(b, 'dismiss');
     await openMovie(a);
+    assert.equal(await a.locator('.rtc-watch .together-item:visible').count(), 3);
+    await a.click('.movie-tools summary');
     await watch(a, 'timer');
     await watch(a, 'begin-timer');
     await watch(b, 'prompt');
@@ -376,17 +384,19 @@ async function exercise(engine) {
     }
     console.log(engine.name(), 'four isolated player protocols, source validation and opt-in passed');
     if (movie) {
-      const pick = async (p) => p.locator('.rtc-watch input[type=file]').setInputFiles(movie);
+      const pick = async (p, file = movie) => p.locator('.rtc-watch input[type=file]').setInputFiles(file);
       const parts = [];
+      let delayedStart = false;
       a.on('request', (r) => {
         if (r.method() === 'POST' && r.url().includes('/call/playback/'))
           parts.push(r.url().split('/').pop());
       });
       for (const source of ['drive', 'device', 'stream']) {
         await openMovie(a);
+        if (source === 'device') await a.click('.movie-tools summary');
         await watch(a, source);
         if (source === 'drive') await watch(a, 'file');
-        else await pick(a);
+        else await pick(a, source === 'stream' ? process.env.TEST_CAMERA_MOVIE : movie);
         if (source === 'stream') {
           await a.waitForSelector('[data-watch=share-stream]:enabled');
           await shot(a, 'before-stream');
@@ -394,7 +404,7 @@ async function exercise(engine) {
           await watch(a, 'back');
           assert.equal(await a.locator('.movie-preview').count(), 0);
           await watch(a, 'stream');
-          await pick(a);
+          await pick(a, process.env.TEST_CAMERA_MOVIE);
           await watch(a, 'share-stream');
         }
         const video = (p) => p.locator('.movie-screen video');
@@ -402,6 +412,25 @@ async function exercise(engine) {
         await a.waitForFunction(() => document.querySelector('.movie-screen video')?.duration > 5);
         await watch(b, 'prompt');
         assert.deepEqual(parts, [], 'no video bytes until a member opens the movie');
+        if (source === 'stream') {
+          // Start before the remote player has any metadata, as happens
+          // with a camera recording whose index is at the end of the file.
+          await a.route('**/rooms/1/call', async (route) => {
+            const { action, data } = route.request().postDataJSON();
+            if (!delayedStart && action === 'watch' && data?.op === 'sync' && data.playing) {
+              delayedStart = true;
+              await new Promise((resolve) => setTimeout(resolve, 900));
+            }
+            await route.continue();
+          });
+          await a.route('**/call/playback/**', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, parts.length === 1 ? 350 : 45));
+            await route.continue();
+          });
+          await video(a).evaluate((v) => v.play());
+          await a.waitForFunction(() => document.querySelector('.movie-screen video').currentTime > 1.1);
+          assert.deepEqual(parts, [], 'playing locally must not bypass viewer consent');
+        }
         if (source === 'device') await pick(b);
         else await watch(b, 'enter');
         await video(b).waitFor();
@@ -420,6 +449,29 @@ async function exercise(engine) {
         }
         await video(a).evaluate((v) => v.play());
         await b.waitForFunction(() => document.querySelector('.movie-screen video').currentTime > 0.25);
+        if (source === 'stream') {
+          const sample = (p) =>
+            video(p).evaluate((v) => ({
+              at: v.currentTime,
+              running: !v.paused && !v.seeking && v.readyState >= 2,
+            }));
+          const together = async () => {
+            const until = Date.now() + 4500;
+            while (Date.now() < until) {
+              const [host, viewer] = await Promise.all([sample(a), sample(b)]);
+              if (host.running && viewer.running && Math.abs(host.at - viewer.at) < 0.35) return;
+              await b.waitForTimeout(100);
+            }
+            assert.fail('both devices must play the same moment');
+          };
+          assert(delayedStart);
+          await together();
+          await video(b).evaluate((v) => v.pause());
+          await b.waitForTimeout(1050);
+          assert(await video(b).evaluate((v) => v.paused), 'local pause must be respected');
+          await watch(b, 'sync');
+          await together();
+        }
         await video(a).evaluate((v) => {
           v.pause();
           v.currentTime = 5;

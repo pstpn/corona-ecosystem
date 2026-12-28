@@ -112,6 +112,16 @@ func runServer(opt serverOptions) error {
 		}
 		defer s.desk.close()
 	}
+	if address := os.Getenv("CORONA_VIDEO_RELAY_ADDR"); address != "" {
+		if !s.secure || s.demo || s.tunnel {
+			return errors.New("video relay requires a public HTTPS server")
+		}
+		video, err := s.startVideoRelay(address, os.Getenv("CORONA_VIDEO_RELAY_CERT"), os.Getenv("CORONA_VIDEO_RELAY_KEY"))
+		if err != nil {
+			return err
+		}
+		defer closeResource(video)
+	}
 	return s.listenAndServe(opt, mode, link)
 }
 

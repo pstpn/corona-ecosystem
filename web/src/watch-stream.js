@@ -67,22 +67,34 @@ function serveMovie({ session, file, next, upload, bridge, interrupted }) {
   }
   const controller = new AbortController();
   const { signal } = controller;
-  let timer;
+  let timer, pending;
+  // Ask for the next range while sending the current one. The native
+  // publisher consumes its permit before this next request is dispatched.
+  // Never read a second slice until the first upload has completed.
+  function demand() {
+    return Promise.resolve(next(session.id, signal)).then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    );
+  }
   async function pump(failures = 0) {
     if (signal.aborted) return;
     let writing = false;
     try {
-      const request = await next(session.id, signal);
+      const result = await (pending || demand());
+      pending = null;
       if (signal.aborted) return;
+      if (result.error) throw result.error;
+      const request = result.value;
       if (request.idle !== true) {
         const { offset, limit } = movieRange(request, session.size);
         writing = true;
-        if (typeof file === 'string') {
-          await bridge({ action: 'watchFeed', id: session.id, offset, limit }, signal);
-        } else {
-          const part = file.slice(offset, offset + limit);
-          await upload(session.id, offset, part, signal);
-        }
+        const sent =
+          typeof file === 'string'
+            ? bridge({ action: 'watchFeed', id: session.id, offset, limit }, signal)
+            : upload(session.id, offset, file.slice(offset, offset + limit), signal);
+        pending = demand();
+        await sent;
       }
       if (!signal.aborted) timer = setTimeout(pump, request.idle ? 80 : 0);
     } catch (error) {
@@ -93,6 +105,7 @@ function serveMovie({ session, file, next, upload, bridge, interrupted }) {
         return;
       }
       if ([401, 403, 404, 409, 410].includes(error.code) || failures >= 3) {
+        controller.abort();
         interrupted();
         return;
       }
@@ -200,11 +213,16 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
     choose.disabled = true;
     // A native picker holds one file descriptor at a time.
     clear();
-    summary.textContent = tr('Choose an MP4, MOV or WebM video.');
+    summary.textContent = tr('Preparing video…');
     try {
-      show(await bridge({ action: 'watchPick', share: true }));
+      const selected = await bridge({ action: 'watchPick', share: true });
+      if (!closed) summary.textContent = tr('Choose an MP4, MOV or WebM video.');
+      show(selected);
     } catch {
-      if (!closed) hint(tr('Could not read the video.'));
+      if (!closed) {
+        summary.textContent = tr('Choose an MP4, MOV or WebM video.');
+        hint(tr('Could not read the video.'));
+      }
     } finally {
       choose.disabled = false;
     }
@@ -228,6 +246,9 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
     share,
     choose
   );
+  // The source row is the user's selection gesture. The file stays
+  // private until the separate confirmation under the preview.
+  if (bridge) choose.click();
   return (keep) => {
     closed = true;
     clear(keep);

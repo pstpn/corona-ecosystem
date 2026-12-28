@@ -115,19 +115,27 @@ internal class MoviePublisher(
 ) {
     private val path = streamPath(route.path, video.id)
     private val permit = FeedPermit(video)
-    private var running: Call? = null
+    private var polling: Call? = null
+    private var uploading: Call? = null
     private var closed = false
 
     fun close() {
         closed = true
         permit.clear()
-        running?.cancel()
+        polling?.cancel()
+        uploading?.cancel()
     }
 
-    // Only one demand or upload may be in flight for this device.
-    private suspend fun exchange(call: Call): Obj {
-        check(!closed && running == null && file.isOpen)
-        running = call
+    // A single demand may overlap a single, already authorized upload.
+    private suspend fun exchange(call: Call, poll: Boolean): Obj {
+        check(!closed && file.isOpen)
+        if (poll) {
+            check(polling == null)
+            polling = call
+        } else {
+            check(uploading == null)
+            uploading = call
+        }
         try {
             val result =
                 withContext(Dispatchers.IO) {
@@ -141,16 +149,16 @@ internal class MoviePublisher(
             check(!closed && file.isOpen)
             return result
         } finally {
-            running = null
+            if (poll) polling = null else uploading = null
         }
     }
 
     suspend fun next(id: String, params: Obj): Obj {
-        check(id == video.id && video.own && running == null)
+        check(id == video.id && video.own && polling == null)
         permit.clear()
         val call = route.service.watchDemand(route.path, params)
         call.timeout().timeout(12, TimeUnit.SECONDS)
-        val reply = exchange(call)
+        val reply = exchange(call, poll = true)
         if (reply.opt("idle") == true) return json("idle" to true)
         val offset = requireNotNull(reply.integer("offset"))
         val limit = requireNotNull(reply.integer("limit"))
@@ -162,7 +170,7 @@ internal class MoviePublisher(
         val bytes = permit.take(id, offset, limit)
         val call = route.service.request("$path/$offset", "POST", FeedBody(file, bytes))
         call.timeout().timeout(20, TimeUnit.SECONDS)
-        check(exchange(call).opt("ok") == true)
+        check(exchange(call, poll = false).opt("ok") == true)
         return json("ok" to true)
     }
 }

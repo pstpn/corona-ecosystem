@@ -60,6 +60,7 @@ struct CoronaApp: App {
             )
           ).foregroundStyle(Color.quiet)
           Spacer()
+          CinemaButton()
           Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
         }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
       } else if !hub.resolvedSpaces && hub.group == nil && hub.call == nil {
