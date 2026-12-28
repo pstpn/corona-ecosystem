@@ -81,7 +81,7 @@ func TestVideoRelaySession(t *testing.T) {
 	app.calls.rooms = map[int64]*conversation{1: room}
 	relay := &videoRelay{app: app, slots: make(chan struct{}, 1), dial: func(ctx context.Context, host string) (net.Conn, error) {
 		a, b := net.Pipe()
-		go func() { defer b.Close(); _, _ = io.Copy(b, b) }()
+		go func() { defer closeResource(b); _, _ = io.Copy(b, b) }()
 		return a, nil
 	}}
 	token := base64.StdEncoding.EncodeToString([]byte("1.peer:" + viewer.videoTicket))
@@ -102,8 +102,10 @@ func TestVideoRelaySession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { conn.Close() })
-		conn.SetDeadline(time.Now().Add(6 * time.Second))
+		t.Cleanup(func() { closeResource(conn) })
+		if err := conn.SetDeadline(time.Now().Add(6 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
 		head := "CONNECT " + target + " HTTP/1.1\r\nHost: " + target + "\r\n"
 		if ticket != "" {
 			head += "Proxy-Authorization: Basic " + ticket + "\r\n"
@@ -111,9 +113,13 @@ func TestVideoRelaySession(t *testing.T) {
 		if _, err = io.WriteString(conn, head+"\r\n"); err != nil {
 			t.Fatal(err)
 		}
-		res, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: "CONNECT"})
-		if err != nil || res.StatusCode != want {
-			t.Fatalf("expected %d, got %v %v", want, res, err)
+		res, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { closeResource(conn); closeResource(res.Body) })
+		if res.StatusCode != want {
+			t.Fatalf("expected %d, got %d", want, res.StatusCode)
 		}
 		return conn
 	}

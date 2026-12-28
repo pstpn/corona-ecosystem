@@ -120,7 +120,7 @@ func runServer(opt serverOptions) error {
 		if err != nil {
 			return err
 		}
-		defer video.Close()
+		defer closeResource(video)
 	}
 	return s.listenAndServe(opt, mode, link)
 }

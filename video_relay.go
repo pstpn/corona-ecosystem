@@ -89,7 +89,9 @@ func playerHost(kind, name string) bool {
 			return false
 		}
 		for _, c := range label {
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			letter := c >= 'a' && c <= 'z'
+			digit := c >= '0' && c <= '9'
+			if !letter && !digit && c != '-' {
 				return false
 			}
 		}
@@ -140,45 +142,45 @@ func (v *videoRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
 	host = strings.ToLower(host)
 	if r.Method != http.MethodConnect || r.TLS == nil || err != nil || port != "443" || r.RequestURI != r.Host || r.ContentLength != 0 || len(r.TransferEncoding) > 0 {
-		http.Error(w, "Unsupported video request", 400)
+		http.Error(w, "Unsupported video request", http.StatusBadRequest)
 		return
 	}
 	auth := http.Request{Header: http.Header{"Authorization": {r.Header.Get("Proxy-Authorization")}}}
 	user, password, ok := auth.BasicAuth()
 	if !ok {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="Corona Video"`)
-		http.Error(w, "Video ticket required", 407)
+		http.Error(w, "Video ticket required", http.StatusProxyAuthRequired)
 		return
 	}
 	watch := v.authorized(user, password, host, nil)
 	if watch == nil {
-		http.Error(w, "Inactive video session", 403)
+		http.Error(w, "Inactive video session", http.StatusForbidden)
 		return
 	}
 	select {
 	case v.slots <- struct{}{}:
 		defer func() { <-v.slots }()
 	default:
-		http.Error(w, "Busy", 503)
+		http.Error(w, "Busy", http.StatusServiceUnavailable)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	upstream, err := v.dial(ctx, host)
 	if err != nil {
-		http.Error(w, "Video host unavailable", 502)
+		http.Error(w, "Video host unavailable", http.StatusBadGateway)
 		return
 	}
-	defer upstream.Close()
+	defer closeResource(upstream)
 	if v.authorized(user, password, host, watch) == nil {
-		http.Error(w, "Inactive video session", 403)
+		http.Error(w, "Inactive video session", http.StatusForbidden)
 		return
 	}
 	downstream, buf, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		return
 	}
-	defer downstream.Close()
+	defer closeResource(downstream)
 	_ = downstream.SetDeadline(time.Time{})
 	if _, err = io.WriteString(downstream, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		return
