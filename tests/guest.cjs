@@ -1,5 +1,5 @@
 // An independent desktop guest signs in through a loopback-only Nearby bridge.
-// The host publishes a synthetic stream. Guests never request capture devices.
+// The host publishes a synthetic stream. The guest denies capture and can listen.
 const browsers = require('playwright');
 const { spawn } = require('node:child_process'),
   { once } = require('node:events');
@@ -34,16 +34,25 @@ async function windowFor(engine, width) {
       ? {
           channel: process.env.CHROME_CHANNEL || undefined,
           args: [
+            '--allow-loopback-in-peer-connection',
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
             '--mute-audio',
             '--enable-unsafe-swiftshader',
           ],
         }
-      : // The isolated TURN fixture only listens on 127.0.0.1. Firefox
-        // excludes that interface from ICE unless the test profile opts in.
-        engine === 'firefox' && process.env.RELAY
-        ? { firefoxUserPrefs: { 'media.peerconnection.ice.loopback': true } }
+      : // Direct and relayed test peers both live on this machine.
+        // Firefox omits loopback ICE candidates unless the profile opts in.
+        engine === 'firefox'
+        ? {
+            firefoxUserPrefs: {
+              'media.peerconnection.ice.loopback': true,
+              'media.navigator.streams.fake': true,
+              'media.navigator.permission.fake': true,
+              'media.navigator.permission.disabled': true,
+              'media.volume_scale': '0.0',
+            },
+          }
         : {}
   );
   windows.push(browser);
@@ -101,8 +110,23 @@ const post = async (p, url, data = {}) => {
     assert(!page.includes(people.nearby));
     const spec = await b.request.get(guest + '/openapi.json');
     assert.equal((await spec.json()).openapi, '3.1.0');
-    await b.addInitScript(() => {
+    await b.addInitScript((useLoopback) => {
       window.sessions = [];
+      // Firefox otherwise restricts a listener to the default route even
+      // when loopback is allowed. Keep one synthetic input in this disposable
+      // profile, separate from the application's denied capture request.
+      if (useLoopback) {
+        const fake = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.prepareLoopback = async () => {
+          const input = await fake({ audio: true, fake: true });
+          window.addEventListener('pagehide', () => input.getTracks().forEach((t) => t.stop()), {
+            once: true,
+          });
+        };
+      }
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('Denied', 'NotAllowedError');
+      };
       if (!window.RTCPeerConnection) return;
       const native = window.RTCPeerConnection;
       window.RTCPeerConnection = class extends native {
@@ -116,7 +140,7 @@ const post = async (p, url, data = {}) => {
         this.muted = true;
         return play.call(this);
       };
-    });
+    }, engine === 'firefox');
     await b.goto(guest + '/join#' + ticket.invite);
     await b.waitForSelector('form[data-form=register]');
     await b.fill('[name=name]', 'Anya');
@@ -150,11 +174,40 @@ const post = async (p, url, data = {}) => {
       };
     });
     await a.goto(host + '/chat?space=1&room=1');
-    await a.click('[data-action=video]');
+    await a.click('[data-action=audio]');
     await b.waitForSelector('#callbar:not([hidden])');
-    await b.click('#callbar [data-action=call-join]');
+    // The host may turn on video while a guest is pressing Join. A media
+    // update must keep the original button alive until pointerup.
+    const join = await b.waitForSelector('#callbar [data-action=call-join]');
+    const bounds = await join.boundingBox();
+    assert(bounds);
+    await b.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await b.mouse.down();
+    const cameraUpdate = b.waitForResponse(async (response) => {
+      if (!response.url().endsWith('/api/v1/calls') || !response.ok()) return false;
+      const roster = await response.json();
+      return roster.calls.some((call) => call.peers.some((person) => person.camera));
+    });
+    await a.click('[data-rtc=camera]');
+    await cameraUpdate;
+    await b.evaluate(
+      () => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    );
+    const stable = await join.evaluate((el) => el.isConnected);
+    await b.mouse.up();
+    assert(stable, 'The camera update replaced a pressed Join button');
+    await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
+    if (engine === 'firefox') await b.evaluate(() => window.prepareLoopback());
     await b.click('[data-rtc=listen]');
     await b.waitForSelector('.rtc-state.is-online', { timeout: 22000 });
+    assert(
+      await b.evaluate(
+        () =>
+          window.sessions.length > 0 &&
+          window.sessions.every((pc) => pc.getSenders().every((sender) => !sender.track))
+      ),
+      'A listen-only guest must send no media'
+    );
     let inbound = [];
     for (let turn = 0; turn < 100; turn++) {
       const snapshot = await b.evaluate(async () => {
@@ -179,6 +232,11 @@ const post = async (p, url, data = {}) => {
     console.log(engine, 'received', JSON.stringify(inbound));
     assert(inbound.some((v) => v[0] === 'video' && v[2] > 0));
     assert(inbound.some((v) => v[0] === 'audio' && v[1] > 0));
+    const remoteCamera = b.locator(
+      '.rtc-stage[data-shares="0"] .rtc-faces .rtc-visible[data-local="false"] video'
+    );
+    await remoteCamera.waitFor();
+    const originalCamera = await remoteCamera.elementHandle();
     await a.click('[data-rtc=display]');
     await b.waitForFunction(
       async () => {
@@ -193,7 +251,15 @@ const post = async (p, url, data = {}) => {
       { timeout: 20000 }
     );
     await a.click('[data-rtc=display]');
-    await b.waitForSelector('.rtc-stage[data-shares="0"] .rtc-faces .rtc-visible');
+    await remoteCamera.waitFor();
+    assert(
+      await remoteCamera.evaluate(
+        (video, before) =>
+          video === before && !video.paused && video.srcObject?.getVideoTracks()[0]?.readyState === 'live',
+        originalCamera
+      ),
+      'the original camera player should remain live after screen sharing'
+    );
     console.log(engine, 'decoded separate camera and screen tracks.');
     await b.click('[data-rtc=leave]');
     await a.click('[data-rtc=leave]');

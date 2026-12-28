@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Corona Desktop</title>
+    <link rel="stylesheet" href="shell.css" />
+    <script src="build/ui/light.js" defer></script>
+    <script src="home.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img alt="" width="33" height="33" src="build/ui/mark.svg" />Corona<button id="lang">RU</button>
+    </header>
+    <main>
+      <div class="ring" aria-hidden="true"><canvas></canvas></div>
+      <div class="connect">
+        <h1 data-ru="Подключиться">Connect</h1>
+        <form>
+          <label for="host" data-ru="Адрес сервера или приглашение">Server address or invitation</label>
+          <div class="entry">
+            <input
+              type="text"
+              id="host"
+              autocomplete="off"
+              placeholder="https://chat.example.org"
+              spellcheck="false"
+              required
+              maxlength="4096"
+            /><button id="submit" type="submit" aria-label="Connect">
+              <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+            </button>
+          </div>
+          <p role="status" id="error" hidden></p>
+        </form>
+        <div id="recent" hidden>
+          <h2 data-ru="Недавние серверы">Recent servers</h2>
+          <div id="list"></div>
+        </div>
+        <div class="choices">
+          <button data-mode="local">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="13" rx="2" />
+              <path d="M7 21h10m-5-4v4" /></svg
+            ><span data-ru="Открыть локальную группу">Open a local workspace</span>
+          </button>
+          <button data-mode="demo">
+            <svg viewBox="0 0 24 24">
+              <path d="M8 3h8m-6 0v7l-6 9q-.6 2 2 2h12q2.6 0 2-2l-6-9V3M7 15h10" /></svg
+            ><span data-ru="Попробовать демоверсию">Explore the demo</span>
+          </button>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

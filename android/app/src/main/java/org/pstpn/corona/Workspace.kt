@@ -5,8 +5,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,12 +21,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-enum class Destination(val title: String, val accent: Color) {
-    Spaces(localCopy("Spaces"), Pearl),
-    Chat(localCopy("Chat"), Sky),
-    Drive(localCopy("Drive"), Jade),
-    Events(localCopy("Events"), Rose),
-    Calls(localCopy("Calls"), Iris),
+enum class Destination(private val key: String, val accent: Color) {
+    Spaces("Spaces", Pearl),
+    Chat("Chat", Sky),
+    Drive("Drive", Jade),
+    Events("Events", Rose),
+    Calls("Calls", Iris);
+
+    // The activity can be recreated in another language in the same process.
+    val title: String
+        get() = localCopy(key)
 }
 
 val LocalUpload = staticCompositionLocalOf<() -> Unit> { {} }
@@ -55,11 +61,14 @@ fun Workspace(hub: Hub) {
             },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            val wide = maxWidth >= 720.dp
+            val wide = maxWidth >= 600.dp
+            val smallTitle = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.3f
             val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            val compactChat = hub.tab == Destination.Chat && keyboard && maxHeight < 320.dp
+            val compactInput =
+                keyboard && maxHeight < 320.dp &&
+                    (hub.tab == Destination.Chat || hub.tab == Destination.Drive)
             Row {
-                if (wide && !compactChat) WorkspaceRail(hub)
+                if (wide && !compactInput) WorkspaceRail(hub)
                 Column(Modifier.weight(1f)) {
                     if (!hub.online) {
                         TextButton(onClick = hub::logout) {
@@ -67,7 +76,7 @@ fun Workspace(hub: Hub) {
                         }
                     }
                     if (hub.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (!compactChat) WorkspaceHeader(hub)
+                    if (!compactInput) WorkspaceHeader(hub, smallTitle)
                     Box(
                         Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -85,21 +94,43 @@ fun Workspace(hub: Hub) {
 }
 
 @Composable
-private fun DestinationIcon(tab: Destination, callCount: Int) {
-    if (tab == Destination.Calls && callCount > 0) {
-        BadgedBox(badge = { Badge { Text(callCount.toString()) } }) { AppSymbol(tab) }
-    } else AppSymbol(tab)
+private fun DestinationIcon(hub: Hub, tab: Destination) {
+    val count =
+        when (tab) {
+            Destination.Chat -> hub.rooms.sumOf(hub::unread)
+            Destination.Calls -> hub.calls.size
+            else -> 0
+        }
+    val tint = if (tab == hub.tab) tab.accent else Quiet
+    if (count > 0) {
+        BadgedBox(
+            badge = {
+                if (tab == Destination.Chat) UnreadBadge(count)
+                else Badge { Text(count.toString()) }
+            }
+        ) { AppSymbol(tab, tint) }
+    } else AppSymbol(tab, tint)
 }
 
 @Composable
 private fun WorkspaceRail(hub: Hub) {
-    NavigationRail(containerColor = Coal) {
+    NavigationRail(
+        containerColor = Panel,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
+    ) {
         for (tab in Destination.entries) {
             NavigationRailItem(
                 selected = tab == hub.tab,
                 onClick = { hub.openTab(tab) },
-                icon = { DestinationIcon(tab, hub.calls.size) },
-                label = { Text(tab.title) },
+                icon = { DestinationIcon(hub, tab) },
+                label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors =
+                    NavigationRailItemDefaults.colors(
+                        selectedTextColor = tab.accent,
+                        indicatorColor = tab.accent.copy(.15f),
+                        unselectedTextColor = Quiet,
+                    ),
             )
         }
     }
@@ -107,57 +138,84 @@ private fun WorkspaceRail(hub: Hub) {
 
 @Composable
 private fun WorkspaceBar(hub: Hub) {
-    NavigationBar(containerColor = Color(0xFF16151B), windowInsets = WindowInsets(0, 0, 0, 0)) {
+    NavigationBar(containerColor = Panel, windowInsets = WindowInsets(0, 0, 0, 0)) {
         for (tab in Destination.entries) {
             NavigationBarItem(
                 selected = tab == hub.tab,
                 onClick = { hub.openTab(tab) },
-                icon = { DestinationIcon(tab, hub.calls.size) },
-                label = { Text(tab.title) },
+                icon = { DestinationIcon(hub, tab) },
+                label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors =
+                    NavigationBarItemDefaults.colors(
+                        selectedTextColor = tab.accent,
+                        indicatorColor = tab.accent.copy(.15f),
+                        unselectedTextColor = Quiet,
+                    ),
             )
         }
     }
 }
 
 @Composable
-private fun WorkspaceHeader(hub: Hub) {
+private fun WorkspaceHeader(hub: Hub, smallTitle: Boolean) {
     val tab = hub.tab
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp).heightIn(min = 60.dp),
+        Modifier.fillMaxWidth().padding(horizontal = CoronaStyle.gap).heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
     ) {
-        when (tab) {
-            Destination.Spaces -> Brand()
-            Destination.Chat ->
-                TextButton(
-                    onClick = { hub.panel("rooms") },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (hub.space.id == 0L) {
+            Brand()
+            Spacer(Modifier.weight(1f))
+        } else {
+            if (tab == Destination.Spaces) Brand(showName = false)
+            TextButton(
+                onClick = { hub.panel("spaces") },
+                modifier =
+                    Modifier.weight(1f).heightIn(min = CoronaStyle.minimumTarget).semantics {
+                        contentDescription = localCopy("Switch space")
+                    },
+                contentPadding = PaddingValues(horizontal = CoronaStyle.compact, vertical = 4.dp),
+                shape = RoundedCornerShape(CoronaStyle.radiusSmall),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val chat = tab == Destination.Chat && !hub.direct
+                    val showSpace =
+                        tab == Destination.Spaces || tab == Destination.Chat && hub.direct
+                    Column(Modifier.weight(1f, fill = false)) {
                         Text(
-                            if (hub.direct) hub.space.name
-                            else "# " + (hub.room?.name ?: tab.title),
-                            modifier = Modifier.weight(1f, fill = false),
+                            when {
+                                showSpace -> hub.space.name
+                                chat -> hub.room?.let { "# " + it.name } ?: tab.title
+                                else -> tab.title
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 18.sp,
+                            color = Snow,
+                            style =
+                                if (smallTitle) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        Icon(Icons.Outlined.ArrowDropDown, null)
+                        if (!showSpace)
+                            Text(
+                                hub.space.name,
+                                color = Quiet,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                     }
+                    Icon(Icons.Outlined.ArrowDropDown, null, tint = tab.accent)
                 }
-            else -> Text(tab.title, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        if (tab != Destination.Chat) Spacer(Modifier.weight(1f))
         if (hub.space.id != 0L && (tab == Destination.Spaces || tab == Destination.Chat)) {
             IconButton(onClick = { hub.searching = true }) {
                 Icon(Icons.Outlined.Search, localCopy("Search this space"))
             }
         }
         if (tab == Destination.Spaces) {
-            IconButton(onClick = { hub.panel("spaces") }) {
-                Icon(Icons.AutoMirrored.Outlined.List, localCopy("Switch space"))
-            }
             IconButton(onClick = { hub.panel("account") }) {
                 Box(Modifier.semantics { contentDescription = localCopy("Account") }) {
                     Face(hub.me.name, hub.me.id)
@@ -165,11 +223,15 @@ private fun WorkspaceHeader(hub: Hub) {
             }
         } else if (hub.space.id != 0L) {
             if (tab == Destination.Chat) {
-                IconButton(
-                    onClick = { hub.room?.let(hub::call) },
-                    enabled = hub.room != null && !hub.paused,
-                ) {
-                    Icon(Icons.Outlined.Phone, localCopy("Call channel"))
+                val entry = hub.room?.let { hub.callEntry(it) } ?: CallEntry.Unavailable
+                // The live room already has the return strip above this row.
+                if (entry != CallEntry.Restore) {
+                    IconButton(
+                        onClick = { hub.room?.let(hub::call) },
+                        enabled = entry != CallEntry.Unavailable,
+                    ) {
+                        Icon(Icons.Outlined.Phone, localCopy("Call channel"))
+                    }
                 }
             }
             if (tab == Destination.Chat || tab == Destination.Events) {
@@ -179,7 +241,19 @@ private fun WorkspaceHeader(hub: Hub) {
             }
             if (tab == Destination.Drive) {
                 val upload = LocalUpload.current
-                FilledTonalButton(onClick = upload) { Text(localCopy("Upload")) }
+                Button(
+                    onClick = upload,
+                    enabled = !hub.busy && !hub.paused,
+                    shape = RoundedCornerShape(CoronaStyle.radius),
+                    contentPadding = PaddingValues(horizontal = CoronaStyle.gap),
+                    modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+                ) {
+                    if (!smallTitle) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(CoronaStyle.compact))
+                    }
+                    Text(localCopy("Upload"))
+                }
             }
         }
     }
@@ -191,15 +265,16 @@ private fun ActiveDestination(hub: Hub) {
         targetState = hub.tab,
         transitionSpec = {
             val sign = if (targetState > initialState) 1 else -1
-            (fadeIn(tween(130)) + slideInHorizontally(tween(165)) { sign * it / 40 }) togetherWith
-                fadeOut(tween(85))
+            (fadeIn(tween(CoronaStyle.response)) +
+                slideInHorizontally(tween(CoronaStyle.transition)) { sign * it / 40 }) togetherWith
+                fadeOut(tween(CoronaStyle.response / 2))
         },
         label = "Product",
     ) { tab ->
         when (tab) {
-            Destination.Spaces -> Spaces(hub)
+            Destination.Spaces -> key(hub.space.id) { Spaces(hub) }
             Destination.Chat -> Chat(hub)
-            Destination.Drive -> Drive(hub)
+            Destination.Drive -> key(hub.space.id) { Drive(hub) }
             Destination.Events -> Events(hub)
             Destination.Calls -> Calls(hub)
         }

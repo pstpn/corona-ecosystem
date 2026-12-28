@@ -18,7 +18,11 @@ struct SignIn: View {
   @State private var registering = false
   @State private var working = false
   @FocusState private var addressFocused: Bool
+  @FocusState private var passwordFocused: Bool
   private var creating: Bool { registering || health?.needsSetup == true }
+  private var ready: Bool {
+    !working && !handle.isEmpty && !password.isEmpty && (!creating || (password.count >= 10 && !name.isEmpty))
+  }
   var body: some View {
     NavigationStack {
       ScrollView {
@@ -85,9 +89,14 @@ struct SignIn: View {
                 }
                 entry(localCopy("Your name"), value: $name, kind: .name)
               }
-              entry(localCopy("Handle"), value: $handle, kind: .username)
+              entry(localCopy("Handle"), value: $handle, kind: Credential.fixture ? nil : .username)
               SecureField(creating ? localCopy("Passphrase, 10+ characters") : localCopy("Passphrase"), text: $password)
-                .textContentType(creating ? .newPassword : .password).submitLabel(.done).padding()
+                .focused($passwordFocused)
+                // Disposable simulator credentials must stay out of Passwords.
+                .textContentType(Credential.fixture ? .oneTimeCode : (creating ? .newPassword : .password))
+                .submitLabel(.go)
+                .onSubmit { if ready { authenticate(demo: false) } }
+                .padding()
                 .background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
               if creating && !password.isEmpty && password.count < 10 {
                 Text(localCopy("Use at least 10 characters.")).font(.footnote).foregroundStyle(Color.coronaPearl)
@@ -95,9 +104,7 @@ struct SignIn: View {
               Primary(creating ? localCopy("Create account") : localCopy("Sign in"), system: "arrow.right") {
                 authenticate(demo: false)
               }
-              .disabled(
-                working || password.isEmpty || handle.isEmpty
-                  || (creating && (password.count < 10 || name.isEmpty)))
+              .disabled(!ready)
               if !health.needsSetup {
                 Button(registering ? localCopy("I already have an account") : localCopy("Use an invitation")) {
                   registering.toggle()
@@ -162,6 +169,7 @@ struct SignIn: View {
   }
   func authenticate(demo: Bool) {
     guard !working else { return }
+    passwordFocused = false
     let ticket = invite.trimmingCharacters(in: .whitespacesAndNewlines)
     let register = creating && !demo
     let path = demo ? "/demo" : register ? "/register" : "/login"

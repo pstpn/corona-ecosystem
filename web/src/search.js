@@ -214,6 +214,7 @@ async function openFoundMessage(item, sid) {
 document.addEventListener('keydown', (e) => {
   if (
     (e.metaKey || e.ctrlKey) &&
+    !e.shiftKey &&
     e.key.toLowerCase() === 'k' &&
     S.space &&
     !liveWindow?.open &&

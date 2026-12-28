@@ -10,10 +10,33 @@ const scripts = (dir) =>
     .filter((file) => file.endsWith('.js'))
     .map((file) => dir + '/' + file);
 const entries = {
+  catalog: ['kit/catalog.js'],
+  launcher: ['web/src/light.js', 'desktop/home.js'],
+  share: ['desktop/share.js'],
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
     ([, file]) => 'web/' + file
   ),
-  mobile: ['web/src/locale.js', 'web/src/light.js', 'web/src/motion.js', 'web/src/rtc.js', 'mobile/entry.js'],
+  guest: [...read('web/guest.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
+    ([, file]) => 'web/' + file
+  ),
+  mobile: [
+    'web/src/locale.js',
+    'web/src/light.js',
+    'web/src/motion.js',
+    'web/src/meeting.js',
+    'web/src/choice.js',
+    'web/src/watch-media.js',
+    'web/src/watch-stream.js',
+    'web/src/watch-timer.js',
+    'web/src/watch.js',
+    'web/src/call-layout.js',
+    'web/src/call-motion.js',
+    'web/src/presentation.js',
+    'web/src/call-video.js',
+    'web/src/rtc.js',
+    'mobile/screen.js',
+    'mobile/entry.js',
+  ],
   site: [
     'web/src/sound.js',
     'web/src/light.js',
@@ -25,12 +48,12 @@ const entries = {
     'site/cursor.js',
     'site/controls.js',
   ],
-  manual: [...read('internal/guide/render.go').matchAll(/read\("([a-z]+\.js)"\)/g)].map(
+  manual: [...read('internal/guide/render.go').matchAll(/js\("([a-z]+\.js)"\)/g)].map(
     ([, file]) => 'manual/' + file
   ),
 };
 const used = new Set(Object.values(entries).flat());
-for (const folder of ['web/src', 'site', 'manual', 'mobile']) {
+for (const folder of ['web/src', 'site', 'manual', 'mobile', 'desktop', 'kit']) {
   for (const name of scripts(folder)) {
     if (!used.has(name)) throw new Error('Unreferenced browser script: ' + name);
   }
@@ -38,7 +61,10 @@ for (const folder of ['web/src', 'site', 'manual', 'mobile']) {
 const results = await lint.lintFiles([
   '*.mjs',
   'scripts/*.{cjs,mjs}',
+  'release/*.mjs',
   'tests/*.cjs',
+  'desktop/*.{cjs,mjs}',
+  'desktop/test/*.cjs',
   'bench/*.{cjs,js}',
   'web/sw.js',
 ]);
@@ -53,8 +79,7 @@ for (const [name, files] of Object.entries(entries)) {
   const sources = files.map((file) => ({ file, source: read(file) }));
   if (name === 'site')
     sources.splice(3, 0, { file: 'scripts/site.mjs', source: 'const assets = {}, drawings = {};' });
-  if (name === 'manual')
-    sources.push({ file: 'internal/guide/render.go', source: 'window.onhashchange=display;display();' });
+  if (name === 'manual') sources.push({ file: 'internal/guide/render.go', source: 'openGuide();' });
   const code = sources.map(({ source }) => source).join('\n');
   const [result] = await lint.lintText(code, { filePath: 'entry/' + name + '.js' });
   for (const msg of result.messages) {

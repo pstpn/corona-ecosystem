@@ -185,7 +185,17 @@ async function run(variant, n, trial) {
         const room = state.rooms[0].id;
         endpoint = '/api/v1/spaces/' + roomID + '/rooms/' + room + '/call';
         await page.addScriptTag({ path: path.join(rootPath, 'web/src/locale.js') });
-        await page.addScriptTag({ path: path.join(rootPath, 'web/src/rtc.js') });
+        for (const name of [
+          'meeting.js',
+          'call-layout.js',
+          'call-motion.js',
+          'presentation.js',
+          'call-video.js',
+          'rtc.js',
+        ]) {
+          const script = path.join(rootPath, 'web/src', name);
+          if (fs.existsSync(script)) await page.addScriptTag({ path: script });
+        }
         await page.addStyleTag({ path: path.join(rootPath, 'web/rtc.css') });
       } else if (variant === 'PeerJS') await page.addScriptTag({ path: peerScript });
       else {

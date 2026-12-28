@@ -1,5 +1,7 @@
 # Performance tests
 
+[Call invitations, signaling and multi-screen tests](call-delivery.md)
+
 [0.7 results](0.7.md) · [0.7 counters](measurements-0.7.json) · [0.5 archive](results.md) · [Guide](../docs/checks.md) · [Результаты на русском](../docs/ru/checks.md)
 
 These tests answer three questions. How quickly does a call deliver media, how much traffic does it send, and how much work does search save? All services and browser profiles are disposable. No Corona user data, microphone or camera is required.

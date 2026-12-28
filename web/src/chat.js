@@ -96,7 +96,7 @@ function chatPanel() {
   <div class="conversation">
     <header class="chat-head">
       <button class="room-title" data-action="rooms">${icon(S.space.peer ? 'lock' : 'hash')}<h1 class="trim">${esc(S.space.peer ? S.space.name : current.name)}</h1>${icon('down', 15)}</button>
-      <div class="inline">${tool('audio', tr('Start audio call'), 'calls')}${tool('video', tr('Start video call'), 'video')}${tool('search-chat', tr('Search this channel'), 'search')}${tool('new-event', tr('Plan an event'), 'events')}${tool('members', tr('Show members'), 'people')}</div>
+      <div class="inline">${tool('audio', tr('Call'), 'calls')}${tool('search-chat', tr('Search this channel'), 'search')}${tool('new-event', tr('Plan an event'), 'events')}${tool('members', tr('Show members'), 'people')}</div>
     </header>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="${tr('Search messages')}" placeholder="${lang === 'ru' ? 'Поиск в' : 'Search in'} #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">${tr('Search')}</button>${tool('clear-search', tr('Close search'), 'close')}</form></div>
     <div id="log" tabindex="0" role="log" aria-label="${tr('Channel messages')}"></div>
@@ -129,7 +129,17 @@ function formatText(text) {
     )
     .join('');
 }
-function messageRow(m) {
+function messageRow(m, prior) {
+  const grouped =
+    prior &&
+    !S.query &&
+    !m.reply &&
+    !m.edited &&
+    prior.user === m.user &&
+    prior.source === m.source &&
+    day(prior.created) === day(m.created) &&
+    m.created >= prior.created &&
+    m.created - prior.created < 180000;
   const f = S.files.find((a) => a.id === m.file);
   const e = S.events.find((a) => a.id === m.event);
   const member = m.source === 'github' ? { id: 0, name: 'GitHub' } : { id: m.user, name: m.name };
@@ -146,7 +156,7 @@ function messageRow(m) {
       ? `<button type="button" class="photo" data-action="file" data-id="${f.id}"><img alt="${esc(f.name)}" src="${fileURL(f.id, true)}" loading="lazy"></button>`
       : `<div class="attachment">${fileRow(f)}</div>`
     : '';
-  return `<article class="message ${m.user === S.user.id && !m.source ? 'outgoing' : ''}" data-msg="${m.id}">
+  return `<article class="message ${grouped ? 'consecutive ' : ''}${m.user === S.user.id && !m.source ? 'outgoing' : ''}" data-msg="${m.id}">
   ${avatar(member, 37)}
   <div class="body">
    <div class="who"><b>${esc(member.name)}</b><time title="${esc(new Date(m.created).toLocaleString(lang))}">${esc(clock(m.created))}</time>${m.edited ? `<small>${tr('edited')}</small>` : ''}</div>
@@ -176,7 +186,7 @@ function appendMessages(items) {
   for (const item of items) {
     const date = day(item.created);
     if (date !== prev) list.insertAdjacentHTML('beforeend', `<div class="day">${date}</div>`);
-    list.insertAdjacentHTML('beforeend', messageRow(item));
+    list.insertAdjacentHTML('beforeend', messageRow(item, S.messages.at(-1)));
     list.lastElementChild?.classList.add('arrived');
     prev = date;
     S.messages.push(item);
@@ -189,11 +199,11 @@ function showMessages(toBottom = false) {
   const offset = el.scrollTop;
   let prev = '';
   const html = S.messages
-    .map((m) => {
+    .map((m, index) => {
       const date = day(m.created),
         line = date === prev ? '' : `<div class="day">${date}</div>`;
       prev = date;
-      return line + messageRow(m);
+      return line + messageRow(m, S.messages[index - 1]);
     })
     .join('');
   el.innerHTML = `<div class="scroll-content">${S.more ? button('older', tr('Earlier messages'), '', 'quiet') : ''}${html || blank(S.query ? 'search' : 'chat', S.query ? tr('No results') : tr('Start the conversation'), S.query ? tr('Try another phrase.') : tr('Everyone in this space can read this channel.'))}</div>`;

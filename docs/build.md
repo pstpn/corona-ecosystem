@@ -22,6 +22,8 @@ Follow a feature from its entry point to its data. For example, sending a messag
 | iOS | [Session](../ios/Corona/Hub.swift) · [History](../ios/Corona/Chat.swift) · [Composer and drafts](../ios/Corona/MessageComposer.swift) |
 | Android | [Navigation](../android/app/src/main/java/org/pstpn/corona/Workspace.kt) · [History](../android/app/src/main/java/org/pstpn/corona/ChatHistory.kt) · [Drafts](../android/app/src/main/java/org/pstpn/corona/MessageDraft.kt) |
 | Mac | [Window and menus](../mac/HostView.swift) · [Local server](../mac/Host.swift) · [Launcher checks](../mac/HostVerification.swift) |
+| Desktop | [Launcher and packaging](../desktop/readme.md) · [Permissions](../desktop/main.cjs) |
+| Notifications | [Call invitations](../ring.go) · [Delivery](../notifications.go) · [Configuration](notifications.md) |
 | Calls | [Signaling](../calls.go) · [Media](../web/src/rtc.js) · [Native bridge](../mobile/entry.js) · [TURN](../relay.go) |
 | Search and integrations | [Rust index](../search/lib.rs) · [Ranking](../search.go) · [Optional vectors](../vectors.go) · [MCP](../mcp.go) |
 | Website and guide | [Homepage](../site/index.html) · [Product tour](../site/product.js) · [Chapter list](../internal/guide/render.go) · [Section IDs](../manual/tools.js) |
@@ -63,6 +65,13 @@ RACE=1 npm run test:browsers
 
 Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../CONTRIBUTING.md) for the other linters.
 
+To measure a [shared movie](../tests/shared-movie.cjs) during a three- and six-person call, use a silent synthetic test clip longer than 24 seconds. Both presentations, cameras and microphones use simulated input. The fixture runs on loopback.
+
+```sh
+CORONA_BINARY=build/corona FULL_CALL=1 ALL_CAMERAS=1 MOVING_SHARES=1 \
+SHARE_SECONDS=75 WATCH_MOVIE_FIXTURE=/path/to/test.mp4 node tests/calls.cjs
+```
+
 ## Website and offline guide
 
 Go and Node.js are enough to build the website. The [guide renderer](../internal/guide/render.go) reads the current chapters and assets directly. The server uses the same renderer for `/docs`.
@@ -80,8 +89,8 @@ The first command exports `dist/corona-guide.html` and `dist/openapi.json`. Open
 On a POSIX host with `zip` and Python 3.10 or later, build the six archives and verify their contents.
 
 ```sh
-bash scripts/servers.sh dist
-python3 scripts/packages.py dist
+bash release/servers.sh dist
+python3 release/packages.py dist
 ```
 
 The verifier writes `dist/sha256sums.txt`. Add `--mac` to include an existing `dist/corona-mac.zip`. The architecture diagram is embedded in the offline guide.
@@ -91,11 +100,11 @@ The verifier writes `dist/sha256sums.txt`. Add `--mac` to include an existing `d
 Use Xcode on a Mac. Start with a directory that contains no other `Corona.app`.
 
 ```sh
-bash scripts/mac-app.sh dist
+bash release/mac-app.sh dist
 codesign --verify --deep --strict dist/Corona.app
 ditto -c -k --norsrc --keepParent dist/Corona.app dist/corona-mac.zip
 ```
 
-The default signature is ad hoc. If you have a Developer ID Application certificate and a notary profile in Keychain, [the distribution script](../scripts/notarize-mac.sh) can sign and submit a separate build to Apple.
+The default signature is ad hoc. If you have a Developer ID Application certificate and a notary profile in Keychain, [the distribution script](../release/notarize-mac.sh) can sign and submit a separate build to Apple.
 
 For mobile development, see [iOS](../ios/readme.md) and [Android](../android/readme.md).

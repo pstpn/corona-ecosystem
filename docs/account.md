@@ -10,9 +10,13 @@ Select **Русский** to use Russian on this device. To switch back, choose 
 
 ## Get notifications
 
-In a supported browser, select **Turn on browser alerts** and allow notifications. Keep Corona open in a background tab. It can notify you of messages, files, events and calls without displaying message text.
+1. Select your avatar and open **Account**. In the mobile app, the avatar is on the **Spaces** tab.
+2. Choose **Turn on browser alerts**, **Turn on desktop alerts** or **Notifications**. Allow notifications on this device.
+3. To stop ringing, mute incoming calls separately. Messages, files and events can still trigger alerts. Message text stays out of notifications.
 
-Choose **Turn off alerts** to stop them. If you previously denied permission, change the browser’s site settings first.
+Without push, keep the phone app open or leave the browser tab running. Corona Desktop can stay in the system tray after you close its window. Quitting the app stops delivery.
+
+To receive alerts with the phone app closed, both the server and the app need [push support](notifications.md). The default Android build works without Google services.
 
 ## Sign in elsewhere
 
@@ -32,7 +36,7 @@ On a shared computer, select **Sign out** before you leave.
 2. Sign in with the first account created on the server. Owning another space does not grant server access.
 3. Choose **Account → Server usage**. You can also append `/settings` to the server address to open Account directly.
 
-The dashboard refreshes every five seconds. Graphs show up to two minutes of samples collected while the panel is open.
+The dashboard refreshes every five seconds. Graphs show up to two minutes of samples collected while the panel is open. With push enabled, the counters show requests accepted by providers, errors and queue overflows since startup. A provider can accept a request before the phone receives it.
 
 - **Connected users** counts each account with a live update connection once. It does not count browser tabs, saved sessions or requests.
 - **In calls** counts connections. One account on a phone and a laptop uses two places, even in the same call.

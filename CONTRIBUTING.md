@@ -10,6 +10,8 @@ For security issues, use the [private reporting process](SECURITY.md). Keep sess
 
 ## Check a change
 
+The [release directory](release/readme.md) contains the version, package builders, verification and publishing. Run `npm run release:status` to see the shared version. For a feature release use `npm run release:feature` once. For a fix-only release use `npm run release:fix`. Keep historical tags in upgrade tests unchanged.
+
 Use Go 1.26 or later and Node.js 24 LTS. Run the following from the repository root.
 
 ```sh
@@ -28,6 +30,7 @@ For [documentation and website changes](docs/publishing.md#website-and-guide), r
 | --- | --- |
 | Go | `golangci-lint run ./...` and `go test -race ./...` |
 | JavaScript and CSS | `npm run lint` checks browser entry points, scripts, styles and formatting |
+| [Pearl](DESIGN.md) | Open [the catalog](kit/index.html) locally. After editing [shared values](kit/tokens.json) or [controls](kit/controls.css), run `npm run design` and `npm run design:check`. |
 | Search, docs and tooling | `bash scripts/lint.sh` also checks Rust, Python, shell scripts, workflow syntax, schema metadata and guide links |
 | Browser and media | `npm run test:browsers` runs the client, tour, offline guide and call fixtures |
 | Apple | `xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac`, then [build](ios/readme.md) |

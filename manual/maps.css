@@ -632,6 +632,18 @@
   max-height: 96px;
   overflow: auto;
 }
+.live-stage .part-note {
+  block-size: 3lh;
+}
+.search-stage .query-word,
+.search-stage .hit-count {
+  line-height: 54px;
+}
+@media (min-width: 640px) {
+  .player-buttons .play {
+    min-width: 116px;
+  }
+}
 .shard-grid {
   display: flex;
   align-items: center;

@@ -123,7 +123,7 @@ struct FindInSpace: View {
     case "file":
       h.tab = 2
       if let file = h.group?.files.first(where: { $0.id == item.id }) {
-        h.run { try await h.download(h.base + "/files/\(file.id)", name: file.name) }
+        h.openFile(file)
       }
     case "event":
       h.tab = 3

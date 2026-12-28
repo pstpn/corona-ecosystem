@@ -26,8 +26,8 @@ Open the **Deploy Pages** job to follow the deployment. Then check the version o
 
 ## Release a new version
 
-1. Set the version in `main.go`, `mac/Info.plist`, `ios/project.yml` and `android/app/build.gradle.kts`. Increase the native build numbers. Regenerate the Xcode project with XcodeGen from `ios/`.
-2. Run `node scripts/api.mjs`. Update [the release notes](release.md), their [Russian translation](ru/release.md) and the tag in both server guides.
+1. Run `npm run release:feature` from the repository root for new features or `npm run release:fix` for fixes only. Both increment the build number and refresh OpenAPI. Append `-- --dry-run` to preview the change.
+2. Write [release notes](release.md) and [the Russian edition](ru/release.md). Run `npm run release:check`. All platforms read [one version file](../release/version.properties). These commands create no release or tag.
 3. Commit, push to `main` and wait for **Checks**. From the same clean checkout on a Mac, create a draft.
 
 4. Run `cd android && ./gradlew :app:assembleRelease`, sign the APK with the release key outside Git, then return to the repository root. Add `apksigner` and `aapt` to `PATH`. Set the path to the signed APK.
@@ -37,10 +37,11 @@ export CORONA_ANDROID_APK=/path/to/corona-android.apk
 npm run release:draft
 ```
 
-The draft includes the six portable servers, the universal Mac app, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all 11 files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Replace the example tag with your draft’s tag.
+The draft includes the six portable servers, the universal Mac app, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all 11 files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Check the tag printed by `node release/manage.mjs tag` first.
 
 ```sh
-gh release edit v0.9.0 --draft=false --latest
+tag=$(node release/manage.mjs tag) &&
+gh release edit "$tag" --draft=false --latest
 ```
 
 The website points to versioned downloads. Publishing the release first keeps those links valid. For the default Mac signing behavior and the Developer ID path see [Mac app](build.md#mac-app).

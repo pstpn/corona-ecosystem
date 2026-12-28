@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -25,6 +26,10 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,20 +120,34 @@ private fun Conversation(hub: Hub) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 320.dp
+        val messages = history.messages.asReversed()
         Column(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = list,
                 reverseLayout = true,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 contentPadding =
-                    PaddingValues(horizontal = 16.dp, vertical = if (compact) 6.dp else 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    PaddingValues(
+                        horizontal = if (compact) CoronaStyle.gap else CoronaStyle.inset,
+                        vertical = if (compact) CoronaStyle.compact else CoronaStyle.gap,
+                    ),
+                verticalArrangement =
+                    Arrangement.spacedBy(if (compact) CoronaStyle.compact else CoronaStyle.gap),
             ) {
-                items(history.messages.asReversed(), key = { it.id }) { message ->
+                itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                    // Keep the date and post under one key so search and quotes
+                    // can keep using the message index from ChatHistory.
+                    MessageDay(message, messages.getOrNull(index + 1))
                     Post(hub, message, highlighted == message.id)
                 }
-                if (history.messages.isEmpty()) {
-                    item { Text(localCopy("Start the conversation"), color = Quiet) }
+                if (messages.isEmpty() && !hub.paused) {
+                    item {
+                        Text(
+                            localCopy("Start the conversation"),
+                            color = Quiet,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
                 if (history.hasEarlier) {
                     item {
@@ -139,7 +158,7 @@ private fun Conversation(hub: Hub) {
                 }
             }
             if (!following || history.inArchive) {
-                TextButton(
+                FilledTonalButton(
                     onClick = {
                         scope.launch {
                             try {
@@ -152,12 +171,18 @@ private fun Conversation(hub: Hub) {
                             }
                         }
                     },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    modifier =
+                        Modifier.align(Alignment.CenterHorizontally).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
                 ) {
                     Icon(Icons.Outlined.KeyboardArrowDown, null)
+                    Spacer(Modifier.width(CoronaStyle.compact))
                     Text(
                         if (unread || history.newWhileReading) localCopy("New messages")
-                        else localCopy("Jump to latest")
+                        else localCopy("Jump to latest"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -166,6 +191,29 @@ private fun Conversation(hub: Hub) {
                 scope.launch { list.scrollToItem(0) }
             }
         }
+    }
+}
+
+@Composable
+private fun MessageDay(post: Obj, older: Obj?) {
+    val created = post.optLong("created")
+    val previous = older?.optLong("created")
+    val label =
+        remember(created, previous) {
+            val zone = ZoneId.systemDefault()
+            val day = Instant.ofEpochMilli(created).atZone(zone).toLocalDate()
+            if (previous != null && Instant.ofEpochMilli(previous).atZone(zone).toLocalDate() == day)
+                null
+            else day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+        } ?: return
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = CoronaStyle.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+    ) {
+        HorizontalDivider(Modifier.weight(1f))
+        Text(label, color = Quiet, style = MaterialTheme.typography.labelMedium)
+        HorizontalDivider(Modifier.weight(1f))
     }
 }
 
@@ -224,6 +272,7 @@ private fun Post(hub: Hub, post: Obj, highlighted: Boolean) {
     val color by
         androidx.compose.animation.animateColorAsState(
             if (highlighted) Sky.copy(alpha = .14f) else Color.Transparent,
+            animationSpec = tween(CoronaStyle.response),
             label = "Message location",
         )
     val description = localCopy("Reply")
@@ -231,7 +280,9 @@ private fun Post(hub: Hub, post: Obj, highlighted: Boolean) {
     SwipeToReply(post.id, !hub.paused, reply) {
         Row(
             Modifier.fillMaxWidth()
-                .background(color, RoundedCornerShape(14.dp))
+                .heightIn(min = CoronaStyle.minimumTarget)
+                .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+                .background(color)
                 .clickable { hub.panel("post", post) }
                 .semantics {
                     if (!hub.paused)
@@ -243,47 +294,57 @@ private fun Post(hub: Hub, post: Obj, highlighted: Boolean) {
                                 }
                             )
                 },
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         ) {
-            Face(post.name, post.optLong("user"), 34)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Face(post.name, post.optLong("user"))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact)) {
                     Text(
                         post.name,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Text(date(post.optLong("created"), "HH:mm"), color = Quiet, fontSize = 12.sp)
+                    Text(
+                        date(post.optLong("created"), "HH:mm"),
+                        color = Quiet,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (post.optLong("edited") > 0) {
                         Text(
                             localCopy("Edited"),
-                            Modifier.padding(start = 7.dp),
                             color = Quiet,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
                 if (post.text("replyName").isNotEmpty()) {
                     val excerpt = post.text("replyText").ifBlank { localCopy("Attachment") }
-                    Text(
-                        "↩ " + post.text("replyName") + " · " + excerpt,
-                        fontSize = 13.sp,
-                        color = Sky,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clickable(onClickLabel = localCopy("Show original message")) {
-                                    hub.history.target =
-                                        MessageTarget(post.optLong("reply"), MessageSource.Quote)
-                                }
-                                .padding(vertical = 7.dp),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+                            .background(Sky.copy(.08f))
+                            .clickable(onClickLabel = localCopy("Show original message")) {
+                                hub.history.target =
+                                    MessageTarget(post.optLong("reply"), MessageSource.Quote)
+                            }
+                            .heightIn(min = CoronaStyle.minimumTarget)
+                            .padding(horizontal = CoronaStyle.compact, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, null, tint = Sky)
+                        Text(
+                            post.text("replyName") + " · " + excerpt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Sky,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 if (post.text("text").isNotEmpty()) {
-                    Text(post.text("text"), fontSize = 16.sp, lineHeight = 22.sp)
+                    Text(post.text("text"), style = MaterialTheme.typography.bodyLarge)
                 }
                 Attachments(hub, post)
                 Reactions(hub, post)
@@ -302,9 +363,10 @@ private fun Attachments(hub: Hub, post: Obj) {
                     Thumb(
                         hub,
                         file,
-                        Modifier.fillMaxWidth().aspectRatio(1.77f).clickable {
-                            hub.panel("file", file)
-                        },
+                        Modifier.widthIn(max = 440.dp).fillMaxWidth().aspectRatio(1.77f)
+                            .clickable(onClickLabel = localCopy("View photo")) {
+                                hub.panel("file", file)
+                            },
                     )
                 } else FileRow(hub, file)
             }
@@ -318,13 +380,12 @@ private fun Attachments(hub: Hub, post: Obj) {
 private fun Reactions(hub: Hub, post: Obj) {
     val reactions = remember(post) { post.list("reactions").groupBy { it.text("emoji") } }
     if (reactions.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact)) {
         reactions.forEach { (emoji, accounts) ->
             val reacted = accounts.any { it.optLong("user") == hub.me.id }
             val count = if (accounts.size > 1) " " + accounts.size else ""
             Box(
-                Modifier.heightIn(min = 40.dp)
-                    .widthIn(min = 44.dp)
+                Modifier.sizeIn(minWidth = CoronaStyle.minimumTarget, minHeight = CoronaStyle.minimumTarget)
                     .semantics { selected = reacted }
                     .clickable(enabled = !hub.paused) { hub.run { hub.react(post, emoji) } },
                 contentAlignment = Alignment.Center,
@@ -333,9 +394,9 @@ private fun Reactions(hub: Hub, post: Obj) {
                     emoji + count,
                     modifier =
                         Modifier.background(if (reacted) Sky.copy(.18f) else Panel, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                            .padding(horizontal = CoronaStyle.gap, vertical = 5.dp),
                     color = if (reacted) Sky else Quiet,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

@@ -1,6 +1,6 @@
 # Call setup
 
-During a call, tap the channel name and open **Call details** to see the route, delay and loss. The server administrator configures TURN.
+During a call, tap the channel name and open **Network details** to see the route, delay and loss. The server administrator configures TURN.
 
 ## When to use a relay
 
@@ -70,6 +70,8 @@ Each sender has a separate connection to every other participant. Six people cre
 | Data saver | 270p at 14 fps | Up to 300 kbit/s |
 
 Corona requests a combined video limit of 2.3 Mbit/s per sender in automatic mode or 950 kbit/s in Data saver. On a connection carrying both tracks, the screen gets 75% of the video budget and the camera gets 25%. Audio and transport overhead are extra. Browsers can apply their own encoder limits.
+
+In rooms of four to six, compatible clients target 540p for each of two or more side-by-side screens. Expanding one asks that presenter for 720p on your connection. The other screen stays small.
 
 ## Check quality changes
 

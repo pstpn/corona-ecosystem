@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -77,6 +78,9 @@ func runServer(opt serverOptions) error {
 	if err = s.configure(opt, mode); err != nil {
 		return err
 	}
+	if s.push != nil {
+		defer s.push.stop()
+	}
 	if s.relay != nil {
 		defer closeResource(s.relay.service)
 	}
@@ -112,6 +116,13 @@ func runServer(opt serverOptions) error {
 }
 
 func (s *server) configure(opt serverOptions, mode listenMode) error {
+	if opt.searchIndexes != "" {
+		count, err := strconv.Atoi(opt.searchIndexes)
+		if err != nil || count < 1 {
+			return errors.New("search-indexes must be a positive integer")
+		}
+		s.searches.capacity = count
+	}
 	s.demo = opt.demo
 	s.tunnel = mode.socket != ""
 	s.loopbackOnly = mode.local && !opt.proxy && opt.certFile == ""
@@ -140,6 +151,23 @@ func (s *server) configure(opt serverOptions, mode listenMode) error {
 		return errors.New("configure a TURN relay before choosing relay-only")
 	}
 	s.relayOnly = opt.relayOnly
+	if !s.demo {
+		if file := os.Getenv("CORONA_PUSH_CONFIG"); file != "" {
+			if !s.secure {
+				if s.relay != nil {
+					closeResource(s.relay.service)
+				}
+				return errors.New("push delivery requires HTTPS or a trusted proxy")
+			}
+			s.push, err = newPushService(s, file)
+			if err != nil {
+				if s.relay != nil {
+					closeResource(s.relay.service)
+				}
+				return err
+			}
+		}
+	}
 	return nil
 }
 

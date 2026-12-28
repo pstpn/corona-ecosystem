@@ -6,6 +6,8 @@ assert.equal(
   'docs'
 );
 assert.equal(classify(['docs/start.md', 'site/motion.js']), 'site');
+assert.equal(classify(['desktop/readme.md', 'desktop/readme.ru.md']), 'docs');
+assert.equal(classify(['desktop/main.cjs']), 'full');
 assert.equal(classify(['site/pearl.webp']), 'site');
 assert.equal(classify([]), 'full');
 for (const file of [

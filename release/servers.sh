@@ -31,9 +31,9 @@ for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64 windows-amd64 wi
     chmod 755 "$folder/deploy/install.sh"
   fi
   if [[ "$system" = "windows" ]]; then
-    cp scripts/start.bat "$folder/"
+    cp release/start.bat "$folder/"
   else
-    cp scripts/start.sh "$folder/"
+    cp release/start.sh "$folder/"
     chmod 755 "$folder/start.sh"
   fi
   (cd "$temp" && zip -q -X -r "$name.zip" "$name")

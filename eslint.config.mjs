@@ -22,7 +22,7 @@ export default [
   },
   {
     // These scripts also execute callbacks in browser pages.
-    files: ['{bench,tests,scripts}/*.cjs', 'bench/rtc-client.js'],
+    files: ['{bench,tests,scripts}/*.cjs', 'bench/rtc-client.js', 'desktop/bridge.cjs'],
     languageOptions: { globals: globals.browser },
   },
   {

@@ -10,7 +10,7 @@ if [[ "$DEVELOPER_ID_APPLICATION" != "Developer ID Application: "* ]];then
 fi
 root="$PWD/dist/notarized"
 mkdir -p "$root"
-bash scripts/mac-app.sh "$root"
+bash release/mac-app.sh "$root"
 app="$root/Corona.app"
 codesign --verify --deep --strict --verbose=2 "$app"
 ditto -c -k --keepParent "$app" "$root/submission.zip"

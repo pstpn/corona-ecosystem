@@ -27,6 +27,8 @@ If this Mac hosts the group, choose **Back up** in the launcher and stop local s
 
 In Finder, choose **Go → Go to Folder** and enter `~/Library/Application Support/Corona`. Keep `Server` for the local database and uploads, and `Connections` for saved hosts. Reinstalling the app can reuse these folders.
 
+For the [cross-platform desktop client](https://github.com/pstpn/corona-ecosystem/blob/main/desktop/readme.md#remove), sign out, quit from the tray and remove the app folder. Preserve the local Server folder before deleting its profile.
+
 ## Portable server on Windows, Linux or macOS
 
 Press **Ctrl+C** in the terminal running Corona. The launchers `start.bat` and `start.sh` keep data in `runtime` inside the extracted folder. Move that directory to a private location before removing the extracted package. If you specified `-data`, use that path instead.

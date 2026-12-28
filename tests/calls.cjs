@@ -29,10 +29,48 @@ const audioStats = async (page) =>
       }
     return items;
   });
+async function verifyLandscape(room) {
+  const prior = room.viewportSize();
+  for (const [width, height] of [
+    [568, 320],
+    [852, 393],
+  ]) {
+    await room.setViewportSize({ width, height });
+    await room.waitForFunction(() => !document.querySelector('.rtc-stage').classList.contains('rtc-stack'));
+    const layout = await room.evaluate(() => {
+      const all = (query) => Array.from(document.querySelectorAll(query));
+      const buttons = all('.rtc-bottom button').filter((button) => button.getClientRects().length);
+      const screens = all('.rtc-screens video').map((v) => {
+        const area = v.getBoundingClientRect();
+        const scale = Math.min(area.width / v.videoWidth, area.height / v.videoHeight);
+        return Math.round(v.videoWidth * scale);
+      });
+      const namesClear = all('.rtc-faces .rtc-tile:not(.rtc-visible)').every((view) => {
+        const label = view.querySelector('.rtc-label').getBoundingClientRect();
+        const avatar = view.querySelector('.rtc-portrait span').getBoundingClientRect();
+        return label.top >= avatar.bottom - 1;
+      });
+      const reachable = buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.width >= 44 && rect.height >= 44 && button.contains(hit);
+      });
+      return { screens, namesClear, reachable, count: buttons.length };
+    });
+    assert.equal(layout.count, 6);
+    assert(layout.reachable && layout.namesClear, JSON.stringify(layout));
+    assert(layout.screens.length === 2 && layout.screens.every((w) => w >= 200), JSON.stringify(layout));
+  }
+  await room.setViewportSize(prior);
+  await room.waitForFunction(() => document.querySelector('.rtc-stage').classList.contains('rtc-stack'));
+}
+
 async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
-  assert(seconds >= 3 && seconds <= 60);
+  assert(Number.isInteger(seconds) && seconds >= 3 && seconds <= 600);
+  if (process.env.ALL_CAMERAS === '1')
+    return require('./shared-video.cjs')(pages.slice(0, participants), seconds);
   const counters = () =>
     viewer.evaluate(async () => {
       const streams = [];
@@ -61,8 +99,27 @@ async function measureShares(viewer, participants) {
     });
   await viewer.waitForTimeout(1400);
   const start = await counters();
-  await viewer.waitForTimeout(seconds * 1000);
-  const end = await counters();
+  // A start/end sample alone can hide a stalled or replaced stream. Long runs
+  // also cover idle timeouts and the two-minute regression reported on mobile.
+  let end = start;
+  let audio = await audioStats(viewer);
+  for (let elapsed = 0; elapsed < seconds; elapsed += 10) {
+    await viewer.waitForTimeout(Math.min(10, seconds - elapsed) * 1000);
+    const sample = await counters();
+    assert.equal(sample.length, 4);
+    for (const track of sample) {
+      const old = end.find((other) => other.id === track.id);
+      assert(old && track.frames > old.frames, track.role + ' stopped decoding');
+    }
+    const next = await audioStats(viewer);
+    assert.equal(next.length, participants - 1);
+    for (const [i, streams] of next.entries()) {
+      const bytes = (list) => list.find(([kind]) => kind === 'audio')?.[1] || 0;
+      assert(bytes(streams) > bytes(audio[i]), 'inbound audio stopped');
+    }
+    end = sample;
+    audio = next;
+  }
   assert.equal(end.length, 4);
   const rows = end.map((to) => {
     const from = start.find((ref) => ref.id === to.id);
@@ -111,6 +168,9 @@ async function waitForMedia(page, count, video) {
     browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL || undefined,
       args: [
+        // All the peers run on this host. A VPN or a restricted LAN can
+        // prevent the browser from reaching its own interface address.
+        '--allow-loopback-in-peer-connection',
         '--enable-unsafe-swiftshader',
         '--use-fake-device-for-media-stream',
         '--use-fake-ui-for-media-stream',
@@ -207,10 +267,12 @@ async function waitForMedia(page, count, video) {
     await a.waitForTimeout(500);
     await shot(a, 'calls');
     await shot(b, 'calls-phone');
-    await a.click('[data-action=video]');
+    assert.equal(await a.locator('[data-action=video]').count(), 0);
+    await a.click('[data-action=audio]');
+    await a.waitForSelector('[data-rtc=camera][aria-pressed=false]');
+    await click(a, 'camera');
     await a.waitForSelector('.rtc-tile.rtc-visible');
     await b.waitForSelector('.live-row');
-    await b.click('.live-row');
     // Simulate a denied mobile permission, followed by a device that can
     // only satisfy the browser's default audio constraints.
     await b.evaluate(() => {
@@ -225,7 +287,7 @@ async function waitForMedia(page, count, video) {
         return original(constraints);
       };
     });
-    await click(b, 'audio');
+    await b.click('.live-row');
     await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
     assert.equal(await b.evaluate(() => window.attempts.length), 1);
     await click(b, 'audio');
@@ -249,12 +311,15 @@ async function waitForMedia(page, count, video) {
         peer.dispatchEvent(new Event('connectionstatechange'));
       }
     });
-    assert.equal(negotiating, 'Connecting…');
+    assert.equal(negotiating, 'Reconnecting…');
     assert.equal(await b.locator('.rtc-state').textContent(), 'Connected · 2');
     const tiles = await b
       .locator('.rtc-tile')
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-    assert.ok(tiles[1].top > tiles[0].bottom && tiles[0].width > 320, 'stack two feeds on phones');
+    assert.ok(
+      tiles[1].width > 320 && tiles[1].height > 500 && tiles[0].width === 0,
+      'remote fills the stage while local camera is off'
+    );
     await b.click('.rtc-visible .rtc-focus');
     await b.waitForSelector('.rtc-featured .rtc-focus[aria-pressed=true]');
     await b.keyboard.press('Escape');
@@ -314,20 +379,23 @@ async function waitForMedia(page, count, video) {
       assert.equal(await leader.evaluate(() => window.restarts), 1);
       await waitForMedia(b, 1, true);
       console.log('Duplicate failure notifications triggered a single negotiated ICE restart');
-      const inputs = a.locator('.rtc-inputs select');
-      await click(a, 'details');
-      await a.waitForFunction(() => document.querySelector('.rtc-inputs select')?.options.length > 1);
-      const selection = await inputs.first().evaluate((s) => (s.selectedIndex === 0 ? 1 : 0));
-      await inputs.first().selectOption({ index: selection });
-      await a.waitForFunction(
-        (target) =>
-          document.querySelector('.rtc-inputs select')?.selectedIndex === target &&
-          !document.querySelector('.rtc-inputs select')?.disabled,
-        selection
-      );
+      const mic = a.locator('.rtc-device').first();
+      await click(a, 'settings');
+      await shot(a, 'audio-settings');
+      await a.waitForSelector('.rtc-device:enabled');
+      const prior = await mic.getAttribute('data-index');
+      const list = await mic.getAttribute('aria-haspopup');
+      await mic.click();
+      if (list) await a.locator('.rtc-option[aria-pressed=false]').first().click();
+      await a.waitForFunction((old) => {
+        const el = document.querySelector('.rtc-device');
+        return el && !el.disabled && el.dataset.index !== old;
+      }, prior);
       await a.keyboard.press('Escape');
       await waitForMedia(b, 1, true);
     }
+    await click(a, 'settings');
+
     await click(a, 'saver');
     await a.waitForSelector('[data-rtc=saver][aria-pressed=true]');
     const maxRate = (p) =>
@@ -350,15 +418,34 @@ async function waitForMedia(page, count, video) {
         .getSenders()
         .some((s) => s.track?.kind === 'video' && s.getParameters().encodings?.[0]?.maxBitrate === 1350000)
     );
+    await a.keyboard.press('Escape');
     console.log('Camera caps changed from 300 kbit/s to 1.35 Mbit/s');
     await click(b, 'camera');
     await waitForMedia(a, 1, true);
+    // A one-to-one self view must not cover the same area for the entire call.
+    const preview = b.getByRole('button', { name: 'Move my preview' });
+    const frame = await preview.boundingBox();
+    assert(frame.x > 195);
+    await b.mouse.move(frame.x + 18, frame.y + 25);
+    await b.mouse.down();
+    await b.mouse.move(42, frame.y + 32, { steps: 10 });
+    await b.mouse.up();
+    await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x < 50);
+    await preview.press('Enter');
+    await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x > 195);
+    await b.waitForSelector('[data-rtc=camera][aria-pressed=true]');
+    await a.evaluate(() => {
+      window.controlIcons = ['mic', 'camera', 'display'].map((id) =>
+        document.querySelector('[data-rtc="' + id + '"] svg')
+      );
+    });
     await click(a, 'mic');
     await a.waitForSelector('[data-rtc=mic][aria-pressed=false]');
     await b.waitForFunction(() => document.querySelector('.rtc-tile.rtc-muted') !== null);
     await click(a, 'mic');
     await click(a, 'display');
     await b.waitForSelector('.rtc-casting');
+    assert.equal(await preview.isVisible(), false);
     await b.click('.rtc-casting .rtc-focus');
     await b.waitForSelector('.rtc-featured.rtc-casting');
     const bounds = await b.evaluate(() => {
@@ -372,18 +459,24 @@ async function waitForMedia(page, count, video) {
     });
     assert.deepEqual(bounds, [true, true, 'contain']);
     await shot(b, 'screen-enlarged');
+    await b.locator('.rtc-featured .rtc-focus').focus();
     await click(a, 'display');
     await b.waitForSelector('.rtc-featured', { state: 'detached' });
+    await b.waitForSelector('[data-rtc=mic]:focus');
     assert.equal(await b.locator('.rtc-tile[inert]').count(), 0);
     console.log('Portrait layout, enlarge, Escape and automatic grid restoration passed');
     assert.equal(await a.evaluate(() => window.testCapture.getTracks()[0].readyState), 'ended');
-    await c.click('.live-row');
-    await click(c, 'listen');
+    await c.click('[data-action=listen]');
     await waitForMedia(c, 2, false);
     await a.waitForSelector('.rtc-stage[data-total="3"]');
     await shot(a, 'call-grid');
     // Keep two independent camera senders live, even when both owners
     // present. The third participant must decode all four video tracks.
+    if (process.env.MOVING_SHARES === '1') {
+      const moving = require('./moving-shares.cjs');
+      await Promise.all([a, b].map((page, i) => page.evaluate(moving, i)));
+      console.log('Presenting a scrolling document and moving shapes at 24 fps');
+    }
     await Promise.all([a, b].map((p) => click(p, 'display')));
     for (const p of [a, b, c]) {
       await p.waitForSelector('.rtc-stage[data-shares="2"]');
@@ -439,23 +532,76 @@ async function waitForMedia(page, count, video) {
     await shot(a, 'presenters');
     await shot(b, 'presenters-phone');
     await shot(c, 'presenters-viewer');
+    await c.evaluate(() => {
+      window.initialScreens = [...document.querySelectorAll('.rtc-screens video')].map((video) => ({
+        video,
+        stream: video.srcObject,
+      }));
+    });
     await click(a, 'camera');
     await c.waitForFunction(
       () =>
         document.querySelectorAll('.rtc-faces .rtc-visible').length === 1 &&
         document.querySelectorAll('.rtc-screens .rtc-visible').length === 2
     );
+    await c.waitForFunction(() =>
+      [...document.querySelectorAll('.rtc-faces .rtc-tile:not(.rtc-visible) video')].every(
+        (v) => !v.srcObject
+      )
+    );
     await click(a, 'camera');
-    await c.waitForFunction(() => document.querySelectorAll('.rtc-faces .rtc-visible').length === 2);
+    await c.waitForFunction(() => {
+      const resumed = [...document.querySelectorAll('.rtc-faces .rtc-visible video')];
+      return resumed.length === 2 && resumed.every((v) => v.videoWidth > 0 && !v.paused);
+    });
+    // While the viewer is already operating a call control, a remote stop
+    // should not redirect their next keypress to another presentation.
+    const presenterID = await a.locator('.rtc-screens [data-local=true]').getAttribute('data-peer');
+    assert(presenterID);
+    await c.locator('.rtc-screens [data-peer="' + presenterID + '"] .rtc-focus').click();
+    await c.waitForSelector('.rtc-featured.rtc-casting');
+    await c.locator('[data-rtc=leave]').focus();
     await a.evaluate(() => {
       const track = window.testCapture.getVideoTracks()[0];
       track.stop();
       track.dispatchEvent(new Event('ended'));
     });
     await c.waitForSelector('.rtc-stage[data-shares="1"]');
+    assert(await c.locator('[data-rtc=leave]:focus').count(), 'remote stop preserved call controls');
+    assert.equal(await c.locator('.rtc-featured').count(), 0);
+    assert(
+      await c.evaluate(() => {
+        const screen = document.querySelector('.rtc-screens video');
+        return window.initialScreens.every(({ video, stream }) =>
+          video === screen
+            ? video.srcObject === stream && !video.paused
+            : !video.isConnected && video.srcObject === null
+        );
+      }),
+      'Only the remaining presentation stays attached'
+    );
     assert.equal(await c.locator('.rtc-faces .rtc-visible').count(), 2);
     await click(b, 'display');
     await c.waitForSelector('.rtc-stage[data-shares="0"]');
+    assert(
+      await a.evaluate(() => {
+        const current = ['mic', 'camera', 'display'].map((id) =>
+          document.querySelector('[data-rtc="' + id + '"] svg')
+        );
+        const held = window.controlIcons.every((icon, i) => icon && icon === current[i]);
+        delete window.controlIcons;
+        return held;
+      }),
+      'button feedback survived toggling the microphone, camera and two screen shares'
+    );
+    assert(
+      await c.evaluate(() => {
+        const stopped = window.initialScreens.every(({ video }) => !video.isConnected && !video.srcObject);
+        delete window.initialScreens;
+        return stopped;
+      }),
+      'No stopped presentation is retained during the transition'
+    );
     console.log(
       'Two simultaneous screen shares, two cameras, four decoded videos and independent stop passed'
     );
@@ -463,7 +609,7 @@ async function waitForMedia(page, count, video) {
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) {
         await p.click('.live-row');
-        await click(p, 'audio');
+        await p.waitForSelector('[data-rtc=leave]:visible', { timeout: 24000 });
       }
       for (const p of pages) {
         await p.waitForFunction(
@@ -491,10 +637,115 @@ async function waitForMedia(page, count, video) {
           null,
           { timeout: 20000 }
         );
+        const controls = await p.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
+          nodes.map((button) => {
+            const rect = button.getBoundingClientRect();
+            return { y: Math.round(rect.top + rect.height / 2), width: rect.width, height: rect.height };
+          })
+        );
+        assert(
+          controls.every(({ width, height }) => width >= 44 && height >= 44),
+          'Call controls need touch-sized targets'
+        );
+        if (controls.length <= 6)
+          assert.equal(new Set(controls.map((c) => c.y)).size, 1, 'Keep hang up on the same row');
       }
+      // The grid needs two smaller slides. Enlarging one must leave the
+      // other alone, without replacing the call or losing the camera strip.
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
+      // A tiny speaking avatar should not allocate a full-size canvas.
+      await c.waitForFunction(() => {
+        const rings = [...document.querySelectorAll('.rtc-faces .rtc-voice')].filter(
+          (el) => el.getBoundingClientRect().width > 0
+        );
+        return rings.length > 0 && rings.every((el) => el.width < 300 && el.width === el.height);
+      });
       await measureShares(c, 6);
+      await c.locator('.rtc-screens .rtc-focus').first().click();
+      await c.waitForFunction(
+        () =>
+          document.querySelector('.rtc-featured video')?.videoHeight >= 720 &&
+          document.querySelector('.rtc-screens .rtc-tile:not(.rtc-featured) video')?.videoHeight <= 540,
+        null,
+        { timeout: 16000 }
+      );
+      await c.keyboard.press('Escape');
+      await c.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.rtc-screens video')].filter(
+            (v) => v.videoHeight > 0 && v.videoHeight <= 540
+          ).length === 2
+      );
+      console.log('Selected screen restored 720p independently and returned to the grid');
       await shot(a, 'six');
       await shot(pages[3], 'six-phone');
+      await verifyLandscape(pages[3]);
+      // A third camera uses a thumbnail while both screens are open.
+      // Only the viewer asking for the full camera should receive it.
+      const owner = pages[3];
+      const id = await owner.locator('.rtc-faces [data-local="true"]').getAttribute('data-peer');
+      const seat = '.rtc-faces .rtc-tile[data-peer="' + id + '"]';
+      await click(owner, 'camera');
+      // A shared test camera can supply 320×240 even when asked for 640×360.
+      // Compare against the live source. Never count an unchanged tile as a win.
+      const source = owner.locator(seat + '.rtc-visible video');
+      const readSource = () =>
+        source.evaluate((el) => {
+          const track = el.srcObject.getVideoTracks()[0];
+          const { width, height } = track.getSettings();
+          return { id: track.id, edge: Math.min(width, height) };
+        });
+      const original = await readSource();
+      assert(original.edge > 180, 'camera must have detail beyond the thumbnail');
+      const expectSize = (viewer, large) =>
+        viewer.waitForFunction(
+          ([selector, large, full]) => {
+            const video = document.querySelector(selector + '.rtc-visible video');
+            const edge = Math.min(video?.videoWidth || 0, video?.videoHeight || 0);
+            return large ? edge > 180 && edge >= full - 2 : edge > 0 && edge <= 180;
+          },
+          [seat, large, Math.min(original.edge, 360)],
+          { timeout: 17000 }
+        );
+      await Promise.all([expectSize(a, false), expectSize(c, false)]);
+      await c.locator(seat + ' .rtc-focus').click();
+      await expectSize(c, true);
+      await expectSize(a, false);
+      await c.keyboard.press('Escape');
+      await expectSize(c, false);
+      assert.deepEqual(await readSource(), original, 'remote focus must not change capture');
+      await click(owner, 'camera');
+      await c.waitForSelector(seat + '.rtc-visible', { state: 'detached' });
+      console.log('The focused camera returned to full size without enlarging other receivers');
+      // A presenter sends two videos on each of five independent links.
+      // Check the settings on the actual encoders, including the switch
+      // back from data saver without replacing any capture tracks.
+      const checkBudget = async (saving) => {
+        await a.waitForFunction((saving) => {
+          const senders = window.rtcPeers
+            .filter((pc) => pc.connectionState === 'connected')
+            .flatMap((pc) => pc.getSenders())
+            .filter((sender) => sender.track?.kind === 'video');
+          const limits = senders.map((sender) => sender.getParameters().encodings?.[0]?.maxBitrate);
+          if (limits.length !== 10 || !limits.every((value) => Number.isFinite(value) && value > 0))
+            return false;
+          const total = limits.reduce((a, b) => a + b, 0);
+          return saving ? total <= 950000 : total > 950000 && total <= 4000000;
+        }, saving);
+      };
+      await checkBudget(false);
+      await click(a, 'settings');
+      await click(a, 'saver');
+      await checkBudget(true);
+      await click(a, 'saver');
+      await checkBudget(false);
+      await a.keyboard.press('Escape');
+      assert(await a.evaluate(() => window.testCapture.getVideoTracks()[0].readyState === 'live'));
       await Promise.all([a, b].map((p) => click(p, 'display')));
       for (const p of pages.slice(3)) await click(p, 'leave');
       await a.waitForSelector('.rtc-stage[data-total="3"]');
@@ -553,21 +804,27 @@ async function waitForMedia(page, count, video) {
     try {
       const { id } = await rpc(a, api + '/spaces/1/rooms', { name: 'studio' });
       await rpc(second, api + '/login', { handle: 'Ada', password: 'a local test password' });
-      await b.click('[data-action=video]');
+      await b.click('[data-action=audio]');
+      await click(b, 'camera');
       await b.waitForSelector('.rtc-tile.rtc-visible');
       await second.goto(origin + '/calls?space=1');
       await second.click('.live-row');
-      await click(second, 'video');
+      await second.waitForSelector('[data-rtc=leave]:visible');
+      await click(second, 'camera');
       for (const device of [b, second]) {
         await device.waitForSelector('.rtc-stage[data-total="2"]');
-        await device.locator('.rtc-label b').getByText('Your other device').waitFor();
+        await device.locator('.rtc-top').getByText('Your other device', { exact: true }).waitFor();
         await device.waitForFunction(() =>
-          [...document.querySelectorAll('.rtc-visible video')].some((el) => !el.muted && el.videoWidth > 0)
+          [...document.querySelectorAll('.rtc-visible[data-local="false"] video')].some(
+            (el) => el.muted && el.videoWidth > 0
+          )
         );
       }
       await click(second, 'leave');
       await b.waitForSelector('.rtc-stage[data-total="1"]');
-      await second.selectOption('#target-room', String(id));
+      await second.click('#target-room');
+      await second.click('[data-action=call-room][data-id="' + id + '"]');
+      assert.equal(await second.locator('#target-room').getAttribute('value'), String(id));
       await second.click('[data-action=audio]');
       await second.waitForSelector('.rtc-stage[data-total="1"]');
       const { calls } = await (await second.request.get(api + '/calls')).json();

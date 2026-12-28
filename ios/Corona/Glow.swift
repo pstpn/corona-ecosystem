@@ -1,12 +1,33 @@
 import SwiftUI
 
+// Generated from kit/tokens.json by scripts/design.mjs.
 extension Color {
   static let coronaPearl = Color(red: 229 / 255, green: 233 / 255, blue: 244 / 255)
   static let coronaBeam = Color(red: 146 / 255, green: 157 / 255, blue: 181 / 255)
   static let coal = Color(red: 9 / 255, green: 9 / 255, blue: 14 / 255)
   static let raised = Color(red: 25 / 255, green: 27 / 255, blue: 34 / 255)
   static let quiet = Color(red: 187 / 255, green: 193 / 255, blue: 206 / 255)
+  static let lagoon = Color(red: 131 / 255, green: 207 / 255, blue: 255 / 255)
+  static let fern = Color(red: 105 / 255, green: 228 / 255, blue: 183 / 255)
+  static let bloom = Color(red: 255 / 255, green: 157 / 255, blue: 175 / 255)
+  static let iris = Color(red: 164 / 255, green: 175 / 255, blue: 255 / 255)
+  static let products: [Color] = [.coronaPearl, .lagoon, .fern, .bloom, .iris]
 }
+
+enum CoronaStyle {
+  static let compact: CGFloat = 8
+  static let gap: CGFloat = 12
+  static let inset: CGFloat = 20
+  static let section: CGFloat = 32
+  static let radius: CGFloat = 14
+  static let radiusSmall: CGFloat = 10
+  static let radiusLarge: CGFloat = 20
+  static let minimumTarget: CGFloat = 44
+  static let response: Double = 0.16
+  static let transition: Double = 0.24
+  static let settle: Double = 0.39
+}
+// End of shared styles.
 
 // Factor the angle and strand terms before tracing the ring. A frame needs
 // one set of trigonometric samples per column and strand, not per vertex.

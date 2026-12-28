@@ -159,12 +159,24 @@ class Service(val origin: String, val token: String = "") {
         }
     }
 
-    fun request(path: String, method: String = "GET", payload: RequestBody? = null): Call {
+    private fun authenticated(path: String): Request.Builder {
         val req =
             Request.Builder().url(endpoint + "/api/v1" + path).header("X-Corona-Client", "native")
         if (token.isNotEmpty()) req.header("Authorization", "Bearer $token")
-        return transport.newCall(req.method(method, payload).build())
+        return req
     }
+
+    fun request(path: String, method: String = "GET", payload: RequestBody? = null): Call =
+        transport.newCall(authenticated(path).method(method, payload).build())
+
+    internal fun playbackRequest(path: String, range: String?): Call {
+        val request = authenticated(path).header("Accept-Encoding", "identity")
+        if (range != null) request.header("Range", range)
+        return transport.newCall(request.build())
+    }
+
+    internal fun watchDemand(path: String, data: Obj): Call =
+        request(path, "POST", data.toString().toRequestBody(contentType))
 
     fun body(res: Response): ResponseBody {
         if (!res.isSuccessful) {
@@ -180,9 +192,16 @@ class Service(val origin: String, val token: String = "") {
     suspend fun api(path: String, method: String = "GET", data: Obj = Obj()): Obj =
         withContext(Dispatchers.IO) {
             val payload =
-                if (method == "GET" || method == "DELETE") null
+                if (method == "GET" || (method == "DELETE" && data.length() == 0)) null
                 else data.toString().toRequestBody(contentType)
-            request(path, method, payload).execute().use { Obj(body(it).string()) }
+            val operation = request(path, method, payload)
+            if (path.endsWith("/call")) {
+                when (data.text("action")) {
+                    "poll" -> operation.timeout().timeout(18, TimeUnit.SECONDS)
+                    "signal" -> operation.timeout().timeout(7, TimeUnit.SECONDS)
+                }
+            }
+            operation.execute().use { Obj(body(it).string()) }
         }
 }
 
@@ -207,14 +226,16 @@ internal class Credentials(app: Application) {
         return gen.generateKey()
     }
 
-    fun read(): Service? = runCatching {
-        val data = Base64.decode(prefs.getString("session", null) ?: return null, Base64.NO_WRAP)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
-        val values = Obj(String(c.doFinal(data.copyOfRange(12, data.size)), Charsets.UTF_8))
-        Service(values.getString("origin"), values.getString("token"))
-    }
-        .getOrNull()
+    fun read(): Service? =
+        runCatching {
+                val data =
+                    Base64.decode(prefs.getString("session", null) ?: return null, Base64.NO_WRAP)
+                val c = Cipher.getInstance("AES/GCM/NoPadding")
+                c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
+                val values = Obj(String(c.doFinal(data.copyOfRange(12, data.size)), Charsets.UTF_8))
+                Service(values.getString("origin"), values.getString("token"))
+            }
+            .getOrNull()
 
     // Callers must see a failed disk write. The KTX helper discards the commit result.
     @android.annotation.SuppressLint("UseKtx")

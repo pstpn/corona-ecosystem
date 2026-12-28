@@ -76,6 +76,8 @@ func mediaType(name string) string {
 		return "text/javascript; charset=utf-8"
 	case ".css":
 		return "text/css; charset=utf-8"
+	case ".wav":
+		return "audio/wav"
 	case ".woff2":
 		return "font/woff2"
 	case ".webmanifest":

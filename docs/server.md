@@ -15,8 +15,8 @@ ssh your-server
 ```sh
 mkdir -m 700 ~/corona-test &&
 cd ~/corona-test &&
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/corona-linux-amd64.zip &&
-curl -fLO https://github.com/pstpn/corona-ecosystem/releases/download/v0.9.0/sha256sums.txt &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-linux-amd64.zip &&
+curl -fLO https://github.com/pstpn/corona-ecosystem/releases/latest/download/sha256sums.txt &&
 sha256sum --check --ignore-missing sha256sums.txt
 ```
 
@@ -45,7 +45,8 @@ Press **Ctrl+C** in each terminal to stop. Keep the `data` folder for the next r
 4. On the host, install Git and [Docker Engine with Compose](https://docs.docker.com/engine/install/). For a new installation, prepare the project once.
 
 ```sh
-git clone --branch v0.9.0 --depth 1 https://github.com/pstpn/corona-ecosystem.git &&
+release=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/pstpn/corona-ecosystem/releases/latest) &&
+git clone --branch "${release##*/}" --depth 1 https://github.com/pstpn/corona-ecosystem.git &&
 cd corona-ecosystem &&
 printf '%s\n' 'CORONA_DOMAIN=chat.example.org' > .env
 ```

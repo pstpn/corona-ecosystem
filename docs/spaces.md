@@ -4,7 +4,9 @@ Open **Spaces** for the current group’s channels, members, recent files and up
 
 ## Create or switch spaces
 
-Any signed-in member can create a separate space. Open **Your spaces** from the group name to switch, create or join.
+1. Select the current space name at the top of any tab. In a phone chat, tap the channel name. On a computer, press **Ctrl+Shift+K** or **⌘⇧K**.
+2. Type a group or person’s name. Select a group to keep your current tab, or a person to open a direct chat.
+3. Choose **Create space** to start a new group or use an invitation to join one.
 
 A new space starts with a general channel. To add another, use the plus beside **Channels**. Everyone in the space can read every group channel.
 

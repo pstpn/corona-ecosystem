@@ -15,10 +15,11 @@ struct Avatar: View {
   let id: Int
   var size: CGFloat = 36
   var body: some View {
-    let color: [Color] = [.coronaPearl, .mint, .cyan, .indigo, .pink, .yellow]
-    let tint = color[id % color.count]
+    let colors: [Color] = [.coronaPearl, .bloom, .lagoon, .iris, .fern]
+    let tint = colors[abs(id % colors.count)]
     let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
     Text(String(letters).uppercased()).font(.caption.bold()).lineLimit(1)
+      .minimumScaleFactor(0.5)
       .foregroundStyle(tint).frame(width: size, height: size).background(
         tint.opacity(0.17), in: Circle()
       ).accessibilityHidden(true)
@@ -27,47 +28,68 @@ struct Avatar: View {
 
 @main
 struct CoronaApp: App {
+  @UIApplicationDelegateAdaptor(PhoneAlerts.self) private var alerts
   @StateObject private var hub = Hub()
   @Environment(\.scenePhase) private var phase
+  private var activityID: String { (phase == .active ? "1" : "0") + (hub.session?.token ?? "") }
+  private var showingError: Binding<Bool> {
+    Binding<Bool>(get: { hub.error != nil && hub.sheet == nil }, set: { visible in if !visible { hub.error = nil } })
+  }
+  // Recover a missed invitation even if the event stream is stalled.
+  @MainActor private func checkIncoming() async {
+    guard phase == .active, hub.session != nil else { return }
+    while !Task.isCancelled {
+      do { try await Task.sleep(for: .seconds(6)) } catch { return }
+      if hub.call == nil && alerts.ringing { await hub.getCalls() }
+    }
+  }
+  @ViewBuilder private var content: some View {
+    Group {
+      if hub.session == nil {
+        SignIn()
+      } else if !hub.online && hub.group == nil && hub.call == nil {
+        VStack(alignment: .leading, spacing: 18) {
+          Brand()
+          Spacer()
+          Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaPearl)
+          Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
+          Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
+          Text(
+            localCopy(
+              "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
+            )
+          ).foregroundStyle(Color.quiet)
+          Spacer()
+          Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
+        }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
+      } else if !hub.resolvedSpaces && hub.group == nil && hub.call == nil {
+        VStack(spacing: 20) {
+          Brand()
+          ProgressView(localCopy("Connecting…")).tint(Color.coronaPearl)
+          Text(hub.api.endpoint).font(.subheadline).foregroundStyle(Color.quiet)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.coal)
+      } else {
+        Products()
+      }
+    }
+  }
   var body: some Scene {
     WindowGroup {
-      Group {
-        if hub.session == nil {
-          SignIn()
-        } else if !hub.online && hub.group == nil {
-          VStack(alignment: .leading, spacing: 18) {
-            Brand()
-            Spacer()
-            Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(Color.coronaPearl)
-            Text(localCopy("Waiting for your server")).font(.largeTitle.weight(.medium))
-            Text(hub.api.endpoint).textSelection(.enabled).font(.headline)
-            Text(
-              localCopy(
-                "Check that the host is running and reachable. For Nearby, connect to the same network. Corona will retry automatically."
-              )
-            ).foregroundStyle(Color.quiet)
-            Spacer()
-            Button(localCopy("Sign out"), action: hub.logout).frame(minHeight: 44)
-          }.padding(28).frame(maxWidth: 570).frame(maxWidth: .infinity).background(Color.coal)
-        } else {
-          Products()
+      content
+        .environmentObject(hub)
+        .environmentObject(alerts)
+        .tint(.coronaPearl).preferredColorScheme(.dark)
+        .task(id: activityID) {
+          alerts.attach(hub)
+          if phase != .active { alerts.stopChime() }
+          if phase == .active { await hub.stream() }
         }
-      }
-      .environmentObject(hub)
-      .tint(.coronaPearl).preferredColorScheme(.dark)
-      .task(id: (phase == .active ? "1" : "0") + (hub.session?.token ?? "")) {
-        if phase == .active { await hub.stream() }
-      }
-      .alert(
-        "Corona",
-        isPresented: Binding(
-          get: { hub.error != nil && hub.sheet == nil },
-          set: { if !$0 { Task { @MainActor in hub.error = nil } } })
-      ) {
-        Button("OK") {}
-      } message: {
-        Text(hub.error ?? "")
-      }
+        .task(id: activityID) { await checkIncoming() }
+        .alert("Corona", isPresented: showingError) {
+          Button("OK") {}
+        } message: {
+          Text(hub.error ?? "")
+        }
     }
   }
 }
@@ -96,17 +118,27 @@ enum Sheet: Identifiable {
     }
   }
 }
-private struct PearlPress: ButtonStyle {
+struct TouchFeedback: ButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(configuration.isPressed ? 0.77 : 1)
+      .scaleEffect(configuration.isPressed && !reduced ? 0.975 : 1)
+      .animation(reduced ? nil : .snappy(duration: CoronaStyle.response), value: configuration.isPressed)
+  }
+}
+
+struct PearlPress: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.isEnabled) var enabled
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .padding(.horizontal, 16).frame(minHeight: 52)
-      .background(Color.coronaPearl, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .padding(.horizontal, CoronaStyle.inset).frame(minHeight: CoronaStyle.minimumTarget + CoronaStyle.compact)
+      .background(Color.coronaPearl, in: RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
       .foregroundStyle(Color.coal)
       .opacity(enabled ? 1 : 0.46)
       .scaleEffect(configuration.isPressed && !reduced ? 0.976 : 1)
-      .animation(reduced ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
+      .animation(reduced ? nil : .snappy(duration: CoronaStyle.response), value: configuration.isPressed)
   }
 }
 struct Primary: View {
@@ -128,60 +160,113 @@ struct Primary: View {
   }
 }
 struct Products: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceCallMotion
+  @Environment(\.dynamicTypeSize) private var textSize
   @EnvironmentObject var h: Hub
   @State private var pick = false
   var body: some View {
-    TabView(selection: $h.tab) {
-      NavigationStack { Spaces() }.tabItem { Label(localCopy("Spaces"), systemImage: "circle.hexagongrid") }
-        .tag(0)
-      NavigationStack { Chat() }.tabItem {
-        Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
-      }.tag(1)
-      NavigationStack { Drive() }.tabItem { Label(localCopy("Drive"), systemImage: "folder") }.tag(2)
-      NavigationStack { Events() }.tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
-      NavigationStack { PhoneCalls() }.tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
-        h.calls.count
-      ).tag(4)
-    }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
-      if v == 1 && h.locate == nil {
-        h.run { try await h.refreshChat() }
-      } else if v == 0 && h.needsGroupSync {
-        h.run { try await h.reload() }
+    VStack(spacing: 0) {
+      if let call = h.call, h.minimized {
+        let action = Text(localCopy("Return to call")).font(.subheadline.weight(.medium))
+        Button {
+          h.minimized = false
+        } label: {
+          HStack(spacing: 10) {
+            Image(systemName: "phone.fill")
+            VStack(alignment: .leading, spacing: 1) {
+              Text(call.name).lineLimit(1).truncationMode(.middle)
+              if textSize.isAccessibilitySize { action }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize { action.layoutPriority(1) }
+          }.font(.headline).padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
+        }.buttonStyle(TouchFeedback()).foregroundStyle(Color.fern).background(Color.coal, ignoresSafeAreaEdges: [])
+          .accessibilityLabel(localCopy("Return to call"))
+          .accessibilityValue(call.name)
       }
-    }
-    .safeAreaInset(edge: .top) {
-      if !h.online {
-        HStack {
-          Label(localCopy("Reconnecting…"), systemImage: "wifi.slash")
-          Spacer()
-          Button(localCopy("Sign out")) { h.logout() }
+      TabView(selection: $h.tab) {
+        NavigationStack { Spaces().id(h.group?.space.id) }.tabItem {
+          Label(localCopy("Spaces"), systemImage: "circle.hexagongrid")
+        }.tag(0)
+        NavigationStack { Chat() }.tabItem {
+          Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
+        }.badge(h.group?.space.unread ?? 0).tag(1)
+        NavigationStack { Drive().id(h.group?.space.id) }.tabItem {
+          Label(localCopy("Drive"), systemImage: "folder")
+        }.tag(2)
+        NavigationStack { Events() }.tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
+        NavigationStack { PhoneCalls() }.tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
+          h.calls.count
+        ).tag(4)
+      }.tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
+        if v == 1 && h.locate == nil {
+          h.run { try await h.refreshChat() }
+        } else if v == 0 && h.needsGroupSync {
+          h.run { try await h.reload() }
         }
-        .padding(12).background(Color.raised)
+      }
+      .safeAreaInset(edge: .top) {
+        if !h.online {
+          HStack {
+            Label(localCopy("Reconnecting…"), systemImage: "wifi.slash")
+            Spacer()
+            Button(localCopy("Sign out")) { h.logout() }
+          }
+          .padding(12).background(Color.raised)
+        }
+      }
+      .environment(\.uploadAction, { pick = true })
+      .fullScreenCover(item: $h.photo) { item in
+        PhotoViewer(photo: item).environmentObject(h)
+      }
+      .fileImporter(isPresented: $pick, allowedContentTypes: [.item]) { result in
+        h.run {
+          let target = h.tab == 1 ? h.room : h.group?.rooms.first?.id ?? 0
+          h.busy = true
+          defer { h.busy = false }
+          try await h.upload(result.get(), to: target)
+        }
+      }
+      .overlay(alignment: .top) {
+        if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()).transition(.opacity) }
+        if h.sheet == nil && !h.switching && !h.find { CallBanner() }
+      }
+      .sheet(isPresented: $h.switching, onDismiss: h.finishPicker) {
+        SpacePicker().overlay(alignment: .top) { CallBanner() }.environmentObject(h)
+      }
+
+    }
+    .accessibilityHidden(h.call != nil && !h.minimized)
+    .overlay {
+      // Retain the same WebView and its tracks while navigating the workspace.
+      if let route = h.call {
+        RoomPage(route: route, minimized: $h.minimized, exit: { h.call = nil })
+          .id(route.endpoint)
+          .background(Color.coal)
+          .allowsHitTesting(!h.minimized)
+          .accessibilityHidden(h.minimized)
+          .opacity(h.minimized ? 0 : 1)
+          .scaleEffect(h.minimized && !reduceCallMotion ? 0.93 : 1, anchor: .top)
+          .offset(y: h.minimized && !reduceCallMotion ? -42 : 0)
+          .animation(reduceCallMotion ? nil : .timingCurve(0.16, 0.88, 0.25, 1, duration: 0.39), value: h.minimized)
+          .sensoryFeedback(.selection, trigger: h.minimized) { wasMinimized, minimized in
+            wasMinimized && !minimized
+          }
+          .onChange(of: h.minimized, initial: true) { _, minimized in
+            guard !minimized else { return }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+          }
+          .onDisappear {
+            h.alerts?.ended()
+            h.run { await h.getCalls() }
+          }
       }
     }
-    .environment(\.uploadAction, { pick = true })
-    .fileImporter(isPresented: $pick, allowedContentTypes: [.item]) { result in
-      h.run {
-        let target = h.tab == 1 ? h.room : h.group?.rooms.first?.id ?? 0
-        h.busy = true
-        defer { h.busy = false }
-        try await h.upload(result.get(), to: target)
-      }
-    }
-    .overlay(alignment: .top) {
-      if h.busy { ProgressView().padding().background(.ultraThinMaterial, in: Circle()) }
-    }
-    .fullScreenCover(item: $h.call) { route in
-      RoomPage(route: route, exit: { h.call = nil })
-        .background(Color.coal)
-        .onDisappear { h.run { await h.getCalls() } }
-    }
-    .sheet(isPresented: $h.find) { FindInSpace().environmentObject(h) }
+    .sheet(isPresented: $h.find) { FindInSpace().overlay(alignment: .top) { CallBanner() }.environmentObject(h) }
     .sheet(item: $h.sheet) { route in
       if case .share(let url) = route {
         Share(url: url)
       } else {
-        Panel(route: route).environmentObject(h)
+        Panel(route: route).overlay(alignment: .top) { CallBanner() }.environmentObject(h)
       }
     }
   }
@@ -195,12 +280,11 @@ extension EnvironmentValues {
 }
 struct Share: UIViewControllerRepresentable {
   let url: URL
+  var cleanup = true
   func makeUIViewController(context: Context) -> UIActivityViewController {
     let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
     controller.completionWithItemsHandler = { _, _, _, _ in
-      if url.isFileURL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path) {
-        try? FileManager.default.removeItem(at: url)
-      }
+      if cleanup { removeDownload(url) }
     }
     return controller
   }

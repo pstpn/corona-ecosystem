@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "tables": {
     "attendance": {
       "columns": [
@@ -625,6 +625,82 @@
             "id"
           ],
           "delete": "NO ACTION"
+        }
+      ]
+    },
+    "push_devices": {
+      "columns": [
+        [
+          "session",
+          "BLOB",
+          1,
+          1
+        ],
+        [
+          "device",
+          "TEXT",
+          2,
+          1
+        ],
+        [
+          "platform",
+          "TEXT",
+          3,
+          1
+        ],
+        [
+          "address",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "subscription",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "language",
+          "TEXT",
+          0,
+          1
+        ],
+        [
+          "messages",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "calls",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "updated",
+          "INTEGER",
+          0,
+          1
+        ]
+      ],
+      "unique": [
+        [
+          "platform",
+          "address"
+        ]
+      ],
+      "foreign": [
+        {
+          "from": [
+            "session"
+          ],
+          "table": "sessions",
+          "to": [
+            "token"
+          ],
+          "delete": "CASCADE"
         }
       ]
     },

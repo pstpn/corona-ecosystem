@@ -13,7 +13,10 @@ import (
 	"strings"
 )
 
-const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+// Video providers are isolated frames. The workspace never imports their
+// scripts and still limits API requests, file reads and media to this host.
+const videoFrames = "https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://rutube.ru/play/embed/ https://vkvideo.ru/video_ext.php"
+const browserPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; media-src 'self' blob:; frame-src " + videoFrames + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 
 type request struct {
 	w                   http.ResponseWriter

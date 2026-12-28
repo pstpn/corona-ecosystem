@@ -123,14 +123,20 @@ internal fun EventDetails(hub: Hub, item: Obj) {
     hub.rooms
         .firstOrNull { it.id == event.optLong("room") }
         ?.let { room ->
+            val entry = hub.callEntry(room)
             TextButton(
                 onClick = {
                     hub.close()
                     hub.call(room)
                 },
-                enabled = !hub.paused,
+                enabled = entry != CallEntry.Unavailable,
             ) {
-                Text(localCopy("Open channel call"), color = Iris)
+                Text(
+                    localCopy(
+                        if (entry == CallEntry.Restore) "Return to call" else "Open channel call"
+                    ),
+                    color = if (entry == CallEntry.Unavailable) Quiet else Iris,
+                )
             }
         }
     OutlinedButton(

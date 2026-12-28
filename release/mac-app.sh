@@ -9,6 +9,8 @@ fi
 out="$dest/Contents"
 mkdir -p "$out/MacOS" "$out/Resources"
 cp mac/Info.plist "$out/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$(awk '$1 == "CORONA_VERSION" {print $3}' release/version.properties)" "$out/Info.plist"
+plutil -replace CFBundleVersion -string "$(awk '$1 == "CORONA_BUILD" {print $3}' release/version.properties)" "$out/Info.plist"
 mkdir -p "$out/Resources/ru.lproj"
 cp ios/Corona/ru.lproj/Localizable.strings "$out/Resources/ru.lproj/"
 cp LICENSE "$out/Resources/license"

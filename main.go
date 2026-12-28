@@ -9,6 +9,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/pstpn/corona-ecosystem/release"
 )
 
 //go:embed schema.sql
@@ -17,7 +19,8 @@ var schema string
 //go:embed web
 var bundle embed.FS
 
-const version = "0.9.0"
+var version = release.Version
+
 const prefix = "/api/v1"
 const maxUpload = 64 << 20
 
@@ -58,6 +61,7 @@ type server struct {
 	ice       []iceOption
 	relay     *relaySwitch
 	relayOnly bool
+	push      *pushService
 }
 
 func main() {
@@ -109,6 +113,10 @@ func (s *server) routes() http.Handler {
 	route("POST", "/preview", false, s.preview)
 	route("GET", "/watch", true, s.watch)
 	route("GET", "/calls", true, s.liveCalls)
+	route("POST", "/call-guest", false, s.guestCall)
+	route("GET", "/notifications", true, s.notificationOptions)
+	route("POST", "/notifications", true, s.registerNotifications)
+	route("DELETE", "/notifications", true, s.removeNotifications)
 	route("POST", "/spaces", true, s.createSpace)
 	const base = "/spaces/{s}"
 	route("GET", base, true, s.snapshot)
@@ -125,6 +133,8 @@ func (s *server) routes() http.Handler {
 	route("GET", base+"/calls", true, s.liveCalls)
 	route("POST", base+"/search", true, s.search)
 	route("POST", base+"/rooms/{room}/call", true, s.call)
+	route("GET", base+"/rooms/{room}/call/playback/{view}", true, s.readPlayback)
+	route("POST", base+"/rooms/{room}/call/playback/{view}/{offset}", true, s.writePlayback)
 	route("GET", base+"/rooms/{room}/messages", true, s.history)
 	route("POST", base+"/rooms/{room}/messages", true, s.message)
 	route("POST", base+"/rooms/{room}/read", true, s.markRead)

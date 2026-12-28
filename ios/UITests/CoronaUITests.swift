@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// All requests go to throwaway loopback fixtures, never to the signed-in server.
@@ -35,6 +36,39 @@ final class CoronaUITests: XCTestCase {
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
+  }
+  // Both synthetic documents contain bright mint bars. A correct accessibility
+  // frame alone cannot tell whether WebKit has actually painted both videos.
+  @MainActor private func captureLandscape(_ name: String) throws {
+    let screenshot = XCUIScreen.main.screenshot()
+    let attachment = XCTAttachment(screenshot: screenshot)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+
+    let width = 128
+    let height = 64
+    let image = try XCTUnwrap(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 4 * width,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    // UIImage drawing respects the orientation stored on the screenshot.
+    UIGraphicsPushContext(image)
+    screenshot.image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+    UIGraphicsPopContext()
+    let pixels = try XCTUnwrap(image.data).assumingMemoryBound(to: UInt8.self)
+    for columns in [12..<62, 66..<116] {
+      var bars = 0
+      for y in 18..<46 {
+        for x in columns {
+          let i = (y * width + x) * 4
+          if pixels[i + 1] > 125 && pixels[i + 2] > 100 && Int(pixels[i + 1]) > Int(pixels[i]) + 20 {
+            bars += 1
+          }
+        }
+      }
+      XCTAssertGreaterThan(bars, 8, "Missing presentation in columns \(columns)")
+    }
   }
   @MainActor private func exerciseHistory(_ app: XCUIApplication) async throws {
     let server = TestServer(.demo)
@@ -97,6 +131,204 @@ final class CoronaUITests: XCTestCase {
     try await assertAbove(app.scrollViews.staticTexts[recent].firstMatch, app.textFields["Message"])
     _ = try await server.request("logout", [:], token: key)
   }
+  @MainActor private func tapReady(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(item.waitForExistence(timeout: 10), file: file, line: line)
+    if !item.isEnabled || !item.isHittable {
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: item)
+      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 6), .completed, item.label, file: file, line: line)
+    }
+    item.tap()
+  }
+
+  @MainActor private func openRussianDemo() -> XCUIApplication {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    tapReady(app.buttons["Тестовый сервер"])
+    tapReady(app.buttons["Открыть демо"])
+    // The local account may have restored Weekend club after another test.
+    let picker = app.navigationBars.buttons["Сменить группу"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 10))
+    if picker.value as? String != "Afterglow" {
+      picker.tap()
+      tapReady(app.buttons["Afterglow"])
+    }
+    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 8))
+    return app
+  }
+
+  @MainActor func testDrivePhotoFilters() {
+    let app = openRussianDemo()
+    tapReady(app.tabBars.buttons["Диск"])
+    let file = app.buttons["Поделиться field-kit.md"]
+    let moon = app.buttons["Открыть фото moonrise.jpg"]
+    let north = app.buttons["Открыть фото north-light.jpg"]
+    let search = app.textFields["Найти файл"]
+    XCTAssertTrue(file.waitForExistence(timeout: 8))
+    tapReady(app.segmentedControls.buttons["Фото"])
+    XCTAssertTrue(file.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(moon.isHittable && north.isHittable)
+    capture("Drive-photos-ru")
+    tapReady(search)
+    search.typeText("MOONrise")
+    XCTAssertTrue(north.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(moon.exists)
+    tapReady(app.buttons["Очистить"].firstMatch)
+    XCTAssertTrue(north.waitForExistence(timeout: 4))
+    XCTAssertFalse(file.exists, "Clearing the query must preserve the photo filter.")
+    search.typeText("field-kit")
+    XCTAssertTrue(app.staticTexts["Ничего не найдено"].waitForExistence(timeout: 5))
+    capture("Drive-no-match-ru")
+    tapReady(app.buttons["Сбросить фильтры"])
+    XCTAssertTrue(file.waitForExistence(timeout: 5))
+    XCTAssertTrue(moon.exists && north.exists)
+    XCTAssertTrue(app.segmentedControls.buttons["Все файлы"].isSelected)
+    XCTAssertFalse(app.buttons["Очистить"].exists)
+  }
+
+  @MainActor private func openTogether(_ app: XCUIApplication) -> XCUIElement {
+    tapReady(app.tabBars.buttons["Звонки"])
+    tapReady(app.buttons["Только слушать"])
+    let room = app.webViews.firstMatch
+    tapReady(inRoom(room, "Вместе"))
+    return room
+  }
+
+  // WebKit can expose aria-pressed options as switches. The visible title
+  // stays stable as file sizes, selection numbers and vote totals change.
+  @MainActor private func inRoom(_ room: XCUIElement, _ title: String) -> XCUIElement {
+    room.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+  }
+
+  @MainActor func testTogetherPhotoVote() async throws {
+    let app = openRussianDemo()
+    let server = TestServer(.demo)
+    let session = try await server.request("demo", [:])
+    let token = try XCTUnwrap(session["token"] as? String)
+    func latest() async throws -> Int {
+      let group = try await server.request("spaces/1", token: token)
+      let channels = try XCTUnwrap(group["rooms"] as? [[String: Any]])
+      let general = channels.first { $0["name"] as? String == "general" }
+      return try XCTUnwrap(general?["latest"] as? Int)
+    }
+    let before = try await latest()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Выбрать вместе"))
+    let start = room.buttons["Начать голосование"]
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    XCTAssertFalse(start.isEnabled)
+    tapReady(room.buttons["Выберите два фото"])
+    tapReady(inRoom(room, "moonrise.jpg"))
+    let one = room.buttons["Готово · 1/2"]
+    XCTAssertTrue(one.waitForExistence(timeout: 5))
+    XCTAssertFalse(one.isEnabled)
+    tapReady(inRoom(room, "north-light.jpg"))
+    tapReady(room.buttons["Готово · 2/2"])
+    XCTAssertTrue(room.buttons["Заменить фото"].waitForExistence(timeout: 5))
+    for name in ["moonrise.jpg", "north-light.jpg"] {
+      XCTAssertTrue(room.images[name].waitForExistence(timeout: 10), name)
+    }
+    capture("Together-photos-ru")
+    tapReady(start)
+    let end = room.buttons["Завершить голосование"]
+    XCTAssertTrue(end.waitForExistence(timeout: 8))
+    tapReady(inRoom(room, "moonrise.jpg"))
+    XCTAssertTrue(inRoom(room, "Голос можно изменить.").waitForExistence(timeout: 8))
+    tapReady(room.buttons["Сравнить фото"])
+    let options = room.buttons["К вариантам"]
+    XCTAssertTrue(options.waitForExistence(timeout: 6))
+    for name in ["moonrise.jpg", "north-light.jpg"] {
+      XCTAssertTrue(room.images[name].waitForExistence(timeout: 8), name)
+    }
+    capture("Together-slider-ru")
+    tapReady(options)
+    XCTAssertTrue(inRoom(room, "Голос можно изменить.").waitForExistence(timeout: 6))
+    let share = room.buttons["Поделиться итогами"]
+    XCTAssertFalse(share.exists)
+    tapReady(end)
+    XCTAssertTrue(share.waitForExistence(timeout: 8))
+    XCTAssertTrue(inRoom(room, "1 · 100%").waitForExistence(timeout: 5))
+    capture("Together-results-ru")
+    let dismiss = room.buttons["Убрать итоги"]
+    tapReady(dismiss)
+    XCTAssertTrue(inRoom(room, "Итоги исчезнут из звонка у всех участников.").waitForExistence(timeout: 5))
+    tapReady(dismiss)
+    XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
+    tapReady(inRoom(room, "Вместе"))
+    tapReady(inRoom(room, "Выбрать вместе"))
+    XCTAssertTrue(room.buttons["Выберите два фото"].waitForExistence(timeout: 5))
+    tapReady(room.buttons["Закрыть"])
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+    let after = try await latest()
+    XCTAssertEqual(before, after, "Dismissing the results must leave the channel unchanged.")
+    _ = try await server.request("logout", [:], token: token)
+  }
+
+  @MainActor func testTogetherLocalVideoPicker() {
+    let app = openRussianDemo()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "У каждого своя копия"))
+    let choose = room.buttons["Выбрать видео"]
+    XCTAssertTrue(choose.waitForExistence(timeout: 6))
+    capture("Together-local-ru")
+    // Reopening exercises cleanup of the previous WebKit completion handler.
+    // Never enter either library or request access to a personal file.
+    if #available(iOS 18.4, *) {
+      let photos = app.buttons["Фото"]
+      let files = app.buttons["Файлы"]
+      let cancel = app.buttons["Отмена"]
+      for attempt in 1...2 {
+        tapReady(choose)
+        XCTAssertTrue(photos.waitForExistence(timeout: 6))
+        XCTAssertTrue(files.waitForExistence(timeout: 6))
+        XCTAssertTrue(photos.isHittable && files.isHittable)
+        if attempt == 1 { capture("Together-sources-ru") }
+        if cancel.exists && cancel.isHittable {
+          cancel.tap()
+        } else {
+          // A popover omits Cancel. Tap the dimmed area on the side
+          // with more space, clear of both source buttons.
+          let window = app.windows.firstMatch
+          let bounds = window.frame
+          let menu = photos.frame.union(files.frame)
+          let y = menu.midY > bounds.midY ? (bounds.minY + menu.minY) / 2 : (menu.maxY + bounds.maxY) / 2
+          window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (y - bounds.minY) / bounds.height)).tap()
+        }
+        XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(files.exists)
+        XCTAssertTrue(choose.isEnabled)
+        XCTAssertFalse(room.buttons["Завершить просмотр"].exists)
+      }
+    }
+    tapReady(room.buttons["Закрыть"])
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+  }
+
+  @MainActor func testSharedTimerKeepsTheCallOpen() {
+    let app = openRussianDemo()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "Общий таймер"))
+    tapReady(room.buttons["Открыть общий таймер"])
+    let start = room.buttons["Начать отсчёт"]
+    tapReady(start)
+    let pause = room.buttons["Пауза"]
+    XCTAssertTrue(pause.waitForExistence(timeout: 8))
+    capture("Shared-timer-running")
+    tapReady(pause)
+    XCTAssertTrue(start.waitForExistence(timeout: 6))
+    tapReady(room.buttons["Завершить просмотр"])
+    XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+  }
+
   @MainActor func testCallsAndSearch() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -119,16 +351,114 @@ final class CoronaUITests: XCTestCase {
     capture("Search")
     app.buttons["Done"].firstMatch.tap()
     app.tabBars.buttons["Calls"].tap()
-    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Start call"].waitForExistence(timeout: 5))
     capture("Calls")
-    XCTAssertTrue(app.buttons["With video"].exists)
+    XCTAssertFalse(app.buttons["With video"].exists)
     XCTAssertTrue(app.buttons["Listen only"].waitForExistence(timeout: 10))
     app.buttons["Listen only"].tap()
     XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 12))
     capture("Listen")
     app.buttons["End call"].tap()
-    XCTAssertTrue(app.buttons["Audio only"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["Start call"].waitForExistence(timeout: 6))
   }
+  // Opt in with the isolated meeting from tests/mobile-room.cjs. The
+  // simulator listens and never asks for a real capture permission.
+  @MainActor func testConcurrentPresentations() async throws {
+    guard let count = ProcessInfo.processInfo.environment["CORONA_TEST_PRESENTATIONS"],
+      ["3", "6"].contains(count)
+    else { throw XCTSkip("Requires two synthetic presenters on the local demo server.") }
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    let russian = ProcessInfo.processInfo.environment["CORONA_TEST_LANGUAGE"] == "ru"
+    app.launchArguments += [
+      "--local-fixture", "-AppleLanguages", russian ? "(ru)" : "(en)",
+      "-AppleLocale", russian ? "ru_RU" : "en_US",
+    ]
+    app.launch()
+    func web(_ label: String) -> XCUIElement {
+      app.webViews.firstMatch.descendants(matching: .any)
+        .matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+    func tap(_ element: XCUIElement) {
+      XCTAssertTrue(element.waitForExistence(timeout: 12))
+      element.tap()
+    }
+    tap(app.buttons[russian ? "Тестовый сервер" : "Local test server"])
+    tap(app.buttons[russian ? "Открыть демо" : "Open demo"])
+    tap(app.tabBars.buttons[russian ? "Звонки" : "Calls"])
+    tap(app.buttons[russian ? "Только слушать" : "Listen only"])
+
+    let phone = XCUIDevice.shared
+    defer { phone.orientation = .portrait }
+    let schedule = web(russian ? "Развернуть экран Ника" : "Expand screen Nika")
+    let route = web(russian ? "Развернуть экран Лев" : "Expand screen Lev")
+    XCTAssertTrue(schedule.waitForExistence(timeout: 25))
+    XCTAssertTrue(route.waitForExistence(timeout: 25))
+    let share = web(russian ? "Показать экран" : "Share screen")
+    let leave = web(russian ? "Завершить звонок" : "End call")
+    // UIKit can rotate before WebKit has laid out the live room. The old
+    // portrait controls can still be hittable on the left of the window.
+    func checkGrid(landscape: Bool) async throws {
+      let end = ContinuousClock.now + .seconds(10)
+      var previous: [CGRect] = []
+      while .now < end {
+        let window = app.windows.firstMatch.frame
+        // Either presenter can negotiate first. Compare their on-screen
+        // positions without requiring a particular participant order.
+        let screens = [schedule.frame, route.frame].sorted {
+          landscape ? $0.minX < $1.minX : $0.minY < $1.minY
+        }
+        let first = screens[0]
+        let second = screens[1]
+        let frames = screens + [share.frame, leave.frame]
+        let inside = frames.allSatisfy { !$0.isEmpty && window.insetBy(dx: -1, dy: -1).contains($0) }
+        let placed =
+          landscape
+          ? first.maxX <= second.minX && first.minX < window.width * 0.2 && second.maxX > window.width * 0.8
+            && abs(first.minY - second.minY) < 2
+          : first.maxY <= second.minY && abs(first.minX - second.minX) < 2
+        if (window.width > window.height) == landscape && inside && placed && previous == frames {
+          for action in [schedule, route, share, leave] { XCTAssertTrue(action.isHittable, action.label) }
+          return
+        }
+        previous = frames
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      XCTFail("Unsettled call grid in \(app.windows.firstMatch.frame), controls \(previous)")
+    }
+    XCTAssertTrue(share.waitForExistence(timeout: 5))
+    try await checkGrid(landscape: false)
+    capture("Dual-\(count)-portrait")
+    tap(schedule)
+    tap(web(russian ? "Увеличить" : "Zoom in"))
+    tap(web(russian ? "Увеличить" : "Zoom in"))
+    capture("Dual-\(count)-zoom")
+    tap(web(russian ? "Лев" : "Lev"))
+    tap(web(russian ? "Повернуть изображение" : "Rotate view"))
+    tap(web(russian ? "К сетке" : "Return to grid"))
+
+    phone.orientation = .landscapeLeft
+    try await checkGrid(landscape: true)
+    try captureLandscape("Dual-\(count)-landscape")
+    phone.orientation = .landscapeRight
+    try await checkGrid(landscape: true)
+    try captureLandscape("Dual-\(count)-right")
+    phone.orientation = .portrait
+    try await checkGrid(landscape: false)
+    tap(web(russian ? "Свернуть звонок" : "Minimize call"))
+    let resume = app.buttons[russian ? "К звонку" : "Return to call"].firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    tap(app.tabBars.buttons[russian ? "Чат" : "Chat"])
+    phone.press(.home)
+    app.activate()
+    tap(resume)
+    XCTAssertTrue(route.waitForExistence(timeout: 12))
+    try await checkGrid(landscape: false)
+    capture("Dual-\(count)-restored")
+    tap(web(russian ? "Завершить звонок" : "End call"))
+    XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 8))
+  }
+
   @MainActor func testRussianCallScreen() throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -144,12 +474,93 @@ final class CoronaUITests: XCTestCase {
     tab.tap()
     let listen = app.buttons["Только слушать"]
     XCTAssertTrue(listen.waitForExistence(timeout: 10))
+    capture("Calls-ru")
     listen.tap()
     let leave = app.buttons["Завершить звонок"]
     XCTAssertTrue(leave.waitForExistence(timeout: 12))
     capture("Listen-ru")
+    let panel = app.buttons["Настройки звонка"]
+    XCTAssertTrue(panel.waitForExistence(timeout: 6))
+    panel.tap()
+    // WebKit can expose a selected control as a tab, button or switch.
+    func control(_ title: String) -> XCUIElement {
+      app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
+    }
+    XCTAssertTrue(control("Настройки").waitForExistence(timeout: 6))
+    XCTAssertTrue(control("Зеркало").waitForExistence(timeout: 5))
+    XCTAssertFalse(control("Подавление эха").exists)
+    capture("Audio-ru")
+    let quality = control("Качество")
+    XCTAssertTrue(quality.waitForExistence(timeout: 4))
+    quality.tap()
+    capture("Quality-ru")
+    control("Ещё").tap()
+    control("Связь").tap()
+    XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
+    control("Закрыть").tap()
+    XCTAssertTrue(control("Камера").exists)
+    let share = control("Показать экран")
+    XCTAssertTrue(share.isHittable)
+    #if targetEnvironment(simulator) && !canImport(ScreenCaptureKit)
+      share.tap()
+      let explanation = control("В симуляторе показ экрана недоступен. Откройте звонок на iPhone или iPad.")
+      XCTAssertTrue(explanation.waitForExistence(timeout: 4))
+      XCTAssertTrue(share.isEnabled && share.isHittable && leave.isHittable)
+      capture("Share-retry")
+    #endif
+    XCTAssertTrue(control("Пригласить в звонок").exists)
+    control("Свернуть звонок").tap()
+    let resume = app.buttons["К звонку"].firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    app.tabBars.buttons["Чат"].tap()
+    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
+    capture("Minimized")
+    XCTAssertTrue(resume.isHittable)
+    resume.tap()
+    XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(leave.waitForExistence(timeout: 6))
+    XCTAssertTrue(control("Микрофон").exists)
     leave.tap()
-    XCTAssertTrue(listen.waitForExistence(timeout: 6))
+    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
+  }
+
+  @MainActor func testPhotoOpensInChatAndDrive() throws {
+    let app = openChat()
+    func preview(_ label: String, _ title: String) {
+      let photo = app.buttons[label].firstMatch
+      // Other tests append messages to this shared demo. Bring the original
+      // attachment back into the lazy list before looking for the button.
+      if label == "moonrise.jpg" {
+        XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 8))
+        for _ in 0..<8 {
+          if photo.isHittable { break }
+          app.swipeDown()
+        }
+      }
+      XCTAssertTrue(photo.waitForExistence(timeout: 8))
+      photo.tap()
+      let done = app.buttons["closePhoto"]
+      XCTAssertTrue(done.waitForExistence(timeout: 10))
+      XCTAssertTrue(app.images["openedPhoto"].waitForExistence(timeout: 8))
+      XCTAssertTrue(app.buttons["sharePhoto"].isHittable)
+      XCTAssertFalse(app.otherElements["ActivityListView"].exists)
+      capture(title)
+      let image = app.images["openedPhoto"]
+      let originalHeight = image.frame.height
+      image.doubleTap()
+      let enlarged = XCTNSPredicateExpectation(
+        predicate: NSPredicate { object, _ in
+          guard let view = object as? XCUIElement else { return false }
+          return view.frame.height > originalHeight * 1.2
+        }, object: image)
+      XCTAssertEqual(XCTWaiter.wait(for: [enlarged], timeout: 4), .completed)
+      XCTAssertTrue(done.isHittable)
+      done.tap()
+      XCTAssertTrue(done.waitForNonExistence(timeout: 6))
+    }
+    preview("moonrise.jpg", "Chat photo")
+    app.tabBars.buttons["Drive"].tap()
+    preview("View photo moonrise.jpg", "Drive photo")
   }
 
   @MainActor private func openChat(russian: Bool = false) -> XCUIApplication {
@@ -178,7 +589,10 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(message.exists || message.waitForExistence(timeout: 6), file: file, line: line)
     XCTAssertTrue(control.exists || control.waitForExistence(timeout: 6), file: file, line: line)
     for _ in 0..<12 {
-      if message.isHittable && message.frame.maxY < control.frame.minY { return }
+      let rect = message.frame
+      // On rotation the keyboard and accessibility frames settle separately.
+      // Ask for a hit point only after the row is back inside the viewport.
+      if rect.height > 0 && rect.minY >= 0 && rect.maxY < control.frame.minY && message.isHittable { return }
       try await Task.sleep(for: .milliseconds(100))
     }
     XCTFail("Expected visible message \(message.frame) above \(control.frame)", file: file, line: line)
@@ -216,6 +630,99 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Hide keyboard"].waitForExistence(timeout: 5))
     app.buttons["Hide keyboard"].tap()
     capture("Sent")
+  }
+
+  @MainActor func testReturnToCallAfterSwitchingSpace() throws {
+    let app = openChat()
+    let calls = app.tabBars.buttons["Calls"]
+    func selectSpace(_ name: String) {
+      let picker = app.navigationBars.buttons["Switch space"]
+      XCTAssertTrue(picker.waitForExistence(timeout: 5))
+      picker.tap()
+      let option = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+      XCTAssertTrue(option.waitForExistence(timeout: 5))
+      option.tap()
+      XCTAssertTrue(
+        app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", name)).firstMatch
+          .waitForExistence(timeout: 6))
+    }
+    calls.tap()
+    selectSpace("Afterglow")
+    let listen = app.buttons["Listen only"]
+    XCTAssertTrue(listen.waitForExistence(timeout: 6))
+    listen.tap()
+    let minimize = app.webViews.firstMatch.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "Minimize call")).firstMatch
+    XCTAssertTrue(minimize.waitForExistence(timeout: 12))
+    minimize.tap()
+    let resume = app.buttons.matching(
+      NSPredicate(format: "label == %@ AND value != nil", "Return to call")
+    ).firstMatch
+    XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    let room = try XCTUnwrap(resume.value as? String)
+    XCTAssertFalse(room.isEmpty)
+    selectSpace("Weekend club")
+    XCTAssertTrue(app.staticTexts["End this call before joining another."].waitForExistence(timeout: 6))
+    let other = app.buttons.matching(
+      NSPredicate(format: "label == %@ OR label == %@", "Start call", "Join call")
+    ).firstMatch
+    XCTAssertTrue(other.exists)
+    XCTAssertFalse(other.isEnabled)
+    XCTAssertEqual(resume.value as? String, room)
+
+    app.tabBars.buttons["Chat"].tap()
+    let draft = "Keep this draft"
+    let field = app.textFields["Message"]
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertFalse(app.navigationBars.buttons["Call channel"].isEnabled)
+    field.tap()
+    field.typeText(draft)
+    XCTAssertTrue(resume.isHittable)
+    resume.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let end = app.buttons["End call"]
+    XCTAssertTrue(end.waitForExistence(timeout: 6))
+    end.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 6))
+    XCTAssertEqual(field.value as? String, draft)
+    XCTAssertTrue(app.navigationBars.buttons["Call channel"].isEnabled)
+    calls.tap()
+    selectSpace("Afterglow")
+  }
+
+  @MainActor func testSpacePickerFromCalls() async throws {
+    let app = openChat()
+    for tab in ["Spaces", "Events"] {
+      app.tabBars.buttons[tab].tap()
+      let trigger = app.navigationBars.buttons["Switch space"]
+      XCTAssertTrue(trigger.waitForExistence(timeout: 4), tab)
+      trigger.tap()
+      let done = app.buttons["spacePickerDone"]
+      XCTAssertTrue(done.waitForExistence(timeout: 4), tab)
+      done.tap()
+    }
+    app.tabBars.buttons["Calls"].tap()
+    let picker = app.navigationBars.buttons["Switch space"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 5))
+    picker.tap()
+    let search = app.searchFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.tap()
+    search.typeText("Weekend")
+    let weekend = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend club")).firstMatch
+    XCTAssertTrue(weekend.waitForExistence(timeout: 5))
+    capture("Picker")
+    weekend.tap()
+    XCTAssertTrue(
+      app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", "Weekend club")).firstMatch
+        .waitForExistence(timeout: 6))
+    XCTAssertTrue(app.tabBars.buttons["Calls"].isSelected)
+    app.tabBars.buttons["Drive"].tap()
+    picker.tap()
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Afterglow")).firstMatch.tap()
+    XCTAssertTrue(
+      app.navigationBars.buttons.matching(NSPredicate(format: "value == %@", "Afterglow")).firstMatch.waitForExistence(
+        timeout: 6))
   }
 
   @MainActor func testReplyAndChannelDrafts() async throws {
@@ -352,16 +859,16 @@ final class CoronaUITests: XCTestCase {
     hide.tap()
     XCTAssertFalse(hide.exists)
     app.tabBars.buttons["Drive"].tap()
-    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["View photo moonrise.jpg"].waitForExistence(timeout: 8))
     capture("Drive")
     let search = app.textFields["Find a file"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
     search.tap()
     search.typeText("Field-kit")
     XCTAssertTrue(app.buttons["Share field-kit.md"].waitForExistence(timeout: 4))
-    XCTAssertFalse(app.buttons["Share moonrise.jpg"].exists)
+    XCTAssertFalse(app.buttons["View photo moonrise.jpg"].exists)
     app.buttons["Clear"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Share moonrise.jpg"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.buttons["View photo moonrise.jpg"].waitForExistence(timeout: 4))
     search.typeText("\n")
     app.tabBars.buttons["Events"].tap()
     XCTAssertTrue(app.buttons["Plan event"].waitForExistence(timeout: 8))

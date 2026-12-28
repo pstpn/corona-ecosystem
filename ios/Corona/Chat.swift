@@ -4,43 +4,33 @@ struct Chat: View {
   @EnvironmentObject private var h: Hub
 
   var body: some View {
-    MessageHistory().id(h.channel)
-      .background(Color.coal)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbarBackground(.regularMaterial, for: .navigationBar)
-      .toolbarBackground(.visible, for: .navigationBar)
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Menu {
-            if !h.direct {
-              RoomChoices(rooms: h.group?.rooms ?? [], selected: h.room) { h.showRoom($0) }
-              Divider()
-              Button(localCopy("New channel"), systemImage: "plus") { h.sheet = .channel }
-            }
-            Button(localCopy("Members"), systemImage: "person.2") { h.sheet = .members }
-            ForEach(h.groups.filter { ($0.peer ?? 0) != 0 && $0.id != h.group?.space.id }) { g in
-              Button(g.name) { h.run { try await h.reload(g.id) } }
-            }
-          } label: {
-            HStack(spacing: 5) {
-              Text(
-                h.direct ? (h.group?.space.name ?? localCopy("Chat")) : "# " + (h.current?.name ?? localCopy("Chat"))
-              ).lineLimit(1).fontWeight(.medium)
-              Image(systemName: "chevron.down").font(.caption)
-            }.frame(maxWidth: 150, alignment: .leading)
-          }
+    Group {
+      if h.group == nil {
+        NoSpaces()
+      } else {
+        MessageHistory().id(h.channel)
+      }
+    }
+    .background(Color.coal)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbarBackground(.regularMaterial, for: .navigationBar)
+    .toolbarBackground(.visible, for: .navigationBar)
+    .toolbar {
+      ToolbarItem(placement: .topBarLeading) { SpaceButton(chat: true) }
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }
           .disabled(h.group == nil)
-        }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-          Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }
-            .disabled(h.group == nil)
-          Button(localCopy("Plan event"), systemImage: "calendar.badge.plus") { h.sheet = .plan }
-            .disabled(h.group == nil)
+        Button(localCopy("Plan event"), systemImage: "calendar.badge.plus") { h.sheet = .plan }
+          .disabled(h.group == nil)
+        let entry = h.current.map { h.callEntry(for: $0) } ?? .unavailable
+        // The return strip already owns this action for the live room.
+        if entry != .restore {
           Button(localCopy("Call channel"), systemImage: "phone") {
             if let room = h.current { h.openCall(room) }
-          }.disabled(h.current == nil || h.paused)
+          }.disabled(entry == .unavailable)
         }
       }
+    }
   }
 }
 
@@ -76,6 +66,7 @@ private struct MessageHistory: View {
     guard layout.active, layout.lastID != 0, h.locate == nil, h.historyEnd == nil else { return }
     let resized = old?.contentHeight != layout.contentHeight || old?.visibleHeight != layout.visibleHeight
     let incoming = layout.lastID > (old?.lastID ?? 0)
+    let displaced = focus && !scrollingHistory && old?.visible == true
     if layout.visible {
       followingLatest = true
       newMessagesBelow = false
@@ -87,9 +78,9 @@ private struct MessageHistory: View {
           if !confirmed && lastReadID == layout.lastID { lastReadID = 0 }
         }
       }
-    } else if scrollingHistory && !layout.near {
+    } else if (scrollingHistory && !layout.near) || (highlighted != nil && !incoming && !resized) {
       followingLatest = false
-    } else if followingLatest && (resized || incoming || old?.active != true) {
+    } else if followingLatest && (resized || incoming || old?.active != true || displaced) {
       scroll.scrollTo("end", anchor: .bottom)
     }
     if incoming && !followingLatest { newMessagesBelow = true }
@@ -100,15 +91,15 @@ private struct MessageHistory: View {
       GeometryReader { viewport in
         let latest = h.messages.last?.id ?? 0
         let active =
-          phase == .active && h.tab == 1 && h.call == nil && h.sheet == nil && !h.find
-          && h.locate == nil && h.historyEnd == nil && h.online
-        // The parent already excludes the keyboard, tab bar and composer. The scroll
-        // view itself extends under them, so compare both edges in the parent's space.
+          phase == .active && h.tab == 1 && (h.call == nil || h.minimized) && h.sheet == nil && !h.find && !h.switching
+          && h.photo == nil && h.locate == nil && h.historyEnd == nil && h.online
+        // The composer owns a separate row. Compare both edges in the clipped
+        // viewport, including while search and the keyboard are dismissing.
         let bottom = viewport.size.height
         ScrollView {
           VStack(spacing: 0) {
             rows
-            Color.clear.frame(height: 12).id("end")
+            Color.clear.frame(height: CoronaStyle.gap).id("end")
           }
           .onGeometryChange(for: HistoryLayout.self) { proxy in
             let frame = proxy.frame(in: .named("chatViewport"))
@@ -121,28 +112,29 @@ private struct MessageHistory: View {
           }
         }
         .scrollDismissesKeyboard(.interactively)
-        .chatScrolling($scrollingHistory)
+        .chatScrolling($scrollingHistory, pinBottom: active && followingLatest && !scrollingHistory)
         .overlay(alignment: .bottomTrailing) {
           if !followingLatest || h.historyEnd != nil {
             let hasNew = newMessagesBelow || h.newDuringHistory
             Button {
               jumpToLatest(scroll)
             } label: {
-              HStack(spacing: 6) {
+              HStack(spacing: CoronaStyle.compact) {
                 Image(systemName: "arrow.down").fontWeight(.medium)
                 if hasNew { Text(localCopy("New messages")).font(.subheadline.weight(.medium)) }
               }
-              .padding(.horizontal, hasNew ? 14 : 0).frame(minWidth: 44, minHeight: 44)
+              .padding(.horizontal, hasNew ? CoronaStyle.gap : 0)
+              .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
               .foregroundStyle(hasNew ? Color.coal : Color.lagoon)
               .background(hasNew ? Color.lagoon : Color.raised, in: Capsule())
               .shadow(color: .black.opacity(0.25), radius: 5, y: 1)
             }
             .accessibilityLabel(hasNew ? localCopy("New messages") : localCopy("Jump to latest"))
-            .padding(.trailing, 16).padding(.bottom, 8)
+            .padding(.trailing, CoronaStyle.inset).padding(.bottom, CoronaStyle.compact)
             .transition(.opacity)
           }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: followingLatest)
+        .animation(reduceMotion ? nil : .easeOut(duration: CoronaStyle.response), value: followingLatest)
         .task(id: h.locate) {
           guard let target = h.locate else { return }
           await locate(target, scroll: scroll)
@@ -151,10 +143,6 @@ private struct MessageHistory: View {
       }
       .coordinateSpace(name: "chatViewport")
       .clipped()
-      .overlay(alignment: .bottom) {
-        LinearGradient(colors: [.clear, Color.coal], startPoint: .top, endPoint: .bottom)
-          .frame(height: 12).allowsHitTesting(false)
-      }
       .messageBar {
         MessageComposer(draft: h.draft, focus: $focus) { jumpAfterSend.toggle() }
       }
@@ -169,7 +157,9 @@ private struct MessageHistory: View {
     .task(id: highlighted) {
       guard highlighted != nil else { return }
       try? await Task.sleep(for: .milliseconds(1150))
-      if !Task.isCancelled { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { highlighted = nil } }
+      if !Task.isCancelled {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: CoronaStyle.transition)) { highlighted = nil }
+      }
     }
     .confirmationDialog(
       localCopy("Delete message?"),
@@ -198,7 +188,7 @@ private struct MessageHistory: View {
         scroll.scrollTo("end", anchor: .bottom)
       }
     } else {
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+      withAnimation(reduceMotion ? nil : .snappy(duration: CoronaStyle.transition)) {
         scroll.scrollTo("end", anchor: .bottom)
       }
     }
@@ -212,47 +202,71 @@ private struct MessageHistory: View {
       await Task.yield()
       guard !Task.isCancelled, h.channel == path, h.locate == target else { return }
       followingLatest = target.id == h.messages.last?.id && h.historyEnd == nil
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) {
-        scroll.scrollTo(target.id, anchor: .center)
-      }
+      // A centered jump can briefly expose the end before settling higher.
+      // Don't let that intermediate frame hide the jump-to-latest button.
+      scroll.scrollTo(target.id, anchor: .center)
       highlighted = target.id
     } catch { h.report(error) }
   }
 
   private var rows: some View {
-    LazyVStack(alignment: .leading, spacing: 18) {
+    let messages = h.messages
+    return LazyVStack(alignment: .leading, spacing: 0) {
       if h.earlier {
         Button(localCopy("Earlier messages")) { h.run { try await h.refreshChat(.older) } }
-          .frame(maxWidth: .infinity, minHeight: 44)
+          .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
       }
-      if h.messages.isEmpty {
+      if messages.isEmpty {
         ContentUnavailableView(
           localCopy("Start the conversation"), systemImage: "bubble.left.and.bubble.right")
       }
-      ForEach(h.messages) { msg in
-        PostRow(post: msg)
-          .background {
-            if highlighted == msg.id {
-              RoundedRectangle(cornerRadius: 16).fill(Color.lagoon.opacity(0.13)).padding(-8)
+      ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+        let previous = index > 0 ? messages[index - 1] : nil
+        let newDay = previous.map { !Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? true
+        // Uploads arrive as their own posts. Keep a photo with its caption
+        // while preserving independent reply, copy and delete actions.
+        let attachment =
+          !newDay && message.file != nil && previous?.user == message.user
+          && previous?.text.isEmpty == false && message.created - (previous?.created ?? 0) <= 120_000
+        VStack(alignment: .leading, spacing: CoronaStyle.inset) {
+          if newDay {
+            HStack(spacing: CoronaStyle.gap) {
+              Color.quiet.opacity(0.25).frame(height: 1)
+              Text(message.date, style: .date).font(.footnote.weight(.medium))
+                .foregroundStyle(Color.quiet).layoutPriority(1).accessibilityAddTraits(.isHeader)
+              Color.quiet.opacity(0.25).frame(height: 1)
             }
           }
-          .overlay(alignment: .topTrailing) {
-            if copiedPost == msg.id {
-              Label(localCopy("Copied"), systemImage: "checkmark")
-                .font(.caption.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.raised, in: Capsule())
-                .allowsHitTesting(false)
-            }
-          }
-          .contentShape(Rectangle())
-          .contextMenu { actions(msg) }
-          .modifier(ReplySwipe(enabled: !h.paused) { reply(to: msg) })
-          .id(msg.id)
+          post(message, attachment: attachment)
+        }
+        .padding(.top, attachment ? CoronaStyle.compact : CoronaStyle.inset)
+        .id(message.id)
       }
     }
     .frame(maxWidth: 720, alignment: .leading)
-    .padding(.horizontal, 18).padding(.top, 14)
+    .padding(.horizontal, CoronaStyle.inset)
     .frame(maxWidth: .infinity)
+  }
+
+  private func post(_ message: Post, attachment: Bool) -> some View {
+    PostRow(post: message, attachment: attachment)
+      .background {
+        if highlighted == message.id {
+          RoundedRectangle(cornerRadius: CoronaStyle.radius).fill(Color.lagoon.opacity(0.13))
+            .padding(-CoronaStyle.compact)
+        }
+      }
+      .overlay(alignment: .topTrailing) {
+        if copiedPost == message.id {
+          Label(localCopy("Copied"), systemImage: "checkmark")
+            .font(.caption.weight(.medium)).padding(.horizontal, CoronaStyle.gap).padding(.vertical, 6)
+            .background(Color.raised, in: Capsule())
+            .allowsHitTesting(false)
+        }
+      }
+      .contentShape(Rectangle())
+      .contextMenu { actions(message) }
+      .modifier(ReplySwipe(enabled: !h.paused) { reply(to: message) })
   }
 
   private func reply(to message: Post) {
@@ -315,7 +329,7 @@ private struct ReplySwipe: ViewModifier {
             .opacity(min(1, distance / 56))
             .accessibilityHidden(true).allowsHitTesting(false)
         }
-        .animation(reduceMotion || distance != 0 ? nil : .snappy(duration: 0.22), value: distance)
+        .animation(reduceMotion || distance != 0 ? nil : .snappy(duration: CoronaStyle.transition), value: distance)
         .sensoryFeedback(.selection, trigger: distance >= 56) { _, crossed in crossed }
         .simultaneousGesture(
           DragGesture(minimumDistance: 18, coordinateSpace: .global)
@@ -330,10 +344,13 @@ private struct ReplySwipe: ViewModifier {
 }
 
 extension View {
-  @ViewBuilder fileprivate func chatScrolling(_ scrollingHistory: Binding<Bool>) -> some View {
+  @ViewBuilder fileprivate func chatScrolling(_ scrollingHistory: Binding<Bool>, pinBottom: Bool) -> some View {
     if #available(iOS 18, *) {
+      // Rotation reflows the lazy rows and keyboard in separate layout
+      // passes. Keep the end pinned through both while following the chat.
       defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
+        .defaultScrollAnchor(pinBottom ? .bottom : nil, for: .sizeChanges)
         .onScrollPhaseChange { _, phase in
           scrollingHistory.wrappedValue = phase == .interacting || phase == .decelerating
         }
@@ -348,71 +365,96 @@ extension View {
   }
 
   @ViewBuilder fileprivate func messageBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-    if #available(iOS 26, *) {
-      self.safeAreaBar(edge: .bottom, spacing: 0, content: bar)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
-    } else {
-      self.safeAreaInset(edge: .bottom, spacing: 0) {
-        bar().background(.ultraThinMaterial)
-      }
+    VStack(spacing: 0) {
+      self
+      bar().fixedSize(horizontal: false, vertical: true)
     }
   }
 }
 
 // MARK: - Message content
 
+extension Post {
+  fileprivate var date: Date { Date(timeIntervalSince1970: created / 1000) }
+}
+
 private struct PostRow: View {
   @EnvironmentObject private var h: Hub
+  @Environment(\.dynamicTypeSize) private var type
   let post: Post
+  let attachment: Bool
+  private let avatarSize: CGFloat = 36
 
   var body: some View {
-    HStack(alignment: .top, spacing: 11) {
-      Avatar(name: post.name, id: post.user)
+    HStack(alignment: .top, spacing: CoronaStyle.gap) {
+      if !type.isAccessibilitySize && !attachment {
+        Avatar(name: post.name, id: post.user, size: avatarSize)
+      }
       VStack(alignment: .leading, spacing: 5) {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-          Text(post.name).font(.subheadline.weight(.semibold))
-          Text(Date(timeIntervalSince1970: post.created / 1000), style: .time)
-            .font(.caption).foregroundStyle(Color.quiet)
-          if (post.edited ?? 0) > 0 {
-            Text(localCopy("Edited")).font(.caption).foregroundStyle(Color.quiet)
-          }
+        if !attachment { author }
+        if let reply = post.reply, let name = post.replyName { quote(reply, by: name) }
+        if !post.text.isEmpty {
+          Text(post.text).font(.body).frame(maxWidth: .infinity, alignment: .leading)
         }
-        if let reply = post.reply, let author = post.replyName {
-          Button {
-            h.locate = .quote(reply)
-          } label: {
-            HStack(spacing: 8) {
-              Image(systemName: "arrowshape.turn.up.left").imageScale(.small)
-              Text(author).fontWeight(.semibold).lineLimit(1)
-              Text(post.replyText?.isEmpty == false ? post.replyText ?? "" : localCopy("Attachment"))
-                .foregroundStyle(Color.quiet).lineLimit(1)
-            }
-            .font(.subheadline)
-            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .contentShape(Rectangle())
-          }
-          .accessibilityLabel(localCopy("Show original message"))
-          .accessibilityValue(author + " " + (post.replyText ?? ""))
-        }
-        if !post.text.isEmpty { Text(post.text).frame(maxWidth: .infinity, alignment: .leading) }
-        if let file = h.group?.files.first(where: { $0.id == post.file }) {
+        if let id = post.file, let file = h.group?.files.first(where: { $0.id == id }) {
           if file.image {
             Button {
-              h.run { try await h.download(h.base + "/files/\(file.id)", name: file.name) }
+              h.openFile(file)
             } label: {
-              FileImage(file: file).frame(maxWidth: 420).frame(height: 164)
-            }.accessibilityLabel(file.name)
+              FileImage(file: file).aspectRatio(1.75, contentMode: .fit).frame(maxWidth: 420)
+            }
+            .buttonStyle(TouchFeedback()).accessibilityLabel(file.name)
+            .accessibilityValue(post.name).accessibilityHint(localCopy("View photo"))
           } else {
-            FileRow(file: file)
+            FileRow(file: file, showAuthor: attachment)
           }
         }
-        if let event = h.group?.events.first(where: { $0.id == post.event }) {
-          EventRow(item: event).padding(12).background(
-            Color.raised, in: RoundedRectangle(cornerRadius: 16))
+        if let id = post.event, let event = h.group?.events.first(where: { $0.id == id }) {
+          EventRow(item: event).padding(CoronaStyle.gap).background(
+            Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
         }
         if !post.reactions.isEmpty { reactions }
       }
-    }.frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, attachment && !type.isAccessibilitySize ? avatarSize + CoronaStyle.gap : 0)
+    }
+    .foregroundStyle(Color.coronaPearl).frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var author: some View {
+    let layout =
+      type.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: CoronaStyle.compact))
+    return layout {
+      Text(post.name).font(.body.weight(.semibold)).lineLimit(type.isAccessibilitySize ? nil : 1)
+      Text(post.date, style: .time).font(.footnote).foregroundStyle(Color.quiet).layoutPriority(1)
+      if (post.edited ?? 0) > 0 {
+        Text(localCopy("Edited")).font(.footnote).foregroundStyle(Color.quiet)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private func quote(_ reply: Int, by name: String) -> some View {
+    let preview = post.replyText.flatMap { $0.isEmpty ? nil : $0 } ?? localCopy("Attachment")
+    return Button {
+      h.locate = .quote(reply)
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: CoronaStyle.compact) {
+        Image(systemName: "arrowshape.turn.up.left.fill").imageScale(.small)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(name).fontWeight(.semibold).lineLimit(1)
+          Text(preview).foregroundStyle(Color.quiet).lineLimit(type.isAccessibilitySize ? 2 : 1)
+        }
+      }
+      .font(.subheadline).foregroundStyle(Color.lagoon)
+      .padding(.horizontal, CoronaStyle.gap).padding(.vertical, CoronaStyle.compact)
+      .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget, alignment: .leading)
+      .background(Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radiusSmall, style: .continuous))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(TouchFeedback()).accessibilityLabel(localCopy("Show original message"))
+    .accessibilityValue(name + " " + preview)
   }
 
   private var reactions: some View {
@@ -433,7 +475,8 @@ private struct PostRow: View {
             .foregroundStyle(selected ? Color.lagoon : Color.quiet)
             .padding(.horizontal, 10).frame(minWidth: 42, minHeight: 30)
             .background(selected ? Color.lagoon.opacity(0.17) : Color.raised, in: Capsule())
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
+            .contentShape(Rectangle())
           }
           .disabled(h.paused)
           .accessibilityAddTraits(selected ? .isSelected : [])

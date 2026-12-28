@@ -1,0 +1,742 @@
+/* A choice stays beside a call. Opening it never detaches a video player. */
+.rtc .rtc-top .rtc-tools [data-ballot='open'] {
+  position: relative;
+  width: auto;
+  min-width: var(--ui-target);
+  gap: var(--ui-compact);
+  padding: 0 12px;
+  border-radius: var(--ui-radius-regular);
+  font: var(--ui-label);
+}
+.rtc .rtc-top .rtc-tools [data-ballot='open']:is(:hover, .has-vote, [aria-expanded='true']) {
+  color: var(--ui-iris);
+  background: #a4afff17;
+}
+.rtc [data-ballot='open'].has-vote::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) {
+  max-width: 100%;
+  width: min(100%, 560px);
+  margin: 0 auto var(--ui-gap);
+  padding: 8px 14px;
+  justify-content: space-between;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-regular);
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) span {
+  flex: none;
+  color: var(--ui-pearl);
+}
+.rtc .rtc-ballot {
+  position: absolute;
+  z-index: 5;
+  width: min(488px, 100% - 24px);
+  inset: 68px 12px auto auto;
+  max-height: calc(100% - 154px);
+  background: var(--ui-surface);
+  box-shadow: 0 16px 48px #03050b55;
+  padding: 10px var(--ui-inset) var(--ui-inset);
+  border-radius: var(--ui-radius-large);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ui-snow);
+  font: var(--ui-body);
+}
+.rtc .rtc-ballot > header {
+  position: sticky;
+  top: -10px;
+  background: var(--ui-surface);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap);
+  height: auto;
+  color: inherit;
+  border: none;
+  z-index: 2;
+  padding: 0;
+  touch-action: pan-x;
+}
+.rtc .rtc-ballot > header b {
+  font: var(--ui-heading);
+  letter-spacing: var(--ui-heading-tracking);
+  flex: 1;
+}
+.rtc .rtc-ballot button {
+  min-width: var(--ui-target);
+  min-height: var(--ui-target);
+  border-radius: var(--ui-radius-regular);
+  font-weight: 610;
+}
+.rtc .rtc-ballot :is([data-ballot='back'], [data-watch='back']) {
+  color: var(--ui-mint);
+}
+.rtc .ballot-body {
+  display: grid;
+  gap: var(--ui-gap);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.rtc .ballot-body :is(b, p, h3) {
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.rtc .ballot-body h3 {
+  font: var(--ui-heading);
+  letter-spacing: var(--ui-heading-tracking);
+}
+.rtc .rtc-ballot .ballot-primary {
+  padding: 11px 16px;
+  background: var(--ui-iris);
+  color: var(--ui-ink);
+}
+.rtc .rtc-ballot .ballot-primary:disabled {
+  opacity: 1;
+  color: var(--ui-quiet);
+  background: var(--ui-line);
+  cursor: default;
+}
+.rtc .rtc-ballot .ballot-secondary {
+  background: var(--ui-touch);
+  padding: 7px 14px;
+  color: var(--ui-pearl);
+}
+.rtc .ballot-label {
+  display: grid;
+  gap: 7px;
+  color: var(--ui-quiet);
+  font: var(--ui-label);
+  text-align: left;
+}
+.rtc .rtc-ballot .together-item {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--ui-gap);
+  min-width: 0;
+  width: 100%;
+  padding: 10px 6px;
+  text-align: left;
+  color: var(--ui-pearl);
+}
+.rtc .together-item i {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ui-radius-regular);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-iris) 20%);
+  color: var(--ui-pearl);
+  flex: none;
+}
+.rtc .together-item:is([data-watch='drive'], [data-watch='decide']) i {
+  color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .together-item[data-watch='device'] i {
+  color: var(--ui-sky);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-sky) 18%);
+}
+.rtc .together-item[data-watch='stream'] i {
+  color: var(--ui-rose);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-rose) 18%);
+}
+.rtc .rtc-watch .movie-preview {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  max-height: min(250px, 30dvh);
+  border-radius: var(--ui-radius-regular);
+  object-fit: contain;
+  background: var(--ui-ink);
+}
+.rtc .together-item span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.rtc .together-item b {
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 635;
+}
+.rtc .together-item small {
+  font-size: 14px;
+  font-weight: 510;
+  color: var(--ui-quiet);
+  overflow-wrap: anywhere;
+}
+.rtc .rtc-watch .ballot-files b {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rtc .rtc-watch [aria-busy='true'] {
+  opacity: 0.7;
+}
+.rtc.rtc-watching :is(.rtc-stage, [data-watch='prompt'], [data-ballot='prompt']) {
+  display: none;
+}
+.rtc .rtc-theater {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--ui-compact);
+}
+.rtc .movie-screen {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--ui-ink);
+  border-radius: var(--ui-radius-regular);
+  overflow: hidden;
+}
+.rtc .movie-screen :is(video, iframe) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-ink);
+}
+.rtc .movie-screen.timer-screen {
+  container-type: size;
+  background: var(--ui-time-glow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.movie-timer,
+.timer-ribbon {
+  grid-area: 1/1;
+}
+.timer-ribbon {
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.45;
+  mask-image: linear-gradient(to right, #000, transparent 31%, transparent 69%, #000);
+}
+.timer-ribbon:has(+ .on-cue) {
+  opacity: 0.95;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .timer-ribbon {
+    transition: opacity var(--ui-transition) var(--ui-ease);
+  }
+}
+.movie-timer {
+  isolation: isolate;
+  color: var(--ui-snow);
+  display: grid;
+  width: min(440px, 100% - 16px);
+  justify-items: center;
+  gap: clamp(6px, 5cqh, 22px);
+  margin: auto;
+  padding: 8px 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.movie-timer .timer-cue {
+  color: var(--ui-pearl);
+  margin: 0;
+  font: var(--ui-body);
+  line-height: 1.25;
+}
+.movie-timer .timer-digits {
+  font-size: clamp(32px, min(16cqw, 35cqh), 80px);
+  font-weight: 550;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+}
+.movie-timer.on-cue .timer-digits {
+  color: var(--ui-mint);
+}
+@container (max-width: 470px) {
+  .timer-ribbon {
+    height: 56%;
+    align-self: center;
+    mask-image: linear-gradient(to right, #000, transparent 20%, transparent 80%, #000);
+  }
+}
+.movie-timer .timer-edit,
+.movie-timer .timer-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ui-compact);
+}
+.rtc .movie-timer input {
+  font: inherit;
+  font-size: clamp(19px, 6cqw, 28px);
+  font-weight: 600;
+  text-align: center;
+  width: 3em;
+  height: max(2em, var(--ui-target));
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-slate);
+  color: var(--ui-snow);
+  border-radius: var(--ui-radius-small);
+  padding: 0;
+}
+.rtc .movie-timer .timer-controls button {
+  min-height: var(--ui-target);
+  color: var(--ui-pearl);
+  background: var(--ui-touch);
+  border-radius: var(--ui-radius-regular);
+  padding: 7px clamp(8px, 2.4cqw, 18px);
+  font: var(--ui-label);
+}
+.rtc .movie-timer .timer-controls [data-watch='count'] {
+  color: var(--ui-ink);
+  background: var(--ui-iris);
+}
+.rtc .movie-timer .timer-controls [data-watch='count']:disabled {
+  color: var(--ui-quiet);
+  background: var(--ui-control);
+}
+.rtc .movie-timer :focus-visible {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 3px;
+}
+.rtc .movie-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-compact);
+  color: var(--ui-quiet);
+}
+.rtc .movie-controls div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.rtc .movie-time {
+  color: var(--ui-snow);
+  font-variant-numeric: tabular-nums;
+}
+.rtc .rtc-summary:has(.movie-ended:not([hidden])) > :not(.movie-ended) {
+  display: none;
+}
+.rtc .movie-ended {
+  color: var(--ui-mint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rtc .movie-controls button {
+  color: var(--ui-mint);
+  font-size: 14px;
+  min-width: var(--ui-target);
+  border-radius: var(--ui-radius-small);
+  padding-inline: 8px;
+}
+.rtc .movie-controls [data-watch='stop'] {
+  color: var(--ui-alert);
+  max-width: 42%;
+  line-height: 1.3;
+}
+.rtc .movie-controls [data-watch='fold'] {
+  color: var(--ui-snow);
+  background: var(--ui-control);
+}
+.rtc .movie-controls [data-watch='faces'] {
+  display: none;
+}
+/* A viewer can keep the people in view on a wide screen. The media
+   elements stay mounted so toggling focus never restarts the film. */
+@media (min-width: 840px) and (min-height: 540px) and (min-aspect-ratio: 4/5) {
+  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: var(--ui-gap);
+  }
+  .rtc.rtc-watching:not(.rtc-movie-focus) .rtc-stage[data-shares='0']:not([data-total='1']) {
+    display: grid;
+    flex: 0 0 clamp(184px, 22vw, 350px);
+    min-width: 0;
+    margin-bottom: calc(var(--ui-target) + var(--ui-compact));
+  }
+  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) [data-watch='faces'] {
+    display: inline-flex;
+    color: var(--ui-quiet);
+  }
+  .rtc.rtc-watching .movie-controls [data-watch='faces'][aria-pressed='true'] {
+    color: var(--ui-iris);
+    background: var(--ui-surface);
+  }
+}
+@media (max-height: 485px) and (orientation: landscape) {
+  .rtc.rtc-watching .rtc-top {
+    display: none;
+  }
+  .rtc .rtc-theater {
+    flex-direction: row;
+  }
+  .rtc .movie-controls {
+    flex-direction: column;
+    width: 130px;
+    justify-content: center;
+    text-align: center;
+  }
+  .rtc .movie-controls div {
+    display: block;
+    flex: none;
+    overflow-wrap: anywhere;
+  }
+  .rtc .movie-controls .movie-time {
+    display: block;
+  }
+  .rtc .movie-controls [data-watch='stop'] {
+    max-width: 100%;
+  }
+}
+.rtc .rtc-ballot input:not([type='range']) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-regular);
+  background: var(--ui-canvas);
+  font: var(--ui-body);
+  color: var(--ui-snow);
+  min-height: 48px;
+  padding: 10px 13px;
+  caret-color: var(--ui-iris);
+}
+.rtc .rtc-ballot input::placeholder {
+  color: var(--ui-quiet);
+}
+.rtc .rtc-ballot :is(input, button):focus-visible {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 2px;
+}
+.rtc .ballot-pair,
+.rtc .ballot-pick:not(.ballot-change) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  text-align: left;
+  gap: var(--ui-compact);
+}
+.rtc .ballot-slot {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 110px;
+  padding: var(--ui-gap);
+  text-align: center;
+  font: var(--ui-label);
+  color: var(--ui-mint);
+  border: 1px dashed var(--ui-slate);
+  border-radius: var(--ui-radius-regular);
+}
+.rtc .rtc-ballot .ballot-change {
+  color: var(--ui-mint);
+}
+.rtc .ballot-note,
+.rtc .ballot-progress,
+.rtc .rtc-ballot .rtc-feedback,
+.rtc .ballot-sent {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ui-quiet);
+}
+.rtc .ballot-sent {
+  color: var(--ui-mint);
+}
+.rtc .rtc-ballot .rtc-feedback {
+  margin: var(--ui-gap) 0 0;
+  color: var(--ui-warning);
+}
+.rtc .ballot-files {
+  min-height: 90px;
+  max-height: min(43dvh, 354px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ui-slate) transparent;
+  padding: 0 4px;
+}
+.rtc .ballot-files .ballot-file {
+  border-radius: var(--ui-radius-small);
+  padding: 9px 10px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+}
+.rtc .ballot-file > span:first-child {
+  min-width: 0;
+  display: grid;
+  text-align: left;
+}
+.rtc .ballot-file b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rtc .ballot-file small {
+  color: var(--ui-quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.rtc .ballot-files .ballot-file[aria-pressed='true'] {
+  color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .ballot-files .ballot-file:disabled {
+  cursor: default;
+}
+.rtc .ballot-list {
+  display: grid;
+  gap: 9px;
+}
+.rtc .ballot-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--ui-compact);
+  justify-content: stretch;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-regular);
+  padding: 14px;
+  min-width: 0;
+  text-align: left;
+}
+.rtc .ballot-option:is(:has(.ballot-tick:not([hidden])), [aria-pressed='true']) {
+  color: var(--ui-mint);
+  border-color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .ballot-option b {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.rtc .ballot-tick {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ui-mint);
+  color: var(--ui-ink);
+}
+.rtc .ballot-list .ballot-option {
+  padding-inline-end: 44px;
+}
+.rtc .ballot-pair .ballot-option {
+  padding: 5px 5px 12px;
+}
+.rtc .ballot-pair .ballot-option > :not(.ballot-thumb, .ballot-tick) {
+  margin-inline: 5px;
+}
+.rtc .ballot-pair b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rtc .ballot-thumb,
+.rtc .ballot-layer {
+  display: grid;
+  place-items: center;
+  background: var(--ui-ink);
+  overflow: hidden;
+}
+.rtc .ballot-thumb {
+  aspect-ratio: 4/3;
+  border-radius: var(--ui-radius-small);
+}
+.rtc .rtc-ballot img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.rtc .ballot-loading {
+  color: var(--ui-quiet);
+  font-size: 14px;
+}
+.rtc .ballot-totals {
+  color: var(--ui-snow);
+  font-variant-numeric: tabular-nums;
+}
+.rtc .ballot-meter {
+  height: 6px;
+  background: var(--ui-line);
+  overflow: hidden;
+  border-radius: 3px;
+}
+.rtc .ballot-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ui-iris);
+  transform-origin: left center;
+}
+.rtc .rtc-ballot.comparing {
+  width: min(820px, 100% - 24px);
+}
+.rtc .ballot-wipe {
+  --split: 50%;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  aspect-ratio: var(--photo-ratio, 16/9);
+  max-height: min(43dvh, 402px);
+  border-radius: var(--ui-radius-regular);
+  overflow: hidden;
+  isolation: isolate;
+}
+.rtc .ballot-layer {
+  position: absolute;
+  inset: 0;
+}
+.rtc .ballot-layer:nth-child(2) {
+  clip-path: inset(0 0 0 var(--split));
+}
+.rtc .ballot-handle {
+  position: absolute;
+  left: var(--split);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: white;
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+.rtc .ballot-handle svg {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: content-box;
+  padding: 10px 7px;
+  color: var(--ui-ink);
+  background: var(--ui-pearl);
+  border-radius: 50%;
+}
+.rtc .ballot-wipe input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.rtc .ballot-wipe:has(input:focus-visible) {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .rtc .rtc-ballot button.ballot-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-iris), var(--ui-snow) 32%);
+  }
+  .rtc .rtc-ballot .ballot-option[aria-pressed='false']:hover {
+    border-color: var(--ui-iris);
+    background: var(--ui-touch);
+  }
+}
+@media (min-width: 360px) and (max-width: 740px) {
+  .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    color: var(--ui-pearl);
+    background: #a4afff15;
+    padding-inline: 9px;
+  }
+  .rtc [data-ballot='open'] svg {
+    display: none;
+  }
+}
+@media (max-width: 359px), (max-height: 485px) and (min-width: 741px) {
+  .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    padding: 0;
+  }
+  .rtc [data-ballot='open'] span {
+    display: none;
+  }
+}
+/* A wide movie fits above the people on a tall phone. A tall recording
+   or a live screen benefits from the whole stage instead. */
+@media (max-aspect-ratio: 4/5) and (min-height: 640px) {
+  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .rtc-theater {
+    flex: none;
+    gap: 2px;
+  }
+  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .movie-screen {
+    flex: none;
+    height: clamp(200px, 56.25vw, 42dvh);
+  }
+  .rtc.rtc-watching:not(:has(.movie-screen.portrait)) .rtc-stage[data-shares='0'] {
+    display: grid;
+    margin-top: 5px;
+  }
+}
+@media (max-height: 485px) {
+  .rtc .rtc-ballot {
+    inset: 6px 8px auto auto;
+    max-height: calc(100% - 12px);
+  }
+  .rtc .rtc-ballot.comparing {
+    padding-block: 4px;
+  }
+  .rtc .comparing .ballot-body {
+    margin-top: 0;
+    gap: 6px;
+  }
+  .rtc .ballot-wipe {
+    max-height: calc(100dvh - 162px);
+  }
+}
+.rtc.rtc-sheet-phone .rtc-ballot {
+  inset: auto 0 0;
+  max-height: calc(100% - 50px);
+  width: auto;
+  border-radius: var(--ui-radius-large) var(--ui-radius-large) 0 0;
+  padding: 0 clamp(16px, 5.5vw, 26px) max(var(--ui-inset), env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px #02061a38;
+}
+.rtc.rtc-sheet-phone .rtc-ballot > header {
+  position: sticky;
+  top: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc .ballot-meter i {
+    animation: choice-result var(--ui-settle) var(--ui-ease);
+  }
+  @keyframes choice-result {
+    from {
+      transform: scaleX(0);
+    }
+  }
+}

@@ -32,10 +32,22 @@ const sectionIds = {
   chat: ['channels', 'send', 'reply', 'attach', 'event', 'edit'],
   drive: ['upload', 'find', 'share', 'delete'],
   events: ['create', 'respond', 'share', 'calendar', 'edit'],
-  calls: ['join', 'controls', 'screen', 'devices', 'quality'],
+  calls: [
+    'join',
+    'ring',
+    'transfer',
+    'guest',
+    'controls',
+    'screen',
+    'watch-together',
+    'choose-together',
+    'devices',
+    'quality',
+  ],
   search: ['matches', 'related', 'files', 'guide'],
   account: ['profile', 'alerts', 'devices', 'password', 'usage'],
   relay: ['routes', 'relay', 'systemd', 'compose', 'external', 'budgets', 'adapt'],
+  notifications: ['web', 'apple', 'android', 'service', 'test'],
   index: ['index', 'routing', 'phrases', 'languages', 'limits'],
   data: ['invite', 'wifi', 'network', 'export', 'backups', 'restore', 'mac'],
   protocol: [
@@ -46,6 +58,7 @@ const sectionIds = {
     'sync',
     'search',
     'signaling',
+    'call-activities',
     'pairing',
     'local',
     'connections',
@@ -333,6 +346,5 @@ function terminal(pre, lang, demo) {
 }
 
 function buildIndex(lines) {
-  engine ??= new WebAssembly.Module(Uint8Array.from(atob(one('#index').textContent), (s) => s.charCodeAt(0)));
   return indexRows(engine, lines);
 }

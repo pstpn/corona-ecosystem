@@ -12,6 +12,8 @@ An invitation opens directly in your browser. To host a group, choose where you 
 
 ## Install the Mac app
 
+For a standalone client on Windows, Linux or macOS, [build Corona Desktop](https://github.com/pstpn/corona-ecosystem/blob/main/desktop/readme.md) from source. The Mac download below is the original host app.
+
 1. Download [corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip). It works on Intel and Apple silicon Macs running macOS 14 or later.
 2. Unzip the file and drag **Corona** to **Applications**.
 3. Open Corona. Select **Join or sign in** to connect to a server, or **Open Corona** to start a group on this Mac.

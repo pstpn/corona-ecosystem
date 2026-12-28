@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Pearl · Дизайн-система Corona</title>
+    <link rel="icon" href="../web/assets/mark.svg" />
+    <link rel="stylesheet" href="../web/pearl.css" />
+    <link rel="stylesheet" href="../web/choice.css" />
+    <link rel="stylesheet" href="catalog.css" />
+    <script defer src="../web/src/locale.js"></script>
+    <script defer src="../web/src/ui.js"></script>
+    <script defer src="../web/src/call-motion.js"></script>
+    <script defer src="../web/src/choice.js"></script>
+    <script defer src="../web/src/watch-media.js"></script>
+    <script defer src="../web/src/watch-timer.js"></script>
+    <script defer src="catalog.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">К примеру</a>
+    <header class="mast">
+      <a class="wordmark" href="#compare"
+        ><img width="34" height="34" src="../web/assets/mark.svg" alt="" />Corona <span>Pearl</span></a
+      >
+      <div class="record">Дизайн-система</div>
+      <a href="../DESIGN.md" class="guide">Руководство <i data-icon="external"></i></a>
+    </header>
+    <div id="root">
+      <nav aria-label="Примеры">
+        <h2>В звонке</h2>
+        <a href="#compare"><i data-icon="pair"></i>Выбор фото</a>
+        <a href="#watch"><i data-icon="video"></i>Просмотр</a>
+        <h2>Приложение</h2>
+        <a href="#spaces"><i data-icon="spaces"></i>Группы</a>
+        <a href="#chat"><i data-icon="chat"></i>Чат</a>
+        <a href="#drive"><i data-icon="drive"></i>Диск</a>
+        <h2>Основа</h2>
+        <a href="#controls"><i data-icon="grid"></i>Компоненты</a>
+        <a href="#motion"><i data-icon="sound"></i>Движение</a>
+        <a href="#tokens"><i data-icon="palette"></i>Цвет и шрифт</a>
+      </nav>
+      <main id="content" tabindex="-1">
+        <section id="compare" class="rtc">
+          <div class="title">
+            <h1>Какой кадр выставим?</h1>
+            <button type="button" class="tool" id="replay" title="Начать заново" aria-label="Начать заново">
+              <i data-icon="retry"></i>
+            </button>
+          </div>
+          <p>Потяните разделитель, чтобы сравнить снимки. Выберите один из них.</p>
+          <div id="wipe"></div>
+          <div class="vote" aria-label="Выберите один вариант" role="group">
+            <button type="button" data-pick="0" aria-pressed="false">
+              <i data-icon="check"></i>Луна над горами
+            </button>
+            <button type="button" data-pick="1" aria-pressed="false">
+              <i data-icon="check"></i>Северное сияние
+            </button>
+          </div>
+          <div class="actions">
+            <span id="feedback" aria-live="polite">Ваш голос виден только вам</span>
+            <button class="primary" type="button" id="reveal" disabled>Показать итоги</button>
+          </div>
+        </section>
+        <section hidden id="watch" class="rtc">
+          <div class="title">
+            <h1>Смотреть вместе</h1>
+            <i data-icon="video"></i>
+          </div>
+          <p id="film-description">
+            Перемотайте видео у обоих участников или поставьте на паузу только у зрителя.
+          </p>
+          <div class="pearl-segments" id="film-modes" role="group" aria-label="Пример просмотра">
+            <button type="button" data-film="eclipse" aria-pressed="true">Затмение</button>
+            <button type="button" data-film="waves" aria-pressed="false">Волны</button>
+            <button type="button" data-film="timer" aria-pressed="false">Таймер</button>
+          </div>
+          <div class="cinema">
+            <figure>
+              <div class="screen" id="leader"></div>
+              <figcaption>Ведущий <output id="host-time"></output></figcaption>
+            </figure>
+            <figure>
+              <div class="screen" id="viewer"></div>
+              <figcaption>Зритель <output id="guest-time"></output></figcaption>
+            </figure>
+          </div>
+          <div class="transport">
+            <button class="primary square" type="button" id="play" aria-label="Смотреть"></button>
+            <input
+              id="seek"
+              type="range"
+              min="0"
+              max="24"
+              step="0.05"
+              value="0"
+              aria-label="Общая перемотка"
+            />
+            <button type="button" id="catch">Пауза у зрителя</button>
+          </div>
+          <div class="actions">
+            <span id="film-note" role="status">Локальная проба без звука и передачи файлов</span>
+            <button type="button" id="pick-movie"><i data-icon="localFilm"></i>Своё видео</button>
+            <input id="movie" type="file" accept="video/*" hidden />
+          </div>
+        </section>
+        <section hidden id="spaces">
+          <div class="title">
+            <h1>Фотоклуб</h1>
+            <span class="faces" id="faces"></span>
+          </div>
+          <p>Группа для вечерних прогулок, съёмок и встреч.</p>
+          <div class="actions">
+            <a class="primary" href="#chat" id="resume"><i data-icon="chat"></i>В чат</a>
+          </div>
+          <h2>Каналы</h2>
+          <div class="channels" id="channels"></div>
+          <h2>Недавние файлы</h2>
+          <div id="recent" class="pictures"></div>
+        </section>
+        <section hidden id="chat">
+          <div class="title">
+            <h1 id="channel">#общий</h1>
+            <a href="#spaces" class="guide">Фотоклуб <i data-icon="down"></i></a>
+          </div>
+          <div class="messages" id="messages" role="log" aria-label="Сообщения"></div>
+          <form id="compose">
+            <input
+              type="text"
+              name="text"
+              placeholder="Написать сообщение"
+              maxlength="800"
+              aria-label="Сообщение"
+              autocomplete="off"
+            />
+            <button class="primary square" type="submit" disabled aria-label="Отправить">
+              <i data-icon="send"></i>
+            </button>
+          </form>
+        </section>
+        <section hidden id="drive">
+          <div class="title">
+            <h1>Диск</h1>
+            <output id="matches"></output>
+          </div>
+          <div id="filters" class="pearl-segments" role="group" aria-label="Вид файлов">
+            <button type="button" data-kind="all" aria-pressed="true">Все файлы</button>
+            <button type="button" data-kind="photo" aria-pressed="false">Фото</button>
+            <button type="button" data-kind="video" aria-pressed="false">Видео</button>
+          </div>
+          <label class="find"
+            ><i data-icon="search"></i
+            ><input id="query" type="search" placeholder="Найти файл" aria-label="Найти файл"
+          /></label>
+          <div class="pictures" id="library"></div>
+          <div id="no-match" hidden>
+            <p>Нет подходящих файлов</p>
+            <button id="clear" type="button">Сбросить фильтры</button>
+          </div>
+        </section>
+        <section hidden id="controls">
+          <div class="title"><h1>Компоненты</h1></div>
+          <p>Выберите раздел, проверьте состояния кнопок и перейдите между ними клавишей Tab.</p>
+          <div class="swatches" id="themes" role="group" aria-label="Акцент раздела"></div>
+          <h2>Действия</h2>
+          <div class="examples">
+            <button id="save" type="button" class="primary">Сохранить</button>
+            <button id="undo" type="button" disabled>Отменить</button>
+            <button type="button" id="show-detail" class="quiet"><i data-icon="info"></i>Подробнее</button>
+            <button class="square" id="star" type="button" aria-pressed="false" aria-label="Закрепить">
+              <i data-icon="pin"></i>
+            </button>
+          </div>
+          <output id="detail" hidden
+            >Основное действие ведёт к цели, вторичное отменяет изменение. Цвет выбранного действия дублирует
+            галочка.</output
+          >
+          <h2>Масштаб</h2>
+          <div id="sizes" class="pearl-segments" role="group" aria-label="Размер">
+            <button type="button" data-size="14">Компактный</button>
+            <button type="button" data-size="16" aria-pressed="true">Обычный</button>
+            <button type="button" data-size="20">Крупный</button>
+          </div>
+          <div class="mock-row">
+            <span class="person">М</span>
+            <div>
+              <b>Мира</b>
+              <div>Давайте встретимся до заката.</div>
+            </div>
+          </div>
+          <h2>Значки</h2>
+          <div id="icons"></div>
+        </section>
+        <section hidden id="motion">
+          <div class="title"><h1>Шёлк и Пульс</h1></div>
+          <p>
+            Кольцо собеседника и ваш микрофон реагируют по отдельности. Микрофон устройства не используется.
+          </p>
+          <div class="voice-stage">
+            <div class="rtc-tile" id="speaker"><span class="person" id="portrait">М</span></div>
+            <button
+              type="button"
+              id="microphone"
+              class="primary square"
+              aria-pressed="true"
+              aria-label="Микрофон"
+            >
+              <i data-icon="mic"></i>
+            </button>
+          </div>
+          <div class="pearl-segments" id="speakers" aria-label="Источник" role="group">
+            <button type="button" data-voice="remote" aria-pressed="true">Мира</button>
+            <button type="button" data-voice="self">Вы</button>
+            <button type="button" data-voice="quiet">Тишина</button>
+          </div>
+          <div class="actions">
+            <span id="speed"></span
+            ><button type="button" id="reduce" aria-pressed="false">Уменьшить движение</button>
+          </div>
+        </section>
+        <section hidden id="tokens">
+          <div class="title">
+            <h1>Цвет и шрифт</h1>
+            <a class="guide" href="tokens.json">JSON <i data-icon="external"></i></a>
+          </div>
+          <p>Нажмите на образец, чтобы скопировать значение. Контраст рассчитан на основном тёмном фоне.</p>
+          <div id="palette"></div>
+          <h2>Типографика</h2>
+          <div id="type" lang="ru"></div>
+          <h2>Размеры и интервалы</h2>
+          <div id="distances"></div>
+        </section>
+        <footer>
+          <span>Локальный пример · изменения до перезагрузки</span><a href="tokens.json">Значения стилей</a>
+        </footer>
+      </main>
+    </div>
+    <dialog id="modal">
+      <button class="tool" type="button" aria-label="Закрыть"><i data-icon="close"></i></button>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

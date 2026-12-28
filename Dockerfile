@@ -5,6 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY *.go schema.sql ./
+COPY release/metadata.go release/version.properties ./release/
 COPY samples/ ./samples/
 COPY web/ ./web/
 COPY manual/ ./manual/

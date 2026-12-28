@@ -103,7 +103,7 @@
 <path d="M586 774h388" fill="none" stroke="#cdd5e0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 <text x="586" y="813" font-family="Helvetica Neue,Arial,sans-serif" font-size="25" font-weight="640" fill="#121923" text-anchor="start">Поиск в памяти</text>
 <text x="586" y="848" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="450" fill="#435163" text-anchor="start">Rust · WebAssembly · wazero</text>
-<text x="586" y="878" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="450" fill="#435163" text-anchor="start">До четырёх индексов групп</text>
+<text x="586" y="878" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="450" fill="#435163" text-anchor="start">Настраиваемый кеш индексов</text>
 <path d="M586 903h388" fill="none" stroke="#cdd5e0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 <text x="586" y="943" font-family="Helvetica Neue,Arial,sans-serif" font-size="25" font-weight="640" fill="#121923" text-anchor="start">Обновления</text>
 <text x="586" y="978" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="450" fill="#435163" text-anchor="start">События через /watch</text>
