@@ -5393,6 +5393,7 @@ function callSheetMotion(host, shade, events) {
     const prior = slides.get(el);
     if (!prior) return;
     prior.onfinish = null;
+    prior.oncancel = null;
     prior.cancel();
     slides.delete(el);
   }
@@ -5404,11 +5405,16 @@ function callSheetMotion(host, shade, events) {
     }
     const animation = el.animate(frames, { duration, easing });
     slides.set(el, animation);
-    animation.onfinish = () => {
+    // An interrupted WebView transition can be cancelled by the renderer
+    // itself. Release the shade on either terminal event. Our own reversals
+    // detach both handlers above and keep the replacement sheet alive.
+    const finish = () => {
       if (slides.get(el) !== animation) return;
       slides.delete(el);
       end?.();
     };
+    animation.onfinish = finish;
+    animation.oncancel = finish;
   }
   function clearGesture() {
     if (!gesture) return;

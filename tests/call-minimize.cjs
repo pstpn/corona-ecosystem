@@ -78,7 +78,13 @@ async function checkPullDown(page) {
     assert.equal(await offset(), 0, 'a sheet owns its backdrop');
     await touch('touchEnd');
     assert(await room.isVisible());
-    if (await page.locator('.rtc-details').isVisible()) await page.tap('[data-rtc=dismiss]');
+    // The closing panel remains painted briefly but is already inert. Do
+    // not send a second tap through its fading surface.
+    const panel = page.locator('.rtc-details');
+    if (await panel.evaluate((el) => !el.hidden)) {
+      await panel.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+      if (await panel.evaluate((el) => !el.hidden)) await page.tap('[data-rtc=dismiss]');
+    }
     await page.waitForSelector('.rtc-shade', { state: 'hidden' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await touch('touchStart');

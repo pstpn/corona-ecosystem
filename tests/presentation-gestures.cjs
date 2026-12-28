@@ -250,7 +250,22 @@ async function run(engine) {
     const origin = await scroll();
     assert(origin.x > 40);
     const turn = async (width, height) => {
+      // Firefox may paint the new viewport before it dispatches resize.
+      // Starting a new drag in that interval results in a real pointercancel.
+      await page.evaluate(
+        ([w, h]) => {
+          window.turnComplete = false;
+          const resized = () => {
+            if (innerWidth !== w || innerHeight !== h) return;
+            window.removeEventListener('resize', resized);
+            window.turnComplete = true;
+          };
+          window.addEventListener('resize', resized);
+        },
+        [width, height]
+      );
       await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => window.turnComplete);
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       );

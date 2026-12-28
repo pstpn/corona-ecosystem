@@ -34,16 +34,25 @@ async function windowFor(engine, width) {
       ? {
           channel: process.env.CHROME_CHANNEL || undefined,
           args: [
+            '--allow-loopback-in-peer-connection',
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
             '--mute-audio',
             '--enable-unsafe-swiftshader',
           ],
         }
-      : // The isolated TURN fixture only listens on 127.0.0.1. Firefox
-        // excludes that interface from ICE unless the test profile opts in.
-        engine === 'firefox' && process.env.RELAY
-        ? { firefoxUserPrefs: { 'media.peerconnection.ice.loopback': true } }
+      : // Direct and relayed test peers both live on this machine.
+        // Firefox omits loopback ICE candidates unless the profile opts in.
+        engine === 'firefox'
+        ? {
+            firefoxUserPrefs: {
+              'media.peerconnection.ice.loopback': true,
+              'media.navigator.streams.fake': true,
+              'media.navigator.permission.fake': true,
+              'media.navigator.permission.disabled': true,
+              'media.volume_scale': '0.0',
+            },
+          }
         : {}
   );
   windows.push(browser);
@@ -101,8 +110,20 @@ const post = async (p, url, data = {}) => {
     assert(!page.includes(people.nearby));
     const spec = await b.request.get(guest + '/openapi.json');
     assert.equal((await spec.json()).openapi, '3.1.0');
-    await b.addInitScript(() => {
+    await b.addInitScript((useLoopback) => {
       window.sessions = [];
+      // Firefox otherwise restricts a listener to the default route even
+      // when loopback is allowed. Keep one synthetic input in this disposable
+      // profile, separate from the application's denied capture request.
+      if (useLoopback) {
+        const fake = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.prepareLoopback = async () => {
+          const input = await fake({ audio: true, fake: true });
+          window.addEventListener('pagehide', () => input.getTracks().forEach((t) => t.stop()), {
+            once: true,
+          });
+        };
+      }
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException('Denied', 'NotAllowedError');
       };
@@ -119,7 +140,7 @@ const post = async (p, url, data = {}) => {
         this.muted = true;
         return play.call(this);
       };
-    });
+    }, engine === 'firefox');
     await b.goto(guest + '/join#' + ticket.invite);
     await b.waitForSelector('form[data-form=register]');
     await b.fill('[name=name]', 'Anya');
@@ -176,8 +197,17 @@ const post = async (p, url, data = {}) => {
     await b.mouse.up();
     assert(stable, 'The camera update replaced a pressed Join button');
     await b.locator('.rtc-lobby p').filter({ hasText: 'Allow microphone access' }).waitFor();
+    if (engine === 'firefox') await b.evaluate(() => window.prepareLoopback());
     await b.click('[data-rtc=listen]');
     await b.waitForSelector('.rtc-state.is-online', { timeout: 22000 });
+    assert(
+      await b.evaluate(
+        () =>
+          window.sessions.length > 0 &&
+          window.sessions.every((pc) => pc.getSenders().every((sender) => !sender.track))
+      ),
+      'A listen-only guest must send no media'
+    );
     let inbound = [];
     for (let turn = 0; turn < 100; turn++) {
       const snapshot = await b.evaluate(async () => {

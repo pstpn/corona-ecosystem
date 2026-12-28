@@ -54,6 +54,14 @@ async function inspect(engine) {
       assert(await control('leave').isVisible());
       assert.equal(await p.locator('.rtc-bottom[inert]').count(), 0);
     };
+    // A renderer may cancel an exit during a viewport change. Its backdrop
+    // must release the conversation even if no finish event is delivered.
+    await open();
+    await sheet.evaluate((panel) => {
+      panel.querySelector('[data-rtc=dismiss]').click();
+      for (const animation of panel.getAnimations()) animation.cancel();
+    });
+    await expectClosed();
     await open();
     assert.equal(await sheet.getAttribute('aria-modal'), 'true');
     assert(await p.locator('.rtc-bottom').evaluate((el) => el.inert));
