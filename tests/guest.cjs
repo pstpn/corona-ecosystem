@@ -232,6 +232,11 @@ const post = async (p, url, data = {}) => {
     console.log(engine, 'received', JSON.stringify(inbound));
     assert(inbound.some((v) => v[0] === 'video' && v[2] > 0));
     assert(inbound.some((v) => v[0] === 'audio' && v[1] > 0));
+    const remoteCamera = b.locator(
+      '.rtc-stage[data-shares="0"] .rtc-faces .rtc-visible[data-local="false"] video'
+    );
+    await remoteCamera.waitFor();
+    const originalCamera = await remoteCamera.elementHandle();
     await a.click('[data-rtc=display]');
     await b.waitForFunction(
       async () => {
@@ -246,7 +251,15 @@ const post = async (p, url, data = {}) => {
       { timeout: 20000 }
     );
     await a.click('[data-rtc=display]');
-    await b.waitForSelector('.rtc-stage[data-shares="0"] .rtc-faces .rtc-visible');
+    await remoteCamera.waitFor();
+    assert(
+      await remoteCamera.evaluate(
+        (video, before) =>
+          video === before && !video.paused && video.srcObject?.getVideoTracks()[0]?.readyState === 'live',
+        originalCamera
+      ),
+      'the original camera player should remain live after screen sharing'
+    );
     console.log(engine, 'decoded separate camera and screen tracks.');
     await b.click('[data-rtc=leave]');
     await a.click('[data-rtc=leave]');

@@ -7658,16 +7658,50 @@ function coronaPictureGeometry(view, video) {
   return { width, height, source };
 }
 
-// A live WebRTC track can precede its first decoded frame. Keep the
-// portrait in place until the attached camera has a picture. Read the
-// current source even when a late media event belongs to an old track.
+const cameraFrames = new WeakMap();
+function releaseCameraFrame(video) {
+  const pending = cameraFrames.get(video);
+  if (!pending) return;
+  cameraFrames.delete(video);
+  if (pending.id != null) video.cancelVideoFrameCallback?.(pending.id);
+}
+
+// WebKit can paint a remote camera while both intrinsic dimensions are
+// still zero. One frame submission is sufficient proof. An old callback
+// must never expose a different track, even inside the same MediaStream.
+function cameraReady(view, video, track) {
+  const source = video.srcObject;
+  let state = cameraFrames.get(video);
+  if (state && (state.source !== source || state.track !== track)) {
+    releaseCameraFrame(video);
+    state = null;
+  }
+  if (state?.shown || (video.readyState >= 2 && video.videoWidth && video.videoHeight)) return true;
+  if (!state && video.requestVideoFrameCallback) {
+    state = { source, track, shown: false };
+    cameraFrames.set(video, state);
+    state.id = video.requestVideoFrameCallback(() => {
+      if (cameraFrames.get(video) !== state) return;
+      state.id = null;
+      if (!view.isConnected || video.srcObject !== source || source.getVideoTracks()[0] !== track) {
+        releaseCameraFrame(video);
+        return;
+      }
+      state.shown = true;
+      showCallVideo(view, video);
+    });
+  }
+  return false;
+}
+
+// Keep the portrait until a live camera has a picture. The screen viewer
+// manages presentation metadata independently.
 function showCallVideo(view, video) {
   const track = video.srcObject?.getVideoTracks()[0];
   const live = track?.readyState === 'live' && !track.muted;
-  const waiting =
-    live &&
-    !view.classList.contains('rtc-casting') &&
-    (video.readyState < 2 || !video.videoWidth || !video.videoHeight);
+  const camera = live && !view.classList.contains('rtc-casting');
+  if (!camera) releaseCameraFrame(video);
+  const waiting = camera && !cameraReady(view, video, track);
   view.classList.toggle('rtc-camera-pending', !!waiting);
   view.classList.toggle('rtc-visible', !!live && !waiting);
 }
@@ -11652,6 +11686,7 @@ function coronaRoom(host, options) {
     const video = view.querySelector('video');
     // Never hold the last frame of a stopped share for an exit animation.
     exitPicture(view);
+    releaseCameraFrame(video);
     video.srcObject = null;
     silk.remove(view);
     view.remove();
@@ -11785,6 +11820,7 @@ function coronaRoom(host, options) {
     input = enabled ? (input ?? null) : null;
     const source = local ? (video.srcObject?.getVideoTracks()[0] ?? null) : video.srcObject;
     if (input !== source) {
+      releaseCameraFrame(video);
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);
     } else if (input && video.paused && enabled) play(video);
@@ -12700,7 +12736,11 @@ function coronaRoom(host, options) {
         options.onLeave({ action: 'leave', peer: session.peer, key: session.key });
       else send('leave').catch(() => {});
     }
-    for (const view of tiles.values()) view.querySelector('video').srcObject = null;
+    for (const view of tiles.values()) {
+      const video = view.querySelector('video');
+      releaseCameraFrame(video);
+      video.srcObject = null;
+    }
     tiles.clear();
     host.replaceChildren();
     onClose(reason);

@@ -1514,6 +1514,7 @@ function coronaRoom(host, options) {
     const video = view.querySelector('video');
     // Never hold the last frame of a stopped share for an exit animation.
     exitPicture(view);
+    releaseCameraFrame(video);
     video.srcObject = null;
     silk.remove(view);
     view.remove();
@@ -1647,6 +1648,7 @@ function coronaRoom(host, options) {
     input = enabled ? (input ?? null) : null;
     const source = local ? (video.srcObject?.getVideoTracks()[0] ?? null) : video.srcObject;
     if (input !== source) {
+      releaseCameraFrame(video);
       video.srcObject = !input ? null : local ? new MediaStream([input]) : input;
       if (input && video.srcObject.getVideoTracks().length) play(video);
     } else if (input && video.paused && enabled) play(video);
@@ -2562,7 +2564,11 @@ function coronaRoom(host, options) {
         options.onLeave({ action: 'leave', peer: session.peer, key: session.key });
       else send('leave').catch(() => {});
     }
-    for (const view of tiles.values()) view.querySelector('video').srcObject = null;
+    for (const view of tiles.values()) {
+      const video = view.querySelector('video');
+      releaseCameraFrame(video);
+      video.srcObject = null;
+    }
     tiles.clear();
     host.replaceChildren();
     onClose(reason);

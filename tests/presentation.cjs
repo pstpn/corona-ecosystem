@@ -5,6 +5,62 @@ const path = require('node:path');
 const { chromium, webkit, firefox } = require('playwright');
 
 async function checkCameraReveal(page) {
+  // WebKit can submit real frames for a remote track before exposing its
+  // dimensions. Test the fallback and changes to a stream's track in place.
+  const lifecycle = await page.evaluate(() => {
+    const tile = document.createElement('section');
+    tile.className = 'rtc-tile';
+    document.querySelector('.rtc').append(tile);
+    const frames = [],
+      cancelled = [];
+    let track = { readyState: 'live', muted: false };
+    const source = { getVideoTracks: () => [track] };
+    const video = {
+      srcObject: source,
+      readyState: 4,
+      videoWidth: 0,
+      videoHeight: 0,
+      requestVideoFrameCallback(fn) {
+        frames.push(fn);
+        return frames.length;
+      },
+      cancelVideoFrameCallback(id) {
+        cancelled.push(id);
+      },
+    };
+    const visible = () => tile.classList.contains('rtc-visible');
+    const update = () => window.showCallVideo(tile, video);
+    update();
+    update();
+    const pending = !visible() && frames.length === 1;
+    track = { readyState: 'live', muted: false };
+    update();
+    frames[0]?.();
+    const stale = visible();
+    frames[1]?.();
+    update();
+    const shown = visible() && !tile.classList.contains('rtc-camera-pending');
+    track.muted = true;
+    update();
+    const muted = visible();
+    track.muted = false;
+    update();
+    video.srcObject = null;
+    update();
+    frames.at(-1)?.();
+    const late = visible();
+    tile.remove();
+    return { pending, stale, shown, muted, late, count: frames.length, cancelled };
+  });
+  assert.deepEqual(lifecycle, {
+    pending: true,
+    stale: false,
+    shown: true,
+    muted: false,
+    late: false,
+    count: 3,
+    cancelled: [1, 3],
+  });
   const states = await page.evaluate(() => {
     const tile = document.createElement('section');
     tile.className = 'rtc-tile';
