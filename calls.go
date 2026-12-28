@@ -1,17 +1,21 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha1"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // A room exchanges signaling messages in memory. An optional, separate TURN
@@ -66,6 +70,11 @@ type conversation struct {
 	direct, answeredDirect      bool
 	organizer                   string
 	link                        *guestLink
+	choice                      *callChoice
+	choiceRemoved               string
+	choiceCleared               int64
+	watch                       *callWatch
+	watchCleared                int64
 }
 
 type callDirectory struct {
@@ -74,6 +83,8 @@ type callDirectory struct {
 	recent     map[int64][]missedCall
 	lastRing   map[ringPair]time.Time
 	ringBursts map[int64][]time.Time
+	images     choiceImages
+	playback   playbackPool
 }
 
 type callInput struct {
@@ -197,6 +208,10 @@ func (s *server) callChange(v *conversation, uid int64) {
 			v.link = nil
 		}
 	}
+	v.pruneChoice()
+	if w := v.watch; w != nil && v.peers[w.owner.ID] != w.owner {
+		v.clearWatch()
+	}
 	s.expireRings(v, time.Now())
 	v.notify()
 	if len(v.peers) == 0 {
@@ -251,6 +266,13 @@ func (s *server) reapCalls() {
 	for {
 		select {
 		case <-s.shutdown:
+			s.calls.mu.Lock()
+			for _, room := range s.calls.rooms {
+				if room.watch != nil && room.watch.stream != nil {
+					room.clearWatch()
+				}
+			}
+			s.calls.mu.Unlock()
 			return
 		case now := <-clock.C:
 			s.calls.mu.Lock()
@@ -334,6 +356,12 @@ func (s *server) call(c request) error {
 	if err != nil {
 		return err
 	}
+	// A waiting poll can outlive a session or a membership change.
+	if (in.Action == "poll" || in.Action == "join") && (result["choice"] != nil || result["choiceRemoved"] != nil || result["watch"] != nil) {
+		if err := callAccess(s.db, c.sid, rid, c.uid, session); err != nil {
+			return err
+		}
+	}
 	if in.Action == "contacts" {
 		people, err := rows(s.db, memberList, c.sid)
 		if err != nil {
@@ -412,7 +440,7 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			key: secret(24), device: in.Device, session: session, last: now,
 		}
 		switch in.Platform {
-		case "Mac", "Windows", "Android", "iPhone", "Browser":
+		case "Mac", "Windows", "Linux", "Android", "iPhone", "iPad", "Browser":
 			p.Platform = in.Platform
 		}
 		if in.guest && !s.guestRelayAvailable() {
@@ -459,6 +487,23 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 	}
 	p.last = now
 	switch in.Action {
+	case "choice", "watch":
+		if p.User <= 0 {
+			return nil, forbidden()
+		}
+		// File and database work must never block signaling. Revalidate this
+		// exact device and conversation before returning or applying changes.
+		version := v.version
+		// An unversioned watch start is only safe before the first stop.
+		if in.Action == "watch" || in.Version > 0 {
+			version = min(version, in.Version)
+		}
+		d.mu.Unlock()
+		defer d.mu.Lock()
+		if in.Action == "watch" {
+			return s.watchVideo(c.r.Context(), v, p, version, in.Data)
+		}
+		return s.choose(c.r.Context(), v, p, version, in.Data)
 	case "link", "admit", "revoke":
 		return s.manageLink(v, p, in, now)
 	case "transfer":
@@ -475,6 +520,14 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 		}
 		if v.organizer == old.ID {
 			v.organizer = p.ID
+		}
+		if w := v.watch; w != nil && w.owner == old {
+			if w.stream != nil {
+				// The file grant belongs to the old device alone.
+				v.clearWatch()
+			} else {
+				w.transfer(p, now)
+			}
 		}
 		s.activeRelay().revoke(old.ID)
 		delete(v.peers, old.ID)
@@ -544,8 +597,14 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			if screen {
 				capable, detail = p.ScreenDetail && target.ScreenDetail, envelope.ScreenDetail
 			}
-			if !capable || (screen && envelope.CameraDetail != "") || (detail != "grid" && detail != "full") {
+			covered := detail == "covered" && p.User > 0 && target.User > 0
+			if !capable || (screen && envelope.CameraDetail != "") || (detail != "grid" && detail != "full" && !covered) {
 				return nil, invalid("Invalid detail request.")
+			}
+			// A browser may finish folding its stage as the movie closes.
+			// Do not forward the obsolete hint into a later call activity.
+			if covered && v.watch == nil {
+				return obj{"ok": true}, nil
 			}
 		} else if envelope.Description == nil && envelope.Candidate == nil && envelope.Restart == nil {
 			return nil, invalid("Missing negotiation data.")
@@ -584,6 +643,8 @@ func (s *server) exchange(c request, rid int64, session, name string, in callInp
 			return nil, fail(410, "Call ended.")
 		}
 		result := obj{"host": v.hostState(p), "version": v.version, "peers": v.roster(), "outgoing": p.inviteStatus, "signals": append([]callSignal{}, p.inbox...)}
+		v.addChoice(result, p.User)
+		v.addWatch(result, p)
 		// Only authenticated peers with a previous version request rotation.
 		// A dropped response is repeated until the peer echoes the new version.
 		if in.ICERevision > 0 && p.iceRevision != 0 {
@@ -652,10 +713,116 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 			}
 		}
 	}
-	return obj{
+	result := obj{
 		"host": v.hostState(p), "iceRevision": p.iceRevision, "mediaRevision": p.mediaRevision,
 		"keepalive": true, "ringEnabled": p.User > 0, "outgoing": p.inviteStatus,
 		"relayOnly": s.relayOnly, "peer": p.ID, "key": p.key, "id": v.id,
 		"version": v.version, "since": v.since, "peers": v.roster(), "iceServers": ice,
 	}
+	v.addChoice(result, p.User)
+	v.addWatch(result, p)
+	return result
+}
+
+// deleteFile holds storageMu for writing until invalidation is complete.
+func (s *server) removeCallFile(space, file int64) {
+	s.calls.mu.Lock()
+	defer s.calls.mu.Unlock()
+	for _, v := range s.calls.rooms {
+		if v.space != space {
+			continue
+		}
+		if v.watch != nil && v.watch.file == file {
+			v.clearWatch()
+			v.notify()
+		}
+		if q := v.choice; q != nil && (q.options[0].File == file || q.options[1].File == file) {
+			v.choiceRemoved = q.id
+			v.clearChoice()
+			v.notify()
+		}
+	}
+}
+
+func callAccess(db reader, space, room, uid int64, session string) error {
+	var ok int
+	err := db.QueryRow(`SELECT 1 FROM sessions s JOIN members m ON m.user=s.user
+      JOIN rooms r ON r.space=m.space LEFT JOIN direct d ON d.space=m.space
+      WHERE s.token=? AND s.expires>? AND s.user=? AND m.space=? AND r.id=?
+      AND coalesce(d.loPaused OR d.hiPaused,0)=0`, []byte(session), millis(), uid, space, room).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return forbidden()
+	}
+	return err
+}
+
+// Called with calls.mu held. Never switch to a new call or another connection
+// belonging to the same account while a request is in flight.
+func (s *server) activeCallPeer(v *conversation, p *phone) error {
+	if s.calls.rooms[v.room] != v {
+		return fail(410, "Call ended.")
+	}
+	s.collectRoom(v, time.Now(), 0, 0, "")
+	if v.peers[p.ID] != p {
+		return fail(410, "This device is no longer in the call.")
+	}
+	return nil
+}
+
+const callFilePage = 24
+
+type callFileType struct {
+	first, second string
+	limit         int64
+	header        func(io.Reader, string) bool
+}
+
+func (s *server) callFiles(ctx context.Context, space int64, filter string, before int64, kind callFileType) (obj, error) {
+	filter = strings.ToLower(strings.TrimSpace(filter))
+	if before < 0 || utf8.RuneCountInString(filter) > 200 {
+		return nil, invalid("Check the fields and try again.")
+	}
+	if before == 0 {
+		before = 1<<63 - 1
+	}
+	// Stream candidate metadata for Unicode substring matching without
+	// materializing the whole Drive or decoding every picture in the list.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,mime,size,object FROM files WHERE space=? AND id<?
+      AND mime IN (?,?) AND size BETWEEN 1 AND ? ORDER BY id DESC`, space, before, kind.first, kind.second, kind.limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	files := make([]obj, 0, callFilePage)
+	for rows.Next() {
+		var id, size int64
+		var name, mime, object string
+		if err = rows.Scan(&id, &name, &mime, &size, &object); err != nil {
+			return nil, err
+		}
+		if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
+			continue
+		}
+		if kind.header != nil {
+			f, err := os.Open(s.object(object))
+			if err != nil {
+				continue
+			}
+			ok := kind.header(f, mime)
+			closeResource(f)
+			if !ok {
+				continue
+			}
+		}
+		if len(files) == callFilePage {
+			return obj{"files": files, "more": true}, nil
+		}
+		files = append(files, obj{"id": id, "name": name, "mime": mime, "size": size})
+	}
+	if err = rows.Err(); errors.Is(err, context.DeadlineExceeded) {
+		return nil, fail(429, "Please try again in a moment.")
+	}
+	return obj{"files": files, "more": false}, err
 }

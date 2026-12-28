@@ -3348,6 +3348,145 @@
                     {
                       "type": "object",
                       "properties": {
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "format": "int64",
+                                "minimum": 1
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "mime": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "mime",
+                              "size"
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "files",
+                        "more"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "idle": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "idle"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "offset": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "multipleOf": 524288
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1,
+                          "maximum": 524288
+                        }
+                      },
+                      "required": [
+                        "offset",
+                        "limit"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "image": {
+                          "type": "string",
+                          "pattern": "^data:image/jpeg;base64,"
+                        }
+                      },
+                      "required": [
+                        "image"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "choice": {
+                          "$ref": "#/components/schemas/CallChoice"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "choice"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "watch": {
+                          "$ref": "#/components/schemas/CallWatch"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "watch"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "choiceEnabled": {
+                          "type": "boolean"
+                        },
+                        "choice": {
+                          "$ref": "#/components/schemas/CallChoice"
+                        },
+                        "watchEnabled": {
+                          "type": "boolean"
+                        },
+                        "watchStream": {
+                          "type": "boolean"
+                        },
+                        "watchTimer": {
+                          "type": "boolean"
+                        },
+                        "watch": {
+                          "$ref": "#/components/schemas/CallWatch"
+                        },
                         "id": {
                           "type": "string"
                         },
@@ -3400,6 +3539,12 @@
                         }
                       },
                       "required": [
+                        "choiceEnabled",
+                        "choice",
+                        "watchEnabled",
+                        "watchStream",
+                        "watchTimer",
+                        "watch",
                         "id",
                         "ringEnabled",
                         "keepalive",
@@ -3418,6 +3563,27 @@
                     {
                       "type": "object",
                       "properties": {
+                        "choiceEnabled": {
+                          "type": "boolean"
+                        },
+                        "choice": {
+                          "$ref": "#/components/schemas/CallChoice"
+                        },
+                        "watchEnabled": {
+                          "type": "boolean"
+                        },
+                        "watchStream": {
+                          "type": "boolean"
+                        },
+                        "watchTimer": {
+                          "type": "boolean"
+                        },
+                        "watch": {
+                          "$ref": "#/components/schemas/CallWatch"
+                        },
+                        "choiceRemoved": {
+                          "type": "string"
+                        },
                         "version": {
                           "type": "integer",
                           "format": "int64"
@@ -3469,7 +3635,13 @@
                         "version",
                         "peers",
                         "outgoing",
-                        "signals"
+                        "signals",
+                        "choiceEnabled",
+                        "choice",
+                        "watchEnabled",
+                        "watchStream",
+                        "watchTimer",
+                        "watch"
                       ]
                     }
                   ]
@@ -3521,6 +3693,8 @@
                       "signal",
                       "leave",
                       "contacts",
+                      "choice",
+                      "watch",
                       "keepalive",
                       "ring",
                       "hand",
@@ -3614,6 +3788,48 @@
                 },
                 "required": [
                   "action"
+                ],
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "action": {
+                          "const": "choice"
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ChoiceAction"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "action": {
+                          "const": "watch"
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/WatchAction"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  }
                 ]
               },
               "example": {
@@ -3623,6 +3839,270 @@
                 "camera": false,
                 "screen": false,
                 "splitVideo": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{space}/rooms/{room}/call/playback/{view}": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "operationId": "watchPlayback",
+        "summary": "Read a shared video",
+        "description": "Request a single byte range from the current host. The viewing ID alone grants no access. The signed-in session must be in this call.",
+        "x-ru": {
+          "summary": "Посмотреть видео ведущего",
+          "description": "Получите диапазон байтов видео ведущего. Требуется сеанс участника группы в этом звонке. Одного идентификатора просмотра недостаточно."
+        },
+        "x-source": "playback.go",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 2
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "VIEW_ID_12345678"
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "bytes=0-524287"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/quicktime": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Requested range",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/quicktime": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "416": {
+            "$ref": "#/components/responses/Error416"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error504"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        }
+      }
+    },
+    "/spaces/{space}/rooms/{room}/call/playback/{view}/{offset}": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "operationId": "providePlayback",
+        "summary": "Supply one requested video part",
+        "description": "Only the current source can supply a part. Use the exact offset and limit returned by the next operation. The last part can be shorter than 512 KiB.",
+        "x-ru": {
+          "summary": "Передать запрошенный фрагмент видео",
+          "description": "Только ведущий может передать фрагмент. Передайте ровно столько байтов, сколько запросила операция next, с указанной позиции. Последняя часть может быть короче 512 КиБ."
+        },
+        "x-source": "playback.go",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "room",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 2
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "VIEW_ID_12345678"
+          },
+          {
+            "name": "offset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "multipleOf": 524288
+            },
+            "example": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "416": {
+            "$ref": "#/components/responses/Error416"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "default": {
+            "$ref": "#/components/responses/ErrorDefault"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
               }
             }
           }
@@ -5754,6 +6234,548 @@
           "missed",
           "calls"
         ]
+      },
+      "CallChoice": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "label"
+              ]
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "voted": {
+            "type": "integer",
+            "format": "int64",
+            "enum": [
+              0,
+              1,
+              2
+            ]
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eligible": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "options",
+          "own",
+          "voted",
+          "votes",
+          "eligible",
+          "closed",
+          "published"
+        ]
+      },
+      "CallWatch": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "local",
+              "drive",
+              "youtube",
+              "vimeo",
+              "rutube",
+              "vk",
+              "timer",
+              "stream"
+            ]
+          },
+          "countdown": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "video/mp4",
+              "video/quicktime",
+              "video/webm"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 604800
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 604800
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "owner",
+          "own",
+          "playing",
+          "position",
+          "duration",
+          "revision"
+        ]
+      },
+      "ChoiceAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "files",
+                "type": "string"
+              },
+              "filter": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "before": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "preview"
+                ]
+              },
+              "file": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "op",
+              "file"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "options": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "file"
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "question",
+              "options"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "vote"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "option": {
+                "type": "integer",
+                "format": "int64",
+                "enum": [
+                  1,
+                  2
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "id",
+              "option"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "close",
+                  "clear"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "publish"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "ru"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "id"
+            ]
+          }
+        ]
+      },
+      "WatchAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "files",
+                "type": "string"
+              },
+              "filter": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "before": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "drive",
+                  "youtube",
+                  "vimeo",
+                  "rutube",
+                  "vk",
+                  "timer"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "Public video ID, Drive file ID or an empty string for local copies and shared timers.",
+                "x-ru": "Идентификатор ролика, ID файла с Диска или пустая строка для локальных копий и общего таймера."
+              },
+              "position": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 604800
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 604800
+              }
+            },
+            "required": [
+              "op",
+              "kind",
+              "source",
+              "position"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stream"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              },
+              "size": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "mime": {
+                "type": "string",
+                "enum": [
+                  "video/mp4",
+                  "video/quicktime",
+                  "video/webm"
+                ]
+              },
+              "position": {
+                "type": "number",
+                "const": 0
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 604800
+              }
+            },
+            "required": [
+              "op",
+              "kind",
+              "source",
+              "size",
+              "mime",
+              "position"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "next"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "sync"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740990
+              },
+              "position": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 604800
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 604800
+              }
+            },
+            "required": [
+              "op",
+              "id",
+              "revision",
+              "position",
+              "playing"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "stop"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "id"
+            ]
+          }
+        ]
       }
     },
     "responses": {
@@ -5837,8 +6859,38 @@
           }
         }
       },
+      "Error416": {
+        "description": "Requested video range is unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "Error429": {
         "description": "Retry later",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Source unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error504": {
+        "description": "Source timed out",
         "content": {
           "application/json": {
             "schema": {

@@ -91,7 +91,10 @@ const errorLabels = {
   410: 'Call ended',
   413: 'Body too large',
   415: 'Unsupported content type',
+  416: 'Requested video range is unavailable',
   429: 'Retry later',
+  503: 'Source unavailable',
+  504: 'Source timed out',
 };
 spec.components.responses = Object.fromEntries(
   Object.entries(errorLabels).map(([code, description]) => [
@@ -268,6 +271,8 @@ const pathIds = {
   user: 3,
   event: 7,
   file: 8,
+  view: 'VIEW_ID_12345678',
+  offset: 0,
   link: 9,
   token: 'CALENDAR_TOKEN',
   hook: 'HOOK_ID',
@@ -307,7 +312,10 @@ function op(
     interactive = false,
   } = options;
   const parameters = [...path.matchAll(/{(\w+)}/g)]
-    .map(([, name]) => prop(name, typeof pathIds[name] === 'number' ? id : str, pathIds[name], 'path', true))
+    .map(([, name]) => {
+      const shape = name === 'offset' ? partOffset : typeof pathIds[name] === 'number' ? id : str;
+      return prop(name, shape, pathIds[name], 'path', true);
+    })
     .concat(params);
   const codes = new Set([
     ...(body ? [400, 415] : []),
@@ -886,6 +894,118 @@ get(
   roster,
   demo
 );
+const two = (items) => ({ ...array(items), minItems: 2, maxItems: 2 });
+const sourceKind = opts('local', 'drive', 'youtube', 'vimeo', 'rutube', 'vk', 'timer');
+const filmTypes = ['video/mp4', 'video/quicktime', 'video/webm'];
+const filmSize = { ...id, maximum: Number.MAX_SAFE_INTEGER };
+const partOffset = { ...int, minimum: 0, maximum: Number.MAX_SAFE_INTEGER, multipleOf: 524288 };
+const playbackTime = { ...num, minimum: 0, maximum: 604800 };
+const choiceState = schema(
+  'CallChoice',
+  nullable(
+    obj(
+      {
+        id: str,
+        question: text(160),
+        options: two(obj({ label: str, file: id }, ['label'])),
+        own: bool,
+        voted: { ...int, enum: [0, 1, 2] },
+        votes: int,
+        eligible: int,
+        closed: bool,
+        counts: two(int),
+        published: bool,
+      },
+      ['id', 'question', 'options', 'own', 'voted', 'votes', 'eligible', 'closed', 'published']
+    )
+  )
+);
+const videoState = schema(
+  'CallWatch',
+  nullable(
+    obj(
+      {
+        id: str,
+        kind: opts(...sourceKind.enum, 'stream'),
+        countdown: { ...num, minimum: 0, maximum: 3 },
+        size: filmSize,
+        mime: opts(...filmTypes),
+        source: str,
+        displayName: str,
+        owner: str,
+        own: bool,
+        playing: bool,
+        position: playbackTime,
+        duration: playbackTime,
+        revision: int,
+      },
+      ['id', 'kind', 'source', 'owner', 'own', 'playing', 'position', 'duration', 'revision']
+    )
+  )
+);
+const filePage = obj({ files: array(obj({ id, name: str, mime: str, size: int })), more: bool });
+const browseFiles = obj(
+  { op: { const: 'files', type: 'string' }, filter: { ...str, maxLength: 200 }, before: id },
+  ['op']
+);
+const choiceAction = schema('ChoiceAction', {
+  oneOf: [
+    browseFiles,
+    obj({ op: opts('preview'), file: id }),
+    obj({
+      op: opts('start'),
+      question: text(160),
+      options: { oneOf: [two(obj({ label: text(80) })), two(obj({ file: id }))] },
+    }),
+    obj({ op: opts('vote'), id: str, option: { ...int, enum: [1, 2] } }),
+    obj({ op: opts('close', 'clear'), id: str }),
+    obj({ op: opts('publish'), id: str, language: opts('en', 'ru') }, ['op', 'id']),
+  ],
+});
+const watchAction = schema('WatchAction', {
+  oneOf: [
+    browseFiles,
+    obj(
+      {
+        op: opts('start'),
+        kind: sourceKind,
+        source: field(
+          str,
+          'Public video ID, Drive file ID or an empty string for local copies and shared timers.',
+          'Идентификатор ролика, ID файла с Диска или пустая строка для локальных копий и общего таймера.'
+        ),
+        position: playbackTime,
+        duration: playbackTime,
+      },
+      ['op', 'kind', 'source', 'position']
+    ),
+    obj(
+      {
+        op: opts('start'),
+        kind: opts('stream'),
+        source: opts(''),
+        size: filmSize,
+        mime: opts(...filmTypes),
+        position: { ...num, const: 0 },
+        duration: playbackTime,
+      },
+      ['op', 'kind', 'source', 'size', 'mime', 'position']
+    ),
+    obj({ op: opts('next'), id: str }),
+    obj(
+      {
+        op: opts('sync'),
+        id: str,
+        revision: { ...int, minimum: 1, maximum: Number.MAX_SAFE_INTEGER - 1 },
+        position: playbackTime,
+        playing: bool,
+        duration: playbackTime,
+      },
+      ['op', 'id', 'revision', 'position', 'playing']
+    ),
+    obj({ op: opts('stop'), id: str }),
+  ],
+});
 const signal = obj(
   {
     action: opts(
@@ -895,6 +1015,8 @@ const signal = obj(
       'signal',
       'leave',
       'contacts',
+      'choice',
+      'watch',
       'keepalive',
       'ring',
       'hand',
@@ -932,12 +1054,34 @@ const signal = obj(
   },
   ['action']
 );
+signal.allOf = [
+  ['choice', choiceAction],
+  ['watch', watchAction],
+].map(([action, data]) => ({
+  if: { properties: { action: { const: action } } },
+  then: obj({ data }),
+}));
+const together = {
+  choiceEnabled: bool,
+  choice: choiceState,
+  watchEnabled: bool,
+  watchStream: bool,
+  watchTimer: bool,
+  watch: videoState,
+};
 const callReply = {
   oneOf: [
     obj({ ticket: str, room: id, host: type('object') }),
     ok,
     obj({ members: array(obj({ id, name: str, handle: str, joined: time })) }),
+    filePage,
+    obj({ idle: { ...bool, const: true } }),
+    obj({ offset: partOffset, limit: { ...id, maximum: 524288 } }),
+    obj({ image: { ...str, pattern: '^data:image/jpeg;base64,' } }),
+    { ...obj({ version: int, choice: choiceState }), additionalProperties: false },
+    { ...obj({ version: int, watch: videoState }), additionalProperties: false },
     obj({
+      ...together,
       id: str,
       ringEnabled: bool,
       keepalive: bool,
@@ -954,6 +1098,8 @@ const callReply = {
     }),
     obj(
       {
+        ...together,
+        choiceRemoved: str,
         version: int,
         peers: array(peer),
         outgoing: str,
@@ -961,7 +1107,7 @@ const callReply = {
         iceRevision: int,
         iceServers: array(type('object')),
       },
-      ['version', 'peers', 'outgoing', 'signals']
+      ['version', 'peers', 'outgoing', 'signals', ...Object.keys(together)]
     ),
   ],
 };
@@ -1004,6 +1150,40 @@ post(
     { action: 'join', device: 'browser-demo', mic: true, camera: false, screen: false, splitVideo: true },
     { errors: [409, 410, 429] }
   )
+);
+const playback = room + '/call/playback/{view}';
+get(
+  playback,
+  'watchPlayback',
+  'Read a shared video',
+  'Посмотреть видео ведущего',
+  'Request a single byte range from the current host. The viewing ID alone grants no access. The signed-in session must be in this call.',
+  'Получите диапазон байтов видео ведущего. Требуется сеанс участника группы в этом звонке. Одного идентификатора просмотра недостаточно.',
+  'playback.go',
+  binary,
+  {
+    out: 'video/mp4',
+    params: [header('Range', 'bytes=0-524287', false)],
+    errors: [409, 410, 416, 429, 503, 504],
+  }
+);
+const videoReplies = spec.paths[playback].get.responses;
+videoReplies[200].content = Object.fromEntries(filmTypes.map((mime) => [mime, { schema: binary }]));
+videoReplies[206] = {
+  description: 'Requested range',
+  content: videoReplies[200].content,
+  headers: { 'Content-Range': { schema: str }, 'Accept-Ranges': { schema: str } },
+};
+post(
+  playback + '/{offset}',
+  'providePlayback',
+  'Supply one requested video part',
+  'Передать запрошенный фрагмент видео',
+  'Only the current source can supply a part. Use the exact offset and limit returned by the next operation. The last part can be shorter than 512 KiB.',
+  'Только ведущий может передать фрагмент. Передайте ровно столько байтов, сколько запросила операция next, с указанной позиции. Последняя часть может быть короче 512 КиБ.',
+  'playback.go',
+  ok,
+  { kind: bytes, body: binary, errors: [409, 410, 413, 416, 429] }
 );
 category('Notifications', 'Уведомления');
 get(

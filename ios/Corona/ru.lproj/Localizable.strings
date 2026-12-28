@@ -1,12 +1,15 @@
 /* Generated from locales/ru.json by scripts/locales.mjs. */
+"A choice is already active." = "Выбор уже идёт.";
 "A code alone has no address. Ask the host to copy the invite." = "В коде нет адреса сервера. Попросите владельца прислать приглашение целиком.";
 "A connection failed. Check whether the host has a TURN relay." = "Не удалось подключиться. Уточните у владельца, настроен ли сервер TURN.";
 "A connection is being retried." = "Восстанавливаем соединение.";
 "A space of\nyour own." = "Свои люди.\nСвоя группа.";
+"A video is already being shared." = "Совместный просмотр уже идёт.";
 "Access was not granted. Check your camera and microphone settings or listen only." = "Проверьте доступ к камере и микрофону или войдите как слушатель.";
 "Account" = "Аккаунт";
 "Add to" = "Добавить в";
 "Alerts enabled while Corona is open." = "Уведомления работают, пока открыта Corona.";
+"All files" = "Все файлы";
 "All members of this space can read the channel." = "Канал виден всей группе.";
 "All unused links for this space will stop working." = "Все неиспользованные ссылки для входа в группу перестанут работать.";
 "Allow Corona in System Settings → Privacy & Security → Local Network." = "Разрешите Corona доступ к локальной сети в разделе «Системные настройки → Конфиденциальность и безопасность → Локальная сеть».";
@@ -21,6 +24,7 @@
 "Anyone who joins can read this space’s history. Each link works once and expires in seven days." = "Новым участникам доступна история группы. Приглашение действует семь дней и только один раз.";
 "Anyone with this link can read the group calendar for one year." = "В течение года любой, у кого есть ссылка, сможет читать календарь группы.";
 "App only ·" = "Только приложение ·";
+"Ask a question in up to 160 characters." = "Задайте вопрос длиной до 160 символов.";
 "Ask a space owner for an invitation." = "Попросите владельца группы прислать приглашение.";
 "Ask for a secure invitation." = "Попросите приглашение по HTTPS.";
 "Ask the Mac owner to turn on Wi-Fi sharing." = "Попросите владельца Mac включить доступ по Wi-Fi.";
@@ -73,6 +77,7 @@
 "Check the pairing code. Copy the entire code from the host." = "Проверьте код. Скопируйте его с сервера целиком.";
 "Check the server address." = "Проверьте адрес сервера.";
 "Check the setup code printed on the server." = "Проверьте код настройки на сервере.";
+"Check the video source and playback time." = "Проверьте источник видео и время воспроизведения.";
 "Check your Nearby code." = "Проверьте код Wi-Fi.";
 "Check your current passphrase." = "Проверьте текущий пароль.";
 "Check your handle and passphrase." = "Проверьте логин и пароль.";
@@ -89,10 +94,12 @@
 "Choose a sharing action." = "Выберите действие для общего доступа.";
 "Choose a supported integration." = "Выберите сервис из списка.";
 "Choose a username to sign in later." = "Укажите логин для последующего входа.";
+"Choose a valid JPEG or PNG up to 8 MB and 16 megapixels." = "Выберите изображение JPEG или PNG размером до 8 МБ и 16 мегапикселей.";
 "Choose an end after the start." = "Время окончания должно быть позже начала.";
 "Choose an invitation from Corona." = "Выберите приглашение Corona.";
 "Choose another handle." = "Этот логин занят.";
 "Choose another member." = "Выберите другого участника.";
+"Choose two different images." = "Выберите два разных изображения.";
 "Clear" = "Очистить";
 "Clear invitation" = "Удалить приглашение";
 "Close" = "Закрыть";
@@ -171,12 +178,14 @@
 "Enable site storage to save language." = "Разрешите хранение данных сайта для смены языка.";
 "End call" = "Завершить звонок";
 "End this call before joining another." = "Сначала завершите текущий звонок.";
+"End voting before sharing the result." = "Завершите голосование, прежде чем публиковать результат.";
 "Ends" = "Окончание";
 "Enter a channel name up to 48 characters." = "Введите название канала длиной до 48 символов.";
 "Enter a display name up to 48 characters." = "Введите имя длиной до 48 символов.";
 "Enter a shorter label." = "Сократите название.";
 "Enter owner/repository." = "Введите владельца и репозиторий в формате owner/repository.";
 "Enter the full server address." = "Введите полный адрес сервера.";
+"Enter two different options of up to 80 characters each." = "Укажите два разных варианта длиной до 80 символов каждый.";
 "Enter up to 180 characters." = "Введите до 180 символов.";
 "Enter your server address, an invitation link or a Nearby code from someone you trust." = "Вставьте приглашение или адрес сервера.";
 "Event" = "Событие";
@@ -189,6 +198,8 @@
 "Export conversation" = "Скачать переписку";
 "Export space" = "Скачать группу";
 "File" = "Файл";
+"Files" = "Файлы";
+"Find a channel, space or person" = "Найти канал, группу или человека";
 "Find a file" = "Найти файл";
 "Find a space or person" = "Найти группу или человека";
 "Finish the call to change language." = "Завершите звонок, чтобы сменить язык.";
@@ -222,6 +233,7 @@
 "Invalid response." = "Неверный ответ.";
 "Invalid signaling cursor." = "Не удалось обновить состояние звонка. Подключитесь заново.";
 "Invalid tool arguments." = "Проверьте параметры запроса.";
+"Invalid video range." = "Неверный диапазон видео.";
 "Invitation code" = "Код приглашения";
 "Invitation link or code" = "Ссылка или код";
 "Invitation ready" = "Приглашение готово";
@@ -296,7 +308,9 @@
 "No matches" = "Ничего не найдено";
 "No matching files." = "Файлы не найдены.";
 "No matching spaces or people" = "Нет подходящих групп или людей";
+"No photos yet" = "Пока нет фото";
 "No upcoming events" = "Нет предстоящих событий";
+"No videos yet" = "Пока нет видео";
 "Noise suppression" = "Подавление шума";
 "Nothing planned here yet." = "Планов пока нет.";
 "Notifications" = "Уведомления";
@@ -344,6 +358,7 @@
 "Pause conversation" = "Приостановить чат";
 "Peer left." = "Собеседник вышел из звонка.";
 "Phone ringtone" = "Мелодия телефона";
+"Photos" = "Фото";
 "Pick a reaction." = "Выберите реакцию.";
 "Pick someone else from the group." = "Выберите другого участника группы.";
 "Plan an event" = "Запланировать событие";
@@ -373,6 +388,7 @@
 "Remove this message?" = "Удалить сообщение?";
 "Reply" = "Ответить";
 "Reply to" = "Ответ на сообщение от";
+"Reset filters" = "Сбросить фильтры";
 "Restart Corona." = "Перезапустите Corona.";
 "Restart the command-line host without Nearby." = "Перезапустите сервер из терминала без параметра -nearby.";
 "Resume conversation" = "Возобновить чат";
@@ -409,6 +425,7 @@
 "Send repository updates to one channel." = "Новости репозитория в выбранном канале.";
 "Send the app to another Mac. Accounts, files, invitations and server keys stay here." = "Отправьте приложение на другой Mac. Аккаунты, файлы, приглашения и ключи останутся здесь.";
 "Send the file as the request body." = "Передайте файл в теле запроса.";
+"Send the video as binary data." = "Отправьте видео в двоичном формате.";
 "Server" = "Сервер";
 "Server not available." = "Сервер недоступен.";
 "Server or invitation" = "Адрес сервера или приглашение";
@@ -465,6 +482,7 @@
 "Switch space" = "Сменить группу";
 "System default" = "Как в системе";
 "Talk or turn on video with up to six people." = "Звонки с видео и без. До шести участников.";
+"Tap an option to vote." = "Нажмите на вариант.";
 "Term groups come from the content of this space." = "Связи слов найдены в материалах группы.";
 "Test audio and video" = "Проверка устройств";
 "That code has no address. Ask the host for the full invite." = "В коде нет адреса. Попросите полное приглашение.";
@@ -485,6 +503,7 @@
 "The server executable is missing." = "Не найден исполняемый файл сервера.";
 "The server returned an unexpected response." = "Сервер вернул неожиданный ответ.";
 "The upload was interrupted." = "Загрузка прервалась. Отправьте файл ещё раз.";
+"The video source is not responding." = "Устройство с видео не отвечает.";
 "They will lose access. Their messages and files will stay in this space." = "Участник потеряет доступ. Сообщения и файлы останутся в группе.";
 "This Mac’s identity changed. Ask the host for a new invite." = "Изменились данные для проверки подлинности этого Mac. Попросите новое приглашение.";
 "This address works only on this device." = "Этот адрес доступен только на этом устройстве.";
@@ -494,6 +513,7 @@
 "This call already has six connected devices." = "К звонку уже подключены шесть устройств. Дождитесь свободного места.";
 "This call has six people already." = "В звонке уже шесть человек. Подключитесь, когда освободится место.";
 "This channel already exists." = "Канал с таким названием уже есть.";
+"This choice is no longer available." = "Этот выбор больше недоступен.";
 "This connection will stop working." = "Подключение перестанет работать.";
 "This conversation is paused." = "Чат приостановлен.";
 "This device is no longer in the call." = "Устройство отключилось от звонка. Войдите в звонок заново.";
@@ -506,6 +526,8 @@
 "This microphone uses automatic gain." = "Этот микрофон регулирует усиление автоматически.";
 "This sample group resets when the demo server stops." = "Данные демо исчезнут после остановки сервера.";
 "This signs out other devices and revokes your integrations." = "Сессии на других устройствах завершатся, а интеграции отключатся.";
+"This video part was not requested." = "Этот фрагмент видео не запрашивали.";
+"This viewing session has ended." = "Совместный просмотр завершён.";
 "Title" = "Название";
 "Too many notification devices." = "Слишком много устройств для уведомлений.";
 "Try a different name." = "Попробуйте другое название.";
@@ -521,6 +543,7 @@
 "Unknown result type." = "Выберите тип результатов из списка.";
 "Unknown tool." = "Такой команды нет.";
 "Unmute incoming calls" = "Включить звук звонков";
+"Unread" = "Непрочитанные";
 "Upcoming" = "Предстоящие";
 "Upload" = "Загрузить";
 "Upload files up to 64 MB each." = "Файлы до 64 МБ каждый.";
@@ -536,7 +559,9 @@
 "Use application/json." = "Укажите тип данных application/json.";
 "Use at least 10 characters." = "Не менее 10 символов.";
 "Use the same Wi-Fi." = "Подключитесь к той же сети Wi-Fi.";
+"Videos" = "Видео";
 "View photo" = "Открыть фото";
+"Voting has ended." = "Голосование завершено.";
 "Wait a minute before trying again." = "Повторите попытку через минуту.";
 "Waiting for Apple to register this device." = "Ждём регистрации устройства в APNs.";
 "Waiting for your server" = "Ждём ответа сервера";

@@ -171,6 +171,7 @@ func (s *server) deleteFile(c request) error {
 		return err
 	}
 	// The database row has already gone. Invalidate search even if disk cleanup fails.
+	s.removeCallFile(c.sid, fid)
 	s.broadcast(update{Kind: "files", Space: c.sid, ID: fid})
 	if err = os.Remove(s.object(object)); err != nil && !os.IsNotExist(err) {
 		return err

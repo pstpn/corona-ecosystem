@@ -163,6 +163,8 @@ func TestCameraDetailDependsOnBothParticipants(t *testing.T) {
 	signal(a, c, full, 400)
 	signal(a, b, obj{"cameraDetail": "auto"}, 400)
 	signal(a, b, obj{"cameraDetail": "grid", "screenDetail": "full"}, 400)
+	// A stale covered hint after a movie closes must not reduce quality.
+	signal(a, b, obj{"cameraDetail": "covered"}, 200)
 	reply := api(t, h, "POST", path, user, obj{"action": "poll", "peer": b["peer"], "key": b["key"]}, 200)
 	if reply["version"] != revision || len(reply["signals"].([]any)) != 2 {
 		t.Fatal("only two camera requests should reach the sender, without a roster change")

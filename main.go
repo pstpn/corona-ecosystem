@@ -133,6 +133,8 @@ func (s *server) routes() http.Handler {
 	route("GET", base+"/calls", true, s.liveCalls)
 	route("POST", base+"/search", true, s.search)
 	route("POST", base+"/rooms/{room}/call", true, s.call)
+	route("GET", base+"/rooms/{room}/call/playback/{view}", true, s.readPlayback)
+	route("POST", base+"/rooms/{room}/call/playback/{view}/{offset}", true, s.writePlayback)
 	route("GET", base+"/rooms/{room}/messages", true, s.history)
 	route("POST", base+"/rooms/{room}/messages", true, s.message)
 	route("POST", base+"/rooms/{room}/read", true, s.markRead)

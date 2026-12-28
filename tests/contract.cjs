@@ -48,6 +48,9 @@ function check(value, schema, key) {
   if (schema.enum) assert(schema.enum.includes(value), key + ' enum');
   if (kind === 'array') value.forEach((item) => check(item, schema.items, key + '[]'));
   if (kind !== 'object') return;
+  if (schema.additionalProperties === false)
+    for (const name of Object.keys(value))
+      assert(Object.hasOwn(schema.properties, name), key + ' unexpected ' + name);
   for (const name of schema.required || []) assert(Object.hasOwn(value, name), key + ' missing ' + name);
   for (const [name, field] of Object.entries(schema.properties || {}))
     if (Object.hasOwn(value, name)) check(value[name], field, key + '.' + name);
@@ -155,6 +158,26 @@ function checkLocalExamples() {
     await run('integrations');
     await run('removeIntegration', { link });
     const call = await run('call');
+    assert(call.watchStream && call.watchTimer && call.choiceEnabled);
+    const watch = (data, version = call.version) =>
+      run('call', {}, { action: 'watch', peer: call.peer, key: call.key, version, data });
+    const movie = await watch({
+      op: 'start',
+      kind: 'stream',
+      source: '',
+      mime: 'video/mp4',
+      position: 0,
+      size: 6351218,
+    });
+    assert.equal(movie.watch.size, 6351218);
+    const stopped = await watch({ op: 'stop', id: movie.watch.id }, movie.version);
+    const timer = await watch({ op: 'start', kind: 'timer', source: '', position: 270 }, stopped.version);
+    const started = await watch(
+      { op: 'sync', id: timer.watch.id, revision: 1, playing: true, position: 270 },
+      timer.version
+    );
+    assert.equal(started.watch.countdown, 3);
+    await watch({ op: 'stop', id: timer.watch.id }, started.version);
     await run('spaceCalls');
     await run('call', {}, { action: 'leave', peer: call.peer, key: call.key });
     await run('logout');
