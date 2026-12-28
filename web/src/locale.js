@@ -468,11 +468,13 @@ const translations = {
   'Start countdown': 'Начать отсчёт',
   'You control the timer': 'Вы управляете таймером',
   'Use a timer with another player': 'Общий таймер для другого плеера',
-  'For a TV or another player': 'Для телевизора или другого плеера',
+  'Start your TVs together after a countdown': 'По сигналу каждый нажимает «Пуск» на своём телевизоре',
   'Open the same movie in your own player. Pause at the time shown here. Each person presses play after the countdown.':
     'Откройте один и тот же фильм каждый у себя. Поставьте его на паузу на указанной отметке. По сигналу «Пуск» включите фильм в своём плеере.',
   'From my device': 'С моего устройства',
-  'One file for everyone, without adding it to Drive': 'Один файл на всех, без загрузки на Диск',
+  'Pick a video from Photos or Files': 'Выберите видео из «Фото» или «Файлов»',
+  'Share a video without uploading it to Drive': 'Показать видео без загрузки на Диск',
+  'Preparing video…': 'Подготовка видео…',
   'Choose an MP4, MOV or WebM video.': 'Выберите видео в формате MP4, MOV или WebM.',
   'Share with participants': 'Показать участникам',
   'Choose another video': 'Выбрать другое видео',
@@ -494,9 +496,8 @@ const translations = {
   'Paste a public video link from one of the listed services.':
     'Вставьте публичную ссылку на видео из одного из этих сервисов.',
   'Videos already in this space': 'Видео из этой группы',
-  'Only playback time is shared': 'Синхронизируем время, файл остаётся у вас',
-  'Only space members in this call can join. You control pause and seek.':
-    'Присоединиться могут участники группы в этом звонке. Вы управляете паузой и перемоткой.',
+  'Everyone opens the same file. Only timing is shared.': 'У каждого свой файл. Синхронизируем только время',
+  'More ways to watch': 'Другие способы просмотра',
   'Press play in the player.': 'Нажмите «Пуск» в плеере.',
   'Paused on this device': 'Пауза только у вас',
   'Watching with': 'Смотрим вместе ·',

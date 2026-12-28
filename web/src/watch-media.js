@@ -261,13 +261,28 @@ function embeddedMovie(container, source, change) {
   };
 }
 
+// A small clock difference is cheaper to correct by adjusting the speed
+// than by discarding a decoded frame and requesting another byte range.
+function movieCorrection(drift, rate, canSeek) {
+  const gap = Math.abs(drift);
+  if (gap > 0.75 && canSeek) return { seek: true, rate: 1 };
+  if (gap < (rate === 1 ? 0.18 : 0.06)) return { seek: false, rate: 1 };
+  return { seek: false, rate: drift > 0 ? 1.06 : 0.94 };
+}
+
 function ownedMovie(container, src, change) {
   const video = document.createElement('video');
   video.controls = true;
   video.playsInline = true;
-  video.preload = 'metadata';
+  video.preload = 'auto';
   video.setAttribute('controlslist', 'noremoteplayback nodownload');
   const events = new AbortController();
+  const prepare = setTimeout(() => change({ error: true }), 30000);
+  let rate = 1;
+  function setRate(value) {
+    rate = value;
+    if (video.playbackRate !== value) video.playbackRate = value;
+  }
   for (const name of [
     'loadedmetadata',
     'play',
@@ -284,7 +299,9 @@ function ownedMovie(container, src, change) {
     video.addEventListener(
       name,
       () => {
-        if (name === 'ratechange' && video.playbackRate !== 1) video.playbackRate = 1;
+        if (name === 'loadedmetadata' || name === 'error') clearTimeout(prepare);
+        if (name === 'ratechange') return setRate(rate);
+        if (name === 'pause' || name === 'ended') setRate(1);
         if (name === 'error') return change({ error: true });
         change({
           ready: name === 'loadedmetadata',
@@ -307,15 +324,26 @@ function ownedMovie(container, src, change) {
   video.src = src;
   container.replaceChildren(video);
   return {
+    position: () => video.currentTime,
+    follow(at, canSeek) {
+      if (video.seeking || video.paused || video.readyState < 2) return false;
+      const correction = movieCorrection(at - video.currentTime, rate, canSeek);
+      setRate(correction.rate);
+      if (correction.seek) video.currentTime = at;
+      return correction.seek;
+    },
+    normalSpeed: () => setRate(1),
     play: () =>
       video.play().catch((error) => {
         if (!events.signal.aborted && error.name !== 'AbortError') change({ blocked: true });
       }),
     pause: () => video.pause(),
     seek: (time) => {
+      setRate(1);
       if (video.readyState > 0) video.currentTime = time;
     },
     destroy() {
+      clearTimeout(prepare);
       events.abort();
       video.pause();
       video.removeAttribute('src');

@@ -15,6 +15,16 @@ function load(overrides = {}) {
 const api = load();
 const origin = 'https://room.example.test';
 const yt = 'AbC_5-e890Z';
+test('local movie correction is symmetric, settles at normal speed and avoids repeated seeks', () => {
+  const correct = (delta, rate = 1, allow = true) => ({ ...api.movieCorrection(delta, rate, allow) });
+  assert.deepEqual(correct(0.12), { seek: false, rate: 1 });
+  assert.deepEqual(correct(0.4), { seek: false, rate: 1.06 });
+  assert.deepEqual(correct(-0.4), { seek: false, rate: 0.94 });
+  assert.equal(correct(0.12, 1.06).rate, 1.06);
+  assert.equal(correct(-0.03, 0.94).rate, 1);
+  assert.deepEqual(correct(2), { seek: true, rate: 1 });
+  assert.equal(correct(-3, 1, false).seek, false);
+});
 const ru = '0123456789abcdef'.repeat(2);
 
 test('public video links keep only the service, ID and bounded start time', () => {

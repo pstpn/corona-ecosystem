@@ -2,6 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_corona-film._tcp</string>
+    <string>_corona-film._udp</string>
+  </array>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Sync play, pause and seeking with a nearby viewer when you choose Bluetooth.</string>
   <key>NSScreenCaptureUsageDescription</key>
   <string>Share your screen with the people in this call when you choose Share screen.</string>
   <key>UIBackgroundModes</key>

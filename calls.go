@@ -53,6 +53,7 @@ type phone struct {
 	participant
 	inviteStatus         string
 	session, key, device string
+	videoTicket          string
 	last                 time.Time
 	refreshICE           time.Time
 	iceRevision          int64
@@ -721,6 +722,12 @@ func (s *server) joinData(v *conversation, p *phone) obj {
 	}
 	v.addChoice(result, p.User)
 	v.addWatch(result, p)
+	if s.videoRelay != nil && p.User > 0 {
+		if p.videoTicket == "" {
+			p.videoTicket = secret(32)
+		}
+		result["videoRelay"] = obj{"port": s.videoRelay.port, "user": fmt.Sprintf("%d.%s", v.room, p.ID), "ticket": p.videoTicket}
+	}
 	return result
 }
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Corona HTTP API",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "One server per origin. All timestamps are Unix milliseconds. Use a session cookie in the browser or a bearer token in native applications.",
     "license": {
       "name": "Apache-2.0",
@@ -3558,6 +3558,39 @@
                         "since",
                         "peers",
                         "iceServers"
+                      ],
+                      "allOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "videoRelay": {
+                              "type": "object",
+                              "properties": {
+                                "port": {
+                                  "type": "integer",
+                                  "format": "int64",
+                                  "minimum": 1,
+                                  "maximum": 65535
+                                },
+                                "user": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                "ticket": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 43
+                                }
+                              },
+                              "required": [
+                                "port",
+                                "user",
+                                "ticket"
+                              ]
+                            }
+                          }
+                        }
                       ]
                     },
                     {

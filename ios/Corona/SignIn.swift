@@ -46,6 +46,7 @@ struct SignIn: View {
               Button(localCopy("Scan a code"), systemImage: "qrcode.viewfinder") { scanning = true }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
+            CinemaButton()
             #if targetEnvironment(simulator)
               Button(Credential.fixture ? localCopy("Local test server") : localCopy("Connect to Corona on this Mac")) {
                 address = Credential.fixture ? "http://127.0.0.1:7480" : "http://127.0.0.1:7474"

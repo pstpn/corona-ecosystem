@@ -81,6 +81,7 @@ test('desktop, demo, persistent local host and isolation', { timeout: 90000 }, a
     await demo.click('[data-ballot=open]');
     await demo.click('[data-watch=movie]');
     await demo.waitForSelector('[data-watch=stream]');
+    await demo.click('.movie-tools summary');
     await demo.click('[data-watch=timer]');
     await demo.click('[data-watch=begin-timer]');
     await demo.click('[data-watch=count]');

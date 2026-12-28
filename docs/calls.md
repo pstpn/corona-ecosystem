@@ -59,10 +59,20 @@ Tap the document or camera you want to see in more detail. Corona requests a sha
 
 With four or more people, **Auto** can give a moving document extra bandwidth on a stable connection. The presenter's combined video budget starts at up to 2.3 Mbps and can reach 4 Mbps across all recipients. **Save data** keeps it at or below 0.95 Mbps. Audio and network overhead are separate.
 
+## Watch nearby without internet
+
+1. **For one clip on two iPhones**, open **Watch nearby → Wi-Fi** on both phones before signing in or from **Calls**.
+2. On the first phone, select **Choose from Photos → Host a screening**. On the second, select **Join nearby** and the number shown by the host.
+3. Check the viewer's number on both phones. Confirm the transfer only for someone you trust. Once the copy arrives, press play on the first phone. Keep Corona open. Closing the screening removes the temporary copy.
+
+**If both phones have the movie**, open **Watch nearby → Bluetooth** on iPhone or **Watch nearby** on Android 12 or later. Pick the same cut on each phone. Select **Host a screening** on one and **Join nearby** on the other. Choose the host's number, allow Bluetooth and confirm pairing if prompted. Only playback commands travel over Bluetooth. Download any cloud copies before going offline.
+
+**With a computer**, enable [local sharing](sharing.md) and scan the QR code on the phones. Join the same call and share a file from the computer or Drive. Video services still need an internet connection.
+
 ## Watch together
 
 1. Join the same call and open **Together → Watch together**. Use **Listen only** if you prefer to keep your microphone off.
-2. Choose a source from the table. The other members in this call get an invitation. Each person chooses whether to join.
+2. For a clip on your iPhone, select **From my device → Photos**, choose a video and check the preview. Select **Share with participants**. Each viewer chooses whether to join.
 3. Use the player's controls to start, pause or seek. The device that started the session controls the shared clock. A viewer can select **Catch up** to return to the current position. If the browser blocks automatic playback, press play inside the player.
 4. Return to the conversation with the collapse control beside the playback time. When the host closes the player, the shared clock pauses. Select **End for everyone** to stop watching and stay in the call.
 
@@ -71,12 +81,12 @@ With four or more people, **Auto** can give a moving document extra bandwidth on
 | **Video link** | Paste a public YouTube, Vimeo, RUTUBE or VK Video link. Each viewer loads the service's own player after opting in. Availability depends on embedding permissions, local access and the service's playback rules. |
 | **From Drive** | Pick an MP4 or WebM file already in this space. [Drive](drive.md) accepts up to 64 MiB per file. Use a codec that all devices can play. |
 | **From my device** | Choose one MP4, MOV or WebM, check the preview and select **Share with participants**. Only the host needs the file. Everyone's device must support the format and codec. |
-| **Separate copies** | Each person selects a local copy of the same cut. Corona shares timing and playback controls. The file names and bytes stay on each device. |
-| **Shared timer** | For a TV or a service that only plays in its own app. Open the movie separately. Corona sends the countdown and time only. |
+| **More ways to watch → Separate copies** | Each person opens the same cut of the film. Corona syncs playback while the files stay on each device. |
+| **More ways to watch → Shared timer** | For TVs and external players. Corona counts down and each person presses play on their own device. |
 
 **If only you have the file**, keep Corona open on that device. The call server relays requested parts as people watch, without adding the video to Drive. The Drive upload limit does not apply. The server operator and members in this call can read the video and could save a copy. Leaving or transferring the call ends this stream. With other sources a transfer pauses playback so you can resume on the new device.
 
-**If the player will not open**, end that session and choose **Shared timer**.
+**If the player will not open**, end that session and choose **More ways to watch → Shared timer**.
 
 1. Everyone opens the same movie on their own player. The host can select **Set time** to enter hours, minutes and seconds.
 2. Pause at the time shown in Corona. When everyone is ready, the host selects **Start countdown**.

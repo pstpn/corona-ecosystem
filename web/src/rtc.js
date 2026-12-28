@@ -1133,6 +1133,8 @@ function coronaRoom(host, options) {
     }
   };
   const movie = watchTogether(host, {
+    videoRelay: () => session?.videoRelay,
+    reshape: sheetMotion.beginChange,
     request: (data, revision, signal) => send('watch', { data, version: revision }, signal),
     driveURL: options.driveURL,
     streamURL: options.streamURL,

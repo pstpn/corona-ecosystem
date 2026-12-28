@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('coronaDesktop', {
   dismissCall: () => ipcRenderer.send('dismiss-call'),
   alerts: (enabled) => ipcRenderer.invoke('allow-alerts', enabled),
   switchServer: () => ipcRenderer.send('servers'),
+  videoRoute: (grant) => ipcRenderer.invoke('video-route', grant),
   onNotice: (handler) => {
     ipcRenderer.on('open-notice', (_, message) => handler(message));
   },

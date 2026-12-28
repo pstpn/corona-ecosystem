@@ -18,7 +18,7 @@ const readline = require('node:readline');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { parseServer, allowedDestination, partitionFor, safeNotice } = require('./policy.cjs');
+const { parseServer, allowedDestination, partitionFor, safeNotice, movieProxy } = require('./policy.cjs');
 
 const file = (name) => path.join(__dirname, name);
 const icon = file('build/ui/app-192.png');
@@ -257,6 +257,19 @@ async function connect(mode, raw) {
   clients.set(key, client);
   secureSession(ses, client);
   const wc = win.webContents;
+  wc.on('login', (event, _details, info, reply) => {
+    const relay = client.videoRoute;
+    if (
+      !relay ||
+      !info.isProxy ||
+      info.host !== relay.host ||
+      info.port !== relay.port ||
+      info.realm !== 'Corona Video'
+    )
+      return;
+    event.preventDefault();
+    reply(relay.user, relay.ticket);
+  });
   wc.on('will-navigate', (e) => {
     const url = e.url;
     if (allowedDestination(url, origin)) return;
@@ -323,6 +336,7 @@ async function connect(mode, raw) {
     }
   });
   win.on('closed', () => {
+    if (client.videoRoute) ses.setProxy({ mode: 'system' }).catch(() => {});
     clients.delete(key);
     for (const n of client.notifications.values()) n.close();
     if (!quitting) {
@@ -604,6 +618,23 @@ function rebuildMenus() {
 }
 
 function installIPC() {
+  ipcMain.handle('video-route', async (event, grant) => {
+    const client = workspace(event);
+    if (!client) return false;
+    const ses = event.sender.session;
+    if (grant === null) {
+      if (client.videoRoute) {
+        client.videoRoute = null;
+        await ses.setProxy({ mode: 'system' });
+      }
+      return false;
+    }
+    const route = movieProxy(client.origin, grant);
+    if (!route || (await ses.resolveProxy(client.origin)) !== 'DIRECT') return false;
+    client.videoRoute = route;
+    await ses.setProxy({ mode: 'pac_script', pacScript: route.pacScript });
+    return true;
+  });
   ipcMain.handle('server-list', (e) => (trustedHome(e) ? preferences.recent : []));
   ipcMain.handle('server-open', async (e, kind, value) => {
     if (!trustedHome(e) || !['remote', 'local', 'demo'].includes(kind)) return { error: 'address' };

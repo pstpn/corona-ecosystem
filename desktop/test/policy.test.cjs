@@ -1,6 +1,29 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { parseServer, allowedDestination, partitionFor, safeNotice } = require('../policy.cjs');
+test('only the selected media services use the workspace video route', () => {
+  const { movieProxy } = require('../policy.cjs');
+  const grant = { port: 8443, user: '14.abc', ticket: 'a'.repeat(43) };
+  const server = 'https://meeting.example.org';
+  assert.equal(movieProxy('http://127.0.0.1', grant), null);
+  assert.equal(movieProxy(server, { ...grant, port: '8443;DIRECT' }), null);
+  const proxy = movieProxy(server, grant);
+  const code = Buffer.from(proxy.pacScript.split(',')[1], 'base64').toString();
+  assert(!code.includes(grant.ticket));
+  const route = require('node:vm').runInNewContext(code + ';FindProxyForURL', {
+    dnsDomainIs: (host, tail) => host.endsWith(tail),
+  });
+  for (const host of [
+    'www.youtube-nocookie.com',
+    'rr1.googlevideo.com',
+    'player.vimeo.com',
+    'vkvideo.ru',
+    'rutube.ru',
+  ])
+    assert.equal(route('https://' + host, host), 'HTTPS meeting.example.org:8443');
+  for (const host of ['meeting.example.org', 'notyoutube.com', 'youtube.com.other.example'])
+    assert.equal(route('https://' + host, host), 'DIRECT');
+});
 test('accepts remote HTTPS and private loopback, persists only the origin', () => {
   const nearby = 'm'.repeat(88);
   assert.deepEqual(parseServer(nearby), { type: 'nearby', code: 'corona://join/' + nearby });

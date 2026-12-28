@@ -54,4 +54,55 @@ function safeNotice(data) {
   if (![data.space, data.room].every((id) => Number.isSafeInteger(id) && id > 0)) return null;
   return { kind: data.kind, space: data.space, room: data.room };
 }
-module.exports = { parseServer, allowedDestination, partitionFor, safeNotice };
+
+// Keep proxy configuration in the trusted process. A workspace can supply
+// its own short-lived ticket, never proxy code or another server address.
+function movieProxy(origin, grant) {
+  const server = new URL(origin);
+  if (
+    server.protocol !== 'https:' ||
+    !/^[a-z0-9.-]+$/.test(server.hostname) ||
+    !Number.isInteger(grant?.port) ||
+    grant.port < 1 ||
+    grant.port > 65535 ||
+    typeof grant.ticket !== 'string' ||
+    !/^[\w-]{43}$/.test(grant.ticket) ||
+    typeof grant.user !== 'string' ||
+    !/^\d{1,19}\.[\w-]{1,48}$/.test(grant.user)
+  )
+    return null;
+  const sites = [
+    'youtube-nocookie.com',
+    'youtube.com',
+    'googlevideo.com',
+    'ytimg.com',
+    'youtubei.googleapis.com',
+    'vimeo.com',
+    'vimeocdn.com',
+    'rutube.ru',
+    'rutubelist.ru',
+    'vkvideo.ru',
+    'vk.com',
+    'vk.ru',
+    'vkuser.net',
+    'vk-cdn.net',
+  ];
+  const match = sites
+    .map((name) => '(host === "' + name + '" || dnsDomainIs(host, ".' + name + '"))')
+    .join(' || ');
+  const proxy = 'HTTPS ' + server.hostname + ':' + grant.port;
+  const code =
+    'function FindProxyForURL(url,host){return url.indexOf("https:")==0 && (' +
+    match +
+    ') ? "' +
+    proxy +
+    '" : "DIRECT";}';
+  return {
+    host: server.hostname,
+    port: grant.port,
+    user: grant.user,
+    ticket: grant.ticket,
+    pacScript: 'data:application/x-ns-proxy-autoconfig;base64,' + Buffer.from(code).toString('base64'),
+  };
+}
+module.exports = { parseServer, allowedDestination, partitionFor, safeNotice, movieProxy };

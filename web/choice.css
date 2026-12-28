@@ -154,6 +154,32 @@
   color: var(--ui-rose);
   background: color-mix(in srgb, var(--ui-panel), var(--ui-rose) 18%);
 }
+.rtc .movie-tools summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  list-style: none;
+  color: var(--ui-quiet);
+  font: var(--ui-label);
+  text-align: left;
+  cursor: pointer;
+  padding: 14px 6px;
+  min-height: var(--ui-target);
+  border-top: 1px solid var(--ui-line);
+}
+.rtc .movie-tools summary::-webkit-details-marker {
+  display: none;
+}
+.rtc .movie-tools summary i {
+  display: grid;
+  place-items: center;
+}
+.rtc .movie-tools[open] summary i {
+  transform: rotate(45deg);
+}
+.rtc .movie-tools[open] summary {
+  color: var(--ui-pearl);
+}
 .rtc .rtc-watch .movie-preview {
   display: block;
   width: 100%;
@@ -244,6 +270,27 @@
   opacity: 0.95;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .rtc .movie-tools summary i {
+    transition: transform 180ms var(--ui-ease);
+  }
+  .rtc .rtc-watch:not([data-dismissing]) .ballot-body > :not([hidden]),
+  .rtc .movie-tools[open] .together-item,
+  .rtc .rtc-theater:not([hidden]) .movie-controls {
+    animation: movie-arrival 205ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .rtc .rtc-ballot .together-item i {
+    transition: transform 165ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .rtc .rtc-ballot .together-item:active i {
+    transform: scale(0.91);
+    transition-duration: 65ms;
+  }
+  @keyframes movie-arrival {
+    from {
+      opacity: 0.48;
+      transform: translateY(7px);
+    }
+  }
   .timer-ribbon {
     transition: opacity var(--ui-transition) var(--ui-ease);
   }

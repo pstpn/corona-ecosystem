@@ -1,21 +1,26 @@
 # Corona
 
-Direct calls ring, and channel calls stay quiet unless someone invites you. You can answer a call from a different space without leaving your current conversation.
+**0.11.0** brings offline movie nights to nearby phones and smoother playback when a viewer joins late.
 
-## What changed
+## Try Watch nearby
 
-- **[Calls](calls.md)** now include a private camera and microphone check, missed calls, hand raising and hold-to-talk on a keyboard. In a busy room, expanding a shared screen requests more detail for your connection.
-- **[Spaces](spaces.md)** are searchable from every mobile tab and with Ctrl+Shift+K or ⌘⇧K on a computer.
-- **[Corona Desktop](https://github.com/pstpn/corona-ecosystem/tree/main/desktop)** runs on macOS, Windows and Linux. Each server has its own window and session.
-- **[Notifications](notifications.md)** work while connected. Phone alerts with the app closed require provider credentials and a compatible client. The default installation needs neither.
+1. **One clip, two iPhones.** Open **Watch nearby → Wi-Fi** on both phones. The host picks a video from Photos. The viewer selects **Join nearby**. Check the numbers and confirm the transfer. Playback starts after the temporary copy arrives.
+2. **Both phones have the movie.** Choose Bluetooth on iPhone or open Watch nearby on Android 12 or later. Pick the same cut on both devices. Only timing and playback controls travel over Bluetooth.
+3. **A room full of friends.** Start [local sharing](sharing.md) on a computer, connect the phones and share a video in a call.
+
+## What changed in calls
+
+- **[Watch together](calls.md)** opens with three choices. Pick a file on your device, paste a link or open Drive. Find the shared timer and separate copies under **More ways to watch**.
+- **Playback sync** takes a fresh reading after a delayed start. Small differences settle with a gentle speed adjustment. Catch up appears when needed.
+- **[Video services through your server](server.md)** is an optional HTTPS route for official video players. It is off by default. Online services still require internet access.
+
+Watch nearby and the video relay are previews. Try a short recording first. Codec and player support depend on your devices and the provider.
 
 ## Upgrade an existing server
 
 1. Wait until calls finish. Stop Corona and [back up the entire data directory](sharing.md).
 2. Replace the server executable for the same operating system and processor. Keep the data path and service settings. Follow the [Linux service guide](linux.md) for systemd.
-3. Restart the server. Check `/readyz`, sign in and open an existing file. Update the clients for the new call controls.
-
-Schema 4 adds session-scoped notification registrations. To roll back, restore the backup before starting the previous version. For Docker Compose, keep the same project directory, `.env` and volumes.
+3. Restart the server. Check `/readyz`, sign in and open an existing file. Update the clients for the new playback controls.
 
 ## Downloads
 

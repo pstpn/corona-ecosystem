@@ -427,6 +427,7 @@ struct MovieBlock: Sendable {
   private let fetch: (Int) async throws -> MovieBlock
   private var cache = [MovieBlock]()
   private var pending = [Int: Task<MovieBlock, Error>]()
+  private var capacityWaiters = [CheckedContinuation<Void, Never>]()
   private var released = false
 
   init(file: SharedMovie) {
@@ -444,20 +445,21 @@ struct MovieBlock: Sendable {
     for job in pending.values { job.cancel() }
     pending.removeAll()
     cache.removeAll()
+    wakeReaders()
   }
 
-  func block(at position: Int) async throws -> MovieBlock {
-    guard !released, !Task.isCancelled else { throw CancellationError() }
-    let offset = position - position % MovieInfo.block
-    if let index = cache.firstIndex(where: { $0.offset == offset }) {
-      let block = cache.remove(at: index)
-      cache.append(block)
-      return block
-    }
-    if let job = pending[offset] { return try await job.value }
-    guard pending.count < 4 else { throw URLError(.resourceUnavailable) }
+  private func wakeReaders() {
+    let readers = capacityWaiters
+    capacityWaiters.removeAll()
+    for reader in readers { reader.resume() }
+  }
+
+  private func begin(_ offset: Int) -> Task<MovieBlock, Error> {
     let job = Task {
-      defer { pending[offset] = nil }
+      defer {
+        pending[offset] = nil
+        wakeReaders()
+      }
       try Task.checkCancellation()
       let block = try await fetch(offset)
       try Task.checkCancellation()
@@ -468,7 +470,35 @@ struct MovieBlock: Sendable {
       return block
     }
     pending[offset] = job
-    return try await job.value
+    return job
+  }
+
+  func block(at position: Int, through end: Int = 0) async throws -> MovieBlock {
+    let offset = position - position % MovieInfo.block
+    while !released && !Task.isCancelled {
+      if let index = cache.firstIndex(where: { $0.offset == offset }) {
+        let block = cache.remove(at: index)
+        cache.append(block)
+        return block
+      }
+      if pending[offset] == nil && pending.count >= 4 {
+        // A seek can overlap outstanding requests. Wait for a slot instead
+        // of failing the entire playback when WebKit asks for a fifth range.
+        await withCheckedContinuation { capacityWaiters.append($0) }
+        continue
+      }
+      let job = pending[offset] ?? begin(offset)
+      // Overlap one network round trip, strictly within the requested range.
+      // Leave capacity for an index at the end of a MOV or a user seek.
+      let next = offset + MovieInfo.block
+      if next < end, pending.count < 2, capacityWaiters.isEmpty, pending[next] == nil,
+        !cache.contains(where: { $0.offset == next })
+      {
+        _ = begin(next)
+      }
+      return try await job.value
+    }
+    throw CancellationError()
   }
 }
 
@@ -533,7 +563,7 @@ struct MovieBlock: Sendable {
           var offset = bytes.lowerBound
           while offset < bytes.upperBound {
             try Task.checkCancellation()
-            let block = try await playback.block(at: offset)
+            let block = try await playback.block(at: offset, through: bytes.upperBound)
             guard !Task.isCancelled, playback === current else { throw CancellationError() }
             let start = offset - block.offset
             let count = min(block.data.count - start, bytes.upperBound - offset)

@@ -40,6 +40,8 @@
 "Back" = "Назад";
 "Back up…" = "Сделать копию…";
 "Backup saved." = "Резервная копия сохранена.";
+"Bluetooth is unavailable. Check access and turn it on." = "Включите Bluetooth и проверьте доступ для Corona.";
+"Both phones need the same movie. Bluetooth sends only the playback time." = "Выберите один и тот же ролик на обоих телефонах. По Bluetooth передаются только время и паузы.";
 "Built-in" = "Встроенный";
 "Call" = "Позвонить";
 "Call back" = "Перезвонить";
@@ -74,6 +76,7 @@
 "Check the fields and try again." = "Проверьте данные и попробуйте ещё раз.";
 "Check the input device." = "Проверьте устройство ввода.";
 "Check the invitation. This address didn’t answer as Corona." = "По этому адресу нет ответа от Corona. Проверьте приглашение.";
+"Check the number on the other phone before joining." = "Перед входом сверьте номер на другом телефоне.";
 "Check the pairing code. Copy the entire code from the host." = "Проверьте код. Скопируйте его с сервера целиком.";
 "Check the server address." = "Проверьте адрес сервера.";
 "Check the setup code printed on the server." = "Проверьте код настройки на сервере.";
@@ -99,6 +102,8 @@
 "Choose an invitation from Corona." = "Выберите приглашение Corona.";
 "Choose another handle." = "Этот логин занят.";
 "Choose another member." = "Выберите другого участника.";
+"Choose from Photos" = "Выбрать из «Фото»";
+"Choose the same recording on both phones." = "Выберите одну и ту же запись на обоих телефонах.";
 "Choose two different images." = "Выберите два разных изображения.";
 "Clear" = "Очистить";
 "Clear invitation" = "Удалить приглашение";
@@ -110,6 +115,7 @@
 "Connecting…" = "Подключение…";
 "Connection" = "Связь";
 "Connection cancelled." = "Подключение отменено.";
+"Connection ended. Open the screening again." = "Связь прервалась. Откройте показ заново.";
 "Connection interrupted. Check your server and try again." = "Связь прервалась. Проверьте сервер и повторите попытку.";
 "Connection lost" = "Связь прервалась";
 "Content changed. Search again." = "Данные группы изменились. Повторите поиск.";
@@ -218,6 +224,8 @@
 "Hang up" = "Завершить звонок";
 "Headset" = "Гарнитура";
 "Hide keyboard" = "Скрыть клавиатуру";
+"Host a screening" = "Начать просмотр";
+"Host controls playback" = "Воспроизведением управляет ведущий";
 "I already have an account" = "Уже есть аккаунт";
 "In GitHub, add a webhook with these values and application/json." = "Добавьте вебхук в GitHub. Выберите формат application/json и вставьте эти данные.";
 "Incoming call" = "Входящий звонок";
@@ -252,12 +260,14 @@
 "Join a space to start calling." = "Вступите в группу, чтобы звонить.";
 "Join a space…" = "Вступить в группу…";
 "Join call" = "Войти в звонок";
+"Join nearby" = "Смотреть рядом";
 "Join or sign in" = "Войти";
 "Join quietly or invite someone to ring them." = "Можно войти без вызова и позвать нужных людей.";
 "Join space" = "Вступить";
 "Join the group" = "Вступить в группу";
 "Join this space to open the link." = "Сначала вступите в группу.";
 "Join with invitation" = "Войти по приглашению";
+"Joining nearby…" = "Подключаемся…";
 "Jump to latest" = "К последним сообщениям";
 "Just you two. The host can access stored content." = "Здесь только вы вдвоём. Администратор сервера имеет доступ к данным.";
 "Keep this backup private. Saving it stops Wi-Fi sharing and active calls." = "Храните копию в надёжном месте. При сохранении выключится доступ по Wi-Fi и прервутся звонки.";
@@ -274,6 +284,8 @@
 "Local network on" = "Локальная сеть включена";
 "Local test server" = "Тестовый сервер";
 "Location" = "Место";
+"Looking for a screening…" = "Ищем показ…";
+"Looking for a viewer…" = "Ищем зрителя…";
 "Maybe" = "Возможно";
 "Member" = "Участник";
 "Members" = "Участники";
@@ -305,6 +317,7 @@
 "No files yet" = "Пока нет файлов";
 "No files yet." = "Пока нет файлов.";
 "No guest waiting." = "Нет заявок на вход";
+"No internet needed" = "Без интернета";
 "No matches" = "Ничего не найдено";
 "No matching files." = "Файлы не найдены.";
 "No matching spaces or people" = "Нет подходящих групп или людей";
@@ -421,11 +434,13 @@
 "Search this space" = "Поиск в группе";
 "Search unavailable" = "Поиск недоступен";
 "Searching…" = "Ищем…";
+"Send a temporary copy to another iPhone. Keep both apps open." = "Передайте копию видео на другой iPhone. Не закрывайте Corona до конца просмотра.";
 "Send message" = "Отправить сообщение";
 "Send repository updates to one channel." = "Новости репозитория в выбранном канале.";
 "Send the app to another Mac. Accounts, files, invitations and server keys stay here." = "Отправьте приложение на другой Mac. Аккаунты, файлы, приглашения и ключи останутся здесь.";
 "Send the file as the request body." = "Передайте файл в теле запроса.";
 "Send the video as binary data." = "Отправьте видео в двоичном формате.";
+"Send this video to" = "Передать видео зрителю";
 "Server" = "Сервер";
 "Server not available." = "Сервер недоступен.";
 "Server or invitation" = "Адрес сервера или приглашение";
@@ -524,12 +539,14 @@
 "This invite was used or expired. Ask the host for a new one." = "Приглашение недействительно. Попросите новое.";
 "This is not a Corona connection code." = "Неверный код подключения Corona.";
 "This microphone uses automatic gain." = "Этот микрофон регулирует усиление автоматически.";
+"This recording could not be opened." = "Не удалось открыть запись.";
 "This sample group resets when the demo server stops." = "Данные демо исчезнут после остановки сервера.";
 "This signs out other devices and revokes your integrations." = "Сессии на других устройствах завершатся, а интеграции отключатся.";
 "This video part was not requested." = "Этот фрагмент видео не запрашивали.";
 "This viewing session has ended." = "Совместный просмотр завершён.";
 "Title" = "Название";
 "Too many notification devices." = "Слишком много устройств для уведомлений.";
+"Transferring video…" = "Передаём видео…";
 "Try a different name." = "Попробуйте другое название.";
 "Try a sample group. Changes disappear when the demo server stops." = "Данные демо исчезнут после остановки сервера.";
 "Try again" = "Повторить";
@@ -564,7 +581,10 @@
 "Voting has ended." = "Голосование завершено.";
 "Wait a minute before trying again." = "Повторите попытку через минуту.";
 "Waiting for Apple to register this device." = "Ждём регистрации устройства в APNs.";
+"Waiting for the video…" = "Ждём видео…";
+"Waiting for the viewer…" = "Ждём зрителя…";
 "Waiting for your server" = "Ждём ответа сервера";
+"Watch nearby" = "Кино рядом";
 "Welcome back" = "С возвращением";
 "Wi-Fi invitation" = "Приглашение по Wi-Fi";
 "Wi-Fi sharing stopped. Reopen Invite." = "Доступ по Wi-Fi закрыт. Откройте приглашение снова.";
