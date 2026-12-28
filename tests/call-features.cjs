@@ -16,6 +16,7 @@ async function run() {
   browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || undefined,
     args: [
+      '--allow-loopback-in-peer-connection',
       '--disable-webgl',
       '--mute-audio',
       '--use-fake-device-for-media-stream',
@@ -37,6 +38,15 @@ async function run() {
       if (msg.type() === 'error' && !msg.text().includes('resource')) console.warn(msg.text().slice(0, 120));
     });
     await p.addInitScript(() => {
+      // Exercise both real transports even on a host where the local TURN
+      // server wins the initial ICE race against an interface behind a VPN.
+      // Keep the advertised relay for the explicit switch below.
+      const Peer = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends Peer {
+        constructor(config) {
+          super(config?.iceTransportPolicy === 'all' ? { ...config, iceServers: [] } : config);
+        }
+      };
       const native = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       window.captured = [];
       navigator.mediaDevices.getUserMedia = async (constraints) => {

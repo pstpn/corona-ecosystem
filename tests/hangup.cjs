@@ -15,6 +15,7 @@ async function run() {
     browser = await chromium.launch({
       channel: process.env.CHROME_CHANNEL || undefined,
       args: [
+        '--allow-loopback-in-peer-connection',
         '--disable-webgl',
         '--mute-audio',
         '--autoplay-policy=no-user-gesture-required',
