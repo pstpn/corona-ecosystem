@@ -9,6 +9,19 @@ const side = one('aside'),
 const records = [],
   catalogs = new Map();
 let language, activeArticle, engine;
+async function openGuide() {
+  // Compile off the main thread. A browser without either API can still
+  // read the manual and use its plain text search.
+  try {
+    const bytes = Uint8Array.from(atob(one('#index').textContent), (s) => s.charCodeAt(0));
+    const data = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    engine = await WebAssembly.compile(await new Response(data).arrayBuffer());
+  } catch {
+    engine = null;
+  }
+  window.onhashchange = display;
+  display();
+}
 let stopTrace = () => {};
 let lastGuide = 'start',
   lastTrace = 'trace/message',

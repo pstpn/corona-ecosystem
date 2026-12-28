@@ -6,6 +6,7 @@ const fs = require('node:fs'),
 const { spawn, execFileSync } = require('node:child_process');
 const { once } = require('node:events');
 const { pathToFileURL } = require('node:url');
+const { gunzipSync } = require('node:zlib');
 const play = require('playwright');
 
 (async () => {
@@ -18,6 +19,11 @@ const play = require('playwright');
     const origin = String(msg).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     const html = execFileSync(bin, ['manual'], { maxBuffer: 4 << 20 });
     assert(html.length < 1100 * 1024, 'Offline manual size');
+    const index = html
+      .toString()
+      .match(/<script id="index" type="application\/gzip">([a-zA-Z0-9+/=]+)<\/script>/);
+    assert(index, 'Missing offline search payload');
+    assert(gunzipSync(Buffer.from(index[1], 'base64')).equals(fs.readFileSync('search/index.wasm')));
     fs.writeFileSync(path.join(dir, 'guide.html'), html);
     const machine = JSON.parse(execFileSync(bin, ['openapi']));
     assert.deepEqual(machine, JSON.parse(fs.readFileSync('manual/openapi.json', 'utf8')));

@@ -73,8 +73,7 @@ for (const [name, files] of Object.entries(entries)) {
   const sources = files.map((file) => ({ file, source: read(file) }));
   if (name === 'site')
     sources.splice(3, 0, { file: 'scripts/site.mjs', source: 'const assets = {}, drawings = {};' });
-  if (name === 'manual')
-    sources.push({ file: 'internal/guide/render.go', source: 'window.onhashchange=display;display();' });
+  if (name === 'manual') sources.push({ file: 'internal/guide/render.go', source: 'openGuide();' });
   const code = sources.map(({ source }) => source).join('\n');
   const [result] = await lint.lintText(code, { filePath: 'entry/' + name + '.js' });
   for (const msg of result.messages) {

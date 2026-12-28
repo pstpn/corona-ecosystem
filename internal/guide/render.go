@@ -3,6 +3,7 @@ package guide
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -136,7 +137,7 @@ func Render(files fs.FS, version string) (*Page, error) {
 	js := func(name string) string { return compactScript(read(name)) }
 	script := strings.Join([]string{
 		js("indexer.js"), js("tools.js"), js("examples.js"), js("trace.js"), js("explorer.js"),
-		js("performance.js"), js("reader.js"), js("maps.js"), "window.onhashchange=display;\ndisplay();",
+		js("performance.js"), js("reader.js"), js("maps.js"), "openGuide();",
 	}, "\n")
 	sum := sha256.Sum256([]byte(script))
 	policy := "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -158,12 +159,23 @@ func Render(files fs.FS, version string) (*Page, error) {
 	schema := load("manual/schema.json")
 	halo := base64.StdEncoding.EncodeToString(load("manual/corona.webp"))
 	mark := base64.StdEncoding.EncodeToString(load("web/assets/mark.svg"))
-	wasm := base64.StdEncoding.EncodeToString(load("search/index.wasm"))
+	index := load("search/index.wasm")
 	measurements := read("video.json")
 	template := read("index.html")
 	if inputErr != nil {
 		return nil, inputErr
 	}
+	// Embed one compressed copy. The offline guide must work from file:
+	// without requesting a module or starting an application server.
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(index); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	wasm := base64.StdEncoding.EncodeToString(compressed.Bytes())
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, api); err != nil {
 		return nil, err

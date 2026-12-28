@@ -334,6 +334,5 @@ function terminal(pre, lang, demo) {
 }
 
 function buildIndex(lines) {
-  engine ??= new WebAssembly.Module(Uint8Array.from(atob(one('#index').textContent), (s) => s.charCodeAt(0)));
   return indexRows(engine, lines);
 }
