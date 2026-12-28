@@ -59,6 +59,40 @@ Tap the document or camera you want to see in more detail. Corona requests a sha
 
 With four or more people, **Auto** can give a moving document extra bandwidth on a stable connection. The presenter's combined video budget starts at up to 2.3 Mbps and can reach 4 Mbps across all recipients. **Save data** keeps it at or below 0.95 Mbps. Audio and network overhead are separate.
 
+## Watch together
+
+1. Join the same call and open **Together → Watch together**. Use **Listen only** if you prefer to keep your microphone off.
+2. Choose a source from the table. The other members in this call get an invitation. Each person chooses whether to join.
+3. Use the player's controls to start, pause or seek. The device that started the session controls the shared clock. A viewer can select **Catch up** to return to the current position. If the browser blocks automatic playback, press play inside the player.
+4. Return to the conversation with the collapse control beside the playback time. When the host closes the player, the shared clock pauses. Select **End for everyone** to stop watching and stay in the call.
+
+| Source | What you need |
+| --- | --- |
+| **Video link** | Paste a public YouTube, Vimeo, RUTUBE or VK Video link. Each viewer loads the service's own player after opting in. Availability depends on embedding permissions, local access and the service's playback rules. |
+| **From Drive** | Pick an MP4 or WebM file already in this space. [Drive](drive.md) accepts up to 64 MiB per file. Use a codec that all devices can play. |
+| **From my device** | Choose one MP4, MOV or WebM, check the preview and select **Share with participants**. Only the host needs the file. Everyone's device must support the format and codec. |
+| **Separate copies** | Each person selects a local copy of the same cut. Corona shares timing and playback controls. The file names and bytes stay on each device. |
+| **Shared timer** | For a TV or a service that only plays in its own app. Open the movie separately. Corona sends the countdown and time only. |
+
+**If only you have the file**, keep Corona open on that device. The call server relays requested parts as people watch, without adding the video to Drive. The Drive upload limit does not apply. The server operator and members in this call can read the video and could save a copy. Leaving or transferring the call ends this stream. With other sources a transfer pauses playback so you can resume on the new device.
+
+**If the player will not open**, end that session and choose **Shared timer**.
+
+1. Everyone opens the same movie on their own player. The host can select **Set time** to enter hours, minutes and seconds.
+2. Pause at the time shown in Corona. When everyone is ready, the host selects **Start countdown**.
+3. Each person presses play in their player on the **Play now** cue. To take a break, pause the timer and your players. You can start another countdown at the same spot.
+
+With an external player, the service receives the viewer's network request and may see the app or server origin. A subscription, age check, blocked embed or regional restriction can prevent playback. The host cannot grant another person access to a paid title. Ads and buffering can put players out of sync.
+
+## Choose together
+
+1. Select **Together → Choose together** and enter a question. Pick two photos from **Drive** or select **Text** and enter two different options.
+2. For photos, use JPEG or PNG up to 8 MiB and 16 megapixels each, with no side longer than 8,192 pixels. Select **Compare photos** to move a divider between both images.
+3. Select **Start voting**. Each connected space member gets one vote across their devices and can change it. The running total is visible. The split stays hidden until the person who started the vote selects **End voting**. Leaving on all devices before voting ends removes your vote.
+4. Choose **Share result in chat** and confirm **Send to chat** to send the question, both options and totals to the channel. To remove the result from the call, choose **Dismiss result**. A message already sent to chat remains there.
+
+Both activities are for signed-in space members in the call. A guest link grants access to neither. Anyone receiving a screen share can still see what the presenter puts on screen. Unsaved results disappear when the organizer leaves on all devices, the call ends or the host restarts.
+
 ## Change a device
 
 Open **Call settings** with the sliders at the top.

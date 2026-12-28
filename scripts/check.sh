@@ -1,9 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+node scripts/design.mjs --check
 node scripts/room.mjs --check
 node release/manage.mjs check
 node --test tests/release.cjs
+node --test tests/watch-media.cjs tests/watch-stream.cjs
 node bench/guide.cjs --check
 go mod verify
 go vet ./...
@@ -42,6 +44,8 @@ if [[ "${1:-}" = "--browsers" ]]; then
     BROWSER=$engine node tests/flow.cjs
     BROWSER=$engine node tests/interaction.cjs
     BROWSER=$engine node tests/product.cjs
+    BROWSER=$engine node tests/design.cjs
+    BROWSER=$engine node tests/together.cjs
     BROWSER=$engine node tests/manual.cjs
     BROWSER=$engine node tests/help.cjs
     BROWSER=$engine node tests/paste.cjs

@@ -5,19 +5,29 @@ import android.text.format.Formatter
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -28,13 +38,19 @@ import kotlinx.coroutines.*
 fun date(value: Long, format: String) =
     SimpleDateFormat(format, Locale.getDefault()).format(Date(value))
 
-val outer = PaddingValues(start = 21.dp, end = 21.dp, top = 10.dp, bottom = 28.dp)
+val outer =
+    PaddingValues(
+        start = CoronaStyle.inset,
+        end = CoronaStyle.inset,
+        top = CoronaStyle.compact,
+        bottom = CoronaStyle.inset + CoronaStyle.compact,
+    )
 
 @Composable
 fun Empty(hub: Hub) {
     Column(
-        Modifier.fillMaxWidth().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(CoronaStyle.inset),
+        verticalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
     ) {
         Text(localCopy("Your spaces"), style = MaterialTheme.typography.headlineMedium)
         Text(localCopy("Create a group or join one with an invitation."), color = Quiet)
@@ -46,103 +62,168 @@ fun Empty(hub: Hub) {
 }
 
 @Composable
-fun Section(title: String, add: () -> Unit) {
+private fun Section(title: String, action: String, tint: Color, add: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        IconButton(onClick = add) {
-            Icon(Icons.Outlined.Add, localCopy("Add to") + " " + title, tint = Pearl)
-        }
+        Text(
+            title,
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        IconButton(onClick = add) { Icon(Icons.Outlined.Add, action, tint = tint) }
     }
 }
 
 @Composable
-fun Channel(hub: Hub, r: Obj, selected: Boolean = false) {
+fun Channel(hub: Hub, r: Obj, selected: Boolean = r.id == hub.rid) {
+    WorkspaceChoice(
+        title = if (hub.direct) hub.space.name else r.name,
+        current = selected,
+        unread = hub.unread(r),
+        accent = Sky,
+        onPick = {
+            if (selected && hub.tab == Destination.Chat) hub.close()
+            else hub.openRoom(r.id)
+        },
+    ) {
+        if (hub.direct) AppSymbol(Destination.Chat)
+        else Text("#", color = Sky, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+private fun SpaceDetails(hub: Hub) {
+    val space = hub.space
+    val members = hub.members
+    Text(
+        space.name,
+        Modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    if (space.text("about").isNotBlank())
+        Text(space.text("about"), Modifier.padding(top = CoronaStyle.compact), color = Quiet)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = CoronaStyle.inset),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+        verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+    ) {
+        if (hub.room != null)
+            Button(
+                onClick = { hub.openTab(Destination.Chat) },
+                shape = RoundedCornerShape(CoronaStyle.radius),
+                modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+            ) {
+                AppSymbol(Destination.Chat, Coal)
+                Spacer(Modifier.width(CoronaStyle.compact))
+                Text(localCopy("Open chat"))
+            }
+        if (hub.owner)
+            OutlinedButton(
+                onClick = { hub.panel("invite") },
+                shape = RoundedCornerShape(CoronaStyle.radius),
+                modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+            ) {
+                Text(localCopy("Invite"))
+            }
+    }
     Row(
-        Modifier.fillMaxWidth().clickable { hub.openRoom(r.id) }.heightIn(min = 51.dp),
+        Modifier.padding(top = CoronaStyle.compact)
+            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+            .clickable(role = Role.Button) { hub.panel("members") }
+            .heightIn(min = CoronaStyle.minimumTarget),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("#", color = Quiet, fontSize = 20.sp)
-        Text(
-            r.name,
-            Modifier.weight(1f).padding(horizontal = 13.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (hub.unread(r) > 0)
-            Badge(containerColor = Sky, contentColor = Coal) {
-                Text(hub.unread(r).toString())
+        Row(horizontalArrangement = Arrangement.spacedBy(-6.dp)) {
+            members.take(4).forEach {
+                Box(Modifier.background(Coal, CircleShape).padding(2.dp)) {
+                    Face(it.name, it.id, 28)
+                }
             }
-        if (selected) Icon(Icons.Outlined.Check, localCopy("Current"), tint = Sky)
-        else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
+        }
+        Text(
+            memberCount(members.size),
+            Modifier.weight(1f, fill = false),
+            color = Quiet,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
     }
 }
 
 @Composable
 fun Spaces(hub: Hub) {
-    val space = hub.space
+    val rooms = hub.rooms
+    val recent = hub.files.take(3)
+    val events = hub.events.filter { it.end > System.currentTimeMillis() }.take(2)
     LazyColumn(contentPadding = outer, modifier = Modifier.fillMaxSize()) {
         item {
-            Glow(
-                170,
-                active =
-                    hub.tab == Destination.Spaces &&
-                        hub.screen.isEmpty() &&
-                        !hub.searching &&
-                        hub.callTarget == null,
-            )
-            Text(
-                space.name,
-                fontSize = 37.sp,
-                letterSpacing = (-1).sp,
-                lineHeight = 41.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (space.text("about").isNotEmpty())
-                Text(space.text("about"), Modifier.padding(top = 10.dp), color = Quiet)
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { hub.panel("members") },
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                ) {
-                    Icon(Icons.Outlined.Person, null, tint = Quiet)
-                    Text(
-                        memberCount(hub.members.size),
-                        Modifier.padding(start = 5.dp),
-                        color = Snow,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                if (hub.owner)
-                    FilledTonalButton(onClick = { hub.panel("invite") }) {
-                        Text(localCopy("Invite"))
+            val active =
+                hub.tab == Destination.Spaces &&
+                    hub.screen.isEmpty() &&
+                    !hub.searching &&
+                    hub.callTarget == null
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 520.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { SpaceDetails(hub) }
+                        Box(Modifier.fillMaxWidth(.33f)) { Glow(178, active) }
                     }
+                } else {
+                    Column {
+                        Glow(128, active)
+                        SpaceDetails(hub)
+                    }
+                }
             }
-            if (hub.rooms.isNotEmpty())
-                Primary(localCopy("Open chat")) { hub.openTab(Destination.Chat) }
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(9.dp))
+            HorizontalDivider(Modifier.padding(top = CoronaStyle.gap, bottom = CoronaStyle.compact))
             if (hub.direct)
-                Text(localCopy("Direct conversation"), style = MaterialTheme.typography.titleLarge)
-            else Section(localCopy("Channels")) { hub.panel("channel") }
+                Text(
+                    localCopy("Direct conversation"),
+                    Modifier.padding(vertical = CoronaStyle.compact).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            else
+                Section(localCopy("Channels"), localCopy("New channel"), Sky) {
+                    hub.panel("channel")
+                }
         }
-        items(hub.rooms, key = { it.id }) { Channel(hub, it) }
+        items(rooms, key = { it.id }) { Channel(hub, it) }
         item {
-            HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 9.dp))
-            Section(localCopy("Coming up")) { hub.panel("plan") }
+            HorizontalDivider(Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact))
+            Section(localCopy("Coming up"), localCopy("Plan event"), Rose) { hub.panel("plan") }
         }
-        val events = hub.events.filter { it.end > System.currentTimeMillis() }.take(2)
-        if (events.isEmpty()) item { Text(localCopy("No upcoming events"), color = Quiet) }
-        items(events) { EventRow(hub, it) }
-        if (hub.files.isNotEmpty()) {
+        if (events.isEmpty())
             item {
-                HorizontalDivider(Modifier.padding(vertical = 15.dp))
-                Text(localCopy("Recent files"), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    localCopy("No upcoming events"),
+                    Modifier.padding(vertical = CoronaStyle.compact),
+                    color = Quiet,
+                )
             }
-            items(hub.files.take(3)) { FileRow(hub, it) }
+        items(events) { EventRow(hub, it) }
+        if (recent.isNotEmpty()) {
+            item {
+                HorizontalDivider(Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact))
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { hub.openTab(Destination.Drive) }
+                        .heightIn(min = CoronaStyle.minimumTarget),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+                ) {
+                    Text(
+                        localCopy("Recent files"),
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(localCopy("Drive"), color = Jade, style = MaterialTheme.typography.labelLarge)
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = Jade)
+                }
+            }
+            items(recent) { FileRow(hub, it) }
         }
         item {
             TextButton(onClick = { hub.panel("members") }) {
@@ -152,16 +233,27 @@ fun Spaces(hub: Hub) {
     }
 }
 
+// A gallery can expose many original files at once. Bound concurrent downloads
+// and decode each bitmap close to its display size.
+private val previews = Dispatchers.IO.limitedParallelism(3)
+
 @Composable
-fun Thumb(hub: Hub, file: Obj, modifier: Modifier) {
+fun Thumb(
+    hub: Hub,
+    file: Obj,
+    modifier: Modifier,
+    maxEdge: Int = 1400,
+    scale: ContentScale = ContentScale.Crop,
+) {
     val client = hub.service
     val url = hub.path + "/files/" + file.id + "?preview=1"
     val picture =
-        produceState<ImageBitmap?>(null, url, client) {
+        produceState<ImageBitmap?>(null, url, client, maxEdge) {
+                value = null
                 if (!file.picture || client == null || file.optLong("size") > 16_777_216L)
                     return@produceState
                 value =
-                    withContext(Dispatchers.IO) {
+                    withContext(previews) {
                         runCatching {
                             client.request(url).execute().use { r ->
                                 val bytes = client.body(r).bytes()
@@ -172,7 +264,7 @@ fun Thumb(hub: Hub, file: Obj, modifier: Modifier) {
                                 settings.inSampleSize = 1
                                 while (
                                     maxOf(settings.outHeight, settings.outWidth) /
-                                        settings.inSampleSize > 1400
+                                        settings.inSampleSize > maxEdge
                                 ) settings.inSampleSize *= 2
                                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, settings)
                                     ?.asImageBitmap()
@@ -183,44 +275,172 @@ fun Thumb(hub: Hub, file: Obj, modifier: Modifier) {
             }
             .value
     Box(
-        modifier.clip(RoundedCornerShape(13.dp)).background(Panel),
+        modifier.clip(RoundedCornerShape(CoronaStyle.radiusSmall)).background(Panel),
         contentAlignment = Alignment.Center,
     ) {
         if (picture != null)
             Image(
                 picture,
                 file.name,
-                contentScale = ContentScale.Crop,
+                contentScale = scale,
                 modifier = Modifier.fillMaxSize(),
             )
-        else Icon(Icons.AutoMirrored.Outlined.List, null, tint = Jade)
+        else FileSymbol(file.picture)
     }
 }
 
 @Composable
-fun FileRow(hub: Hub, f: Obj) {
+private fun FileSymbol(photo: Boolean) {
+    Canvas(Modifier.size(24.dp)) {
+        val unit = size.width / 24
+        val stroke = Stroke(width = 1.8f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val outline = Path()
+        fun move(x: Int, y: Int) = outline.moveTo(x * unit, y * unit)
+        fun line(x: Int, y: Int) = outline.lineTo(x * unit, y * unit)
+        if (photo) {
+            drawRoundRect(
+                Jade,
+                Offset(2 * unit, 4 * unit),
+                androidx.compose.ui.geometry.Size(20 * unit, 16 * unit),
+                androidx.compose.ui.geometry.CornerRadius(3 * unit),
+                style = stroke,
+            )
+            drawCircle(Jade, 1.6f * unit, Offset(8 * unit, 9 * unit))
+            move(4, 18)
+            line(9, 13)
+            line(12, 16)
+            line(17, 10)
+            line(22, 15)
+        } else {
+            move(5, 2)
+            line(14, 2)
+            line(20, 8)
+            line(20, 22)
+            line(5, 22)
+            outline.close()
+            move(14, 2)
+            line(14, 8)
+            line(20, 8)
+            move(9, 13)
+            line(16, 13)
+            move(9, 17)
+            line(14, 17)
+        }
+        drawPath(outline, Jade, style = stroke)
+    }
+}
+
+@Composable
+fun FileRow(hub: Hub, f: Obj, gallery: Boolean = false) {
     val save = LocalSave.current
-    Row(
-        Modifier.fillMaxWidth().clickable { hub.panel("file", f) }.padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Thumb(hub, f, Modifier.size(58.dp))
-        Column(Modifier.weight(1f)) {
+    val focus = LocalFocusManager.current
+    val open =
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (f.picture) localCopy("View photo") else null,
+            ) {
+                focus.clearFocus()
+                hub.panel("file", f)
+            }
+    if (gallery) {
+        Column(open, verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact)) {
+            Thumb(
+                hub,
+                f,
+                Modifier.fillMaxWidth().aspectRatio(1.25f).clearAndSetSemantics {},
+                maxEdge = 640,
+            )
             Text(
                 f.name,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+        }
+        return
+    }
+    Row(
+        open.padding(vertical = CoronaStyle.gap),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Thumb(hub, f, Modifier.size(52.dp).clearAndSetSemantics {}, maxEdge = 224)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                f.name,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val bytes = Formatter.formatShortFileSize(LocalContext.current, f.optLong("size"))
+            val created = f.optLong("created")
             Text(
-                Formatter.formatShortFileSize(LocalContext.current, f.optLong("size")),
-                fontSize = 13.sp,
+                if (created > 0) bytes + " · " + date(created, "d MMM") else bytes,
+                style = MaterialTheme.typography.bodySmall,
                 color = Quiet,
             )
         }
-        IconButton(onClick = { save(hub.path + "/files/" + f.id, f.name) }) {
-            Icon(Icons.Outlined.KeyboardArrowDown, localCopy("Save") + " " + f.name, tint = Jade)
+        IconButton(
+            onClick = {
+                focus.clearFocus()
+                save(hub.path + "/files/" + f.id, f.name)
+            },
+            enabled = !hub.busy,
+            modifier = Modifier.semantics { contentDescription = localCopy("Save") + " " + f.name },
+        ) {
+            val tint = if (hub.busy) Quiet else Jade
+            Canvas(Modifier.size(24.dp)) {
+                val unit = size.width / 24
+                fun line(x: Int, y: Int, u: Int, v: Int) =
+                    drawLine(
+                        tint,
+                        Offset(x * unit, y * unit),
+                        Offset(u * unit, v * unit),
+                        1.8f * unit,
+                        StrokeCap.Round,
+                    )
+                line(12, 3, 12, 15)
+                line(7, 10, 12, 15)
+                line(12, 15, 17, 10)
+                line(4, 17, 4, 20)
+                line(4, 20, 20, 20)
+                line(20, 20, 20, 17)
+            }
+        }
+    }
+}
+
+private enum class FileFilter(val label: String) {
+    All("All files"),
+    Photos("Photos"),
+    Videos("Videos"),
+}
+
+@Composable
+private fun FileFilters(selected: FileFilter, choose: (FileFilter) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+    ) {
+        for (filter in FileFilter.entries) {
+            val active = selected == filter
+            FilterChip(
+                selected = active,
+                onClick = { choose(filter) },
+                label = { Text(localCopy(filter.label)) },
+                leadingIcon =
+                    if (active) {
+                        { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = Jade) }
+                    } else null,
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Jade.copy(.15f),
+                        selectedLabelColor = Jade,
+                    ),
+                shape = RoundedCornerShape(CoronaStyle.radiusSmall),
+            )
         }
     }
 }
@@ -228,30 +448,92 @@ fun FileRow(hub: Hub, f: Obj) {
 @Composable
 fun Drive(hub: Hub) {
     var term by rememberSaveable(hub.space.id) { mutableStateOf("") }
-    val files = hub.files.filter { it.name.contains(term, true) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = outer) {
-        item {
-            OutlinedTextField(
-                term,
-                { term = it },
-                Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                placeholder = { Text(localCopy("Find a file")) },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-            )
-        }
-        if (files.isEmpty())
-            item {
-                Text(
-                    if (term.isEmpty()) localCopy("Upload files up to 64 MB each.")
-                    else localCopy("No matching files."),
-                    color = Quiet,
-                )
+    var category by rememberSaveable(hub.space.id) { mutableStateOf(FileFilter.All) }
+    val query = term.trim()
+    val files =
+        remember(hub.snapshot, query, category) {
+            hub.files.filter {
+                it.name.contains(query, ignoreCase = true) &&
+                    when (category) {
+                        FileFilter.All -> true
+                        FileFilter.Photos -> it.picture
+                        FileFilter.Videos -> it.text("mime").startsWith("video/")
+                    }
             }
-        items(files, key = { it.id }) {
-            FileRow(hub, it)
-            HorizontalDivider()
+        }
+    val grid = rememberLazyGridState()
+    val focus = LocalFocusManager.current
+    val gallery = category == FileFilter.Photos && LocalDensity.current.fontScale <= 1.3f
+    fun choose(next: FileFilter) {
+        focus.clearFocus()
+        category = next
+        grid.requestScrollToItem(0)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = CoronaStyle.inset)) {
+        val inline = maxWidth >= 600.dp && maxHeight < 260.dp && LocalDensity.current.fontScale <= 1.3f
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = CoronaStyle.compact),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+            ) {
+                WorkspaceSearch(
+                    hint = localCopy("Find a file"),
+                    query = term,
+                    onChange = {
+                        term = it
+                        grid.requestScrollToItem(0)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                if (inline) FileFilters(category, ::choose)
+            }
+            if (!inline) FileFilters(category, ::choose)
+            if (files.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(vertical = CoronaStyle.inset),
+                    verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        when {
+                            query.isNotEmpty() -> localCopy("No matching files.")
+                            category == FileFilter.Photos -> localCopy("No photos yet")
+                            category == FileFilter.Videos -> localCopy("No videos yet")
+                            else -> localCopy("Upload files up to 64 MB each.")
+                        },
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = Quiet,
+                    )
+                    if (category != FileFilter.All || term.isNotEmpty())
+                        TextButton(onClick = {
+                            term = ""
+                            choose(FileFilter.All)
+                        }) {
+                            Text(localCopy("Reset filters"))
+                        }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = if (gallery) GridCells.Adaptive(132.dp) else GridCells.Fixed(1),
+                    state = grid,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding =
+                        PaddingValues(top = CoronaStyle.compact, bottom = CoronaStyle.inset),
+                    horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+                    verticalArrangement =
+                        Arrangement.spacedBy(if (gallery) CoronaStyle.inset else 0.dp),
+                ) {
+                    items(files, key = { it.id }) { file ->
+                        Column {
+                            FileRow(hub, file, gallery)
+                            if (!gallery && file.id != files.last().id)
+                                HorizontalDivider(Modifier.padding(start = 52.dp + CoronaStyle.gap))
+                        }
+                    }
+                }
+            }
         }
     }
 }

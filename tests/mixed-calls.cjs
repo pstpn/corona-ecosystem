@@ -52,7 +52,18 @@ async function test(origin, old, legacyServer) {
         // room in that slot, in the same order used by the native bundles.
         if (legacyServer && filename === '/src/rtc.js') {
           const scripts = [];
-          for (const file of ['meeting', 'call-layout', 'call-motion', 'presentation', 'call-video']) {
+          for (const file of [
+            'meeting',
+            'choice',
+            'watch-media',
+            'watch-stream',
+            'watch-timer',
+            'watch',
+            'call-layout',
+            'call-motion',
+            'presentation',
+            'call-video',
+          ]) {
             const src = await p.request.get(old.current + '/src/' + file + '.js');
             assert(src.ok());
             scripts.push(await src.text());
@@ -60,6 +71,12 @@ async function test(origin, old, legacyServer) {
           scripts.push(await response.text());
           const body = scripts.join('\n');
           await p.route(origin + filename, (r) => r.fulfill({ contentType: 'text/javascript', body }));
+        } else if (legacyServer && filename === '/rtc.css') {
+          const sheet = await p.request.get(old.current + '/pearl.css');
+          const activities = await p.request.get(old.current + '/choice.css');
+          assert(sheet.ok() && activities.ok());
+          const body = (await sheet.text()) + (await response.text()) + (await activities.text());
+          await p.route(origin + filename, (r) => r.fulfill({ contentType: 'text/css', body }));
         } else await p.route(origin + filename, (r) => r.fulfill({ response }));
       }
     await sender.addInitScript(() => {

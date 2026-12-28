@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (source) => fs.readFileSync(path.join(root, source), 'utf8');
+const players = read('http.go').match(/^const videoFrames = "([^"]+)"$/m)[1];
 // Follow the native view's layout in both axes. During rotation the visual
 // viewport can still report the portrait height after the view has turned.
 const html =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'\">" +
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob: corona-movie:; img-src data:; frame-src ${players}; form-action 'none'; base-uri 'none'">` +
   '<style>html,body{height:100%;padding:0;margin:0;background:#09090e;overflow:hidden}' +
+  read('web/pearl.css') +
   read('web/rtc.css') +
+  read('web/choice.css') +
   '</style></head>' +
   '<body><div class="rtc rtc-embedded"></div><script>' +
   read('web/src/locale.js') +
@@ -20,6 +23,16 @@ const html =
   read('web/src/motion.js') +
   '\n' +
   read('web/src/meeting.js') +
+  '\n' +
+  read('web/src/choice.js') +
+  '\n' +
+  read('web/src/watch-media.js') +
+  '\n' +
+  read('web/src/watch-stream.js') +
+  '\n' +
+  read('web/src/watch-timer.js') +
+  '\n' +
+  read('web/src/watch.js') +
   '\n' +
   read('web/src/call-layout.js') +
   '\n' +

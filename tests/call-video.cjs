@@ -4,6 +4,23 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const api = vm.createContext({ window: {} });
 for (const f of ['call-video', 'rtc']) vm.runInContext(fs.readFileSync('web/src/' + f + '.js', 'utf8'), api);
+test('compact device labels distinguish tablets, phones and computers', () => {
+  assert.equal(api.callPlatform('Macintosh', 5), 'iPad');
+  assert.equal(api.callPlatform('Macintosh', 0), 'Mac');
+  assert.equal(api.callPlatform('Linux Android', 2), 'Android');
+  assert.equal(api.callPlatform('Linux', 0), 'Linux');
+  assert.equal(api.callPlatform('iPhone', 5), 'iPhone');
+  assert.equal(api.callPlatform('', 0), 'Browser');
+});
+test('a covered stage reduces one sender without touching the camera or other viewers', () => {
+  const full = Object.freeze({ height: 720, fps: 24, bitrate: 720000, priority: 'medium' });
+  const low = api.coveredVideo(full);
+  assert.deepEqual({ ...low }, { height: 144, fps: 4, bitrate: 64000, priority: 'low' });
+  const limited = { height: 90, fps: 2, bitrate: 42000, priority: 'low' };
+  assert.deepEqual({ ...api.coveredVideo(limited) }, limited);
+  assert.equal(api.coveredVideo(undefined), undefined);
+  assert.equal(full.height, 720);
+});
 test('screen codecs use only native capabilities and preserve recovery and legacy codecs', () => {
   const list = [
     'video/VP8',

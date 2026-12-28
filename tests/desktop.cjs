@@ -78,6 +78,16 @@ test('desktop, demo, persistent local host and isolation', { timeout: 90000 }, a
     await demo.waitForSelector('.rtc-bottom:visible');
     await demo.click('[data-rtc=hand]');
     await demo.waitForSelector('.rtc-raised:visible');
+    await demo.click('[data-ballot=open]');
+    await demo.click('[data-watch=movie]');
+    await demo.waitForSelector('[data-watch=stream]');
+    await demo.click('[data-watch=timer]');
+    await demo.click('[data-watch=begin-timer]');
+    await demo.click('[data-watch=count]');
+    await demo.waitForSelector('.movie-timer.on-cue');
+    await demo.click('[data-watch=stop]');
+    await demo.waitForSelector('.rtc-stage:visible');
+    assert(await demo.locator('.rtc-raised:visible').count());
     await demo.click('[data-rtc=shrink]');
     await demo.waitForSelector('#return-call');
     await demo.click('#return-call');

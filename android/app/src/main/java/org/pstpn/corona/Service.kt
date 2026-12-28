@@ -159,12 +159,24 @@ class Service(val origin: String, val token: String = "") {
         }
     }
 
-    fun request(path: String, method: String = "GET", payload: RequestBody? = null): Call {
+    private fun authenticated(path: String): Request.Builder {
         val req =
             Request.Builder().url(endpoint + "/api/v1" + path).header("X-Corona-Client", "native")
         if (token.isNotEmpty()) req.header("Authorization", "Bearer $token")
-        return transport.newCall(req.method(method, payload).build())
+        return req
     }
+
+    fun request(path: String, method: String = "GET", payload: RequestBody? = null): Call =
+        transport.newCall(authenticated(path).method(method, payload).build())
+
+    internal fun playbackRequest(path: String, range: String?): Call {
+        val request = authenticated(path).header("Accept-Encoding", "identity")
+        if (range != null) request.header("Range", range)
+        return transport.newCall(request.build())
+    }
+
+    internal fun watchDemand(path: String, data: Obj): Call =
+        request(path, "POST", data.toString().toRequestBody(contentType))
 
     fun body(res: Response): ResponseBody {
         if (!res.isSuccessful) {

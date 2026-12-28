@@ -1,0 +1,110 @@
+/* Generated from kit/tokens.json by scripts/design.mjs. */
+:root {
+  --ui-pearl: #e5e9f4;
+  --ui-sky: #83cfff;
+  --ui-jade: #69e4b7;
+  --ui-rose: #ff9daf;
+  --ui-iris: #a4afff;
+  --ui-ink: #09090e;
+  --ui-ground: #101116;
+  --ui-canvas: #10131a;
+  --ui-panel: #191b22;
+  --ui-control: #262a33;
+  --ui-line: #343845;
+  --ui-snow: #f8f8fc;
+  --ui-quiet: #bbc1ce;
+  --ui-slate: #929db5;
+  --ui-mint: #9fe0c8;
+  --ui-warning: #ffda9d;
+  --ui-alert: #ff9187;
+  --ui-end-call: #e34454;
+  --ui-compact: 8px;
+  --ui-gap: 12px;
+  --ui-inset: 20px;
+  --ui-section: 32px;
+  --ui-radius-small: 10px;
+  --ui-radius-regular: 14px;
+  --ui-radius-large: 20px;
+  --ui-target: 44px;
+  --ui-response: 160ms;
+  --ui-transition: 240ms;
+  --ui-settle: 390ms;
+  --ui-ease: cubic-bezier(0.16, 0.88, 0.25, 1);
+  --ui-display: 600 2.25rem/1.12 Manrope, system-ui, sans-serif;
+  --ui-display-tracking: -0.04em;
+  --ui-heading: 660 1.25rem/1.25 Manrope, system-ui, sans-serif;
+  --ui-heading-tracking: -0.025em;
+  --ui-body: 500 1rem/1.5 Manrope, system-ui, sans-serif;
+  --ui-body-tracking: -0.009em;
+  --ui-label: 620 0.875rem/1.35 Manrope, system-ui, sans-serif;
+  --ui-label-tracking: 0em;
+}
+
+/* Shared controls travel with the tokens, including in the offline room. */
+body {
+  --ui-surface: color-mix(in srgb, var(--ui-canvas), var(--ui-iris) 8%);
+  --ui-selection: color-mix(in srgb, var(--ui-panel), var(--ui-mint) 16%);
+  --ui-hairline: color-mix(in srgb, var(--ui-line), var(--ui-slate) 22%);
+  --ui-touch: color-mix(in srgb, var(--ui-snow) 5%, transparent);
+  --ui-time-glow: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, var(--ui-canvas), var(--ui-iris) 19%),
+    var(--ui-canvas)
+  );
+}
+.pearl-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--ui-canvas);
+  border-radius: var(--ui-radius-regular);
+}
+.pearl-segments > button[type='button'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--ui-target);
+  margin: 0;
+  padding: 6px var(--ui-compact);
+  border: none;
+  border-radius: var(--ui-radius-small);
+  font: var(--ui-label);
+  letter-spacing: var(--ui-label-tracking);
+  color: var(--ui-quiet);
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pearl-segments > button[aria-pressed='true'][type='button'] {
+  color: var(--accent-color, var(--ui-iris));
+  background: color-mix(in srgb, currentColor 14%, var(--ui-canvas));
+}
+.pearl-segments button:focus-visible {
+  outline: 2px solid var(--accent-color, var(--ui-iris));
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .pearl-segments > button[aria-pressed='false']:hover {
+    background: #ffffff0a;
+    color: var(--ui-snow);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pearl-segments button {
+    transition:
+      background-color var(--ui-response) var(--ui-ease),
+      color var(--ui-response) var(--ui-ease);
+  }
+  .pearl-segments button:active {
+    transform: scale(0.975);
+  }
+}
+@media (forced-colors: active) {
+  .pearl-segments button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

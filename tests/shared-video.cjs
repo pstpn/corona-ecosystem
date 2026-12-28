@@ -159,6 +159,8 @@ module.exports = async function allCameras(pages, seconds) {
       prior = current;
     }
     console.log('Full camera grid', JSON.stringify({ seconds, ...results(begin, prior) }));
+    if (process.env.WATCH_MOVIE_FIXTURE)
+      await require('./shared-movie.cjs')(pages, process.env.WATCH_MOVIE_FIXTURE);
   } finally {
     await Promise.all(pages.map((page) => page.evaluate(() => window.stopMeetingStats?.())));
     for (const button of changed.reverse())

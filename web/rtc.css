@@ -1,14 +1,14 @@
 /* A call view shared by the browser and the local native WebRTC surfaces. */
 .rtc {
   box-sizing: border-box;
-  --ice: #e5e9f4;
-  --dim: #afb6c8;
-  --canvas: #10131a;
+  --ice: var(--ui-pearl);
+  --dim: var(--ui-quiet);
+  --canvas: var(--ui-canvas);
   position: relative;
   display: flex;
   flex-direction: column;
   background: var(--canvas);
-  color: #f7f8fb;
+  color: var(--ui-snow);
   overflow: hidden;
   height: 100%;
   min-height: 0;
@@ -154,6 +154,9 @@
 }
 .rtc-tools time:empty {
   display: none;
+}
+.rtc-scene {
+  display: contents;
 }
 .rtc-stage {
   position: relative;
@@ -1714,6 +1717,11 @@
   background: #03050b55;
   z-index: 4;
   touch-action: none;
+}
+/* Isolate the moving sheet backdrop. Some Android WebViews otherwise
+   reuse a scrolled tile of the call header below the speaker. */
+.rtc-embedded .rtc-shade:not([hidden]) {
+  will-change: opacity;
 }
 .rtc .rtc-details .rtc-feedback,
 .rtc .rtc-people .rtc-feedback {

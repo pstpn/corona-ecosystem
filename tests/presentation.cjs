@@ -77,6 +77,7 @@ async function inspect(engine) {
     await page.setContent(
       '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;height:100dvh}</style><main class="rtc"><div class="rtc-stage" data-total="6" data-shares="2"><div class="rtc-screens"></div><div class="rtc-faces"></div></div></main>'
     );
+    await page.addStyleTag({ path: path.resolve('web/pearl.css') });
     await page.addStyleTag({ path: path.resolve('web/rtc.css') });
     for (const name of ['locale', 'call-layout', 'presentation'])
       await page.addScriptTag({ path: path.resolve('web/src/' + name + '.js') });

@@ -461,6 +461,19 @@ function coronaVideoPlan(links, tier, sharing, dual, saver) {
   return { total, video: camera, display };
 }
 
+// A hidden tile needs only a warm track. Preserve the same transceiver,
+// microphone and camera capture for viewers still looking at the stage.
+function coveredVideo(target) {
+  if (!target) return target;
+  return {
+    ...target,
+    height: Math.min(target.height, 144),
+    fps: Math.min(target.fps, 4),
+    bitrate: Math.min(target.bitrate, 64000),
+    priority: 'low',
+  };
+}
+
 // One in-flight request per source. A quick expand/restore sequence
 // delivers its final choice even if the first response is late.
 function coronaDetailWriter(send) {

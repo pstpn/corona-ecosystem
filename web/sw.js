@@ -1,5 +1,5 @@
 // Cache static UI only. Account data, conversations, invitations and uploads never enter this cache.
-const cacheName = 'corona-ui-v24';
+const cacheName = 'corona-ui-v25';
 const destinations = new Map([
   ['message', 'chat'],
   ['events', 'events'],
@@ -70,6 +70,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 const shell = [
   '/',
+  '/pearl.css',
   '/base.css',
   '/entry.css',
   '/workspace.css',
@@ -80,6 +81,12 @@ const shell = [
   '/src/search.js',
   '/apps.css',
   '/rtc.css',
+  '/choice.css',
+  '/src/choice.js',
+  '/src/watch-media.js',
+  '/src/watch-stream.js',
+  '/src/watch-timer.js',
+  '/src/watch.js',
   '/spectrum.css',
   '/src/call-video.js',
   '/src/rtc.js',

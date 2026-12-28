@@ -17,6 +17,7 @@ const S = {
   more: false,
   reply: null,
   filter: '',
+  fileKind: 'all',
   order: 'latest',
   view: 'grid',
   past: false,
@@ -308,6 +309,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   S.more = false;
   S.reply = null;
   S.filter = '';
+  S.fileKind = 'all';
   S.selectedDate = 0;
   S.past = false;
   if (!reuse) adoptSpace(data);

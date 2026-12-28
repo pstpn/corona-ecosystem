@@ -121,7 +121,7 @@ function switcher() {
   show(
     tr('Switch space'),
     `
-    <label class="space-filter">${icon('search', 18)}<input type="search" aria-label="${tr('Find a space or person')}" placeholder="${tr('Find a space or person')}" autocomplete="off" /></label>
+    <label class="space-filter">${icon('search', 18)}<input type="search" aria-label="${tr('Find a channel, space or person')}" placeholder="${tr('Find a channel, space or person')}" autocomplete="off" /></label>
     <div id="switch-options"></div>
     <div class="space-actions">${button('new-space', tr('Create space'), 'plus', 'bare')}${button('join', tr('Join a space'), 'link', 'bare')}</div>`,
     'space-chooser'
@@ -131,22 +131,31 @@ function switcher() {
   function filter() {
     const q = input.value.trim().toLocaleLowerCase();
     const found = spaces.filter((sp) => sp.name.toLocaleLowerCase().includes(q));
-    options.innerHTML =
-      [false, true]
-        .map((direct) => {
-          const list = found.filter((sp) => !!sp.peer === direct);
-          if (!list.length) return '';
-          return `<h3>${direct ? tr('Direct messages') : tr('Spaces')}</h3><div class="picker">${list
-            .map((sp) => {
-              const active = sp.id === current;
-              return `<button data-action="switch-to" data-id="${sp.id}" ${active ? 'aria-current="true"' : ''}>
+    const channels =
+      q && S.space && !S.space.peer
+        ? S.rooms.filter((r) => r.name.toLocaleLowerCase().includes(q.replace(/^#/, '').trim()))
+        : [];
+    const matches = [false, true]
+      .map((direct) => {
+        const list = found.filter((sp) => !!sp.peer === direct);
+        if (!list.length) return '';
+        return `<h3>${direct ? tr('Direct messages') : tr('Spaces')}</h3><div class="picker">${list
+          .map((sp) => {
+            const active = sp.id === current;
+            return `<button data-action="switch-to" data-id="${sp.id}" ${active ? 'aria-current="true"' : ''}>
           ${direct ? avatar({ id: sp.peer, name: sp.name }, 35) : tag(sp.color, sp.name)}
           <span class="trim grow"><b class="trim">${esc(sp.name)}</b></span>
           ${statusBadge(sp.unread)}${active ? icon('check') : ''}</button>`;
-            })
-            .join('')}</div>`;
-        })
-        .join('') || '<p class="quiet">' + tr('No matching spaces or people') + '</p>';
+          })
+          .join('')}</div>`;
+      })
+      .join('');
+    const local = channels.length
+      ? `<h3>${tr('Channels')} · ${esc(S.space.name)}</h3><div class="picker">${channels.map(channelLink).join('')}</div>`
+      : '';
+    options.innerHTML =
+      (q.startsWith('#') ? local + matches : matches + local) ||
+      '<p class="quiet">' + tr('No matches') + '</p>';
   }
   filter();
   input.oninput = filter;
@@ -236,7 +245,10 @@ function spaceScreen() {
         <h1>${esc(sp.name)}</h1>
         ${sp.about ? `<p>${esc(sp.about)}</p>` : ''}
         <div class="inline group-actions">
-          ${button('room', tr('Open chat'), 'chat', 'primary', S.rid)}
+          <button type="button" class="btn primary resume-chat" data-action="room" data-id="${S.rid}">
+            ${icon('chat', 18)}<span>${tr('Open chat')}</span>
+            ${!sp.peer && room() ? `<b class="trim">#${esc(room().name)}</b>` : ''}
+          </button>
           ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Call'), 'calls')}
           ${S.info.localDesktop && S.user.id === 1 ? '<div id="lan-control">' + networkButton() + '</div>' : ''}
         </div>
@@ -257,5 +269,6 @@ function spaceScreen() {
   </div>`;
 }
 function channelLink(r) {
-  return `<button data-action="room" data-id="${r.id}" class="channel ${S.rid === r.id && S.app === 'chat' ? 'selected' : ''}">${icon(S.space.peer ? 'lock' : 'hash', 19)}<span class="grow trim">${esc(S.space.peer ? S.space.name : r.name)}</span>${statusBadge(r.unread)}${S.app === 'chat' ? '' : icon('right', 17)}</button>`;
+  const selected = S.rid === r.id && S.app === 'chat';
+  return `<button data-action="room" data-id="${r.id}" class="channel ${selected ? 'selected' : ''}"${selected ? ' aria-current="true"' : ''}>${icon(S.space.peer ? 'lock' : 'hash', 19)}<span class="grow trim">${esc(S.space.peer ? S.space.name : r.name)}</span>${statusBadge(r.unread)}</button>`;
 }

@@ -9,12 +9,12 @@ const { once } = require('node:events');
 
 function checkNativeResume() {
   const calls = [];
-  const window = { addEventListener() {} };
+  const window = { addEventListener() {}, CoronaAndroid: {} };
   const room = { classList: { toggle() {} } };
   vm.runInNewContext(fs.readFileSync('mobile/entry.js', 'utf8'), {
     window,
     document: { querySelector: () => room },
-    nativeDisplay: {},
+    nativeDisplay: () => ({}),
     coronaRoom: () => ({
       collapse: (value) => calls.push(value),
       resume: () => calls.push('resume'),

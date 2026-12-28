@@ -81,6 +81,28 @@ A `ring` update on the account stream means the client should refresh `GET /call
 
 `GET /notifications` lists the configured providers. Register each installation with `POST /notifications`. Use `DELETE /notifications` with its `device` identifier to revoke delivery. See [Push notifications](notifications.md).
 
+### Activities in a call
+
+When a movie completely covers the stage, a signed-in viewer can send `covered` for each hidden video source on a capable member connection. A visible picture-in-picture video keeps full detail. Restore `grid` or `full` as soon as the source is visible. This request affects only the receiving link and does not change microphone settings.
+
+Check `choiceEnabled` and `watchEnabled` on join. Use the same call endpoint, peer, key and most recent room version. Pass the operation as `data.op` under action `choice` or `watch`. Join and poll include `choice` and `watch` for space members. A null value clears the corresponding session. The guest endpoint rejects both actions.
+
+| Action | Operations |
+| --- | --- |
+| Both | `files` lists eligible Drive files. Pass a name filter and use the last ID as the exclusive `before` cursor when `more` is true. |
+| `choice` | `preview` takes a file ID. `start` takes a question and two options, both labels or both file IDs. `vote` takes the choice ID and option 1 or 2. Only the initiator can call `close`, `publish` and `clear`. Publish accepts language `en` or `ru`. |
+| `watch` | `start` takes `kind`, `source` and a position in seconds. Use a provider's canonical ID, the decimal Drive ID as a string or the empty string for a local file. `sync` carries the watch ID, increasing revision, position, playing flag and optional duration. `stop` takes the watch ID. |
+
+Only the device controlling the movie sends playback changes. The server advances the clock between commands. Apply a response only if its version and session still match. Never send local file paths, player passwords or link query strings. See [Calls](calls.md) for user actions and privacy.
+
+For **From my device**, check `watchStream` on join.
+
+1. After confirmation, send `watch` with `op: "start"`, `kind: "stream"`, an empty `source`, `position: 0`, `size` in bytes and `mime`. Keep the selected file on this device.
+2. The source sends `op: "next"` with the watch ID. An idle response means it can wait again. For a requested range, send exactly `limit` bytes as `application/octet-stream` to `POST …/rooms/{room}/call/playback/{view}/{offset}`. Use the watch ID for `view`. Offsets align to 512 KiB. A viewer who seeks away can make the request obsolete and the POST return 409.
+3. A viewer in the call requests a single HTTP range from `GET …/rooms/{room}/call/playback/{view}`. Use the same signed-in session. An ID alone does not grant access. Stop requests when the watch ends, the host leaves or the host moves to another device.
+
+For **Shared timer**, check `watchTimer`. Start with `kind: "timer"`, an empty `source`, a position in seconds and no duration. A paused-to-playing transition includes a three-second countdown. Subtract the remaining `countdown` seconds from elapsed time before advancing the position. Never send a URL or start a player in this mode.
+
 ## Pair a local device
 
 A Nearby invitation contains a private address, a trust anchor and an optional one-use ticket. The native client validates the host for that connection. It installs no system-wide root.

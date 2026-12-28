@@ -65,6 +65,13 @@ RACE=1 npm run test:browsers
 
 Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../CONTRIBUTING.md) for the other linters.
 
+To measure a [shared movie](../tests/shared-movie.cjs) during a three- and six-person call, use a silent synthetic test clip longer than 24 seconds. Both presentations, cameras and microphones use simulated input. The fixture runs on loopback.
+
+```sh
+CORONA_BINARY=build/corona FULL_CALL=1 ALL_CAMERAS=1 MOVING_SHARES=1 \
+SHARE_SECONDS=75 WATCH_MOVIE_FIXTURE=/path/to/test.mp4 node tests/calls.cjs
+```
+
 ## Website and offline guide
 
 Go and Node.js are enough to build the website. The [guide renderer](../internal/guide/render.go) reads the current chapters and assets directly. The server uses the same renderer for `/docs`.

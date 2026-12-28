@@ -37,6 +37,18 @@ function fileDetail(id) {
 function driveScreen() {
   return `<div class="page collection">
    <div class="page-title"><div><h1>${tr('Drive')}</h1><p class="muted" id="file-count"></p></div>${button('upload', tr('Upload files'), 'upload', 'primary')}</div>
+   <div class="drive-filters pearl-segments" role="group" aria-label="${tr('Files')}">
+     ${[
+       ['all', tr('All files')],
+       ['photos', tr('Photos')],
+       ['videos', tr('Videos')],
+     ]
+       .map(
+         ([key, title]) =>
+           `<button type="button" data-action="file-filter" data-filter="${key}" aria-pressed="${S.fileKind === key}">${title}</button>`
+       )
+       .join('')}
+   </div>
    <div class="library-tools">
      <label class="find">${icon('search', 18)}<input type="search" placeholder="${tr('Find a file')}" aria-label="${tr('Find a file')}" id="file-search" value="${esc(S.filter)}"></label>
      <div class="inline">
@@ -57,17 +69,33 @@ function driveScreen() {
 function renderFiles() {
   const region = $('#files');
   if (!region) return;
-  const list = S.files.filter((f) => f.name.toLowerCase().includes(S.filter.toLowerCase()));
+  const search = S.filter.trim().toLocaleLowerCase();
+  const list = S.files.filter(
+    (f) =>
+      (S.fileKind === 'all' || (S.fileKind === 'photos' ? isPicture(f) : f.mime.startsWith('video/'))) &&
+      f.name.toLocaleLowerCase().includes(search)
+  );
   if (S.order === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
   if (S.order === 'size') list.sort((a, b) => b.size - a.size);
   $('#file-count').textContent =
-    number(S.files.length, 'file') + ' · ' + bytes(S.files.reduce((n, f) => n + f.size, 0));
+    number(list.length, 'file') + ' · ' + bytes(list.reduce((n, f) => n + f.size, 0));
+  for (const el of $$('[data-action=file-filter]'))
+    el.setAttribute('aria-pressed', String(el.dataset.filter === S.fileKind));
   for (const el of $$('.view-button'))
     el.setAttribute('aria-pressed', el.dataset.action === 'view-' + S.view);
   region.innerHTML = list.length
     ? `<div class="file-${S.view}">${list.map(S.view === 'list' ? fileRow : tile).join('')}</div>`
-    : S.filter
-      ? blank('search', tr('No matching files'), tr('Try a different name.'))
+    : search || S.fileKind !== 'all'
+      ? blank(
+          'search',
+          search
+            ? tr('No matching files')
+            : S.fileKind === 'photos'
+              ? tr('No photos yet')
+              : tr('No videos yet'),
+          '',
+          button('reset-files', tr('Reset filters'), 'retry')
+        )
       : blank(
           'drive',
           tr('Share a file'),
@@ -253,6 +281,18 @@ function renderEvents() {
 }
 const libraryActions = {
   'all-files': () => go('drive'),
+  'file-filter': (_, el) => {
+    S.fileKind = el.dataset.filter;
+    renderFiles();
+  },
+  'reset-files': () => {
+    S.filter = '';
+    S.fileKind = 'all';
+    const input = $('#file-search');
+    input.value = '';
+    renderFiles();
+    input.focus({ preventScroll: true });
+  },
   'view-list': () => {
     S.view = 'list';
     renderFiles();

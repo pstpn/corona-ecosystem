@@ -64,7 +64,10 @@ function ready(name, mode = '', invite = '', canShare = false, origin = '', came
     activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
-    screenSource: nativeDisplay,
+    screenSource: nativeDisplay(),
+    movieBridge: bridge,
+    watchPick: window.CoronaAndroid ? () => bridge({ action: 'watchPick' }) : null,
+    releaseMovie: (url) => bridge({ action: 'watchRelease', url }).catch(() => {}),
     cameraSource: () => (useCamera ? nativeCamera : null),
     title: () => roomTitle,
     origin: () => serverOrigin,
@@ -83,4 +86,26 @@ window.endCall = () => instance?.leave();
 // Audio route changes and foregrounding can also occur while the room is minimized.
 window.resumeCall = () => instance?.resume();
 window.collapseCall = (value = true) => instance?.collapse(value);
-ready('Corona Calls');
+// Android transfers a single private message port to this top document.
+// Embedded players cannot request app actions, including camera access.
+function attachCoronaPort(event) {
+  if (
+    instance ||
+    window !== window.top ||
+    event.source != null ||
+    event.data !== 'corona:bridge' ||
+    event.ports?.length !== 1
+  )
+    return;
+  const port = event.ports[0];
+  window.removeEventListener('message', attachCoronaPort);
+  window.CoronaAndroid = Object.freeze({
+    request: (raw) => port.postMessage(raw),
+    displayResult: (token, ok) =>
+      port.postMessage(JSON.stringify({ body: { action: 'displayResult', token, ok } })),
+  });
+  port.postMessage('corona:ready');
+  ready('Corona Calls');
+}
+if (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) ready('Corona Calls');
+else window.addEventListener('message', attachCoronaPort);

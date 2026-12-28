@@ -38,6 +38,8 @@ Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs
 
 Call one person directly or invite someone to a live channel. Everyone else can join quietly. [Set up optional push delivery](docs/notifications.md) for phones and browsers.
 
+Open **Together** in a call to [watch a video](docs/calls.md#watch-together) or [compare two options](docs/calls.md#choose-together). One person can show a movie from their device without adding it to Drive. Use a shared timer for a TV or a service with its own player.
+
 The [space owner](docs/spaces.md) controls invitations. New members can read the group’s history. The server operator can access stored messages and uploads. Read the [security notes](SECURITY.md) before choosing a host.
 
 ## Build from source

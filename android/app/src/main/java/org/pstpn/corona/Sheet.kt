@@ -3,10 +3,14 @@ package org.pstpn.corona
 import android.content.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.*
@@ -78,12 +82,16 @@ fun Sheet(hub: Hub) {
         sheetState = modal,
         containerColor = ColorSheet,
     ) {
+        if (sheet == "spaces") {
+            SpaceSwitcher(hub, ::submit)
+            return@ModalBottomSheet
+        }
         Column(
             Modifier.fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(start = 22.dp, end = 22.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = CoronaStyle.inset, end = CoronaStyle.inset, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         ) {
             Text(
                 sheetTitle(sheet, item),
@@ -92,70 +100,6 @@ fun Sheet(hub: Hub) {
             )
             if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (sheet) {
-                "spaces" -> {
-                    var query by remember { mutableStateOf("") }
-                    Field(localCopy("Find a space or person"), query, { query = it })
-                    val matching =
-                        hub.spaces.filter { it.name.contains(query.trim(), ignoreCase = true) }
-                    val channels =
-                        if (hub.tab == Destination.Chat && !hub.direct)
-                            hub.rooms.filter {
-                                it.name.contains(query.trim().removePrefix("#"), ignoreCase = true)
-                            }
-                        else emptyList()
-                    if (channels.isNotEmpty()) {
-                        Text(localCopy("Channels"), color = Quiet)
-                        for (room in channels) Channel(hub, room, selected = room.id == hub.rid)
-                    }
-                    if (matching.isEmpty() && channels.isEmpty())
-                        Text(localCopy("No matching spaces or people"), color = Quiet)
-                    if (matching.isNotEmpty()) Text(localCopy("Spaces"), color = Quiet)
-                    for (g in matching.sortedBy { it.optLong("peer") > 0 }) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable {
-                                    submit {
-                                        hub.close()
-                                        hub.reload(g.id)
-                                        if (hub.direct) hub.openTab(Destination.Chat)
-                                    }
-                                }
-                                .heightIn(min = 55.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Face(g.name, g.id)
-                            Column(Modifier.weight(1f)) {
-                                Text(g.name)
-                                if (g.optLong("peer") > 0)
-                                    Text(
-                                        localCopy("Direct conversation"),
-                                        color = Quiet,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                            }
-                            if (g.optInt("unread") > 0)
-                                Badge { Text(g.optInt("unread").toString()) }
-                            if (g.id == space.id) Text(localCopy("Current"), color = Pearl)
-                        }
-                    }
-                    if (hub.tab == Destination.Chat) {
-                        if (!hub.direct)
-                            TextButton(onClick = { hub.panel("channel") }) {
-                                Text(localCopy("New channel"))
-                            }
-                        TextButton(onClick = { hub.panel("members") }) {
-                            Text(localCopy("Members"))
-                        }
-                    }
-                    Primary(localCopy("Create space")) { hub.panel("space") }
-                    OutlinedButton(
-                        onClick = { hub.panel("join") },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(localCopy("Join with invitation"))
-                    }
-                }
                 "rooms" -> {
                     for (room in hub.rooms) Channel(hub, room, selected = room.id == hub.rid)
                     if (!hub.direct) Primary(localCopy("Create channel")) { hub.panel("channel") }
@@ -336,13 +280,131 @@ fun Sheet(hub: Hub) {
     }
 }
 
-val ColorSheet = androidx.compose.ui.graphics.Color(0xFF191B22)
+val ColorSheet = Panel
 
 internal typealias SubmitAction = (suspend () -> Unit) -> Unit
 
+@Composable
+private fun SpaceSwitcher(hub: Hub, submit: SubmitAction) {
+    val spaceId = hub.space.id
+    var query by rememberSaveable(spaceId) { mutableStateOf("") }
+    val list = rememberLazyListState()
+    val needle = query.trim()
+    val inChat = hub.tab == Destination.Chat
+    val showRooms = inChat && !hub.direct
+    val channelName = needle.removePrefix("#").trimStart()
+    val rooms =
+        if (showRooms) hub.rooms.filter { it.name.contains(channelName, ignoreCase = true) }
+        else emptyList()
+    val matches = hub.spaces.filter { it.name.contains(needle, ignoreCase = true) }
+    fun pick(group: Obj) {
+        submit {
+            hub.close()
+            if (group.id != spaceId) hub.reload(group.id)
+            if (hub.space.id == group.id && hub.direct && hub.tab != Destination.Chat)
+                hub.openTab(Destination.Chat)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(.9f).imePadding()) {
+        val showTitle = maxHeight >= 240.dp
+        Column(Modifier.fillMaxSize().padding(horizontal = CoronaStyle.inset)) {
+            if (showTitle)
+                Text(
+                    localCopy("Your spaces"),
+                    Modifier.padding(bottom = CoronaStyle.gap).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            WorkspaceSearch(
+                hint =
+                    if (showRooms) localCopy("Find a channel, space or person")
+                    else localCopy("Find a space or person"),
+                query = query,
+                onChange = {
+                    query = it
+                    list.requestScrollToItem(0)
+                },
+            )
+            LazyColumn(
+                state = list,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = CoronaStyle.inset),
+            ) {
+                if (rooms.isNotEmpty()) {
+                    item { PickerHeading(localCopy("Channels") + " · " + hub.space.name) }
+                    items(rooms, key = { "channel-" + it.id }) { Channel(hub, it) }
+                }
+                for (direct in listOf(false, true)) {
+                    val groups = matches.filter { (it.optLong("peer") > 0) == direct }
+                    if (groups.isEmpty()) continue
+                    item {
+                        PickerHeading(if (direct) localCopy("Direct messages") else localCopy("Spaces"))
+                    }
+                    items(groups, key = { "space-" + it.id }) { group ->
+                        val current = group.id == spaceId
+                        WorkspaceChoice(
+                            title = group.name,
+                            current = current,
+                            unread =
+                                if (current) hub.rooms.sumOf(hub::unread)
+                                else group.optInt("unread"),
+                            accent = Pearl,
+                            onPick = { pick(group) },
+                        ) {
+                            Face(group.name, if (direct) group.optLong("peer") else group.id)
+                        }
+                    }
+                }
+                if (matches.isEmpty() && rooms.isEmpty())
+                    item {
+                        Text(
+                            localCopy("No matches"),
+                            Modifier.padding(vertical = CoronaStyle.inset).semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            },
+                            color = Quiet,
+                        )
+                    }
+                if (needle.isEmpty())
+                    item {
+                        HorizontalDivider(Modifier.padding(vertical = CoronaStyle.gap))
+                        if (inChat) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact)) {
+                                if (showRooms)
+                                    TextButton(onClick = { hub.panel("channel") }) {
+                                        Text(localCopy("New channel"))
+                                    }
+                                TextButton(onClick = { hub.panel("members") }) {
+                                    Text(localCopy("Members"))
+                                }
+                            }
+                        }
+                        Primary(localCopy("Create space")) { hub.panel("space") }
+                        OutlinedButton(
+                            onClick = { hub.panel("join") },
+                            modifier = Modifier.fillMaxWidth().padding(top = CoronaStyle.compact),
+                        ) {
+                            Text(localCopy("Join with invitation"))
+                        }
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerHeading(label: String) {
+    Text(
+        label,
+        Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact).semantics { heading() },
+        color = Quiet,
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
 private fun sheetTitle(sheet: String, item: Obj): String =
     when (sheet) {
-        "spaces" -> localCopy("Your spaces")
         "account" -> localCopy("Account")
         "space" -> localCopy("New space")
         "editSpace" -> localCopy("Space settings")
@@ -444,7 +506,8 @@ private fun FileActions(hub: Hub, item: Obj) {
     val ctx = LocalContext.current
     val save = LocalSave.current
     val danger = MaterialTheme.colorScheme.error
-    if (item.picture) Thumb(hub, item, Modifier.fillMaxWidth().aspectRatio(1.77f))
+    if (item.picture)
+        Thumb(hub, item, Modifier.fillMaxWidth().aspectRatio(1.25f), scale = ContentScale.Fit)
     Primary(localCopy("Save file")) { save(hub.path + "/files/" + item.id, item.name) }
     if (!client.nearby)
         TextButton(

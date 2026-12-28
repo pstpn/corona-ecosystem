@@ -30,6 +30,7 @@ For [documentation and website changes](docs/publishing.md#website-and-guide), r
 | --- | --- |
 | Go | `golangci-lint run ./...` and `go test -race ./...` |
 | JavaScript and CSS | `npm run lint` checks browser entry points, scripts, styles and formatting |
+| [Pearl](DESIGN.md) | Open [the catalog](kit/index.html) locally. After editing [shared values](kit/tokens.json) or [controls](kit/controls.css), run `npm run design` and `npm run design:check`. |
 | Search, docs and tooling | `bash scripts/lint.sh` also checks Rust, Python, shell scripts, workflow syntax, schema metadata and guide links |
 | Browser and media | `npm run test:browsers` runs the client, tour, offline guide and call fixtures |
 | Apple | `xcrun swift-format lint --strict --recursive ios/Corona ios/UITests mac`, then [build](ios/readme.md) |

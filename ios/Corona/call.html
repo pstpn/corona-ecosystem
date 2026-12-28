@@ -1,14 +1,124 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'"><style>html,body{height:100%;padding:0;margin:0;background:#09090e;overflow:hidden}/* A call view shared by the browser and the local native WebRTC surfaces. */
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob: corona-movie:; img-src data:; frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://rutube.ru/play/embed/ https://vkvideo.ru/video_ext.php; form-action 'none'; base-uri 'none'"><style>html,body{height:100%;padding:0;margin:0;background:#09090e;overflow:hidden}/* Generated from kit/tokens.json by scripts/design.mjs. */
+:root {
+  --ui-pearl: #e5e9f4;
+  --ui-sky: #83cfff;
+  --ui-jade: #69e4b7;
+  --ui-rose: #ff9daf;
+  --ui-iris: #a4afff;
+  --ui-ink: #09090e;
+  --ui-ground: #101116;
+  --ui-canvas: #10131a;
+  --ui-panel: #191b22;
+  --ui-control: #262a33;
+  --ui-line: #343845;
+  --ui-snow: #f8f8fc;
+  --ui-quiet: #bbc1ce;
+  --ui-slate: #929db5;
+  --ui-mint: #9fe0c8;
+  --ui-warning: #ffda9d;
+  --ui-alert: #ff9187;
+  --ui-end-call: #e34454;
+  --ui-compact: 8px;
+  --ui-gap: 12px;
+  --ui-inset: 20px;
+  --ui-section: 32px;
+  --ui-radius-small: 10px;
+  --ui-radius-regular: 14px;
+  --ui-radius-large: 20px;
+  --ui-target: 44px;
+  --ui-response: 160ms;
+  --ui-transition: 240ms;
+  --ui-settle: 390ms;
+  --ui-ease: cubic-bezier(0.16, 0.88, 0.25, 1);
+  --ui-display: 600 2.25rem/1.12 Manrope, system-ui, sans-serif;
+  --ui-display-tracking: -0.04em;
+  --ui-heading: 660 1.25rem/1.25 Manrope, system-ui, sans-serif;
+  --ui-heading-tracking: -0.025em;
+  --ui-body: 500 1rem/1.5 Manrope, system-ui, sans-serif;
+  --ui-body-tracking: -0.009em;
+  --ui-label: 620 0.875rem/1.35 Manrope, system-ui, sans-serif;
+  --ui-label-tracking: 0em;
+}
+
+/* Shared controls travel with the tokens, including in the offline room. */
+body {
+  --ui-surface: color-mix(in srgb, var(--ui-canvas), var(--ui-iris) 8%);
+  --ui-selection: color-mix(in srgb, var(--ui-panel), var(--ui-mint) 16%);
+  --ui-hairline: color-mix(in srgb, var(--ui-line), var(--ui-slate) 22%);
+  --ui-touch: color-mix(in srgb, var(--ui-snow) 5%, transparent);
+  --ui-time-glow: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, var(--ui-canvas), var(--ui-iris) 19%),
+    var(--ui-canvas)
+  );
+}
+.pearl-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--ui-canvas);
+  border-radius: var(--ui-radius-regular);
+}
+.pearl-segments > button[type='button'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--ui-target);
+  margin: 0;
+  padding: 6px var(--ui-compact);
+  border: none;
+  border-radius: var(--ui-radius-small);
+  font: var(--ui-label);
+  letter-spacing: var(--ui-label-tracking);
+  color: var(--ui-quiet);
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pearl-segments > button[aria-pressed='true'][type='button'] {
+  color: var(--accent-color, var(--ui-iris));
+  background: color-mix(in srgb, currentColor 14%, var(--ui-canvas));
+}
+.pearl-segments button:focus-visible {
+  outline: 2px solid var(--accent-color, var(--ui-iris));
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .pearl-segments > button[aria-pressed='false']:hover {
+    background: #ffffff0a;
+    color: var(--ui-snow);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pearl-segments button {
+    transition:
+      background-color var(--ui-response) var(--ui-ease),
+      color var(--ui-response) var(--ui-ease);
+  }
+  .pearl-segments button:active {
+    transform: scale(0.975);
+  }
+}
+@media (forced-colors: active) {
+  .pearl-segments button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+/* A call view shared by the browser and the local native WebRTC surfaces. */
 .rtc {
   box-sizing: border-box;
-  --ice: #e5e9f4;
-  --dim: #afb6c8;
-  --canvas: #10131a;
+  --ice: var(--ui-pearl);
+  --dim: var(--ui-quiet);
+  --canvas: var(--ui-canvas);
   position: relative;
   display: flex;
   flex-direction: column;
   background: var(--canvas);
-  color: #f7f8fb;
+  color: var(--ui-snow);
   overflow: hidden;
   height: 100%;
   min-height: 0;
@@ -154,6 +264,9 @@
 }
 .rtc-tools time:empty {
   display: none;
+}
+.rtc-scene {
+  display: contents;
 }
 .rtc-stage {
   position: relative;
@@ -1715,6 +1828,11 @@
   z-index: 4;
   touch-action: none;
 }
+/* Isolate the moving sheet backdrop. Some Android WebViews otherwise
+   reuse a scrolled tile of the call header below the speaker. */
+.rtc-embedded .rtc-shade:not([hidden]) {
+  will-change: opacity;
+}
 .rtc .rtc-details .rtc-feedback,
 .rtc .rtc-people .rtc-feedback {
   font-size: 15px;
@@ -2538,6 +2656,744 @@
   }
   .rtc .rtc-device:has(.rtc-reading:not([hidden])) > span {
     grid-row: span 2;
+  }
+}
+/* A choice stays beside a call. Opening it never detaches a video player. */
+.rtc .rtc-top .rtc-tools [data-ballot='open'] {
+  position: relative;
+  width: auto;
+  min-width: var(--ui-target);
+  gap: var(--ui-compact);
+  padding: 0 12px;
+  border-radius: var(--ui-radius-regular);
+  font: var(--ui-label);
+}
+.rtc .rtc-top .rtc-tools [data-ballot='open']:is(:hover, .has-vote, [aria-expanded='true']) {
+  color: var(--ui-iris);
+  background: #a4afff17;
+}
+.rtc [data-ballot='open'].has-vote::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) {
+  max-width: 100%;
+  width: min(100%, 560px);
+  margin: 0 auto var(--ui-gap);
+  padding: 8px 14px;
+  justify-content: space-between;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-regular);
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rtc :is([data-ballot='prompt'], [data-watch='prompt']) span {
+  flex: none;
+  color: var(--ui-pearl);
+}
+.rtc .rtc-ballot {
+  position: absolute;
+  z-index: 5;
+  width: min(488px, 100% - 24px);
+  inset: 68px 12px auto auto;
+  max-height: calc(100% - 154px);
+  background: var(--ui-surface);
+  box-shadow: 0 16px 48px #03050b55;
+  padding: 10px var(--ui-inset) var(--ui-inset);
+  border-radius: var(--ui-radius-large);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ui-snow);
+  font: var(--ui-body);
+}
+.rtc .rtc-ballot > header {
+  position: sticky;
+  top: -10px;
+  background: var(--ui-surface);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap);
+  height: auto;
+  color: inherit;
+  border: none;
+  z-index: 2;
+  padding: 0;
+  touch-action: pan-x;
+}
+.rtc .rtc-ballot > header b {
+  font: var(--ui-heading);
+  letter-spacing: var(--ui-heading-tracking);
+  flex: 1;
+}
+.rtc .rtc-ballot button {
+  min-width: var(--ui-target);
+  min-height: var(--ui-target);
+  border-radius: var(--ui-radius-regular);
+  font-weight: 610;
+}
+.rtc .rtc-ballot :is([data-ballot='back'], [data-watch='back']) {
+  color: var(--ui-mint);
+}
+.rtc .ballot-body {
+  display: grid;
+  gap: var(--ui-gap);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.rtc .ballot-body :is(b, p, h3) {
+  margin: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.rtc .ballot-body h3 {
+  font: var(--ui-heading);
+  letter-spacing: var(--ui-heading-tracking);
+}
+.rtc .rtc-ballot .ballot-primary {
+  padding: 11px 16px;
+  background: var(--ui-iris);
+  color: var(--ui-ink);
+}
+.rtc .rtc-ballot .ballot-primary:disabled {
+  opacity: 1;
+  color: var(--ui-quiet);
+  background: var(--ui-line);
+  cursor: default;
+}
+.rtc .rtc-ballot .ballot-secondary {
+  background: var(--ui-touch);
+  padding: 7px 14px;
+  color: var(--ui-pearl);
+}
+.rtc .ballot-label {
+  display: grid;
+  gap: 7px;
+  color: var(--ui-quiet);
+  font: var(--ui-label);
+  text-align: left;
+}
+.rtc .rtc-ballot .together-item {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--ui-gap);
+  min-width: 0;
+  width: 100%;
+  padding: 10px 6px;
+  text-align: left;
+  color: var(--ui-pearl);
+}
+.rtc .together-item i {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ui-radius-regular);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-iris) 20%);
+  color: var(--ui-pearl);
+  flex: none;
+}
+.rtc .together-item:is([data-watch='drive'], [data-watch='decide']) i {
+  color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .together-item[data-watch='device'] i {
+  color: var(--ui-sky);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-sky) 18%);
+}
+.rtc .together-item[data-watch='stream'] i {
+  color: var(--ui-rose);
+  background: color-mix(in srgb, var(--ui-panel), var(--ui-rose) 18%);
+}
+.rtc .rtc-watch .movie-preview {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  max-height: min(250px, 30dvh);
+  border-radius: var(--ui-radius-regular);
+  object-fit: contain;
+  background: var(--ui-ink);
+}
+.rtc .together-item span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.rtc .together-item b {
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 635;
+}
+.rtc .together-item small {
+  font-size: 14px;
+  font-weight: 510;
+  color: var(--ui-quiet);
+  overflow-wrap: anywhere;
+}
+.rtc .rtc-watch .ballot-files b {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rtc .rtc-watch [aria-busy='true'] {
+  opacity: 0.7;
+}
+.rtc.rtc-watching :is(.rtc-stage, [data-watch='prompt'], [data-ballot='prompt']) {
+  display: none;
+}
+.rtc .rtc-theater {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--ui-compact);
+}
+.rtc .movie-screen {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--ui-ink);
+  border-radius: var(--ui-radius-regular);
+  overflow: hidden;
+}
+.rtc .movie-screen :is(video, iframe) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-ink);
+}
+.rtc .movie-screen.timer-screen {
+  container-type: size;
+  background: var(--ui-time-glow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.movie-timer,
+.timer-ribbon {
+  grid-area: 1/1;
+}
+.timer-ribbon {
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.45;
+  mask-image: linear-gradient(to right, #000, transparent 31%, transparent 69%, #000);
+}
+.timer-ribbon:has(+ .on-cue) {
+  opacity: 0.95;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .timer-ribbon {
+    transition: opacity var(--ui-transition) var(--ui-ease);
+  }
+}
+.movie-timer {
+  isolation: isolate;
+  color: var(--ui-snow);
+  display: grid;
+  width: min(440px, 100% - 16px);
+  justify-items: center;
+  gap: clamp(6px, 5cqh, 22px);
+  margin: auto;
+  padding: 8px 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.movie-timer .timer-cue {
+  color: var(--ui-pearl);
+  margin: 0;
+  font: var(--ui-body);
+  line-height: 1.25;
+}
+.movie-timer .timer-digits {
+  font-size: clamp(32px, min(16cqw, 35cqh), 80px);
+  font-weight: 550;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+}
+.movie-timer.on-cue .timer-digits {
+  color: var(--ui-mint);
+}
+@container (max-width: 470px) {
+  .timer-ribbon {
+    height: 56%;
+    align-self: center;
+    mask-image: linear-gradient(to right, #000, transparent 20%, transparent 80%, #000);
+  }
+}
+.movie-timer .timer-edit,
+.movie-timer .timer-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ui-compact);
+}
+.rtc .movie-timer input {
+  font: inherit;
+  font-size: clamp(19px, 6cqw, 28px);
+  font-weight: 600;
+  text-align: center;
+  width: 3em;
+  height: max(2em, var(--ui-target));
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-slate);
+  color: var(--ui-snow);
+  border-radius: var(--ui-radius-small);
+  padding: 0;
+}
+.rtc .movie-timer .timer-controls button {
+  min-height: var(--ui-target);
+  color: var(--ui-pearl);
+  background: var(--ui-touch);
+  border-radius: var(--ui-radius-regular);
+  padding: 7px clamp(8px, 2.4cqw, 18px);
+  font: var(--ui-label);
+}
+.rtc .movie-timer .timer-controls [data-watch='count'] {
+  color: var(--ui-ink);
+  background: var(--ui-iris);
+}
+.rtc .movie-timer .timer-controls [data-watch='count']:disabled {
+  color: var(--ui-quiet);
+  background: var(--ui-control);
+}
+.rtc .movie-timer :focus-visible {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 3px;
+}
+.rtc .movie-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-compact);
+  color: var(--ui-quiet);
+}
+.rtc .movie-controls div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.rtc .movie-time {
+  color: var(--ui-snow);
+  font-variant-numeric: tabular-nums;
+}
+.rtc .rtc-summary:has(.movie-ended:not([hidden])) > :not(.movie-ended) {
+  display: none;
+}
+.rtc .movie-ended {
+  color: var(--ui-mint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rtc .movie-controls button {
+  color: var(--ui-mint);
+  font-size: 14px;
+  min-width: var(--ui-target);
+  border-radius: var(--ui-radius-small);
+  padding-inline: 8px;
+}
+.rtc .movie-controls [data-watch='stop'] {
+  color: var(--ui-alert);
+  max-width: 42%;
+  line-height: 1.3;
+}
+.rtc .movie-controls [data-watch='fold'] {
+  color: var(--ui-snow);
+  background: var(--ui-control);
+}
+.rtc .movie-controls [data-watch='faces'] {
+  display: none;
+}
+/* A viewer can keep the people in view on a wide screen. The media
+   elements stay mounted so toggling focus never restarts the film. */
+@media (min-width: 840px) and (min-height: 540px) and (min-aspect-ratio: 4/5) {
+  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: var(--ui-gap);
+  }
+  .rtc.rtc-watching:not(.rtc-movie-focus) .rtc-stage[data-shares='0']:not([data-total='1']) {
+    display: grid;
+    flex: 0 0 clamp(184px, 22vw, 350px);
+    min-width: 0;
+    margin-bottom: calc(var(--ui-target) + var(--ui-compact));
+  }
+  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) [data-watch='faces'] {
+    display: inline-flex;
+    color: var(--ui-quiet);
+  }
+  .rtc.rtc-watching .movie-controls [data-watch='faces'][aria-pressed='true'] {
+    color: var(--ui-iris);
+    background: var(--ui-surface);
+  }
+}
+@media (max-height: 485px) and (orientation: landscape) {
+  .rtc.rtc-watching .rtc-top {
+    display: none;
+  }
+  .rtc .rtc-theater {
+    flex-direction: row;
+  }
+  .rtc .movie-controls {
+    flex-direction: column;
+    width: 130px;
+    justify-content: center;
+    text-align: center;
+  }
+  .rtc .movie-controls div {
+    display: block;
+    flex: none;
+    overflow-wrap: anywhere;
+  }
+  .rtc .movie-controls .movie-time {
+    display: block;
+  }
+  .rtc .movie-controls [data-watch='stop'] {
+    max-width: 100%;
+  }
+}
+.rtc .rtc-ballot input:not([type='range']) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-regular);
+  background: var(--ui-canvas);
+  font: var(--ui-body);
+  color: var(--ui-snow);
+  min-height: 48px;
+  padding: 10px 13px;
+  caret-color: var(--ui-iris);
+}
+.rtc .rtc-ballot input::placeholder {
+  color: var(--ui-quiet);
+}
+.rtc .rtc-ballot :is(input, button):focus-visible {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 2px;
+}
+.rtc .ballot-pair,
+.rtc .ballot-pick:not(.ballot-change) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  text-align: left;
+  gap: var(--ui-compact);
+}
+.rtc .ballot-slot {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 110px;
+  padding: var(--ui-gap);
+  text-align: center;
+  font: var(--ui-label);
+  color: var(--ui-mint);
+  border: 1px dashed var(--ui-slate);
+  border-radius: var(--ui-radius-regular);
+}
+.rtc .rtc-ballot .ballot-change {
+  color: var(--ui-mint);
+}
+.rtc .ballot-note,
+.rtc .ballot-progress,
+.rtc .rtc-ballot .rtc-feedback,
+.rtc .ballot-sent {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ui-quiet);
+}
+.rtc .ballot-sent {
+  color: var(--ui-mint);
+}
+.rtc .rtc-ballot .rtc-feedback {
+  margin: var(--ui-gap) 0 0;
+  color: var(--ui-warning);
+}
+.rtc .ballot-files {
+  min-height: 90px;
+  max-height: min(43dvh, 354px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ui-slate) transparent;
+  padding: 0 4px;
+}
+.rtc .ballot-files .ballot-file {
+  border-radius: var(--ui-radius-small);
+  padding: 9px 10px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+}
+.rtc .ballot-file > span:first-child {
+  min-width: 0;
+  display: grid;
+  text-align: left;
+}
+.rtc .ballot-file b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rtc .ballot-file small {
+  color: var(--ui-quiet);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.rtc .ballot-files .ballot-file[aria-pressed='true'] {
+  color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .ballot-files .ballot-file:disabled {
+  cursor: default;
+}
+.rtc .ballot-list {
+  display: grid;
+  gap: 9px;
+}
+.rtc .ballot-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--ui-compact);
+  justify-content: stretch;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-regular);
+  padding: 14px;
+  min-width: 0;
+  text-align: left;
+}
+.rtc .ballot-option:is(:has(.ballot-tick:not([hidden])), [aria-pressed='true']) {
+  color: var(--ui-mint);
+  border-color: var(--ui-mint);
+  background: var(--ui-selection);
+}
+.rtc .ballot-option b {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.rtc .ballot-tick {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ui-mint);
+  color: var(--ui-ink);
+}
+.rtc .ballot-list .ballot-option {
+  padding-inline-end: 44px;
+}
+.rtc .ballot-pair .ballot-option {
+  padding: 5px 5px 12px;
+}
+.rtc .ballot-pair .ballot-option > :not(.ballot-thumb, .ballot-tick) {
+  margin-inline: 5px;
+}
+.rtc .ballot-pair b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rtc .ballot-thumb,
+.rtc .ballot-layer {
+  display: grid;
+  place-items: center;
+  background: var(--ui-ink);
+  overflow: hidden;
+}
+.rtc .ballot-thumb {
+  aspect-ratio: 4/3;
+  border-radius: var(--ui-radius-small);
+}
+.rtc .rtc-ballot img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.rtc .ballot-loading {
+  color: var(--ui-quiet);
+  font-size: 14px;
+}
+.rtc .ballot-totals {
+  color: var(--ui-snow);
+  font-variant-numeric: tabular-nums;
+}
+.rtc .ballot-meter {
+  height: 6px;
+  background: var(--ui-line);
+  overflow: hidden;
+  border-radius: 3px;
+}
+.rtc .ballot-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ui-iris);
+  transform-origin: left center;
+}
+.rtc .rtc-ballot.comparing {
+  width: min(820px, 100% - 24px);
+}
+.rtc .ballot-wipe {
+  --split: 50%;
+  position: relative;
+  height: min(43dvh, 402px);
+  border-radius: var(--ui-radius-regular);
+  overflow: hidden;
+  isolation: isolate;
+}
+.rtc .ballot-layer {
+  position: absolute;
+  inset: 0;
+}
+.rtc .ballot-layer:nth-child(2) {
+  clip-path: inset(0 0 0 var(--split));
+}
+.rtc .ballot-handle {
+  position: absolute;
+  left: var(--split);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: white;
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+.rtc .ballot-handle svg {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: content-box;
+  padding: 10px 7px;
+  color: var(--ui-ink);
+  background: var(--ui-pearl);
+  border-radius: 50%;
+}
+.rtc .ballot-wipe input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.rtc .ballot-wipe:has(input:focus-visible) {
+  outline: 2px solid var(--ui-iris);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .rtc .rtc-ballot button.ballot-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-iris), var(--ui-snow) 32%);
+  }
+  .rtc .rtc-ballot .ballot-option[aria-pressed='false']:hover {
+    border-color: var(--ui-iris);
+    background: var(--ui-touch);
+  }
+}
+@media (min-width: 360px) and (max-width: 740px) {
+  .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    color: var(--ui-pearl);
+    background: #a4afff15;
+    padding-inline: 9px;
+  }
+  .rtc [data-ballot='open'] svg {
+    display: none;
+  }
+}
+@media (max-width: 359px), (max-height: 485px) and (min-width: 741px) {
+  .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    padding: 0;
+  }
+  .rtc [data-ballot='open'] span {
+    display: none;
+  }
+}
+/* A wide movie fits above the people on a tall phone. A tall recording
+   or a live screen benefits from the whole stage instead. */
+@media (max-aspect-ratio: 4/5) and (min-height: 640px) {
+  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .rtc-theater {
+    flex: none;
+    gap: 2px;
+  }
+  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .movie-screen {
+    flex: none;
+    height: clamp(200px, 56.25vw, 42dvh);
+  }
+  .rtc.rtc-watching:not(:has(.movie-screen.portrait)) .rtc-stage[data-shares='0'] {
+    display: grid;
+    margin-top: 5px;
+  }
+}
+@media (max-height: 485px) {
+  .rtc .rtc-ballot {
+    inset: 6px 8px auto auto;
+    max-height: calc(100% - 12px);
+  }
+  .rtc .rtc-ballot.comparing {
+    padding-block: 4px;
+  }
+  .rtc .comparing .ballot-body {
+    margin-top: 0;
+    gap: 6px;
+  }
+  .rtc .ballot-wipe {
+    height: calc(100dvh - 162px);
+  }
+}
+.rtc.rtc-sheet-phone .rtc-ballot {
+  inset: auto 0 0;
+  max-height: calc(100% - 50px);
+  width: auto;
+  border-radius: var(--ui-radius-large) var(--ui-radius-large) 0 0;
+  padding: 0 clamp(16px, 5.5vw, 26px) max(var(--ui-inset), env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px #02061a38;
+}
+.rtc.rtc-sheet-phone .rtc-ballot > header {
+  position: sticky;
+  top: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc .ballot-meter i {
+    animation: choice-result var(--ui-settle) var(--ui-ease);
+  }
+  @keyframes choice-result {
+    from {
+      transform: scaleX(0);
+    }
   }
 }
 </style></head><body><div class="rtc rtc-embedded"></div><script>'use strict';
@@ -4323,6 +5179,2237 @@ function meetingControls(host, room) {
       endPreview();
       hideContacts();
     },
+  };
+}
+
+'use strict';
+
+// Both layers use one coordinate system. The native range supports touch,
+// mouse and keyboard input without redrawing or resampling the images.
+function photoWipe(pair, loadImage, label) {
+  const frame = document.createElement('div');
+  frame.className = 'ballot-wipe';
+  for (const file of pair) {
+    const layer = document.createElement('div');
+    layer.className = 'ballot-layer';
+    frame.append(layer);
+    loadImage(layer, file);
+  }
+  const handle = document.createElement('span');
+  handle.className = 'ballot-handle';
+  handle.innerHTML =
+    '<svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6-5 5 5 5m10-10 5 5-5 5"/></svg>';
+  frame.append(handle);
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = 0;
+  slider.max = 100;
+  slider.value = 50;
+  slider.setAttribute('aria-label', label);
+  slider.oninput = () => {
+    frame.style.setProperty('--split', slider.value + '%');
+    slider.setAttribute('aria-valuetext', pair[0].label + ' · ' + slider.value + '%');
+  };
+  slider.oninput();
+  frame.append(slider);
+  return frame;
+}
+
+// Only an authenticated room member gets this control. Opening the sheet
+// is local. Neither a draft nor its images are sent to the other members.
+function callChoice(host, { request, setSheet, tell, glyph, events, reshape, movie }) {
+  const find = (selector) => host.querySelector(selector);
+  const panel = find('.rtc-ballot');
+  const trigger = find('[data-ballot=open]');
+  const prompt = find('[data-ballot=prompt]');
+  const body = panel.querySelector('.ballot-body');
+  const note = panel.querySelector('.rtc-feedback');
+  const title = panel.querySelector('header b');
+  const back = panel.querySelector('[data-ballot=back]');
+  const close = panel.querySelector('[data-ballot=dismiss]');
+  let version = -1;
+  let current = null;
+  let seen = '';
+  let page = 'main';
+  let draft;
+  let searchTimer;
+  let query = 0;
+  let saving = false;
+  let disposed = false;
+  const images = new Map();
+  function node(tag, name, text) {
+    const item = document.createElement(tag);
+    if (name) item.className = name;
+    if (text != null) item.textContent = text;
+    return item;
+  }
+  function button(key, label, name = '') {
+    const item = node('button', name, label);
+    item.type = 'button';
+    item.dataset.ballot = key;
+    return item;
+  }
+  function field(key, label, value, limit) {
+    const el = node('input');
+    el.type = 'text';
+    el.placeholder = label;
+    el.setAttribute('aria-label', label);
+    el.autocomplete = 'off';
+    el.maxLength = limit;
+    el.value = value;
+    el.dataset.field = key;
+    el.oninput = () => {
+      draft[key] = el.value;
+      validate();
+    };
+    return el;
+  }
+  function message(text = '') {
+    note.textContent = text;
+    note.hidden = !text;
+  }
+  const problem = (e) => (e?.name === 'AbortError' ? tr('Try again') : tr(e?.message || 'Try again'));
+  function header() {
+    const tag = current ? current.id + (current.closed ? '-done' : '') : '';
+    const label = tr('Together');
+    trigger.title = label;
+    trigger.setAttribute('aria-label', label);
+    trigger.querySelector('span').textContent = label;
+    trigger.classList.toggle('has-vote', !!current || movie.active());
+    prompt.hidden = !current || seen === tag || current.own || (!current.closed && !!current.voted);
+    if (!prompt.hidden) {
+      prompt.querySelector('b').textContent = current.question;
+      prompt.querySelector('span').textContent = current.closed ? tr('Results') : tr('Vote');
+    }
+  }
+  function open(menu = false) {
+    if (trigger.hidden || disposed) return;
+    panel.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    if (current && !menu) seen = current.id + (current.closed ? '-done' : '');
+    header();
+    render(menu && movie.enabled() ? 'menu' : 'main', false);
+    setSheet(panel);
+    close.focus({ preventScroll: true });
+  }
+  function hide() {
+    if (panel.hidden) return;
+    cancelSearch();
+    images.clear();
+    panel.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    setSheet(null);
+    // Drop decoded content as soon as the closing transition finishes.
+    const animations = panel.getAnimations?.() || [];
+    Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (panel.hidden) body.replaceChildren();
+    });
+    if (!disposed) trigger.focus({ preventScroll: true });
+  }
+  function previous() {
+    if (panel.hidden) return false;
+    if (page === 'menu' || (page === 'main' && !movie.enabled())) hide();
+    else if (page === 'main') render('menu');
+    else render('main');
+    return true;
+  }
+  function sync(result) {
+    if (disposed || !Number.isSafeInteger(result.version) || result.version < version) return;
+    version = result.version;
+    if (result.choiceEnabled === true) trigger.hidden = false;
+    if (trigger.hidden || !Object.hasOwn(result, 'choice')) return;
+    const old = current;
+    current = result.choice;
+    if (!current && !old) return;
+    if (page === 'menu' && !panel.hidden) {
+      if (old?.id !== current?.id) {
+        draft = null;
+        images.clear();
+      }
+      refresh();
+      return;
+    }
+    if (old?.id !== current?.id) {
+      draft = null;
+      seen = '';
+      images.clear();
+      cancelSearch();
+      if (!current) {
+        hide();
+        if (result.choiceRemoved === old?.id) tell(tr('A photo was removed. Voting stopped.'));
+      } else if (!panel.hidden) render('main');
+    } else if (!panel.hidden) {
+      if (page === 'main' && (old.closed !== current.closed || old.published !== current.published)) {
+        render('main');
+      } else if (page === 'main') updateVotes();
+      else if (page === 'publish' && current.published) render('main');
+    }
+    if (current && !panel.hidden && page !== 'menu') seen = current.id + (current.closed ? '-done' : '');
+    header();
+  }
+  // One write at a time. A late reply cannot overwrite a newer poll, and
+  // finishing a request never opens a sheet that the caller has dismissed.
+  async function write(op, data = {}) {
+    if (saving || disposed) return;
+    const id = current?.id;
+    saving = true;
+    message();
+    lock();
+    try {
+      const result = await request({ op, id, ...data }, version);
+      if (!disposed) sync(result);
+    } catch (error) {
+      if (!disposed && !panel.hidden && current?.id === id) message(problem(error));
+    } finally {
+      saving = false;
+      if (!disposed) lock();
+    }
+  }
+  function lock() {
+    body.setAttribute('aria-busy', String(saving));
+    const loading = !!body.querySelector('.ballot-loading');
+    for (const control of body.querySelectorAll('button[data-write],input[data-field]')) {
+      control.disabled = saving || (loading && control.dataset.ballot === 'vote');
+    }
+    if (draft && !current) validate();
+    if (current) updateVotes();
+  }
+  function commit(op, label, style = 'ballot-primary') {
+    const btn = button(op, label, style);
+    btn.dataset.write = '';
+    btn.disabled = saving;
+    return btn;
+  }
+  function validate() {
+    const start = body.querySelector('[data-ballot=start]');
+    if (!draft || !start) return;
+    const complete = draft.files
+      ? draft.selected.length === 2 && !body.querySelector('.ballot-loading')
+      : draft.first.trim() &&
+        draft.second.trim() &&
+        draft.first.trim().toLowerCase() !== draft.second.trim().toLowerCase();
+    start.disabled = saving || !complete || !draft.question.trim();
+  }
+  function loadImage(container, file) {
+    const wait = node('span', 'ballot-loading', tr('Loading…'));
+    container.append(wait);
+    const show = () => {
+      wait.textContent = tr('Loading…');
+      const key = file.file;
+      if (!images.has(key)) {
+        const job = request({ op: 'preview', file: key }).then(({ image }) => {
+          if (typeof image !== 'string' || !image.startsWith('data:image/jpeg;base64,'))
+            throw Error(tr('Try again'));
+          return image;
+        });
+        images.set(key, job);
+      }
+      const job = images.get(key);
+      job
+        .then(async (src) => {
+          if (!panel.contains(wait) || panel.hidden) return;
+          const image = new Image();
+          image.alt = file.label;
+          image.src = src;
+          await image.decode();
+          if (!panel.contains(wait) || panel.hidden) return;
+          wait.replaceWith(image);
+          lock();
+        })
+        .catch(() => {
+          if (job === images.get(key)) images.delete(key);
+          if (!panel.contains(wait) || panel.hidden) return;
+          // Thumbnails sit inside vote buttons. Keep one retry outside
+          // both options and above the comparison slider's hit area.
+          wait.textContent = tr('Photo unavailable');
+          if (!body.querySelector('[data-ballot=retry]')) {
+            const retry = button('retry', tr('Try again'), 'ballot-secondary');
+            retry.onclick = () => render(page, false);
+            const target = body.querySelector('.ballot-wipe, .ballot-pair');
+            if (target) target.after(retry);
+            else body.append(retry);
+          }
+        });
+    };
+    show();
+  }
+  function setup() {
+    draft ??= { question: tr('Which would you choose?'), first: '', second: '', files: true, selected: [] };
+    title.textContent = tr('Choose together');
+    const question = field('question', tr('Question'), draft.question, 160);
+    const label = node('label', 'ballot-label', tr('Question'));
+    label.append(question);
+    const tabs = node('div', 'pearl-segments');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', tr('Options'));
+    const photos = button('photos', tr('From Drive'));
+    const words = button('words', tr('Text'));
+    photos.setAttribute('aria-pressed', String(draft.files));
+    words.setAttribute('aria-pressed', String(!draft.files));
+    tabs.append(photos, words);
+    body.append(label, tabs);
+    if (draft.files) {
+      const choose = button('pick', '', 'ballot-pick');
+      choose.setAttribute('aria-label', tr('Choose two photos'));
+      for (let i = 0; i < 2; i++) {
+        const slot = node('span', 'ballot-slot');
+        const file = draft.selected[i];
+        if (file) {
+          slot.append(node('b', '', file.label));
+        } else {
+          slot.innerHTML = glyph('plus');
+          slot.append(node('span', '', i ? tr('Second photo') : tr('First photo')));
+        }
+        choose.append(slot);
+      }
+      body.append(choose);
+      if (draft.selected.length === 2) {
+        const preview = node('div', 'ballot-pair');
+        for (const file of draft.selected) {
+          const item = node('div', 'ballot-thumb');
+          loadImage(item, file);
+          preview.append(item);
+        }
+        choose.before(preview);
+        choose.classList.add('ballot-change');
+        choose.textContent = tr('Change photos');
+        choose.setAttribute('aria-label', choose.textContent);
+      }
+    } else {
+      body.append(
+        field('first', tr('First option'), draft.first, 80),
+        field('second', tr('Second option'), draft.second, 80)
+      );
+    }
+    body.append(
+      node(
+        'p',
+        'ballot-note',
+        tr('Only space members in this call can vote. Results stay hidden until you close voting.')
+      ),
+      commit('start', tr('Start voting'))
+    );
+    validate();
+  }
+  function cancelSearch() {
+    clearTimeout(searchTimer);
+    query++;
+  }
+  function picker() {
+    title.textContent = tr('Choose two photos');
+    const search = node('input');
+    search.type = 'search';
+    search.maxLength = 200;
+    search.placeholder = tr('Find a file');
+    search.setAttribute('aria-label', search.placeholder);
+    const list = node('div', 'ballot-files');
+    const done = button('chosen', tr('Done'), 'ballot-primary');
+    body.append(search, node('p', 'ballot-note', tr('JPEG or PNG · Up to 8 MB and 16 MP each')), list, done);
+    function update() {
+      done.disabled = draft.selected.length !== 2;
+      done.textContent = tr('Done') + ' · ' + draft.selected.length + '/2';
+      for (const row of list.querySelectorAll('[data-file]')) {
+        const index = draft.selected.findIndex((item) => item.file === Number(row.dataset.file));
+        row.setAttribute('aria-pressed', String(index >= 0));
+        row.disabled = index < 0 && draft.selected.length === 2;
+        row.lastElementChild.textContent = index < 0 ? '' : String(index + 1);
+      }
+    }
+    async function files(before) {
+      const requestId = ++query;
+      const loading = node('p', 'ballot-note', tr('Loading…'));
+      list.append(loading);
+      try {
+        const result = await request({ op: 'files', filter: search.value.trim(), before });
+        if (query !== requestId) return;
+        loading.remove();
+        for (const file of result.files) {
+          const row = button('select', '', 'ballot-file');
+          row.dataset.file = file.id;
+          const info = node('span', '');
+          info.append(
+            node('b', '', file.name),
+            node(
+              'small',
+              '',
+              file.mime.split('/')[1].toUpperCase() +
+                ' · ' +
+                new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(file.size / 1048576) +
+                ' ' +
+                tr('MB')
+            )
+          );
+          row.append(info, node('span', ''));
+          row.onclick = () => {
+            const index = draft.selected.findIndex((item) => item.file === file.id);
+            if (index >= 0) draft.selected.splice(index, 1);
+            else if (draft.selected.length < 2) draft.selected.push({ file: file.id, label: file.name });
+            update();
+          };
+          list.append(row);
+        }
+        if (!list.childElementCount)
+          list.append(node('p', 'ballot-note', search.value ? tr('No matches') : tr('No photos yet')));
+        if (result.more && result.files.length) {
+          const more = button('more', tr('Load more'), 'ballot-secondary');
+          more.onclick = () => {
+            more.remove();
+            files(result.files.at(-1).id);
+          };
+          list.append(more);
+        }
+        update();
+      } catch (error) {
+        if (query !== requestId) return;
+        const retry = button('retry', tr('Try again'), 'ballot-secondary');
+        retry.onclick = () => {
+          retry.remove();
+          loading.remove();
+          files(before);
+        };
+        loading.textContent = problem(error);
+        list.append(retry);
+      }
+    }
+    search.oninput = () => {
+      cancelSearch();
+      list.replaceChildren();
+      searchTimer = setTimeout(() => files(), 200);
+    };
+    update();
+    files();
+  }
+  function comparison() {
+    title.textContent = tr('Compare photos');
+    body.append(photoWipe(current.options, loadImage, tr('Compare photos')));
+    const captions = node('div', 'ballot-pair');
+    for (const item of current.options) captions.append(node('b', '', item.label));
+    body.append(captions, button('back', current.closed ? tr('Results') : tr('Vote'), 'ballot-primary'));
+  }
+  function ballot() {
+    title.textContent = current.closed ? tr('Results') : tr('Choose together');
+    body.append(node('h3', '', current.question));
+    const photos = !!current.options[0].file;
+    const list = node('div', photos ? 'ballot-pair' : 'ballot-list');
+    for (const [i, item] of current.options.entries()) {
+      const row = current.closed ? node('div', 'ballot-option') : commit('vote', '', 'ballot-option');
+      row.dataset.option = String(i + 1);
+      if (photos) {
+        const thumb = node('div', 'ballot-thumb');
+        row.append(thumb);
+        loadImage(thumb, item);
+      }
+      row.append(node('b', '', item.label));
+      const tick = node('span', 'ballot-tick');
+      tick.innerHTML = glyph('check');
+      tick.setAttribute('aria-hidden', 'true');
+      row.append(tick);
+      if (current.closed) {
+        const votes = current.counts[i];
+        const amount = current.votes ? Math.round((100 * votes) / current.votes) : 0;
+        const bar = node('span', 'ballot-meter');
+        const fill = node('i');
+        fill.style.width = amount + '%';
+        bar.append(fill);
+        row.append(node('span', 'ballot-totals', votes + ' · ' + amount + '%'), bar);
+      }
+      list.append(row);
+    }
+    body.append(list);
+    if (photos) body.append(button('compare', tr('Compare photos'), 'ballot-secondary'));
+    const progress = node('p', 'ballot-progress');
+    progress.setAttribute('role', 'status');
+    body.append(progress);
+    if (current.own) {
+      if (!current.closed) body.append(commit('close', tr('End voting')));
+      else {
+        if (current.published) body.append(node('p', 'ballot-sent', tr('Shared in chat')));
+        else body.append(button('publish-view', tr('Share result in chat'), 'ballot-primary'));
+        body.append(button('clear-view', tr('Dismiss result'), 'ballot-secondary'));
+      }
+    }
+    updateVotes();
+  }
+  function updateVotes() {
+    const status = body.querySelector('.ballot-progress');
+    if (!status || !current) return;
+    const count = current.votes + ' / ' + current.eligible;
+    const text = current.closed
+      ? tr('Voting has ended.')
+      : current.voted
+        ? tr('You can change your vote.')
+        : tr('Tap an option to vote.');
+    status.textContent = text + ' · ' + count;
+    for (const option of body.querySelectorAll('[data-option]')) {
+      const voted = current.voted === Number(option.dataset.option);
+      if (!current.closed) option.setAttribute('aria-pressed', String(voted));
+      option.querySelector('.ballot-tick').hidden = !voted;
+    }
+  }
+  function confirm() {
+    const publish = page === 'publish';
+    title.textContent = publish ? tr('Share result in chat') : tr('Dismiss result');
+    body.append(node('h3', '', current.question));
+    if (publish) {
+      for (const [i, item] of current.options.entries())
+        body.append(node('p', '', item.label + ' · ' + current.counts[i]));
+      body.append(
+        node(
+          'p',
+          'ballot-note',
+          tr('Everyone in this channel will see the question, both options and the totals.')
+        )
+      );
+    } else
+      body.append(node('p', 'ballot-note', tr('This will remove the result from the call for everyone.')));
+    body.append(
+      commit(publish ? 'publish' : 'clear', publish ? tr('Send to chat') : tr('Dismiss result')),
+      button('back', tr('Cancel'), 'ballot-secondary')
+    );
+  }
+  function menu() {
+    title.textContent = tr('Together');
+    const video = movie.menuItem(
+      'movie',
+      movie.visible() ? tr('Return to video') : tr('Watch together'),
+      movie.active() ? movie.label() : tr('Video link, Drive or your own file'),
+      'movie'
+    );
+    const vote = movie.menuItem(
+      'decide',
+      current?.closed ? tr('Results') : tr('Choose together'),
+      current?.question || tr('Compare two photos or vote on an idea'),
+      'ballot'
+    );
+    body.append(video, vote);
+  }
+  function refresh() {
+    header();
+    if (!panel.hidden && page === 'menu') {
+      const focused = document.activeElement?.dataset.watch;
+      body.replaceChildren();
+      menu();
+      if (focused && ['movie', 'decide'].includes(focused))
+        body.querySelector('[data-watch=' + focused + ']')?.focus({ preventScroll: true });
+    }
+  }
+  function render(next, animate = true) {
+    cancelSearch();
+    if (animate) reshape(panel);
+    page = next;
+    back.hidden = next === 'menu' || (next === 'main' && !movie.enabled());
+    panel.classList.toggle('comparing', next === 'compare');
+    body.replaceChildren();
+    panel.scrollTop = 0;
+    message();
+    if (next === 'menu') menu();
+    else if (next === 'pick') picker();
+    else if (next === 'compare') comparison();
+    else if (next !== 'main') confirm();
+    else if (current) ballot();
+    else setup();
+    lock();
+    if (animate) (back.hidden ? close : back).focus({ preventScroll: true });
+  }
+  trigger.onclick = () => open(true);
+  prompt.onclick = () => open();
+  body.addEventListener(
+    'click',
+    (event) => {
+      const key = event.target.closest('button[data-watch]')?.dataset.watch;
+      if (page !== 'menu' || panel.hidden) return;
+      if (key === 'movie') {
+        hide();
+        if (!movie.visible()) movie.open();
+      }
+      if (key === 'decide') {
+        if (current) seen = current.id + (current.closed ? '-done' : '');
+        render('main');
+        header();
+      }
+    },
+    events
+  );
+  panel.addEventListener(
+    'click',
+    (event) => {
+      const el = event.target.closest('button[data-ballot]');
+      if (!el || el.disabled || panel.hidden) return;
+      const key = el.dataset.ballot;
+      if (key === 'dismiss') return hide();
+      if (key === 'back') return previous();
+      if (saving) return;
+      if (key === 'words' || key === 'photos') {
+        draft.files = key === 'photos';
+        render('main');
+        body.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      } else if (key === 'pick') render('pick');
+      else if (key === 'chosen') {
+        images.clear();
+        render('main');
+      } else if (key === 'start') {
+        const options = draft.files
+          ? draft.selected.map(({ file }) => ({ file }))
+          : [draft.first, draft.second].map((value) => ({ label: value.trim() }));
+        write('start', { question: draft.question.trim(), options });
+      } else if (key === 'compare') render('compare');
+      else if (key === 'vote') write('vote', { option: Number(el.dataset.option) });
+      else if (key === 'close') write('close');
+      else if (key === 'publish-view') render('publish');
+      else if (key === 'clear-view') render('clear');
+      else if (key === 'publish') write('publish', { language: lang });
+      else if (key === 'clear') write('clear');
+    },
+    events
+  );
+  events.signal.addEventListener(
+    'abort',
+    () => {
+      disposed = true;
+      cancelSearch();
+      images.clear();
+      draft = current = null;
+      body.replaceChildren();
+    },
+    { once: true }
+  );
+  return { panel, sync, hide, previous, refresh };
+}
+
+'use strict';
+
+// Keep only public video identifiers. A pasted URL, its tracking query
+// and the local filename never become part of the call's shared state.
+const videoServices = Object.freeze({ youtube: 'YouTube', vimeo: 'Vimeo', rutube: 'RUTUBE', vk: 'VK Видео' });
+
+function watchSource(input) {
+  if (typeof input !== 'string') return null;
+  const raw = input.trim();
+  if (!raw || raw.length > 2048 || /[\s\\]/.test(raw) || /^(?:https?:\/\/)?\//i.test(raw)) return null;
+  let url;
+  try {
+    url = new URL(raw.includes('://') ? raw : 'https://' + raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) return null;
+  const host = url.hostname.replace(/^(www|m)\./, '');
+  const path = url.pathname.replace(/\/$/, '');
+  let kind, source;
+  if (['youtu.be', 'youtube.com', 'youtube-nocookie.com'].includes(host)) {
+    kind = 'youtube';
+    source =
+      host === 'youtu.be'
+        ? path.slice(1)
+        : path === '/watch'
+          ? url.searchParams.get('v')
+          : /^\/(?:shorts|embed|live)\/([^/]+)$/.exec(path)?.[1];
+    if (!source || !/^[\w-]{11}$/.test(source)) return null;
+  } else if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
+    kind = 'vimeo';
+    source = /^\/(?:video\/)?([1-9]\d{0,18})$/.exec(path)?.[1];
+    if (url.searchParams.has('h')) return null;
+  } else if (host === 'rutube.ru') {
+    kind = 'rutube';
+    source = /^\/(?:video|shorts|play\/embed)\/([a-f0-9]{32})$/i.exec(path)?.[1]?.toLowerCase();
+  } else if (['vkvideo.ru', 'vk.com', 'vk.ru'].includes(host)) {
+    kind = 'vk';
+    if (path === '/video_ext.php') source = url.searchParams.get('oid') + '_' + url.searchParams.get('id');
+    else source = /^\/video(-?\d+_\d+)$/.exec(path)?.[1];
+    if (!source || !/^-?[1-9]\d{0,18}_[1-9]\d{0,18}$/.test(source)) return null;
+  }
+  if (!source) return null;
+  const time = url.searchParams.get('t') || url.searchParams.get('start') || url.hash.replace(/^#t=/, '');
+  const parts = /^(?:(\d{1,3})h)?(?:(\d{1,3})m)?(?:(\d{1,6})s?)?$/.exec(time);
+  const position = parts
+    ? Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0)
+    : 0;
+  return { kind, source, position: position <= 604800 ? position : 0 };
+}
+
+function playerAddress({ kind, source }, origin) {
+  if (typeof source !== 'string') return null;
+  // Validate again on receipt. Other participants can never choose a frame
+  // host, a script URL, a referrer path or additional player parameters.
+  switch (kind) {
+    case 'youtube':
+      if (/^[\w-]{11}$/.test(source))
+        return new URL(
+          'https://www.youtube-nocookie.com/embed/' +
+            source +
+            '?enablejsapi=1&playsinline=1&origin=' +
+            encodeURIComponent(origin)
+        );
+      break;
+    case 'vimeo':
+      if (/^[1-9]\d{0,18}$/.test(source))
+        return new URL('https://player.vimeo.com/video/' + source + '?dnt=1&playsinline=1');
+      break;
+    case 'rutube':
+      if (/^[a-f0-9]{32}$/.test(source)) return new URL('https://rutube.ru/play/embed/' + source);
+      break;
+    case 'vk':
+      if (/^-?[1-9]\d{0,18}_[1-9]\d{0,18}$/.test(source)) {
+        const [owner, id] = source.split('_');
+        return new URL('https://vkvideo.ru/video_ext.php?oid=' + owner + '&id=' + id + '&js_api=1');
+      }
+  }
+  return null;
+}
+
+function watchTime(seconds) {
+  const s = Math.floor(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
+  const pair = (n) => String(n).padStart(2, '0');
+  return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pair(Math.floor(s / 60) % 60) + ':' + pair(s % 60);
+}
+
+function watchPosition(snapshot, elapsed) {
+  const time =
+    snapshot.position + (snapshot.playing ? Math.max(0, elapsed / 1000 - (snapshot.countdown || 0)) : 0);
+  return Math.min(snapshot.duration || 604800, time);
+}
+
+// One external frame, created only after this viewer chooses to join.
+// The provider never receives a call key, Drive URL, or user profile.
+function embeddedMovie(container, source, change) {
+  const address = playerAddress(source, location.origin);
+  if (!address) throw Error(tr('Check the video source and playback time.'));
+  const frame = document.createElement('iframe');
+  frame.title = videoServices[source.kind];
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+  frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  frame.allowFullscreen = true;
+  const { kind } = source;
+  let closed = false,
+    ready = false,
+    handshake,
+    timeout;
+  function send(data) {
+    if (!closed)
+      frame.contentWindow?.postMessage(
+        kind === 'youtube' || kind === 'rutube' ? JSON.stringify(data) : data,
+        address.origin
+      );
+  }
+  function youtube(event, func, args) {
+    send({ event, func, args, id: 1, channel: 'widget' });
+  }
+  function command(name, time) {
+    if (kind === 'youtube')
+      youtube(
+        'command',
+        { play: 'playVideo', pause: 'pauseVideo', seek: 'seekTo' }[name],
+        name === 'seek' ? [time, true] : []
+      );
+    if (kind === 'vimeo') send({ method: name === 'seek' ? 'setCurrentTime' : name, value: time });
+    if (kind === 'vk') send({ method: name, time });
+    if (kind === 'rutube')
+      send({
+        type: 'player:' + (name === 'seek' ? 'setCurrentTime' : name),
+        data: time == null ? {} : { time },
+      });
+  }
+  function signalReady() {
+    if (ready || closed) return false;
+    ready = true;
+    clearInterval(handshake);
+    clearTimeout(timeout);
+    if (kind === 'youtube') {
+      for (const key of ['onStateChange', 'onError', 'onAutoplayBlocked'])
+        youtube('command', 'addEventListener', [key]);
+    } else if (kind === 'vimeo') {
+      for (const event of [
+        'play',
+        'pause',
+        'seeked',
+        'timeupdate',
+        'ended',
+        'error',
+        'bufferstart',
+        'bufferend',
+      ])
+        send({ method: 'addEventListener', value: event });
+      send({ method: 'getDuration' });
+    }
+    // Deliver the first sample and the ready flag atomically. Emitting
+    // the frame's initial zero after a seek would overwrite a linked time.
+    return true;
+  }
+  function receive(event) {
+    if (closed || event.source !== frame.contentWindow || event.origin !== address.origin) return;
+    let m = event.data;
+    if (typeof m === 'string') {
+      if (m.length > 131072) return;
+      try {
+        m = JSON.parse(m);
+      } catch {
+        return;
+      }
+    }
+    if (!m || typeof m !== 'object') return;
+    if (kind === 'youtube') {
+      if (m.event === 'onError') return change({ error: true });
+      if (m.event === 'onAutoplayBlocked') return change({ blocked: true });
+      const first = ['onReady', 'initialDelivery', 'infoDelivery'].includes(m.event) && signalReady();
+      const state = m.event === 'onStateChange' ? m.info : m.info?.playerState;
+      if (!ready) return;
+      change({
+        ready: first,
+        time: m.info?.currentTime,
+        duration: m.info?.duration,
+        playing: state === 1 ? true : [0, 2].includes(state) ? false : undefined,
+        buffering: state === 3 ? true : [0, 1, 2].includes(state) ? false : undefined,
+        ended: state === 0,
+      });
+    } else if (kind === 'vimeo') {
+      if (m.event === 'error') return change({ error: true });
+      const first = (m.event === 'ready' || m.method === 'ping') && signalReady();
+      if (!ready) return;
+      change({
+        ready: first,
+        time: m.data?.seconds,
+        duration: m.method === 'getDuration' ? m.value : m.data?.duration,
+        playing: m.event === 'play' ? true : ['pause', 'ended'].includes(m.event) ? false : undefined,
+        seek: m.event === 'seeked',
+        ended: m.event === 'ended',
+        buffering: m.event === 'bufferstart' ? true : m.event === 'bufferend' ? false : undefined,
+      });
+    } else if (kind === 'rutube') {
+      if (m.type === 'player:error') return change({ error: true });
+      const first = (m.type === 'player:ready' || m.type === 'player:init') && signalReady();
+      if (!ready) return;
+      const state = m.type === 'player:changeState' ? m.data?.state : null;
+      change({
+        ready: first,
+        time: m.data?.time,
+        duration: m.data?.duration,
+        playing:
+          state === 'playing'
+            ? true
+            : ['paused', 'stopped', 'ended'].includes(state) || m.type === 'player:playComplete'
+              ? false
+              : undefined,
+        seek: state === 'seeking',
+        ended: m.type === 'player:playComplete',
+        buffering: state === 'buffering' ? true : state === 'playing' ? false : undefined,
+      });
+    } else if (kind === 'vk') {
+      if (m.event === 'error' || m.state === 'error') return change({ error: true });
+      const first = m.event === 'inited' && signalReady();
+      if (!ready) return;
+      change({
+        ready: first,
+        time: m.time,
+        duration: m.duration,
+        playing: m.state === 'playing' ? true : ['paused', 'ended'].includes(m.state) ? false : undefined,
+        seek: m.event === 'seeked',
+        ended: m.state === 'ended',
+      });
+    }
+  }
+  function connect() {
+    if (kind === 'youtube') youtube('listening');
+    if (kind === 'vimeo') send({ method: 'ping' });
+    if (kind === 'vk') send({ method: 'init' });
+  }
+  window.addEventListener('message', receive);
+  frame.onload = () => {
+    if (!ready) connect();
+  };
+  frame.src = address.href;
+  container.replaceChildren(frame);
+  if (kind !== 'rutube') handshake = setInterval(connect, 600);
+  timeout = setTimeout(() => {
+    clearInterval(handshake);
+    if (!ready) change({ error: true });
+  }, 15000);
+  return {
+    play: () => command('play'),
+    pause: () => command('pause'),
+    seek: (time) => command('seek', time),
+    destroy() {
+      closed = true;
+      clearTimeout(timeout);
+      clearInterval(handshake);
+      window.removeEventListener('message', receive);
+      frame.onload = null;
+      frame.remove();
+    },
+  };
+}
+
+function ownedMovie(container, src, change) {
+  const video = document.createElement('video');
+  video.controls = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.setAttribute('controlslist', 'noremoteplayback nodownload');
+  const events = new AbortController();
+  for (const name of [
+    'loadedmetadata',
+    'play',
+    'playing',
+    'pause',
+    'seeked',
+    'timeupdate',
+    'ended',
+    'waiting',
+    'canplay',
+    'error',
+    'ratechange',
+  ]) {
+    video.addEventListener(
+      name,
+      () => {
+        if (name === 'ratechange' && video.playbackRate !== 1) video.playbackRate = 1;
+        if (name === 'error') return change({ error: true });
+        change({
+          ready: name === 'loadedmetadata',
+          time: video.currentTime,
+          duration: video.duration,
+          playing: name === 'playing' ? true : ['pause', 'ended'].includes(name) ? false : undefined,
+          seek: name === 'seeked',
+          ended: name === 'ended',
+          buffering:
+            name === 'waiting'
+              ? true
+              : ['canplay', 'playing', 'pause', 'seeked', 'ended'].includes(name)
+                ? false
+                : undefined,
+        });
+      },
+      { signal: events.signal }
+    );
+  }
+  video.src = src;
+  container.replaceChildren(video);
+  return {
+    play: () =>
+      video.play().catch((error) => {
+        if (!events.signal.aborted && error.name !== 'AbortError') change({ blocked: true });
+      }),
+    pause: () => video.pause(),
+    seek: (time) => {
+      if (video.readyState > 0) video.currentTime = time;
+    },
+    destroy() {
+      events.abort();
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      video.remove();
+    },
+  };
+}
+
+'use strict';
+
+// Only an explicitly shared file may answer a read request. In the local
+// copies mode the source never reaches this code, even when playback starts.
+const moviePartSize = 512 * 1024;
+const movieFormats = Object.freeze({ 'video/mp4': 'MP4', 'video/webm': 'WebM', 'video/quicktime': 'MOV' });
+
+function filmSource(file) {
+  const size = file?.size;
+  if (!Number.isSafeInteger(size) || size <= 0) return null;
+  let mime = file.type || file.mime;
+  if (!mime || mime === 'application/octet-stream' || mime === 'video/x-m4v') {
+    const ext = file.name?.split('.').pop().toLowerCase();
+    mime = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }[ext];
+  }
+  if (!Object.hasOwn(movieFormats, mime)) return null;
+  return { kind: 'stream', source: '', size, mime };
+}
+
+function nativeMovieURL(value, remote) {
+  const invalid = () => Error(tr('Could not read the video.'));
+  if (typeof value !== 'string') throw invalid();
+  const url = new URL(value);
+  if (url.username || url.password || url.search || url.hash || url.port) throw invalid();
+  if (url.protocol === 'corona-movie:' && url.host === 'room' && /^\/[a-f0-9]{32,128}$/.test(url.pathname))
+    return url.href;
+  const path = remote ? /^\/__watch\/[a-f0-9]{32,128}$/ : /^\/__movie\/[a-f0-9]{32,128}$/;
+  if (url.protocol !== 'https:' || url.origin !== location.origin || !path.test(url.pathname))
+    throw invalid();
+  return url.href;
+}
+
+function movieRange({ offset, limit }, size) {
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset >= size ||
+    offset % moviePartSize !== 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit !== Math.min(size - offset, moviePartSize)
+  )
+    throw Error(tr('Invalid video range.'));
+  return { offset, limit };
+}
+
+// Hold at most one slice at a time. Never read ahead of the viewers.
+// The server coalesces requests for the same part across the call.
+function serveMovie({ session, file, next, upload, bridge, interrupted }) {
+  if (
+    !session.own ||
+    session.kind !== 'stream' ||
+    !/^[a-zA-Z0-9_-]{16}$/.test(session.id) ||
+    !Number.isSafeInteger(session.size) ||
+    session.size <= 0 ||
+    !Object.hasOwn(movieFormats, session.mime)
+  )
+    throw Error(tr('Could not read the video.'));
+  if (typeof file === 'string') {
+    nativeMovieURL(file, false);
+    if (!bridge) throw Error(tr('Could not read the video.'));
+  } else if (
+    !(file instanceof Blob) ||
+    file.size !== session.size ||
+    filmSource(file)?.mime !== session.mime
+  ) {
+    throw Error(tr('Could not read the video.'));
+  }
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer;
+  async function pump(failures = 0) {
+    if (signal.aborted) return;
+    let writing = false;
+    try {
+      const request = await next(session.id, signal);
+      if (signal.aborted) return;
+      if (request.idle !== true) {
+        const { offset, limit } = movieRange(request, session.size);
+        writing = true;
+        if (typeof file === 'string') {
+          await bridge({ action: 'watchFeed', id: session.id, offset, limit }, signal);
+        } else {
+          const part = file.slice(offset, offset + limit);
+          await upload(session.id, offset, part, signal);
+        }
+      }
+      if (!signal.aborted) timer = setTimeout(pump, request.idle ? 80 : 0);
+    } catch (error) {
+      if (signal.aborted) return;
+      // A seek can retire a request while the previous bytes are in flight.
+      if (writing && error.code === 409) {
+        timer = setTimeout(pump, 90);
+        return;
+      }
+      if ([401, 403, 404, 409, 410].includes(error.code) || failures >= 3) {
+        interrupted();
+        return;
+      }
+      timer = setTimeout(() => pump(failures + 1), 300 * 2 ** failures);
+    }
+  }
+  pump();
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}
+
+// Selecting a file only opens a muted preview. The confirmation below is
+// the sole entry point to sharing bytes. Replacing a preview revokes it.
+function sharedMoviePicker({ body, bridge, release, node, action, hint, start }) {
+  const input = node('input');
+  input.type = 'file';
+  input.accept = 'video/mp4,video/webm,video/quicktime,.mov,.mp4,.m4v,.webm';
+  input.hidden = true;
+  const preview = node('video', 'movie-preview');
+  preview.muted = true;
+  preview.playsInline = true;
+  preview.controls = true;
+  preview.preload = 'metadata';
+  preview.disablePictureInPicture = true;
+  preview.hidden = true;
+  const summary = node('p', 'ballot-note', tr('Choose an MP4, MOV or WebM video.'));
+  summary.setAttribute('role', 'status');
+  const choose = action('pick-stream', tr('Choose a video'));
+  const share = action('share-stream', tr('Share with participants'));
+  share.hidden = true;
+  share.disabled = true;
+  let closed = false,
+    file,
+    source;
+  function clear(keep = false) {
+    preview.onloadedmetadata = preview.onerror = null;
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.load();
+    preview.hidden = true;
+    share.disabled = share.hidden = true;
+    choose.className = 'ballot-primary';
+    choose.textContent = tr('Choose a video');
+    if (typeof file === 'string') {
+      if (!keep) release?.();
+    } else if (file) URL.revokeObjectURL(file.url);
+    file = source = null;
+    input.value = '';
+  }
+  function show(selected) {
+    if (!selected || selected.cancelled) return;
+    if (closed) {
+      if (bridge) release?.(selected.url);
+      return;
+    }
+    hint();
+    clear();
+    const meta = filmSource(selected);
+    if (!meta) {
+      if (bridge) release?.();
+      hint(tr('Choose an MP4, MOV or WebM video.'));
+      return;
+    }
+    source = meta;
+    file = bridge
+      ? nativeMovieURL(selected.url, false)
+      : { local: selected, url: URL.createObjectURL(selected) };
+    const failed = () => {
+      clear();
+      summary.textContent = tr('Choose an MP4, MOV or WebM video.');
+      hint(tr('This video cannot play here. Try another source.'));
+    };
+    preview.onerror = failed;
+    preview.onloadedmetadata = () => {
+      if (
+        !Number.isFinite(preview.duration) ||
+        preview.duration <= 0 ||
+        preview.duration > 604800 ||
+        !preview.videoWidth
+      )
+        return failed();
+      source.duration = preview.duration;
+      // WebKit can leave the poster black until the first decoded frame.
+      // This is a muted local preview. The shared clock still starts at zero.
+      if (preview.paused && preview.currentTime === 0)
+        preview.currentTime = Math.min(0.1, preview.duration / 2);
+      summary.textContent = movieFormats[source.mime] + ' · ' + watchTime(source.duration);
+      share.disabled = false;
+    };
+    summary.textContent = tr('Loading…');
+    preview.hidden = share.hidden = false;
+    choose.className = 'ballot-secondary';
+    choose.textContent = tr('Choose another video');
+    preview.src = typeof file === 'string' ? file : file.url;
+  }
+  input.onchange = () => show(input.files?.[0]);
+  choose.onclick = async () => {
+    if (!bridge) {
+      input.value = '';
+      input.click();
+      return;
+    }
+    choose.disabled = true;
+    // A native picker holds one file descriptor at a time.
+    clear();
+    summary.textContent = tr('Choose an MP4, MOV or WebM video.');
+    try {
+      show(await bridge({ action: 'watchPick', share: true }));
+    } catch {
+      if (!closed) hint(tr('Could not read the video.'));
+    } finally {
+      choose.disabled = false;
+    }
+  };
+  share.onclick = () => {
+    if (!source || share.disabled || closed) return;
+    preview.pause();
+    start({ ...source, position: 0 }, typeof file === 'string' ? file : file.local);
+  };
+  body.append(
+    input,
+    preview,
+    summary,
+    node(
+      'p',
+      'ballot-note',
+      tr(
+        'The call server relays the video while you are here. It stays off Drive. Participants can save a copy.'
+      )
+    ),
+    share,
+    choose
+  );
+  return (keep) => {
+    closed = true;
+    clear(keep);
+  };
+}
+
+'use strict';
+
+// For a TV or a service without an embedded player. Nobody needs to
+// disclose a link, an account, or even the title. The timer never starts
+// another application. Each person presses play on the shared cue.
+function movieTimer(surface, read, publish, translate = tr) {
+  // One fixed set of paths per surface. Only the cue changes opacity,
+  // so a long movie needs neither a canvas nor a continuous render loop.
+  const ribbon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ribbon.setAttribute('class', 'timer-ribbon');
+  ribbon.setAttribute('aria-hidden', 'true');
+  ribbon.setAttribute('viewBox', '0 0 800 260');
+  ribbon.setAttribute('preserveAspectRatio', 'none');
+  for (let i = 0; i < 15; i++) {
+    const path = document.createElementNS(ribbon.namespaceURI, 'path');
+    const phase = (i * Math.PI) / 14;
+    const u = Math.round(Math.cos(phase) * 82);
+    const v = Math.round(Math.sin(phase * 1.6) * 58);
+    path.setAttribute(
+      'd',
+      `M-12 ${130 + v} C75 ${130 + u * 1.6} 118 ${130 - v * 2} 245 ${130 + u / 3} S430 130 552 ${130 - v} S735 ${130 + u * 2} 812 ${130 - v / 2}`
+    );
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    path.setAttribute('stroke', i < 7 ? 'var(--ui-sky)' : 'var(--ui-iris)');
+    path.setAttribute('opacity', i === 0 || i === 14 ? '0.85' : '0.4');
+    ribbon.append(path);
+  }
+  const face = document.createElement('div');
+  face.className = 'movie-timer';
+  face.innerHTML = `
+    <p class="timer-cue" role="status" aria-atomic="true"></p>
+    <div class="timer-digits" role="timer"></div>
+    <div class="timer-edit" hidden></div>
+    <div class="timer-controls">
+      <button type="button" data-watch="count"></button>
+      <button type="button" data-watch="edit-time"></button>
+    </div>`;
+  surface.replaceChildren(ribbon, face);
+  const digits = face.querySelector('.timer-digits');
+  const cue = face.querySelector('.timer-cue');
+  const editor = face.querySelector('.timer-edit');
+  const controls = face.querySelector('.timer-controls');
+  const [toggle, edit] = controls.children;
+  const pad = (n) => String(n).padStart(2, '0');
+  const fields = [translate('Hours'), translate('Minutes'), translate('Seconds')].map((name, i) => {
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.inputMode = 'numeric';
+    field.maxLength = i === 0 ? 3 : 2;
+    field.autocomplete = 'off';
+    field.setAttribute('aria-label', name);
+    field.onfocus = () => field.select();
+    field.oninput = () => {
+      field.value = field.value.replace(/\D/g, '');
+      render();
+    };
+    field.onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.isComposing) toggle.click();
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        edit.click();
+      }
+    };
+    if (i) editor.append('∶');
+    editor.append(field);
+    return field;
+  });
+  let editing = false,
+    tick,
+    destroyed = false,
+    holding = false;
+  const write = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+  function render() {
+    clearTimeout(tick);
+    if (destroyed || document.hidden) return;
+    const { snapshot, elapsed } = read();
+    if (!snapshot) return;
+    const at = watchPosition(snapshot, elapsed);
+    const left = (snapshot.countdown || 0) - elapsed / 1000;
+    const counting = snapshot.playing && left > 0;
+    const start = snapshot.playing && !counting && snapshot.countdown && left > -1;
+    const active = snapshot.playing && at < 604800;
+    if (active || !snapshot.own) editing = false;
+    digits.hidden = editing;
+    editor.hidden = !editing;
+    controls.hidden = !snapshot.own;
+    edit.hidden = !!active;
+    toggle.disabled =
+      holding || (editing && fields.some((f, i) => !f.value || Number(f.value) > (i === 0 ? 167 : 59)));
+    write(
+      toggle,
+      editing
+        ? translate('Done')
+        : counting
+          ? translate('Cancel')
+          : active
+            ? translate('Pause timer')
+            : translate('Start countdown')
+    );
+    write(edit, editing ? translate('Cancel') : translate('Set time'));
+    write(
+      cue,
+      editing
+        ? translate('Hours, minutes, seconds')
+        : counting
+          ? translate('Get ready to press play')
+          : active
+            ? translate('Shared timer')
+            : translate('Pause your player here')
+    );
+    const value = counting ? String(Math.ceil(left)) : start ? translate('Play now') : watchTime(at);
+    const animate = counting || !!start;
+    face.classList.toggle('on-cue', animate);
+    if (value !== digits.textContent) {
+      digits.textContent = value;
+      if (animate) {
+        cue.setAttribute('aria-label', counting ? translate('Get ready to press play') + ' ' + value : value);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          digits.animate?.(
+            [
+              { transform: 'scale(0.92)', opacity: 0.5 },
+              { transform: 'scale(1)', opacity: 1 },
+            ],
+            { duration: 185, easing: 'cubic-bezier(.2,.8,.2,1)' }
+          );
+      } else cue.removeAttribute('aria-label');
+    }
+    if (active) {
+      const step = counting ? left - Math.ceil(left) + 1 : start ? left + 1 : 1 - (at % 1);
+      tick = setTimeout(render, Math.max(16, step * 1000 + 2));
+    }
+  }
+  edit.onclick = () => {
+    const { snapshot } = read();
+    if (!snapshot?.own || snapshot.playing) return;
+    editing = !editing;
+    if (editing) {
+      const s = Math.min(604799, Math.floor(snapshot.position));
+      fields[0].value = pad(Math.floor(s / 3600));
+      fields[1].value = pad(Math.floor(s / 60) % 60);
+      fields[2].value = pad(s % 60);
+    }
+    render();
+    (editing ? fields[0] : edit).focus({ preventScroll: true });
+  };
+  toggle.onclick = async () => {
+    const { snapshot, elapsed } = read();
+    if (!snapshot?.own || toggle.disabled) return;
+    const position = editing
+      ? Number(fields[0].value) * 3600 + Number(fields[1].value) * 60 + Number(fields[2].value)
+      : watchPosition(snapshot, elapsed);
+    const playing = !editing && !snapshot.playing;
+    holding = true;
+    edit.disabled = true;
+    render();
+    try {
+      if (await publish(playing, position)) editing = false;
+    } finally {
+      holding = false;
+      edit.disabled = false;
+      render();
+    }
+  };
+  document.addEventListener('visibilitychange', render);
+  render();
+  return {
+    render,
+    destroy() {
+      destroyed = true;
+      clearTimeout(tick);
+      document.removeEventListener('visibilitychange', render);
+      ribbon.remove();
+      face.remove();
+    },
+  };
+}
+
+'use strict';
+
+// The server owns the timeline. This device owns a separate, revocable
+// decision to load the movie. Only the leading player can publish changes.
+function watchTogether(
+  host,
+  {
+    request,
+    bridge,
+    driveURL,
+    streamURL,
+    uploadPart,
+    pick,
+    releaseMovie,
+    setSheet,
+    tell,
+    events,
+    glyph,
+    update,
+  }
+) {
+  const find = (selector) => host.querySelector(selector);
+  const panel = find('.rtc-watch');
+  const body = panel.querySelector('.ballot-body');
+  const heading = panel.querySelector('header b');
+  const close = panel.querySelector('[data-watch=dismiss]');
+  const back = panel.querySelector('[data-watch=back]');
+  const notice = panel.querySelector('.rtc-feedback');
+  const prompt = find('[data-watch=prompt]');
+  const theater = find('.rtc-theater');
+  const faces = find('[data-watch=faces]');
+  const surface = theater.querySelector('.movie-screen');
+  const progress = theater.querySelector('.movie-time');
+  const status = theater.querySelector('.movie-status');
+  // A transient confirmation must not shrink a presentation on return.
+  const finished = node('span', 'movie-ended', tr('The host ended the video.'));
+  finished.hidden = true;
+  finished.setAttribute('role', 'status');
+  find('.rtc-summary').append(finished);
+  let finishedTimer;
+  const openButton = find('[data-ballot=open]');
+  let version = -1,
+    enabled = false,
+    canStream = false,
+    canTime = false,
+    snapshot,
+    observedAt = 0,
+    revision = 0;
+  let chosenFile,
+    ownURL,
+    remoteURL,
+    stopServing,
+    closePreview,
+    seen,
+    pending = false,
+    load,
+    searchTimer,
+    searchId = 0;
+  let player,
+    timerFace,
+    running = false,
+    ready = false,
+    failed = false,
+    following = true,
+    buffered = false,
+    stalled = false,
+    stallTimer,
+    blocked = false;
+  let actual = 0,
+    lastSample = 0,
+    duration = 0,
+    lastCorrection = 0,
+    tickTimer;
+  let writing = false,
+    queued,
+    syncTimer,
+    retryTimer,
+    lastSent = 0;
+  const aborted = () => events.signal.aborted;
+  const sourceTitle = (s) =>
+    s.displayName ||
+    videoServices[s.kind] ||
+    (s.kind === 'stream'
+      ? tr('Shared video')
+      : s.kind === 'timer'
+        ? tr('Shared timer')
+        : tr('Separate copies'));
+  const label = () => (snapshot ? sourceTitle(snapshot) : tr('Watch together'));
+  const target = () => (snapshot ? watchPosition(snapshot, performance.now() - observedAt) : 0);
+  const validTime = (n) => Number.isFinite(n) && n >= 0 && n <= 604800;
+  function node(tag, name, text) {
+    const el = document.createElement(tag);
+    if (name) el.className = name;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  function action(key, text, cls = 'ballot-primary') {
+    const b = node('button', cls, text);
+    b.type = 'button';
+    b.dataset.watch = key;
+    return b;
+  }
+  function errorText(error) {
+    if (error.name === 'AbortError') return tr('Try again');
+    return tr(error.message || 'Try again');
+  }
+  function hint(text = '') {
+    notice.hidden = !text;
+    notice.textContent = text;
+  }
+  function cancelSearch() {
+    searchId++;
+    clearTimeout(searchTimer);
+  }
+  function hide(focus = true) {
+    if (panel.hidden) return;
+    cancelSearch();
+    closePreview?.();
+    closePreview = null;
+    panel.hidden = true;
+    setSheet(null);
+    if (focus) openButton.focus({ preventScroll: true });
+  }
+  function previous() {
+    if (panel.hidden) return false;
+    if (!back.hidden) form();
+    else hide();
+    return true;
+  }
+  function filePicker(localSession) {
+    const input = node('input');
+    input.type = 'file';
+    input.accept = 'video/*';
+    input.hidden = true;
+    const choose = action('local', tr('Choose a video'));
+    function select(file) {
+      if (
+        !input.isConnected ||
+        panel.hidden ||
+        aborted() ||
+        (localSession ? snapshot?.id !== localSession : !!snapshot)
+      ) {
+        if (typeof file === 'string') releaseMovie?.();
+        return;
+      }
+      if (localSession) {
+        chosenFile = file;
+        enter();
+      } else start({ kind: 'local', source: '', position: 0 }, file);
+    }
+    choose.onclick = async () => {
+      if (pending) return;
+      hint();
+      try {
+        if (pick) {
+          // A single short-lived, same-origin stream from the Android
+          // picker. Never copy a file URI or this URL into signaling.
+          choose.disabled = true;
+          const grant = await pick();
+          if (!grant) return;
+          select(nativeMovieURL(grant.url, false));
+          return;
+        }
+        input.value = '';
+        input.click();
+      } catch (error) {
+        if (input.isConnected && !panel.hidden) hint(errorText(error));
+      } finally {
+        choose.disabled = false;
+      }
+    };
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!input.isConnected || panel.hidden || !file) return;
+      if (
+        !file.size ||
+        !(file.type.startsWith('video/') || (!file.type && /\.(mp4|mov|webm|m4v)$/i.test(file.name)))
+      ) {
+        hint(tr('Choose a playable video file.'));
+        return;
+      }
+      select(file);
+    };
+    body.append(
+      node(
+        'p',
+        'ballot-note',
+        tr('Each person opens their own copy. Only playback time and controls are shared.')
+      ),
+      input,
+      choose
+    );
+  }
+  function menuItem(key, title, detail, icon) {
+    const el = action(key, '', 'together-item');
+    const mark = node('i');
+    mark.innerHTML = glyph(icon);
+    const copy = node('span');
+    copy.append(node('b', '', title), node('small', '', detail));
+    el.append(mark, copy);
+    return el;
+  }
+  function listDrive() {
+    const input = node('input');
+    input.type = 'search';
+    input.maxLength = 200;
+    input.placeholder = tr('Find a file');
+    input.setAttribute('aria-label', input.placeholder);
+    const list = node('div', 'ballot-files');
+    body.append(input, node('p', 'ballot-note', tr('Videos from this space · MP4 or WebM')), list);
+    async function files(before) {
+      const id = ++searchId;
+      const loading = node('p', 'ballot-note', tr('Loading…'));
+      list.append(loading);
+      try {
+        const reply = await request({ op: 'files', filter: input.value.trim(), before });
+        if (id !== searchId) return;
+        loading.remove();
+        for (const file of reply.files) {
+          const item = menuItem('file', file.name, file.mime === 'video/mp4' ? 'MP4' : 'WebM', 'movie');
+          item.onclick = () => start({ kind: 'drive', source: String(file.id), position: 0 });
+          list.append(item);
+        }
+        if (!list.childElementCount) list.append(node('p', 'ballot-note', tr('No matching files')));
+        if (reply.more && reply.files.length) {
+          const more = action('more', tr('Load more'), 'ballot-secondary');
+          more.onclick = () => {
+            more.remove();
+            files(reply.files.at(-1).id);
+          };
+          list.append(more);
+        }
+      } catch (error) {
+        if (id !== searchId) return;
+        loading.textContent = errorText(error);
+        const retry = action('retry', tr('Try again'), 'ballot-secondary');
+        retry.onclick = () => {
+          retry.remove();
+          loading.remove();
+          files(before);
+        };
+        list.append(retry);
+      }
+    }
+    input.oninput = () => {
+      cancelSearch();
+      list.replaceChildren();
+      searchTimer = setTimeout(() => files(), 200);
+    };
+    files();
+  }
+  function form(key = 'main') {
+    cancelSearch();
+    closePreview?.();
+    closePreview = null;
+    body.replaceChildren();
+    hint();
+    panel.scrollTop = 0;
+    back.hidden = key === 'main';
+    heading.textContent = tr('Watch together');
+    if (snapshot) {
+      const local = snapshot.kind === 'local';
+      const embed = !!videoServices[snapshot.kind];
+      body.append(node('h3', '', sourceTitle(snapshot)));
+      const who = snapshot.own ? tr('You control playback') : tr('Playback control') + ' · ' + snapshot.owner;
+      body.append(node('p', 'ballot-note', who + ' · ' + watchTime(target())));
+      if (local && !chosenFile) filePicker(snapshot.id);
+      else {
+        if (snapshot.kind === 'timer') body.append(timerHint());
+        if (snapshot.kind === 'stream')
+          body.append(
+            node('p', 'ballot-note', tr('Keep the host’s device connected until the end of the video.'))
+          );
+        if (embed)
+          body.append(
+            node(
+              'p',
+              'ballot-note',
+              tr('This loads an external player. Its privacy and playback rules apply.')
+            )
+          );
+        body.append(action('enter', tr('Watch together')));
+      }
+      if (snapshot.own) body.append(action('stop', tr('End for everyone'), 'ballot-secondary'));
+    } else if (key === 'link') {
+      const input = node('input');
+      input.type = 'url';
+      input.inputMode = 'url';
+      input.autocomplete = 'off';
+      input.maxLength = 2048;
+      input.placeholder = tr('Video link');
+      input.setAttribute('aria-label', input.placeholder);
+      const go = action('start', tr('Start watching'));
+      go.disabled = true;
+      input.oninput = () => {
+        hint();
+        const source = watchSource(input.value);
+        go.disabled = !input.value.trim();
+        go.textContent = source
+          ? tr('Start watching') + ' · ' + videoServices[source.kind]
+          : tr('Start watching');
+      };
+      go.onclick = () => {
+        const source = watchSource(input.value);
+        if (!source) {
+          hint(tr('Paste a public video link from one of the listed services.'));
+          input.focus();
+          return;
+        }
+        start(source);
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) go.click();
+      };
+      body.append(
+        input,
+        node('p', 'ballot-note', Object.values(videoServices).join(' · ')),
+        node('p', 'ballot-note', tr('This loads an external player. Its privacy and playback rules apply.')),
+        go
+      );
+      if (canTime) body.append(action('timer', tr('Use a timer with another player'), 'ballot-secondary'));
+    } else if (key === 'drive') {
+      heading.textContent = tr('From Drive');
+      listDrive();
+    } else if (key === 'device') {
+      heading.textContent = tr('Separate copies');
+      filePicker();
+    } else if (key === 'stream' && canStream) {
+      heading.textContent = tr('From my device');
+      closePreview = sharedMoviePicker({ body, bridge, release: releaseMovie, node, action, hint, start });
+    } else if (key === 'timer' && canTime) {
+      heading.textContent = tr('Shared timer');
+      const create = action('begin-timer', tr('Open shared timer'));
+      create.onclick = () => start({ kind: 'timer', source: '', position: 0 });
+      body.append(timerHint(), create);
+    } else {
+      body.append(
+        menuItem('link', tr('Video link'), Object.values(videoServices).join(' · '), 'link'),
+        menuItem('drive', tr('From Drive'), tr('Videos already in this space'), 'movie')
+      );
+      if (canStream)
+        body.append(
+          menuItem(
+            'stream',
+            tr('From my device'),
+            tr('One file for everyone, without adding it to Drive'),
+            'broadcastMovie'
+          )
+        );
+      body.append(
+        menuItem('device', tr('Separate copies'), tr('Only playback time is shared'), 'localMovie')
+      );
+      if (canTime)
+        body.append(menuItem('timer', tr('Shared timer'), tr('For a TV or another player'), 'timerMovie'));
+      body.append(
+        node('p', 'ballot-note', tr('Only space members in this call can join. You control pause and seek.'))
+      );
+    }
+    if (!panel.hidden) (back.hidden ? close : back).focus({ preventScroll: true });
+  }
+  function timerHint() {
+    return node(
+      'p',
+      'ballot-note',
+      tr(
+        'Open the same movie in your own player. Pause at the time shown here. Each person presses play after the countdown.'
+      )
+    );
+  }
+  function open() {
+    if (!enabled || aborted()) return;
+    if (snapshot) seen = snapshot.id;
+    prompt.hidden = true;
+    form();
+    panel.hidden = false;
+    setSheet(panel);
+    close.focus({ preventScroll: true });
+  }
+  async function start(source, file) {
+    if (pending || snapshot || aborted()) return;
+    const preview = closePreview;
+    pending = true;
+    body.inert = true;
+    body.setAttribute('aria-busy', 'true');
+    hint();
+    try {
+      const result = await request({ op: 'start', ...source }, version);
+      if (aborted()) return;
+      sync(result);
+      if (result.watch?.id !== snapshot?.id || !snapshot?.own) return;
+      if (source.kind === 'stream') {
+        if (
+          preview !== closePreview ||
+          !preview ||
+          panel.hidden ||
+          snapshot.kind !== source.kind ||
+          snapshot.size !== source.size ||
+          snapshot.mime !== source.mime
+        ) {
+          sync(await request({ op: 'stop', id: snapshot.id }, version));
+          return;
+        }
+        preview(true);
+        closePreview = null;
+        stopServing = serveMovie({
+          session: snapshot,
+          file,
+          bridge,
+          upload: uploadPart,
+          next: (id, signal) => request({ op: 'next', id }, version, signal),
+          interrupted: () => {
+            tell(tr('The video source is not responding.'));
+            stop();
+          },
+        });
+      }
+      if (file) chosenFile = file;
+      if (!panel.hidden) enter();
+    } catch (error) {
+      if (!panel.hidden) hint(errorText(error));
+    } finally {
+      if (typeof file === 'string' && chosenFile !== file && !closePreview) releaseMovie?.();
+      pending = false;
+      body.inert = false;
+      body.removeAttribute('aria-busy');
+    }
+  }
+  async function stop() {
+    if (!snapshot?.own || pending || aborted()) return;
+    pending = true;
+    try {
+      sync(await request({ op: 'stop', id: snapshot.id }, version));
+    } catch (error) {
+      if (!aborted()) tell(errorText(error));
+    } finally {
+      pending = false;
+    }
+  }
+  function resetPlayer() {
+    load?.abort();
+    load = null;
+    clearInterval(tickTimer);
+    timerFace?.destroy();
+    timerFace = null;
+    surface.classList.remove('timer-screen');
+    clearTimeout(stallTimer);
+    player?.destroy();
+    player = null;
+    if (ownURL) URL.revokeObjectURL(ownURL);
+    if (remoteURL) releaseMovie?.(remoteURL);
+    remoteURL = null;
+    ownURL = null;
+    ready = running = buffered = blocked = stalled = failed = false;
+    actual = duration = lastSample = lastCorrection = 0;
+    following = true;
+    surface.replaceChildren();
+    surface.classList.remove('portrait');
+    status.textContent = progress.textContent = '';
+    theater.hidden = true;
+    host.classList.remove('rtc-watching');
+  }
+  function forgetFile() {
+    stopServing?.();
+    stopServing = null;
+    if (typeof chosenFile === 'string') releaseMovie?.();
+    chosenFile = null;
+  }
+  function fold() {
+    if (theater.hidden) return;
+    if (snapshot?.own && ready) publish(false, actual);
+    resetPlayer();
+    if (snapshot) {
+      prompt.hidden = false;
+      prompt.querySelector('b').textContent = sourceTitle(snapshot);
+      prompt.querySelector('span').textContent =
+        snapshot.kind === 'timer' ? tr('Return to timer') : tr('Return to video');
+    }
+    openButton.focus({ preventScroll: true });
+    update();
+  }
+  function setStatus(text) {
+    if (status.textContent !== text) status.textContent = text;
+  }
+  function clock() {
+    if (!snapshot || theater.hidden) return;
+    if (timerFace) {
+      timerFace.render();
+      setStatus(snapshot.own ? tr('You control the timer') : tr('Playback control') + ' · ' + snapshot.owner);
+      return;
+    }
+    const now = target();
+    const text =
+      watchTime(ready && (running || !following) ? actual : now) +
+      (snapshot.duration ? ' / ' + watchTime(snapshot.duration) : '');
+    if (progress.textContent !== text) progress.textContent = text;
+    if (!ready) return;
+    if (blocked) setStatus(tr('Press play in the player.'));
+    else if (!snapshot.own && !following) setStatus(tr('Paused on this device'));
+    else if (buffered) setStatus(tr('Loading…'));
+    else setStatus(snapshot.own ? tr('You control playback') : tr('Watching with') + ' ' + snapshot.owner);
+    if (
+      !snapshot.own &&
+      following &&
+      !blocked &&
+      !buffered &&
+      running &&
+      snapshot.playing &&
+      performance.now() - lastCorrection > 4000 &&
+      Math.abs(actual - now) > 1.5
+    )
+      align();
+  }
+  function align(force = false) {
+    if (!player || !ready || !snapshot) return;
+    const at = Math.min(duration || 604800, target());
+    const tolerance = snapshot.playing ? 0.9 : 0.25;
+    lastCorrection = performance.now();
+    if (Math.abs(actual - at) > tolerance || (force && at > 0)) {
+      player.seek(at);
+      actual = at;
+    }
+    if (snapshot.playing && (!running || force)) player.play();
+    // A viewer may still be buffering the previous play command. Cancel
+    // that pending intent even if the player has not reported playing yet.
+    if (!snapshot.playing) player.pause();
+    clock();
+  }
+  function catchUp() {
+    if (!snapshot) return;
+    if (!player || !ready) {
+      enter();
+      return;
+    }
+    following = true;
+    blocked = false;
+    align(true);
+  }
+  // Coalesce scrubbing into the last intent. A stalled request must not
+  // reorder a later pause or keep an old session alive.
+  function publish(playing, position, attempt = 0) {
+    if (!snapshot?.own || aborted() || !validTime(position)) return;
+    clearTimeout(retryTimer);
+    if (duration > 0) position = Math.min(position, duration);
+    queued = {
+      attempt,
+      data: {
+        op: 'sync',
+        id: snapshot.id,
+        revision: ++revision,
+        position,
+        playing,
+        duration: duration || snapshot.duration,
+      },
+    };
+    sendLatest();
+  }
+  async function sendLatest() {
+    if (!queued || writing || aborted()) return;
+    const wait = 150 - (performance.now() - lastSent);
+    if (wait > 0) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(sendLatest, wait);
+      return;
+    }
+    writing = true;
+    const { data, attempt } = queued;
+    queued = null;
+    lastSent = performance.now();
+    try {
+      const reply = await request(data, version);
+      if (!aborted() && snapshot?.id === data.id) sync(reply);
+    } catch (error) {
+      const latest = () =>
+        !aborted() && snapshot?.own && snapshot.id === data.id && revision === data.revision;
+      if (!latest()) return;
+      if (
+        attempt < 2 &&
+        (error.name === 'AbortError' || !error.code || error.code === 429 || error.code >= 500)
+      ) {
+        retryTimer = setTimeout(
+          () => {
+            if (latest())
+              publish(data.playing, data.playing && running ? actual : data.position, attempt + 1);
+          },
+          attempt ? 1500 : 400
+        );
+      } else tell(tr('Playback was not synced. Try again.'));
+    } finally {
+      writing = false;
+      sendLatest();
+    }
+  }
+  // Either device can finish loading the file first. Check on a metadata
+  // event as well as a server update, including after a handoff.
+  function wrongCopy() {
+    if (
+      snapshot?.kind !== 'local' ||
+      !duration ||
+      !snapshot.duration ||
+      Math.abs(duration - snapshot.duration) <= 2
+    )
+      return false;
+    resetPlayer();
+    forgetFile();
+    open();
+    hint(tr('This copy has a different duration. Choose the same movie.'));
+    return true;
+  }
+  // Short waits occur even during normal seeking. Only stop the group
+  // clock when the host really has to wait for more data.
+  function holdForBuffer() {
+    clearTimeout(stallTimer);
+    if (running && buffered) {
+      stallTimer = setTimeout(() => {
+        if (!snapshot?.own || !running || !buffered || !ready || aborted()) return;
+        stalled = true;
+        publish(false, actual);
+      }, 500);
+    } else if (stalled) {
+      stalled = false;
+      if (running) publish(true, actual);
+    }
+  }
+  function playerChange(info) {
+    if (!snapshot || theater.hidden || failed || aborted()) return;
+    if (info.error) {
+      failed = true;
+      ready = false;
+      clearTimeout(stallTimer);
+      setStatus(tr('This video cannot play here. Try another source.'));
+      find('[data-watch=sync]').hidden = false;
+      find('[data-watch=sync]').textContent = tr('Try again');
+      if (snapshot.own && (running || snapshot.playing)) publish(false, actual);
+      return;
+    }
+    if (info.blocked) {
+      blocked = true;
+      setStatus(tr('Press play in the player.'));
+      return;
+    }
+    const now = performance.now();
+    const wasPlaying = running;
+    const wasBuffering = buffered;
+    const wasReady = ready;
+    const oldDuration = duration;
+    const priorTime = actual;
+    if (validTime(info.duration) && info.duration > 0) duration = info.duration;
+    if (validTime(info.time)) actual = info.time;
+    if (info.buffering != null) buffered = info.buffering;
+    if (info.playing != null) running = info.playing;
+    if (info.ended) running = false;
+    if (info.ready && !ready) {
+      ready = true;
+      const video = surface.querySelector('video');
+      if (video) surface.classList.toggle('portrait', video.videoHeight > video.videoWidth);
+      if (wrongCopy()) return;
+      // The host may already have pressed play while metadata was loading.
+      // An unconditional pause here rejects that first gesture in WebKit.
+      const alreadyStarting = video && snapshot.own && !video.paused && !snapshot.playing;
+      if (!alreadyStarting) align(true);
+      else if (snapshot.position && !actual) player.seek(target());
+      if (video?.paused && !snapshot.playing && snapshot.position === 0 && duration > 0) {
+        // Cue the first frame instead of the platform's generic black poster.
+        video.currentTime = Math.min(0.001, duration / 2);
+      }
+    }
+    if (!ready) return;
+    const jumped =
+      validTime(info.time) &&
+      lastSample &&
+      Math.abs(actual - priorTime - (wasPlaying ? (now - lastSample) / 1000 : 0)) > 1.3;
+    if (validTime(info.time)) lastSample = now;
+    if (running) blocked = false;
+    if (snapshot.own) {
+      if (wasBuffering !== buffered || running !== wasPlaying) holdForBuffer();
+      if (
+        (!wasReady && duration) ||
+        oldDuration !== duration ||
+        running !== wasPlaying ||
+        info.ended ||
+        info.seek ||
+        jumped
+      )
+        publish(running && !stalled, actual);
+    } else if (!snapshot.playing && info.playing === true) {
+      player.pause();
+    } else if (now - lastCorrection > 900 && wasPlaying !== running) {
+      if (!running && snapshot.playing && !info.ended) following = false;
+      if (running && snapshot.playing) {
+        following = true;
+        align();
+      }
+    }
+    if (
+      wasPlaying !== running ||
+      wasBuffering !== buffered ||
+      !wasReady ||
+      Math.floor(priorTime) !== Math.floor(actual)
+    )
+      clock();
+  }
+  async function setTimer(playing, position) {
+    if (!snapshot?.own || snapshot.kind !== 'timer' || aborted() || !validTime(position)) return false;
+    const data = { op: 'sync', id: snapshot.id, revision: ++revision, position, playing };
+    try {
+      const result = await request(data, version);
+      if (aborted() || data.id !== snapshot?.id) return false;
+      sync(result);
+      return true;
+    } catch (error) {
+      if (!aborted() && snapshot?.id === data.id) tell(errorText(error));
+      return false;
+    }
+  }
+  async function enter() {
+    if (!snapshot || aborted()) return;
+    if (snapshot.kind === 'local' && !chosenFile) {
+      open();
+      return;
+    }
+    hide(false);
+    finished.hidden = true;
+    resetPlayer();
+    seen = snapshot.id;
+    prompt.hidden = true;
+    host.classList.add('rtc-watching');
+    theater.hidden = false;
+    const controller = new AbortController();
+    load = controller;
+    const signal = controller.signal;
+    const current = snapshot;
+    const change = (info) => {
+      if (!signal.aborted) playerChange(info);
+    };
+    find('[data-watch=stop]').hidden = !current.own;
+    find('[data-watch=sync]').hidden = current.own || current.kind === 'timer';
+    find('[data-watch=sync]').textContent = tr('Catch up');
+    find('[data-watch=fold]').focus({ preventScroll: true });
+    if (current.kind === 'timer') {
+      surface.classList.add('timer-screen');
+      timerFace = movieTimer(
+        surface,
+        () => ({ snapshot, elapsed: performance.now() - observedAt }),
+        setTimer
+      );
+      clock();
+      return;
+    }
+    setStatus(tr('Loading…'));
+    tickTimer = setInterval(clock, 1000);
+    clock();
+    try {
+      if (['local', 'drive', 'stream'].includes(current.kind)) {
+        let url;
+        if (current.kind === 'local' || (current.kind === 'stream' && current.own)) {
+          if (!chosenFile) throw Error(tr('Could not read the video.'));
+          url = typeof chosenFile === 'string' ? chosenFile : (ownURL = URL.createObjectURL(chosenFile));
+        } else if (bridge) {
+          const grant = await bridge({ action: 'watchStream', id: current.id });
+          url = nativeMovieURL(grant.url, true);
+          if (signal.aborted) {
+            releaseMovie?.(url);
+            return;
+          }
+          remoteURL = url;
+        } else if (current.kind === 'stream') url = streamURL(current.id);
+        else url = driveURL(current.source);
+        player = ownedMovie(surface, url, change);
+      } else player = embeddedMovie(surface, current, change);
+    } catch {
+      if (!signal.aborted) change({ error: true });
+    }
+  }
+  function sync(result) {
+    if (aborted() || !Number.isSafeInteger(result.version) || result.version < version) return;
+    if (result.watchEnabled === true) enabled = true;
+    if (result.watchStream === true) canStream = true;
+    if (result.watchTimer === true) canTime = true;
+    if (!enabled || !Object.hasOwn(result, 'watch')) return;
+    const before = snapshot;
+    const next = result.watch;
+    if (next && before?.id === next.id && next.revision < before.revision) return;
+    version = result.version;
+    snapshot = next;
+    observedAt = performance.now();
+    if (!snapshot && !before) return;
+    const replaced = before?.id !== snapshot?.id;
+    if (replaced) {
+      const wasWatching = !theater.hidden;
+      host.classList.remove('rtc-movie-focus');
+      faces.setAttribute('aria-pressed', 'true');
+      faces.title = tr('Hide participants');
+      clearTimeout(syncTimer);
+      clearTimeout(retryTimer);
+      queued = null;
+      resetPlayer();
+      forgetFile();
+      seen = null;
+      if (!snapshot) {
+        hide();
+        prompt.hidden = true;
+        if (!before.own && wasWatching) {
+          finished.hidden = false;
+          clearTimeout(finishedTimer);
+          finishedTimer = setTimeout(() => {
+            finished.hidden = true;
+          }, 2600);
+        }
+      } else if (!panel.hidden && !pending) form();
+      revision = snapshot?.revision || 0;
+      update();
+    }
+    if (!snapshot || wrongCopy()) return;
+    revision = Math.max(revision, snapshot.revision);
+    const tookOver = snapshot.own && before?.own === false && !replaced;
+    if (tookOver && !panel.hidden) form();
+    if (!theater.hidden) {
+      clock();
+      find('[data-watch=stop]').hidden = !snapshot.own;
+      find('[data-watch=sync]').hidden = !!timerFace || (snapshot.own && !failed);
+      if (
+        tookOver ||
+        (!snapshot.own && (before?.revision !== snapshot.revision || before.playing !== snapshot.playing))
+      ) {
+        following = true;
+        align(tookOver);
+      }
+    } else if (panel.hidden && (tookOver || (seen !== snapshot.id && (!snapshot.own || !pending)))) {
+      if (tookOver) seen = null;
+      prompt.querySelector('b').textContent =
+        (snapshot.own ? tr('You control playback') : snapshot.owner) + ' · ' + sourceTitle(snapshot);
+      prompt.querySelector('span').textContent = tr('Watch together');
+      prompt.hidden = false;
+    }
+  }
+  panel.addEventListener(
+    'click',
+    (e) => {
+      const key = e.target.closest('button[data-watch]')?.dataset.watch;
+      if (key === 'dismiss') hide();
+      if (key === 'back') previous();
+      if (!pending && ['link', 'drive', 'device', 'stream', 'timer'].includes(key)) form(key);
+      if (key === 'stop') stop();
+      if (key === 'enter') enter();
+    },
+    events
+  );
+  // Return in one tap only after this viewer explicitly joined this session.
+  prompt.onclick = () => (snapshot && seen === snapshot.id ? enter() : open());
+  find('[data-watch=stop]').onclick = stop;
+  find('[data-watch=fold]').onclick = fold;
+  faces.onclick = () => {
+    const focus = host.classList.toggle('rtc-movie-focus');
+    faces.setAttribute('aria-pressed', String(!focus));
+    faces.title = focus ? tr('Show participants') : tr('Hide participants');
+  };
+  find('[data-watch=sync]').onclick = catchUp;
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden && !theater.hidden && !timerFace) fold();
+    },
+    events
+  );
+  events.signal.addEventListener(
+    'abort',
+    () => {
+      cancelSearch();
+      closePreview?.();
+      closePreview = null;
+      clearTimeout(finishedTimer);
+      clearTimeout(syncTimer);
+      clearTimeout(retryTimer);
+      queued = null;
+      resetPlayer();
+      forgetFile();
+      chosenFile = snapshot = null;
+    },
+    { once: true }
+  );
+  return {
+    panel,
+    open,
+    hide,
+    fold,
+    previous,
+    sync,
+    menuItem,
+    label,
+    enabled: () => enabled,
+    active: () => !!snapshot,
+    visible: () => !theater.hidden,
   };
 }
 
@@ -6902,6 +9989,19 @@ function coronaVideoPlan(links, tier, sharing, dual, saver) {
   return { total, video: camera, display };
 }
 
+// A hidden tile needs only a warm track. Preserve the same transceiver,
+// microphone and camera capture for viewers still looking at the stage.
+function coveredVideo(target) {
+  if (!target) return target;
+  return {
+    ...target,
+    height: Math.min(target.height, 144),
+    fps: Math.min(target.fps, 4),
+    bitrate: Math.min(target.bitrate, 64000),
+    priority: 'low',
+  };
+}
+
 // One in-flight request per source. A quick expand/restore sequence
 // delivers its final choice even if the first response is late.
 function coronaDetailWriter(send) {
@@ -7178,10 +10278,35 @@ function movablePreview(view, stage) {
   };
 }
 
+// A short platform label disambiguates two devices on the same account.
+// Send only the label. iPads may request a desktop user agent.
+function callPlatform(agent, touches) {
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && touches > 1)) return 'iPad';
+  if (/iPhone/.test(agent)) return 'iPhone';
+  if (/Android/.test(agent)) return 'Android';
+  if (/Macintosh/.test(agent)) return 'Mac';
+  if (/Windows/.test(agent)) return 'Windows';
+  if (/Linux/.test(agent)) return 'Linux';
+  return 'Browser';
+}
+
 function coronaRoom(host, options) {
   const { request, name, onClose, native = false } = options;
   const $ = (selector) => host.querySelector(selector);
   const icons = {
+    movie: '<rect x="2.5" y="4.5" width="19" height="15" rx="4"/><path d="M10 9v6l5-3z"/>',
+    reactions: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16m0-8h7"/>',
+    timerMovie: '<circle cx="12" cy="14" r="8"/><path d="M9.5 2h5M12 2v4m0 8 3-3m2-3 2-2"/>',
+    broadcastMovie:
+      '<path d="M2.5 9V6a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H15M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01M11 8v6l5-3z"/>',
+    together:
+      '<path d="M3 9a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM8 3h8a5 5 0 0 1 5 5v6M7.5 13h6m-3-3v6"/>',
+    link: '<path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3"/>',
+    localMovie:
+      '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M14 3v6h5M9 12l5 3-5 3z"/>',
+    ballot:
+      '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 9l1.5 1.5L11 7.8M14 9h3M7 15h1M11 15h6"/>',
+    check: '<path d="M5 12l4.5 4.5L19 7"/>',
     settings:
       '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
     more: '<path stroke-width="3.3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
@@ -7211,9 +10336,25 @@ function coronaRoom(host, options) {
   const control = (id, title) =>
     `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id === 'display' ? 'presentation' : id, id === 'mic' || id === 'camera')}</button>`;
   host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-label="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
-      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
+      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>
+        <button type="button" data-ballot="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${tr('Together')}" title="${tr('Together')}" hidden>${glyph('together')}<span>${tr('Together')}</span></button>
+        ${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
     </div>
     <div class="rtc-shade" hidden aria-hidden="true"></div>
+    <aside class="rtc-ballot" role="dialog" aria-modal="true" aria-label="${tr('Together')}" hidden>
+      <header><button type="button" data-ballot="back" hidden>${tr('Back')}</button><b></b>
+        <button type="button" data-ballot="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
+      </header>
+      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
+    </aside>
+    <button type="button" data-ballot="prompt" aria-live="polite" hidden><b></b><span></span></button>
+    <aside class="rtc-ballot rtc-watch" role="dialog" aria-modal="true" aria-label="${tr('Watch together')}" hidden>
+      <header><button type="button" data-watch="back" hidden>${tr('Back')}</button><b></b>
+        <button type="button" data-watch="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
+      </header>
+      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
+    </aside>
+    <button type="button" data-watch="prompt" aria-live="polite" hidden><b></b><span></span></button>
     <aside class="rtc-details" role="dialog" aria-modal="true" aria-label="${tr('Call settings')}" hidden>
       <header><button type="button" class="rtc-back" data-pane="audio" hidden>${tr('Back')}</button><b>${tr('Call settings')}</b><button type="button" data-pane="more" aria-label="${tr('More actions')}">${glyph('more')}</button><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
       <div data-section="audio">
@@ -7246,7 +10387,19 @@ function coronaRoom(host, options) {
       </div>
       <p class="rtc-feedback" role="status" hidden></p>
     </aside>
-    <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
+    <div class="rtc-scene">
+      <section class="rtc-theater" aria-label="${tr('Watch together')}" hidden>
+        <div class="movie-screen"></div>
+        <div class="movie-controls">
+          <button type="button" data-watch="fold" aria-label="${tr('Return to call')}" title="${tr('Return to call')}">${glyph('restore')}</button>
+          <div><span class="movie-status"></span><span class="movie-time"></span></div>
+          <button type="button" data-watch="faces" aria-pressed="true" aria-label="${tr('Show participants')}" title="${tr('Hide participants')}">${glyph('reactions')}</button>
+          <button type="button" data-watch="sync">${tr('Catch up')}</button>
+          <button type="button" data-watch="stop">${tr('End for everyone')}</button>
+        </div>
+      </section>
+      <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
+    </div>
     <div class="rtc-lobby"><div class="rtc-orb" aria-hidden="true"></div>
       <div class="rtc-preview" hidden><video autoplay playsinline muted></video><meter aria-label="${tr('Microphone')}" max="1"></meter></div>
       <h2>${tr('Join the conversation')}</h2><p></p><div class="rtc-start">
@@ -7848,6 +11001,8 @@ function coronaRoom(host, options) {
     }
   }
   function goBack() {
+    if (movie.previous()) return true;
+    if (choice.previous()) return true;
     if (!$('.rtc-people').hidden) {
       if (!meeting.previous()) meeting.dismiss();
       return true;
@@ -7855,6 +11010,10 @@ function coronaRoom(host, options) {
     if (!panel.hidden) {
       if (paneHistory.length) backPane();
       else showDetails(false, true);
+      return true;
+    }
+    if (movie.visible()) {
+      movie.fold();
       return true;
     }
     if (featured) {
@@ -7881,7 +11040,9 @@ function coronaRoom(host, options) {
     // WebKit can retarget a grip tap to a nearby clickable backdrop.
     // Dismiss by touch only if the press really began outside the sheet.
     if (!activeSheet || (event.isTrusted && event.detail && !pressedShade)) return;
-    if (!panel.hidden) showDetails(false, true);
+    if (activeSheet === movie.panel) movie.hide();
+    else if (activeSheet === choice.panel) choice.hide();
+    else if (!panel.hidden) showDetails(false, true);
     else meeting.dismiss();
   };
   host.addEventListener(
@@ -7891,7 +11052,9 @@ function coronaRoom(host, options) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (activeSheet === panel && selectedPane === 'choice') backPane();
+        if (activeSheet === movie.panel) movie.previous();
+        else if (activeSheet === choice.panel) choice.previous();
+        else if (activeSheet === panel && selectedPane === 'choice') backPane();
         else shade.click();
         return;
       }
@@ -7933,9 +11096,16 @@ function coronaRoom(host, options) {
     faces = $('.rtc-faces');
   // Embedded browser windows can report a different aspect ratio from the
   // actual video area, especially after rotation or a permission dialog.
+  let stageCovered = false;
   const adjustGrid = () => {
     const { width, height } = stage.getBoundingClientRect();
     if (width && height) stage.classList.toggle('rtc-stack', height > width * 1.12);
+    // In a tall phone layout the faces may still be beside the movie.
+    // Ask for less traffic only when the stage has actually disappeared.
+    const covered = host.classList.contains('rtc-watching') && !(width && height);
+    if (covered === stageCovered) return;
+    stageCovered = covered;
+    for (const view of tiles.values()) updateDetail(view);
   };
   const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
   if (layout) layout.observe(stage);
@@ -7950,13 +11120,12 @@ function coronaRoom(host, options) {
     const field = view.classList.contains('rtc-casting') ? 'screenDetail' : 'cameraDetail';
     if (!peer[field]) return;
     const video = view.querySelector('video');
-    const full =
-      view.isConnected &&
-      (view === featured ||
-        document.pictureInPictureElement === video ||
-        video.webkitPresentationMode === 'picture-in-picture');
+    const pip =
+      document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture';
+    const full = view.isConnected && (pip || (view === featured && !stageCovered));
+    const covered = !pip && stageCovered && peer.canCover;
     peer.choices[field] ??= coronaDetailWriter((value) => peer.transmit({ [field]: value }));
-    peer.choices[field](full ? 'full' : 'grid');
+    peer.choices[field](covered ? 'covered' : full ? 'full' : 'grid');
   }
   function showTile(selected, moveFocus = true) {
     const previous = featured;
@@ -7996,10 +11165,11 @@ function coronaRoom(host, options) {
   host.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || !featured) return;
+      if (event.key !== 'Escape' || (!featured && !movie.visible())) return;
       event.preventDefault();
       event.stopPropagation();
-      showTile(null);
+      if (movie.visible()) movie.fold();
+      else showTile(null);
     },
     { signal: hidden.signal }
   );
@@ -8007,12 +11177,14 @@ function coronaRoom(host, options) {
   const media = () => ({ mic: !!live(audio), camera: !!live(camera), screen: !!live(screen) });
   // A poll normally sleeps on the server for up to 12 seconds. Never let a
   // stalled HTTP request block later ICE messages or leave peer.work pending.
-  const timeouts = { poll: 18500, signal: 8000, join: 12000 };
-  const send = async (action, body = {}) => {
+  const timeouts = { poll: 18500, signal: 8000, join: 12000, choice: 20000, watch: 12000 };
+  const send = async (action, body = {}, signal) => {
     const payload = { action, peer: session?.peer, key: session?.key, ...body };
     if (!timeouts[action]) return request(payload);
     const controller = new AbortController();
     const cancel = () => controller.abort();
+    if (signal?.aborted) throw new DOMException('Call request stopped', 'AbortError');
+    signal?.addEventListener('abort', cancel, { once: true });
     // Keep an in-flight join alive on close so we can release the returned peer.
     if (action !== 'join') hidden.signal.addEventListener('abort', cancel, { once: true });
     const timer = setTimeout(cancel, timeouts[action]);
@@ -8021,8 +11193,32 @@ function coronaRoom(host, options) {
     } finally {
       clearTimeout(timer);
       hidden.signal.removeEventListener('abort', cancel);
+      signal?.removeEventListener('abort', cancel);
     }
   };
+  const movie = watchTogether(host, {
+    request: (data, revision, signal) => send('watch', { data, version: revision }, signal),
+    driveURL: options.driveURL,
+    streamURL: options.streamURL,
+    uploadPart: options.uploadPart,
+    bridge: options.movieBridge,
+    pick: options.watchPick,
+    releaseMovie: options.releaseMovie,
+    setSheet,
+    tell,
+    glyph,
+    events,
+    update: () => choice.refresh(),
+  });
+  const choice = callChoice(host, {
+    movie,
+    request: (data, revision) => send('choice', { data, version: revision }),
+    reshape: sheetMotion.beginChange,
+    setSheet,
+    tell,
+    glyph,
+    events,
+  });
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   function tell(text, sticky = false) {
     if (destroyed) return;
@@ -8487,7 +11683,11 @@ function coronaRoom(host, options) {
     view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][Math.abs(info.user) % 6]));
     const who = participantName(info);
     view.dataset.title = who;
-    view.querySelector('.rtc-label b').textContent = who;
+    const caption = view.querySelector('.rtc-label b');
+    const sameUser = !local && info.user > 0 && info.user === peers.find((p) => p.id === session.peer)?.user;
+    caption.textContent =
+      sameUser && info.platform ? (info.platform === 'Browser' ? tr('Browser') : info.platform) : who;
+    if (sameUser) caption.title = who;
     if (display) {
       view.querySelector('.rtc-label').insertAdjacentHTML('afterbegin', glyph('display'));
     } else if (local) {
@@ -8499,6 +11699,7 @@ function coronaRoom(host, options) {
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
     movement.before();
     tiles.set(key, view);
+    if (stageCovered) updateDetail(view);
     (display ? screens : faces).append(view);
     updateLayout();
     return view;
@@ -8572,6 +11773,7 @@ function coronaRoom(host, options) {
       display: new MediaStream(),
       screenDetail: !!other.screenDetail,
       cameraDetail: !!other.cameraDetail,
+      canCover: !!session.watchStream && other.user > 0,
       choices: {},
       configuredVideo: new WeakSet(),
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
@@ -8796,6 +11998,12 @@ function coronaRoom(host, options) {
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
+    if (!baseline && movie.active()) {
+      const single = plan.video === plan.display;
+      if (peer.screenCovered) plan.display = coveredVideo(plan.display);
+      if (single) plan.video = plan.display;
+      else if (peer.cameraCovered) plan.video = coveredVideo(plan.video);
+    }
     return plan;
   }
   async function tune(peer) {
@@ -8884,6 +12092,8 @@ function coronaRoom(host, options) {
       if (reading !== peer.reading) return;
       monitorAudio(peer, stats);
       if (!track && !display) return;
+      // Intentionally low encoder output is not evidence of congestion.
+      if (movie.active() && (peer.screenCovered || peer.cameraCovered)) return;
       if (
         !active ||
         peer.closed ||
@@ -8973,15 +12183,18 @@ function coronaRoom(host, options) {
     const pc = peer.pc;
     // Ignore pending ICE or SDP from the connection we just replaced.
     if (data.viaRelay !== undefined && data.viaRelay !== peer.viaRelay) return;
-    if (peer.screenDetail && (data.screenDetail === 'full' || data.screenDetail === 'grid')) {
+    if (peer.screenDetail && ['full', 'grid', 'covered'].includes(data.screenDetail)) {
       peer.expanded = data.screenDetail === 'full';
+      peer.screenCovered = data.screenDetail === 'covered' && peer.canCover && movie.active();
       await tune(peer);
       return;
     }
-    if (peer.cameraDetail && (data.cameraDetail === 'full' || data.cameraDetail === 'grid')) {
+    if (peer.cameraDetail && ['full', 'grid', 'covered'].includes(data.cameraDetail)) {
       const expanded = data.cameraDetail === 'full';
-      if (peer.cameraExpanded !== expanded) {
+      const covered = data.cameraDetail === 'covered' && peer.canCover && movie.active();
+      if (peer.cameraExpanded !== expanded || peer.cameraCovered !== covered) {
         peer.cameraExpanded = expanded;
+        peer.cameraCovered = covered;
         await tune(peer);
       }
       return;
@@ -9073,6 +12286,15 @@ function coronaRoom(host, options) {
     $('.rtc-top strong').textContent = other ? participantName(other) : options.title?.() || name;
     session.host = data.host;
     meeting.sync(data.host, session.peer);
+    movie.sync(data);
+    choice.sync(data);
+    if (!movie.active()) {
+      for (const peer of connections.values()) {
+        if (!peer.screenCovered && !peer.cameraCovered) continue;
+        peer.screenCovered = peer.cameraCovered = false;
+        queue(peer, () => tune(peer));
+      }
+    }
 
     updateState();
     setButtons();
@@ -9109,6 +12331,7 @@ function coronaRoom(host, options) {
         failures = 0;
         reportMedia.recover(result.peers);
         if (result.version !== version) syncRoster(result);
+        else if (movie.active()) movie.sync(result);
         for (const peer of connections.values())
           for (const choose of Object.values(peer.choices)) choose.recover();
         for (const sig of result.signals || []) {
@@ -9297,15 +12520,7 @@ function coronaRoom(host, options) {
       if (destroyed) return;
       session = await joinRoom({
         device,
-        platform: /iPhone|iPad/.test(navigator.userAgent)
-          ? 'iPhone'
-          : /Android/.test(navigator.userAgent)
-            ? 'Android'
-            : /Macintosh/.test(navigator.userAgent)
-              ? 'Mac'
-              : /Windows/.test(navigator.userAgent)
-                ? 'Windows'
-                : 'Browser',
+        platform: callPlatform(navigator.userAgent, navigator.maxTouchPoints),
         invite: invite || undefined,
         switchRoute: true,
         splitVideo: true,
@@ -9694,6 +12909,7 @@ function coronaRoom(host, options) {
     join,
     resume: resumeCall,
     collapse(value) {
+      if (value) movie.fold();
       cancelMinimize();
       minimized = value;
       if (active && camera && screen) updateCameraDelivery();
@@ -9859,11 +13075,12 @@ function createDisplaySource(kind = 'screen') {
   };
 }
 
-const nativeDisplay =
-  window.webkit?.messageHandlers?.corona ||
-  (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
+function nativeDisplay() {
+  return window.webkit?.messageHandlers?.corona ||
+    (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
     ? createDisplaySource()
     : null;
+}
 const nativeCamera =
   window.webkit?.messageHandlers?.corona && HTMLCanvasElement.prototype.captureStream
     ? createDisplaySource('camera')
@@ -9935,7 +13152,10 @@ function ready(name, mode = '', invite = '', canShare = false, origin = '', came
     activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
-    screenSource: nativeDisplay,
+    screenSource: nativeDisplay(),
+    movieBridge: bridge,
+    watchPick: window.CoronaAndroid ? () => bridge({ action: 'watchPick' }) : null,
+    releaseMovie: (url) => bridge({ action: 'watchRelease', url }).catch(() => {}),
     cameraSource: () => (useCamera ? nativeCamera : null),
     title: () => roomTitle,
     origin: () => serverOrigin,
@@ -9954,5 +13174,27 @@ window.endCall = () => instance?.leave();
 // Audio route changes and foregrounding can also occur while the room is minimized.
 window.resumeCall = () => instance?.resume();
 window.collapseCall = (value = true) => instance?.collapse(value);
-ready('Corona Calls');
+// Android transfers a single private message port to this top document.
+// Embedded players cannot request app actions, including camera access.
+function attachCoronaPort(event) {
+  if (
+    instance ||
+    window !== window.top ||
+    event.source != null ||
+    event.data !== 'corona:bridge' ||
+    event.ports?.length !== 1
+  )
+    return;
+  const port = event.ports[0];
+  window.removeEventListener('message', attachCoronaPort);
+  window.CoronaAndroid = Object.freeze({
+    request: (raw) => port.postMessage(raw),
+    displayResult: (token, ok) =>
+      port.postMessage(JSON.stringify({ body: { action: 'displayResult', token, ok } })),
+  });
+  port.postMessage('corona:ready');
+  ready('Corona Calls');
+}
+if (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) ready('Corona Calls');
+else window.addEventListener('message', attachCoronaPort);
 </script></body></html>

@@ -10,6 +10,7 @@ const scripts = (dir) =>
     .filter((file) => file.endsWith('.js'))
     .map((file) => dir + '/' + file);
 const entries = {
+  catalog: ['kit/catalog.js'],
   launcher: ['web/src/light.js', 'desktop/home.js'],
   share: ['desktop/share.js'],
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
@@ -23,6 +24,11 @@ const entries = {
     'web/src/light.js',
     'web/src/motion.js',
     'web/src/meeting.js',
+    'web/src/choice.js',
+    'web/src/watch-media.js',
+    'web/src/watch-stream.js',
+    'web/src/watch-timer.js',
+    'web/src/watch.js',
     'web/src/call-layout.js',
     'web/src/call-motion.js',
     'web/src/presentation.js',
@@ -47,7 +53,7 @@ const entries = {
   ),
 };
 const used = new Set(Object.values(entries).flat());
-for (const folder of ['web/src', 'site', 'manual', 'mobile', 'desktop']) {
+for (const folder of ['web/src', 'site', 'manual', 'mobile', 'desktop', 'kit']) {
   for (const name of scripts(folder)) {
     if (!used.has(name)) throw new Error('Unreferenced browser script: ' + name);
   }

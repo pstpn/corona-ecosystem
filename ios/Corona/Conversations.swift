@@ -1,14 +1,8 @@
 import AVFoundation
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
-
-extension Color {
-  static let lagoon = Color(red: 0.514, green: 0.812, blue: 1)
-  static let fern = Color(red: 0.412, green: 0.894, blue: 0.718)
-  static let bloom = Color(red: 1, green: 0.616, blue: 0.686)
-  static let iris = Color(red: 0.643, green: 0.686, blue: 1)
-  static let products: [Color] = [.coronaPearl, .lagoon, .fern, .bloom, .iris]
-}
 
 struct LiveRoom: Decodable, Identifiable {
   struct Person: Decodable { let name: String }
@@ -328,7 +322,261 @@ struct PhoneCalls: View {
     .refreshable { await h.getCalls() }
   }
 }
+// JSONSerialization also represents JSON booleans as NSNumber.
+private func watchNumber(_ value: Any?) -> Int? {
+  guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+  return Int(number.stringValue)
+}
+
+private func watchFlag(_ value: Any?) -> Bool? {
+  guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+  return number.boolValue
+}
+
+// A provider can navigate only its own player for the current video. Its
+// document never inherits the call page's origin or native privileges.
+private struct WatchSource: Equatable {
+  let id, kind, source: String
+  let stream: MovieInfo?
+  let sending: Bool
+
+  init?(_ value: Any) {
+    guard let info = value as? [String: Any], let id = info["id"] as? String, !id.isEmpty,
+      let kind = info["kind"] as? String, let source = info["source"] as? String
+    else { return nil }
+    if kind == "stream" {
+      guard id.utf8.count == 16, let match = try? Regex("[a-zA-Z0-9_-]{16}"), id.wholeMatch(of: match) != nil,
+        let size = watchNumber(info["size"]), let mime = info["mime"] as? String,
+        let metadata = MovieInfo(size: size, mime: mime), let own = watchFlag(info["own"])
+      else { return nil }
+      stream = metadata
+      sending = own
+    } else {
+      stream = nil
+      sending = false
+    }
+    let pattern: String
+    switch kind {
+    case "youtube": pattern = "^[a-zA-Z0-9_-]{11}$"
+    case "vimeo", "drive": pattern = "^[1-9][0-9]{0,18}$"
+    case "rutube": pattern = "^[a-f0-9]{32}$"
+    case "vk": pattern = "^-?[1-9][0-9]{0,18}_[1-9][0-9]{0,18}$"
+    case "stream", "local", "timer": pattern = "^$"
+    default: return nil
+    }
+    guard source.utf8.count <= 40, let match = try? Regex(pattern), source.wholeMatch(of: match) != nil else {
+      return nil
+    }
+    self.id = id
+    self.kind = kind
+    self.source = source
+  }
+
+  func permits(_ url: URL) -> Bool {
+    guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      parts.scheme == "https", parts.port == nil || parts.port == 443,
+      parts.user == nil, parts.password == nil, let host = parts.host
+    else { return false }
+    let path = parts.percentEncodedPath
+    switch (kind, host) {
+    case ("youtube", "www.youtube-nocookie.com"): return path == "/embed/" + source
+    case ("vimeo", "player.vimeo.com"): return path == "/video/" + source
+    case ("rutube", "rutube.ru"): return path == "/play/embed/" + source || path == "/play/embed/" + source + "/"
+    case ("vk", "vkvideo.ru"), ("vk", "vk.com"):
+      let ids = source.split(separator: "_")
+      let items = parts.queryItems ?? []
+      return path == "/video_ext.php" && ids.count == 2
+        && items.filter { $0.name == "oid" }.map(\.value) == [String(ids[0])]
+        && items.filter { $0.name == "id" }.map(\.value) == [String(ids[1])]
+    default: return false
+    }
+  }
+}
+
+extension CallDestination {
+  // Always resolve the space from the call, never the tab open behind it.
+  fileprivate func driveVideoPath(_ file: Int) throws -> String {
+    let parts = endpoint.split(separator: "/")
+    guard parts.count == 5, let space = Int(parts[1]), space > 0, id > 0, file > 0,
+      endpoint == "/spaces/\(space)/rooms/\(id)/call"
+    else { throw URLError(.badURL) }
+    return "/spaces/\(space)/files/\(file)?preview=1"
+  }
+}
+
+// An explicit selection grants a private preview only. The server must
+// confirm this same start before it can request a block from that file.
+@MainActor private final class MovieOffer {
+  let file: SharedMovie
+  let playback: MoviePlayback
+  var starting = false
+  var session: String?
+  var requested: Range<Int>?
+  var transfer: Task<Void, Never>?
+
+  init(_ file: SharedMovie) {
+    self.file = file
+    playback = MoviePlayback(file: file)
+  }
+}
+
+private enum PickedMovie {
+  case local(URL)
+  case share(SharedMovie)
+  case unsupported
+
+  func discard() {
+    if case .local(let file) = self { removeDownload(file) }
+  }
+}
+
+// A movie is selected locally, never recorded. Only the chosen asset is
+// imported and the WebView receives a File without the original path.
+@MainActor
+private final class MoviePicker: NSObject, PHPickerViewControllerDelegate, UIDocumentPickerDelegate,
+  UIAdaptivePresentationControllerDelegate
+{
+  private var completion: ((PickedMovie?) -> Void)?
+  private weak var presented: UIViewController?
+  private var loading: Progress?
+  private var documentLoad: Task<PickedMovie?, Never>?
+  let sharing: Bool
+
+  init(sharing: Bool = false) { self.sharing = sharing }
+
+  func show(in view: WKWebView, from host: UIViewController, completion: @escaping (PickedMovie?) -> Void) {
+    self.completion = completion
+    let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+    menu.addAction(
+      UIAlertAction(title: localCopy("Photos"), style: .default) { [weak self, weak host] _ in
+        guard let self, let host else { return }
+        var options = PHPickerConfiguration()
+        options.filter = .videos
+        options.selectionLimit = 1
+        options.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: options)
+        picker.delegate = self
+        openSource(picker, from: host)
+      })
+    menu.addAction(
+      UIAlertAction(title: localCopy("Files"), style: .default) { [weak self, weak host] _ in
+        guard let self, let host else { return }
+        var types: [UTType] = [.movie]
+        if sharing, let webm = UTType(filenameExtension: "webm") { types.append(webm) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        picker.delegate = self
+        openSource(picker, from: host)
+      })
+    menu.addAction(UIAlertAction(title: localCopy("Cancel"), style: .cancel) { [weak self] _ in self?.finish(nil) })
+    if view.traitCollection.userInterfaceIdiom == .pad {
+      menu.popoverPresentationController?.sourceView = view
+      menu.popoverPresentationController?.sourceRect = CGRect(
+        x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+    }
+    present(menu, from: host)
+  }
+
+  private func openSource(_ picker: UIViewController, from host: UIViewController) {
+    // UIKit can run the action while dismissing the menu. A late transition
+    // must not reopen a picker after a watch change or a hangup.
+    let menu = presented
+    presented = nil
+    let show = { [weak self, weak host] in
+      guard let self, completion != nil, presented == nil else { return }
+      guard let host, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
+        return finish(nil)
+      }
+      present(picker, from: host)
+    }
+    if let menu, menu.isBeingDismissed, let transition = menu.transitionCoordinator {
+      transition.animate(alongsideTransition: nil) { _ in
+        Task { @MainActor in show() }
+      }
+    } else if let menu, menu.presentingViewController != nil {
+      menu.dismiss(animated: true, completion: show)
+    } else {
+      show()
+    }
+  }
+
+  private func present(_ next: UIViewController, from host: UIViewController) {
+    presented = next
+    next.presentationController?.delegate = self
+    host.present(next, animated: true)
+  }
+  func presentationControllerDidDismiss(_ controller: UIPresentationController) {
+    if controller.presentedViewController === presented { finish(nil) }
+  }
+  func cancel() {
+    loading?.cancel()
+    documentLoad?.cancel()
+    presented?.dismiss(animated: false)
+    finish(nil)
+  }
+  private func finish(_ movie: PickedMovie?) {
+    guard let completion else {
+      movie?.discard()
+      return
+    }
+    self.completion = nil
+    loading = nil
+    documentLoad = nil
+    presented = nil
+    completion(movie)
+  }
+
+  private nonisolated static func select(_ source: URL, share: Bool) -> PickedMovie {
+    // Sharing retains the open descriptor, never a second copy of the film.
+    if share { return SharedMovie(source).map(PickedMovie.share) ?? .unsupported }
+    let files = FileManager.default
+    guard source.isFileURL,
+      let properties = try? source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentTypeKey]),
+      properties.isRegularFile == true, properties.isSymbolicLink != true,
+      let type = properties.contentType, type.conforms(to: .movie), let ext = type.preferredFilenameExtension
+    else { return .unsupported }
+    let copy = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: copy) }
+    do {
+      try files.copyItem(at: source, to: copy)
+      return .local(try prepareDownload(copy, name: "Video." + ext))
+    } catch { return .unsupported }
+  }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard completion != nil, presented === controller else { return }
+    presented = nil
+    guard let source = urls.first, urls.count == 1 else { return finish(nil) }
+    let load = Task.detached(priority: .userInitiated) { [sharing] () -> PickedMovie? in
+      guard !Task.isCancelled else { return nil }
+      let scoped = source.startAccessingSecurityScopedResource()
+      defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+      var selected: PickedMovie?
+      NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: nil) {
+        if !Task.isCancelled { selected = Self.select($0, share: sharing) }
+      }
+      return selected ?? .unsupported
+    }
+    documentLoad = load
+    // Always consume a completed copy, even when cancellation won the race.
+    Task { finish(await load.value) }
+  }
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    guard completion != nil, presented === picker else { return }
+    presented = nil
+    picker.dismiss(animated: true) { [self] in
+      guard completion != nil else { return }
+      guard let item = results.first?.itemProvider, results.count == 1 else { return finish(nil) }
+      loading = item.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { [self] url, _ in
+        // Photos releases the source as soon as this callback returns.
+        let selection = url.map { Self.select($0, share: sharing) } ?? .unsupported
+        Task { @MainActor in finish(selection) }
+      }
+    }
+  }
+}
+
 struct RoomPage: UIViewRepresentable {
+  private static let baseURL = Bundle.main.bundleIdentifier.flatMap { URL(string: "https://\($0.lowercased())/") }
   let route: CallDestination
   @Binding var minimized: Bool
   let exit: () -> Void
@@ -339,7 +587,28 @@ struct RoomPage: UIViewRepresentable {
     config.allowsPictureInPictureMediaPlayback = true
     config.mediaTypesRequiringUserActionForPlayback = []
     config.websiteDataStore = .nonPersistent()
+    config.preferences.javaScriptCanOpenWindowsAutomatically = false
+    if #unavailable(iOS 18.4) {
+      // Earlier WebKit has no open-panel delegate. Route the bundled
+      // input to Files without the system camera or a capture attribute.
+      let policy = """
+        addEventListener('click', event => {
+          const input = event.composedPath().find(node => node instanceof HTMLInputElement && node.type === 'file');
+          if (!input) return;
+          if (window !== top) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+          }
+          input.removeAttribute('capture');
+          input.accept = 'application/octet-stream';
+        }, true);
+        """
+      config.userContentController.addUserScript(
+        WKUserScript(source: policy, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient))
+    }
     config.userContentController.add(context.coordinator, name: "corona")
+    config.setURLSchemeHandler(context.coordinator.movies, forURLScheme: "corona-movie")
     let view = WKWebView(frame: .zero, configuration: config)
     context.coordinator.bind(view)
     view.uiDelegate = context.coordinator
@@ -348,10 +617,10 @@ struct RoomPage: UIViewRepresentable {
     view.accessibilityViewIsModal = !minimized
     view.backgroundColor = UIColor(Color.coal)
     view.scrollView.isScrollEnabled = false
-    if let page = Bundle.main.url(forResource: "call", withExtension: "html"),
+    if let baseURL = Self.baseURL, let page = Bundle.main.url(forResource: "call", withExtension: "html"),
       let html = try? String(contentsOf: page, encoding: .utf8)
     {
-      view.loadHTMLString(html, baseURL: URL(string: "https://room.corona.invalid/"))
+      view.loadHTMLString(html, baseURL: baseURL)
     }
     return view
   }
@@ -380,21 +649,96 @@ struct RoomPage: UIViewRepresentable {
     var leave: [String: Any]?
     private var camera: CallCamera?
     private var display: CallDisplay?
+    private var watch: WatchSource?
+    private var watchVersion = -1
+    let movies = MovieScheme()
+    private var offer: MovieOffer?
+    private var moviePicker: MoviePicker?
+    private var localMovie: URL? {
+      didSet { if let oldValue, oldValue != localMovie { removeDownload(oldValue) } }
+    }
     var ended = false
     init(route: CallDestination, minimize: @escaping () -> Void, exit: @escaping () -> Void) {
       self.route = route
       self.minimize = minimize
       self.exit = exit
     }
+    private func matchesRoom(_ origin: WKSecurityOrigin) -> Bool {
+      origin.protocol == "https" && origin.host == RoomPage.baseURL?.host && (origin.port == 0 || origin.port == 443)
+    }
+    func webView(
+      _ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+      initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+      decisionHandler(.deny)
+    }
+    private func trusted(_ view: WKWebView, _ frame: WKFrameInfo) -> Bool {
+      !ended && pageReady && view === roomView && frame.isMainFrame && matchesRoom(frame.securityOrigin)
+    }
+    private var opening = true
     func webView(
       _ view: WKWebView, decidePolicyFor action: WKNavigationAction,
       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-      let address = action.request.url
-      decisionHandler(
-        action.navigationType == .other
-          && (address?.host == "room.corona.invalid" || address?.absoluteString == "about:blank")
-          ? .allow : .cancel)
+      guard !ended, view === roomView, let frame = action.targetFrame, let url = action.request.url,
+        !action.shouldPerformDownload, action.navigationType == .other, action.request.httpMethod == "GET"
+      else { return decisionHandler(.cancel) }
+      if frame.isMainFrame {
+        // loadHTMLString is the sole top-level navigation for this WebView.
+        guard opening, action.sourceFrame.isMainFrame,
+          url == RoomPage.baseURL || url.absoluteString == "about:blank"
+        else { return decisionHandler(.cancel) }
+        opening = false
+        return decisionHandler(.allow)
+      }
+      decisionHandler(pageReady && leave != nil && watch?.permits(url) == true ? .allow : .cancel)
+    }
+    func webView(
+      _ view: WKWebView, decidePolicyFor response: WKNavigationResponse,
+      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+      guard !ended, view === roomView, response.canShowMIMEType, let url = response.response.url else {
+        return decisionHandler(.cancel)
+      }
+      if response.isForMainFrame {
+        let bundled = url == RoomPage.baseURL || url.absoluteString == "about:blank"
+        return decisionHandler(!pageReady && bundled ? .allow : .cancel)
+      }
+      decisionHandler(pageReady && leave != nil && watch?.permits(url) == true ? .allow : .cancel)
+    }
+    func webView(
+      _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+      nil
+    }
+    @available(iOS 18.4, *)
+    func webView(
+      _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+      completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+      guard trusted(webView, frame), !hidden, leave != nil, moviePicker == nil, watch == nil || watch?.kind == "local",
+        !parameters.allowsMultipleSelection, !parameters.allowsDirectories,
+        UIApplication.shared.applicationState == .active, let host = webView.window?.rootViewController,
+        host.presentedViewController == nil
+      else { return completionHandler(nil) }
+      let picker = MoviePicker()
+      moviePicker = picker
+      let selection = watch
+      picker.show(in: webView, from: host) { [weak self, weak picker] movie in
+        guard let self, let picker, moviePicker === picker else {
+          movie?.discard()
+          return completionHandler(nil)
+        }
+        moviePicker = nil
+        guard !ended, !hidden, leave != nil, watch == selection, watchVersion != .max, case .local(let file) = movie
+        else {
+          movie?.discard()
+          return completionHandler(nil)
+        }
+        localMovie = file
+        completionHandler([file])
+      }
     }
     private var pageReady = false
     private var joinedPage = false
@@ -404,7 +748,8 @@ struct RoomPage: UIViewRepresentable {
       exit()
     }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-      guard !ended, view === roomView else { return }
+      guard !ended, view === roomView, !pageReady else { return }
+      opening = false
       pageReady = true
       if hidden { view.evaluateJavaScript("window.collapseCall?.()") }
       startWhenReady()
@@ -428,9 +773,7 @@ struct RoomPage: UIViewRepresentable {
       initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
       decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-      guard origin.host == "room.corona.invalid", origin.protocol == "https", frame.isMainFrame,
-        !ended
-      else {
+      guard trusted(webView, frame), matchesRoom(origin) else {
         decisionHandler(.deny)
         return
       }
@@ -469,6 +812,7 @@ struct RoomPage: UIViewRepresentable {
 
     func bind(_ webView: WKWebView) {
       roomView = webView
+      movies.browser = webView
       route.systemAudio?.onActivation = { [weak self] in
         guard let self else { return }
         if self.joinedPage { self.resume() } else { self.startWhenReady() }
@@ -592,7 +936,155 @@ struct RoomPage: UIViewRepresentable {
         }
       }
     }
+    private func currentPeer(_ body: [String: Any]) -> Bool {
+      guard let peer = leave?["peer"] as? String, let key = leave?["key"] as? String else { return false }
+      return body["peer"] as? String == peer && body["key"] as? String == key
+    }
+    private func setWatch(_ source: WatchSource?, version: Int, startingLocal: Bool = false) {
+      watchVersion = version
+      if watch != source || version == .max || version < 0 {
+        let startingShare =
+          watch == nil && source?.sending == true && offer?.starting == true && source?.stream == offer?.file.info
+        if !startingShare { releaseMovies() }
+        moviePicker?.cancel()
+        if !startingLocal { localMovie = nil }
+        watch = source
+      }
+    }
+    private func observeWatch(_ payload: [String: Any]) {
+      // Missing means unchanged. A newer null snapshot revokes an earlier
+      // grant even when an old long poll finishes after the stop command.
+      guard let snapshot = payload["watch"], let version = watchNumber(payload["version"]), version > watchVersion
+      else {
+        return
+      }
+      // Only our own start can adopt a file chosen before a watch ID
+      // existed. Another participant might have started a movie first.
+      let next = WatchSource(snapshot)
+      let own = watchFlag((snapshot as? [String: Any])?["own"]) == true
+      setWatch(next, version: version, startingLocal: watch == nil && next?.kind == "local" && own)
+    }
+    private func movieReply(_ id: Int, _ data: Any) {
+      guard !ended else { return }
+      roomView?.callAsyncJavaScript(
+        "complete(id,{data:value})", arguments: ["id": id, "value": data], in: nil, in: .page,
+        completionHandler: nil)
+    }
+
+    private func movieError(_ id: Int, code: Int = 409) {
+      guard !ended else { return }
+      let reason = code == 409 ? "This viewing session has ended." : "Could not download this item."
+      roomView?.callAsyncJavaScript(
+        "complete(id,{error:message,code:code})", arguments: ["id": id, "message": localCopy(reason), "code": code],
+        in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func releaseMovies() {
+      if moviePicker?.sharing == true { moviePicker?.cancel() }
+      offer?.transfer?.cancel()
+      offer?.transfer = nil
+      offer = nil
+      movies.replace(with: nil)
+    }
+
+    private func pickSharedMovie(_ id: Int, in view: WKWebView) {
+      guard !hidden, leave != nil, watchVersion != .max, watch == nil, moviePicker == nil, offer?.starting != true,
+        UIApplication.shared.applicationState == .active, let host = view.window?.rootViewController,
+        host.presentedViewController == nil
+      else { return movieReply(id, NSNull()) }
+      releaseMovies()
+      let picker = MoviePicker(sharing: true)
+      moviePicker = picker
+      picker.show(in: view, from: host) { [weak self, weak picker] result in
+        guard let self, let picker, moviePicker === picker else {
+          result?.discard()
+          return
+        }
+        moviePicker = nil
+        guard !ended, !hidden, leave != nil, watchVersion != .max, watch == nil, let result else {
+          result?.discard()
+          return movieReply(id, NSNull())
+        }
+        guard case .share(let file) = result else {
+          result.discard()
+          return movieError(id, code: 415)
+        }
+        let preview = MovieOffer(file)
+        offer = preview
+        movies.replace(with: preview.playback)
+        movieReply(id, ["url": preview.playback.url, "size": file.info.size, "mime": file.info.mime])
+      }
+    }
+
+    private func playMovie(_ body: [String: Any], id: Int) {
+      guard leave != nil, let active = watch, body["id"] as? String == active.id else { return movieError(id) }
+      let playback: MoviePlayback
+      if active.sending {
+        guard let offer, offer.session == active.id else { return movieError(id) }
+        playback = offer.playback
+      } else if let stream = active.stream {
+        playback = MoviePlayback(
+          service: route.transport, path: route.endpoint + "/playback/" + active.id, expected: stream)
+      } else if active.kind == "drive", let file = Int(active.source), let path = try? route.driveVideoPath(file) {
+        playback = MoviePlayback(service: route.transport, path: path, expected: nil)
+      } else {
+        return movieError(id)
+      }
+      movies.replace(with: playback)
+      movieReply(id, ["url": playback.url])
+    }
+
+    // The local feed action consumes exactly one unspent server demand.
+    // JS supplies neither bytes nor a path, and never receives the file data.
+    private func supplyMovie(_ body: [String: Any], id: Int, next: Bool) {
+      let command = next ? body["data"] as? [String: Any] : body
+      guard leave != nil, let active = watch, active.sending, command?["id"] as? String == active.id,
+        let offer, offer.session == active.id, offer.file.info == active.stream, !next || currentPeer(body)
+      else { return movieError(id) }
+      guard offer.transfer == nil else { return movieError(id, code: 429) }
+      let requested = offer.requested
+      offer.requested = nil
+      if !next {
+        guard let requested, watchNumber(body["offset"]) == requested.lowerBound,
+          watchNumber(body["limit"]) == requested.count
+        else { return movieError(id) }
+      }
+      offer.transfer = Task {
+        defer { offer.transfer = nil }
+        do {
+          try Task.checkCancellation()
+          if next {
+            let raw = try await route.transport.raw(route.endpoint, "POST", json: body)
+            guard !Task.isCancelled, self.offer === offer, watch == active,
+              let reply = try JSONSerialization.jsonObject(with: raw) as? [String: Any]
+            else { return movieError(id) }
+            if watchFlag(reply["idle"]) == true { return movieReply(id, ["idle": true]) }
+            guard let offset = watchNumber(reply["offset"]), let limit = watchNumber(reply["limit"]),
+              offer.file.info.accepts(offset: offset, limit: limit)
+            else { return movieError(id) }
+            offer.requested = offset..<(offset + limit)
+            movieReply(id, ["offset": offset, "limit": limit])
+          } else if let requested {
+            let bytes = try await offer.file.read(at: requested.lowerBound)
+            guard !Task.isCancelled, self.offer === offer, watch == active, bytes.count == requested.count else {
+              return movieError(id)
+            }
+            let path = route.endpoint + "/playback/\(active.id)/\(requested.lowerBound)"
+            let raw = try await route.transport.raw(path, "POST", bytes: bytes)
+            guard !Task.isCancelled, self.offer === offer, watch == active,
+              let reply = try JSONSerialization.jsonObject(with: raw) as? [String: Any], watchFlag(reply["ok"]) == true
+            else { return movieError(id) }
+            movieReply(id, ["ok": true])
+          }
+        } catch {
+          let status =
+            (error as? AppIssue)?.status ?? ((error as? URLError)?.code == .userAuthenticationRequired ? 401 : 0)
+          movieError(id, code: status)
+        }
+      }
+    }
     private func releaseAudio() {
+      setWatch(nil, version: .max)
       camera?.stop()
       camera = nil
       display?.stop()
@@ -621,9 +1113,8 @@ struct RoomPage: UIViewRepresentable {
     func userContentController(
       _ controller: WKUserContentController, didReceive message: WKScriptMessage
     ) {
-      guard !ended, message.frameInfo.isMainFrame,
-        message.frameInfo.securityOrigin.host == "room.corona.invalid",
-        let view = message.webView, let string = message.body as? String, string.utf8.count < 68000,
+      guard message.name == "corona", let view = message.webView, trusted(view, message.frameInfo),
+        let string = message.body as? String, string.utf8.count < 68000,
         let packet = try? JSONSerialization.jsonObject(with: Data(string.utf8)) as? [String: Any],
         let id = packet["id"] as? Int, let body = packet["body"] as? [String: Any],
         let action = body["action"] as? String
@@ -633,6 +1124,24 @@ struct RoomPage: UIViewRepresentable {
         exit()
         return
       }
+      if action == "watchPick" {
+        guard watchFlag(body["share"]) == true else { return movieReply(id, NSNull()) }
+        return pickSharedMovie(id, in: view)
+      }
+      if action == "watchStream" { return playMovie(body, id: id) }
+      if action == "watchRelease" {
+        // A stopped player can finish after a replacement was opened. A
+        // URL-scoped release must never revoke an active host's descriptor.
+        if body["url"] == nil {
+          releaseMovies()
+        } else if let url = body["url"] as? String, movies.current?.url == url, offer?.session == nil,
+          offer?.starting != true
+        {
+          releaseMovies()
+        }
+        return movieReply(id, true)
+      }
+      if action == "watchFeed" { return supplyMovie(body, id: id, next: false) }
       if action == "minimize" {
         if leave != nil { minimize() }
         view.callAsyncJavaScript(
@@ -729,15 +1238,29 @@ struct RoomPage: UIViewRepresentable {
         return
       }
       if action == "poll" { lastPoll = .now }
+      if action == "leave", currentPeer(body) { setWatch(nil, version: .max) }
       guard
         [
           "join", "signal", "media", "poll", "leave", "hand", "contacts", "route", "ring", "link", "admit", "revoke",
-          "transfer",
+          "transfer", "choice", "watch",
         ].contains(action)
       else {
         return
       }
-      Task { [weak view] in
+      var starting: MovieOffer?
+      if action == "watch", let command = body["data"] as? [String: Any] {
+        if command["op"] as? String == "next" { return supplyMovie(body, id: id, next: true) }
+        if command["op"] as? String == "start", command["kind"] as? String == "stream" {
+          guard currentPeer(body), let offer, !offer.starting, watch == nil, watchVersion != .max,
+            command["source"] as? String == "", watchNumber(command["size"]) == offer.file.info.size,
+            command["mime"] as? String == offer.file.info.mime
+          else { return movieError(id) }
+          offer.starting = true
+          starting = offer
+        }
+      }
+      Task { [weak view, weak starting] in
+        defer { starting?.starting = false }
         var answer: [String: Any]
         do {
           let data = try await route.transport.raw(route.endpoint, "POST", json: body)
@@ -745,17 +1268,29 @@ struct RoomPage: UIViewRepresentable {
           if action == "join", let info = payload as? [String: Any],
             let peer = info["peer"] as? String, let key = info["key"] as? String
           {
+            if !currentPeer(info) { setWatch(nil, version: -1) }
             leave = ["peer": peer, "key": key, "action": "leave"]
             if ended {
               close()
               return
             }
             nativeHeartbeat = info["keepalive"] as? Bool == true
+            observeWatch(info)
             lastPoll = .now
             try? startAudio()
             renewWhileNeeded()
           }
-          if action == "leave" {
+          if action == "poll" || action == "watch", currentPeer(body), let info = payload as? [String: Any] {
+            observeWatch(info)
+            // A poll may have announced this watch first. Only the matching
+            // start reply can promote the preview to a source for the room.
+            if let starting, offer === starting, let snapshot = info["watch"], let acknowledged = WatchSource(snapshot),
+              acknowledged == watch, acknowledged.sending, acknowledged.stream == starting.file.info
+            {
+              starting.session = acknowledged.id
+            }
+          }
+          if action == "leave", currentPeer(body) {
             leave = nil
             releaseAudio()
           }
@@ -763,6 +1298,9 @@ struct RoomPage: UIViewRepresentable {
         } catch {
           let status =
             (error as? AppIssue)?.status ?? ((error as? URLError)?.code == .userAuthenticationRequired ? 401 : 0)
+          if action == "poll", currentPeer(body), [401, 403, 404, 410].contains(status) {
+            setWatch(nil, version: .max)
+          }
           answer = ["error": error.localizedDescription, "code": status]
         }
         guard !ended else { return }

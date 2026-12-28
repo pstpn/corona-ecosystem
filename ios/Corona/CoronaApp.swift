@@ -15,10 +15,11 @@ struct Avatar: View {
   let id: Int
   var size: CGFloat = 36
   var body: some View {
-    let color: [Color] = [.coronaPearl, .mint, .cyan, .indigo, .pink, .yellow]
-    let tint = color[id % color.count]
+    let colors: [Color] = [.coronaPearl, .bloom, .lagoon, .iris, .fern]
+    let tint = colors[abs(id % colors.count)]
     let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
     Text(String(letters).uppercased()).font(.caption.bold()).lineLimit(1)
+      .minimumScaleFactor(0.5)
       .foregroundStyle(tint).frame(width: size, height: size).background(
         tint.opacity(0.17), in: Circle()
       ).accessibilityHidden(true)
@@ -123,21 +124,21 @@ struct TouchFeedback: ButtonStyle {
     configuration.label
       .opacity(configuration.isPressed ? 0.77 : 1)
       .scaleEffect(configuration.isPressed && !reduced ? 0.975 : 1)
-      .animation(reduced ? nil : .snappy(duration: 0.16), value: configuration.isPressed)
+      .animation(reduced ? nil : .snappy(duration: CoronaStyle.response), value: configuration.isPressed)
   }
 }
 
-private struct PearlPress: ButtonStyle {
+struct PearlPress: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.isEnabled) var enabled
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .padding(.horizontal, 16).frame(minHeight: 52)
-      .background(Color.coronaPearl, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .padding(.horizontal, CoronaStyle.inset).frame(minHeight: CoronaStyle.minimumTarget + CoronaStyle.compact)
+      .background(Color.coronaPearl, in: RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
       .foregroundStyle(Color.coal)
       .opacity(enabled ? 1 : 0.46)
       .scaleEffect(configuration.isPressed && !reduced ? 0.976 : 1)
-      .animation(reduced ? nil : .snappy(duration: 0.2), value: configuration.isPressed)
+      .animation(reduced ? nil : .snappy(duration: CoronaStyle.response), value: configuration.isPressed)
   }
 }
 struct Primary: View {
@@ -183,12 +184,15 @@ struct Products: View {
           .accessibilityValue(call.name)
       }
       TabView(selection: $h.tab) {
-        NavigationStack { Spaces() }.tabItem { Label(localCopy("Spaces"), systemImage: "circle.hexagongrid") }
-          .tag(0)
+        NavigationStack { Spaces().id(h.group?.space.id) }.tabItem {
+          Label(localCopy("Spaces"), systemImage: "circle.hexagongrid")
+        }.tag(0)
         NavigationStack { Chat() }.tabItem {
           Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
-        }.tag(1)
-        NavigationStack { Drive() }.tabItem { Label(localCopy("Drive"), systemImage: "folder") }.tag(2)
+        }.badge(h.group?.space.unread ?? 0).tag(1)
+        NavigationStack { Drive().id(h.group?.space.id) }.tabItem {
+          Label(localCopy("Drive"), systemImage: "folder")
+        }.tag(2)
         NavigationStack { Events() }.tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
         NavigationStack { PhoneCalls() }.tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
           h.calls.count

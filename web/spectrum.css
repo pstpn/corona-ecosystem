@@ -1,10 +1,10 @@
 /* One spectral signature for each product, inside a shared dark shell. */
 :root {
-  --pearl: #e5e9f4;
-  --sky: #83cfff;
-  --jade: #69e4b7;
-  --rose: #ff9daf;
-  --iris: #a4afff;
+  --pearl: var(--ui-pearl);
+  --sky: var(--ui-sky);
+  --jade: var(--ui-jade);
+  --rose: var(--ui-rose);
+  --iris: var(--ui-iris);
   --tone: var(--pearl);
   --brand: var(--tone);
   --accent: var(--tone);

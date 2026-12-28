@@ -18,6 +18,14 @@ Corona is designed for small groups that trust their server operator. The operat
 
 The web client caches its interface and the public guide for offline use. It never writes group API responses to the service worker cache. Sign out on shared devices to clear local drafts and end your session.
 
+## Shared activities
+
+Only signed-in members in the call can use [Watch together](docs/calls.md#watch-together) and [Choose together](docs/calls.md#choose-together). Guests can see anything a participant shares on screen. Drive files retain the space's usual access rules.
+
+**Separate copies** shares playback timing. Each person opens a local file. **From my device** sends bytes from one selected file through the trusted server after confirmation. A rolling buffer in memory serves simultaneous viewers. The server and participants in the call can read and save that video. Stopping the stream revokes future reads. Configure your reverse proxy to avoid disk buffering or caching of playback requests.
+
+An external player loads after the viewer chooses to open it. That provider receives the video identifier and normal browser request data, including the viewer's network address. Use public video links without access codes. Corona keeps active playback and individual choices in server memory. Published results remain in chat.
+
 ## Optional notification services
 
 Notifications are opt-in. The server stores push subscriptions with the signed-in session. Keep the database, backups, VAPID keys, APNs signing key and Firebase service account private. Transport providers can see delivery metadata. APNs and FCM receive routing IDs and a generic event type. Web Push encrypts the payload. No provider receives chat text, caller names, invitation URLs or session cookies from Corona.

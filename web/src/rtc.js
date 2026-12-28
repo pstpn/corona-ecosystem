@@ -214,10 +214,35 @@ function movablePreview(view, stage) {
   };
 }
 
+// A short platform label disambiguates two devices on the same account.
+// Send only the label. iPads may request a desktop user agent.
+function callPlatform(agent, touches) {
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && touches > 1)) return 'iPad';
+  if (/iPhone/.test(agent)) return 'iPhone';
+  if (/Android/.test(agent)) return 'Android';
+  if (/Macintosh/.test(agent)) return 'Mac';
+  if (/Windows/.test(agent)) return 'Windows';
+  if (/Linux/.test(agent)) return 'Linux';
+  return 'Browser';
+}
+
 function coronaRoom(host, options) {
   const { request, name, onClose, native = false } = options;
   const $ = (selector) => host.querySelector(selector);
   const icons = {
+    movie: '<rect x="2.5" y="4.5" width="19" height="15" rx="4"/><path d="M10 9v6l5-3z"/>',
+    reactions: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16m0-8h7"/>',
+    timerMovie: '<circle cx="12" cy="14" r="8"/><path d="M9.5 2h5M12 2v4m0 8 3-3m2-3 2-2"/>',
+    broadcastMovie:
+      '<path d="M2.5 9V6a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H15M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01M11 8v6l5-3z"/>',
+    together:
+      '<path d="M3 9a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3zM8 3h8a5 5 0 0 1 5 5v6M7.5 13h6m-3-3v6"/>',
+    link: '<path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3"/>',
+    localMovie:
+      '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M14 3v6h5M9 12l5 3-5 3z"/>',
+    ballot:
+      '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 9l1.5 1.5L11 7.8M14 9h3M7 15h1M11 15h6"/>',
+    check: '<path d="M5 12l4.5 4.5L19 7"/>',
     settings:
       '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
     more: '<path stroke-width="3.3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
@@ -247,9 +272,25 @@ function coronaRoom(host, options) {
   const control = (id, title) =>
     `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id === 'display' ? 'presentation' : id, id === 'mic' || id === 'camera')}</button>`;
   host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-label="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
-      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
+      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>
+        <button type="button" data-ballot="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${tr('Together')}" title="${tr('Together')}" hidden>${glyph('together')}<span>${tr('Together')}</span></button>
+        ${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
     </div>
     <div class="rtc-shade" hidden aria-hidden="true"></div>
+    <aside class="rtc-ballot" role="dialog" aria-modal="true" aria-label="${tr('Together')}" hidden>
+      <header><button type="button" data-ballot="back" hidden>${tr('Back')}</button><b></b>
+        <button type="button" data-ballot="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
+      </header>
+      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
+    </aside>
+    <button type="button" data-ballot="prompt" aria-live="polite" hidden><b></b><span></span></button>
+    <aside class="rtc-ballot rtc-watch" role="dialog" aria-modal="true" aria-label="${tr('Watch together')}" hidden>
+      <header><button type="button" data-watch="back" hidden>${tr('Back')}</button><b></b>
+        <button type="button" data-watch="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
+      </header>
+      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
+    </aside>
+    <button type="button" data-watch="prompt" aria-live="polite" hidden><b></b><span></span></button>
     <aside class="rtc-details" role="dialog" aria-modal="true" aria-label="${tr('Call settings')}" hidden>
       <header><button type="button" class="rtc-back" data-pane="audio" hidden>${tr('Back')}</button><b>${tr('Call settings')}</b><button type="button" data-pane="more" aria-label="${tr('More actions')}">${glyph('more')}</button><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
       <div data-section="audio">
@@ -282,7 +323,19 @@ function coronaRoom(host, options) {
       </div>
       <p class="rtc-feedback" role="status" hidden></p>
     </aside>
-    <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
+    <div class="rtc-scene">
+      <section class="rtc-theater" aria-label="${tr('Watch together')}" hidden>
+        <div class="movie-screen"></div>
+        <div class="movie-controls">
+          <button type="button" data-watch="fold" aria-label="${tr('Return to call')}" title="${tr('Return to call')}">${glyph('restore')}</button>
+          <div><span class="movie-status"></span><span class="movie-time"></span></div>
+          <button type="button" data-watch="faces" aria-pressed="true" aria-label="${tr('Show participants')}" title="${tr('Hide participants')}">${glyph('reactions')}</button>
+          <button type="button" data-watch="sync">${tr('Catch up')}</button>
+          <button type="button" data-watch="stop">${tr('End for everyone')}</button>
+        </div>
+      </section>
+      <div class="rtc-stage" data-total="0" data-shares="0"><div class="rtc-screens"></div><div class="rtc-faces"></div></div>
+    </div>
     <div class="rtc-lobby"><div class="rtc-orb" aria-hidden="true"></div>
       <div class="rtc-preview" hidden><video autoplay playsinline muted></video><meter aria-label="${tr('Microphone')}" max="1"></meter></div>
       <h2>${tr('Join the conversation')}</h2><p></p><div class="rtc-start">
@@ -884,6 +937,8 @@ function coronaRoom(host, options) {
     }
   }
   function goBack() {
+    if (movie.previous()) return true;
+    if (choice.previous()) return true;
     if (!$('.rtc-people').hidden) {
       if (!meeting.previous()) meeting.dismiss();
       return true;
@@ -891,6 +946,10 @@ function coronaRoom(host, options) {
     if (!panel.hidden) {
       if (paneHistory.length) backPane();
       else showDetails(false, true);
+      return true;
+    }
+    if (movie.visible()) {
+      movie.fold();
       return true;
     }
     if (featured) {
@@ -917,7 +976,9 @@ function coronaRoom(host, options) {
     // WebKit can retarget a grip tap to a nearby clickable backdrop.
     // Dismiss by touch only if the press really began outside the sheet.
     if (!activeSheet || (event.isTrusted && event.detail && !pressedShade)) return;
-    if (!panel.hidden) showDetails(false, true);
+    if (activeSheet === movie.panel) movie.hide();
+    else if (activeSheet === choice.panel) choice.hide();
+    else if (!panel.hidden) showDetails(false, true);
     else meeting.dismiss();
   };
   host.addEventListener(
@@ -927,7 +988,9 @@ function coronaRoom(host, options) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (activeSheet === panel && selectedPane === 'choice') backPane();
+        if (activeSheet === movie.panel) movie.previous();
+        else if (activeSheet === choice.panel) choice.previous();
+        else if (activeSheet === panel && selectedPane === 'choice') backPane();
         else shade.click();
         return;
       }
@@ -969,9 +1032,16 @@ function coronaRoom(host, options) {
     faces = $('.rtc-faces');
   // Embedded browser windows can report a different aspect ratio from the
   // actual video area, especially after rotation or a permission dialog.
+  let stageCovered = false;
   const adjustGrid = () => {
     const { width, height } = stage.getBoundingClientRect();
     if (width && height) stage.classList.toggle('rtc-stack', height > width * 1.12);
+    // In a tall phone layout the faces may still be beside the movie.
+    // Ask for less traffic only when the stage has actually disappeared.
+    const covered = host.classList.contains('rtc-watching') && !(width && height);
+    if (covered === stageCovered) return;
+    stageCovered = covered;
+    for (const view of tiles.values()) updateDetail(view);
   };
   const layout = window.ResizeObserver ? new ResizeObserver(adjustGrid) : null;
   if (layout) layout.observe(stage);
@@ -986,13 +1056,12 @@ function coronaRoom(host, options) {
     const field = view.classList.contains('rtc-casting') ? 'screenDetail' : 'cameraDetail';
     if (!peer[field]) return;
     const video = view.querySelector('video');
-    const full =
-      view.isConnected &&
-      (view === featured ||
-        document.pictureInPictureElement === video ||
-        video.webkitPresentationMode === 'picture-in-picture');
+    const pip =
+      document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture';
+    const full = view.isConnected && (pip || (view === featured && !stageCovered));
+    const covered = !pip && stageCovered && peer.canCover;
     peer.choices[field] ??= coronaDetailWriter((value) => peer.transmit({ [field]: value }));
-    peer.choices[field](full ? 'full' : 'grid');
+    peer.choices[field](covered ? 'covered' : full ? 'full' : 'grid');
   }
   function showTile(selected, moveFocus = true) {
     const previous = featured;
@@ -1032,10 +1101,11 @@ function coronaRoom(host, options) {
   host.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== 'Escape' || !featured) return;
+      if (event.key !== 'Escape' || (!featured && !movie.visible())) return;
       event.preventDefault();
       event.stopPropagation();
-      showTile(null);
+      if (movie.visible()) movie.fold();
+      else showTile(null);
     },
     { signal: hidden.signal }
   );
@@ -1043,12 +1113,14 @@ function coronaRoom(host, options) {
   const media = () => ({ mic: !!live(audio), camera: !!live(camera), screen: !!live(screen) });
   // A poll normally sleeps on the server for up to 12 seconds. Never let a
   // stalled HTTP request block later ICE messages or leave peer.work pending.
-  const timeouts = { poll: 18500, signal: 8000, join: 12000 };
-  const send = async (action, body = {}) => {
+  const timeouts = { poll: 18500, signal: 8000, join: 12000, choice: 20000, watch: 12000 };
+  const send = async (action, body = {}, signal) => {
     const payload = { action, peer: session?.peer, key: session?.key, ...body };
     if (!timeouts[action]) return request(payload);
     const controller = new AbortController();
     const cancel = () => controller.abort();
+    if (signal?.aborted) throw new DOMException('Call request stopped', 'AbortError');
+    signal?.addEventListener('abort', cancel, { once: true });
     // Keep an in-flight join alive on close so we can release the returned peer.
     if (action !== 'join') hidden.signal.addEventListener('abort', cancel, { once: true });
     const timer = setTimeout(cancel, timeouts[action]);
@@ -1057,8 +1129,32 @@ function coronaRoom(host, options) {
     } finally {
       clearTimeout(timer);
       hidden.signal.removeEventListener('abort', cancel);
+      signal?.removeEventListener('abort', cancel);
     }
   };
+  const movie = watchTogether(host, {
+    request: (data, revision, signal) => send('watch', { data, version: revision }, signal),
+    driveURL: options.driveURL,
+    streamURL: options.streamURL,
+    uploadPart: options.uploadPart,
+    bridge: options.movieBridge,
+    pick: options.watchPick,
+    releaseMovie: options.releaseMovie,
+    setSheet,
+    tell,
+    glyph,
+    events,
+    update: () => choice.refresh(),
+  });
+  const choice = callChoice(host, {
+    movie,
+    request: (data, revision) => send('choice', { data, version: revision }),
+    reshape: sheetMotion.beginChange,
+    setSheet,
+    tell,
+    glyph,
+    events,
+  });
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   function tell(text, sticky = false) {
     if (destroyed) return;
@@ -1523,7 +1619,11 @@ function coronaRoom(host, options) {
     view.style.setProperty('--tone', String([226, 206, 251, 181, 326, 212][Math.abs(info.user) % 6]));
     const who = participantName(info);
     view.dataset.title = who;
-    view.querySelector('.rtc-label b').textContent = who;
+    const caption = view.querySelector('.rtc-label b');
+    const sameUser = !local && info.user > 0 && info.user === peers.find((p) => p.id === session.peer)?.user;
+    caption.textContent =
+      sameUser && info.platform ? (info.platform === 'Browser' ? tr('Browser') : info.platform) : who;
+    if (sameUser) caption.title = who;
     if (display) {
       view.querySelector('.rtc-label').insertAdjacentHTML('afterbegin', glyph('display'));
     } else if (local) {
@@ -1535,6 +1635,7 @@ function coronaRoom(host, options) {
     view.querySelector('.rtc-focus').onclick = () => showTile(featured === view ? null : view);
     movement.before();
     tiles.set(key, view);
+    if (stageCovered) updateDetail(view);
     (display ? screens : faces).append(view);
     updateLayout();
     return view;
@@ -1608,6 +1709,7 @@ function coronaRoom(host, options) {
       display: new MediaStream(),
       screenDetail: !!other.screenDetail,
       cameraDetail: !!other.cameraDetail,
+      canCover: !!session.watchStream && other.user > 0,
       choices: {},
       configuredVideo: new WeakSet(),
       split: !!other.splitVideo && !!session.peers.find((p) => p.id === session.peer)?.splitVideo,
@@ -1832,6 +1934,12 @@ function coronaRoom(host, options) {
     }
     if (!screen) plan.video = coronaCameraTarget(plan.video, cameraTileHeight(peer));
     if (!baseline) adaptToEncoders(plan, peer.pressure, !!screen);
+    if (!baseline && movie.active()) {
+      const single = plan.video === plan.display;
+      if (peer.screenCovered) plan.display = coveredVideo(plan.display);
+      if (single) plan.video = plan.display;
+      else if (peer.cameraCovered) plan.video = coveredVideo(plan.video);
+    }
     return plan;
   }
   async function tune(peer) {
@@ -1920,6 +2028,8 @@ function coronaRoom(host, options) {
       if (reading !== peer.reading) return;
       monitorAudio(peer, stats);
       if (!track && !display) return;
+      // Intentionally low encoder output is not evidence of congestion.
+      if (movie.active() && (peer.screenCovered || peer.cameraCovered)) return;
       if (
         !active ||
         peer.closed ||
@@ -2009,15 +2119,18 @@ function coronaRoom(host, options) {
     const pc = peer.pc;
     // Ignore pending ICE or SDP from the connection we just replaced.
     if (data.viaRelay !== undefined && data.viaRelay !== peer.viaRelay) return;
-    if (peer.screenDetail && (data.screenDetail === 'full' || data.screenDetail === 'grid')) {
+    if (peer.screenDetail && ['full', 'grid', 'covered'].includes(data.screenDetail)) {
       peer.expanded = data.screenDetail === 'full';
+      peer.screenCovered = data.screenDetail === 'covered' && peer.canCover && movie.active();
       await tune(peer);
       return;
     }
-    if (peer.cameraDetail && (data.cameraDetail === 'full' || data.cameraDetail === 'grid')) {
+    if (peer.cameraDetail && ['full', 'grid', 'covered'].includes(data.cameraDetail)) {
       const expanded = data.cameraDetail === 'full';
-      if (peer.cameraExpanded !== expanded) {
+      const covered = data.cameraDetail === 'covered' && peer.canCover && movie.active();
+      if (peer.cameraExpanded !== expanded || peer.cameraCovered !== covered) {
         peer.cameraExpanded = expanded;
+        peer.cameraCovered = covered;
         await tune(peer);
       }
       return;
@@ -2109,6 +2222,15 @@ function coronaRoom(host, options) {
     $('.rtc-top strong').textContent = other ? participantName(other) : options.title?.() || name;
     session.host = data.host;
     meeting.sync(data.host, session.peer);
+    movie.sync(data);
+    choice.sync(data);
+    if (!movie.active()) {
+      for (const peer of connections.values()) {
+        if (!peer.screenCovered && !peer.cameraCovered) continue;
+        peer.screenCovered = peer.cameraCovered = false;
+        queue(peer, () => tune(peer));
+      }
+    }
 
     updateState();
     setButtons();
@@ -2145,6 +2267,7 @@ function coronaRoom(host, options) {
         failures = 0;
         reportMedia.recover(result.peers);
         if (result.version !== version) syncRoster(result);
+        else if (movie.active()) movie.sync(result);
         for (const peer of connections.values())
           for (const choose of Object.values(peer.choices)) choose.recover();
         for (const sig of result.signals || []) {
@@ -2333,15 +2456,7 @@ function coronaRoom(host, options) {
       if (destroyed) return;
       session = await joinRoom({
         device,
-        platform: /iPhone|iPad/.test(navigator.userAgent)
-          ? 'iPhone'
-          : /Android/.test(navigator.userAgent)
-            ? 'Android'
-            : /Macintosh/.test(navigator.userAgent)
-              ? 'Mac'
-              : /Windows/.test(navigator.userAgent)
-                ? 'Windows'
-                : 'Browser',
+        platform: callPlatform(navigator.userAgent, navigator.maxTouchPoints),
         invite: invite || undefined,
         switchRoute: true,
         splitVideo: true,
@@ -2730,6 +2845,7 @@ function coronaRoom(host, options) {
     join,
     resume: resumeCall,
     collapse(value) {
+      if (value) movie.fold();
       cancelMinimize();
       minimized = value;
       if (active && camera && screen) updateCameraDelivery();

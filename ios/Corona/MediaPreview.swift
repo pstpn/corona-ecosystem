@@ -1,6 +1,7 @@
 import ImageIO
 import SwiftUI
 import UIKit
+import WebKit
 
 private let downloadPrefix = "Corona-Preview-"
 
@@ -244,5 +245,313 @@ private final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
     let w = bounds.width / 2.5
     let h = bounds.height / 2.5
     zoom(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), animated: animated)
+  }
+}
+
+// MARK: - Call video ranges
+
+struct MovieInfo: Equatable, Sendable {
+  static let block = 512 * 1024
+  static let driveLimit = 64 * 1024 * 1024
+  let size: Int
+  let mime: String
+
+  init?(size: Int, mime: String) {
+    guard (1...((1 << 53) - 1)).contains(size),
+      ["video/mp4", "video/webm", "video/quicktime"].contains(mime)
+    else { return nil }
+    self.size = size
+    self.mime = mime
+  }
+
+  func accepts(offset: Int, limit: Int) -> Bool {
+    offset >= 0 && offset < size && offset.isMultiple(of: Self.block) && limit == min(Self.block, size - offset)
+  }
+}
+
+// Only an explicit sharing selection can create this handle. Positional
+// reads let local playback and an upload use the same open file concurrently.
+final class SharedMovie: Sendable {
+  let info: MovieInfo
+  private let file: FileHandle
+  private let scope: URL?
+  private let modified: timespec
+
+  init?(_ source: URL) {
+    guard source.isFileURL else { return nil }
+    let scoped = source.startAccessingSecurityScopedResource()
+    var keep = false
+    defer { if scoped && !keep { source.stopAccessingSecurityScopedResource() } }
+    let fd = source.withUnsafeFileSystemRepresentation { name in
+      name.map { Darwin.open($0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK) } ?? -1
+    }
+    guard fd >= 0 else { return nil }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    var attributes = stat()
+    guard fstat(fd, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG, attributes.st_size >= 12 else {
+      return nil
+    }
+    var header = [UInt8](repeating: 0, count: 12)
+    guard pread(fd, &header, 12, 0) == 12 else { return nil }
+    let mime: String
+    switch source.pathExtension.lowercased() {
+    case "mov", "mp4", "m4v":
+      guard header[4..<8].elementsEqual("ftyp".utf8) else { return nil }
+      mime = source.pathExtension.lowercased() == "mov" ? "video/quicktime" : "video/mp4"
+    case "webm":
+      guard header.starts(with: [0x1a, 0x45, 0xdf, 0xa3]) else { return nil }
+      mime = "video/webm"
+    default: return nil
+    }
+    guard let info = MovieInfo(size: Int(attributes.st_size), mime: mime) else { return nil }
+    self.info = info
+    file = handle
+    modified = attributes.st_mtimespec
+    scope = scoped ? source : nil
+    keep = true
+  }
+
+  deinit {
+    try? file.close()
+    scope?.stopAccessingSecurityScopedResource()
+  }
+
+  private func unchanged() -> Bool {
+    var attributes = stat()
+    return fstat(file.fileDescriptor, &attributes) == 0 && attributes.st_size == info.size
+      && modified.tv_sec == attributes.st_mtimespec.tv_sec && modified.tv_nsec == attributes.st_mtimespec.tv_nsec
+  }
+
+  func read(at offset: Int) async throws -> Data {
+    try Task.checkCancellation()
+    guard (0..<info.size).contains(offset), offset.isMultiple(of: MovieInfo.block), unchanged() else {
+      throw URLError(.cannotOpenFile)
+    }
+    let count = min(MovieInfo.block, info.size - offset)
+    var data = Data(count: count)
+    let bytes = data.withUnsafeMutableBytes { pread(file.fileDescriptor, $0.baseAddress, count, off_t(offset)) }
+    guard bytes == count, unchanged() else { throw URLError(.cannotDecodeRawData) }
+    try Task.checkCancellation()
+    return data
+  }
+}
+
+// Bound the body even when a server ignores Range or sends a chunked
+// response. The session's existing trust and redirect delegate still applies.
+private final class MovieResponse: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let limit: Int
+  private var body = Data()
+  private let result = AsyncThrowingStream<(Data, HTTPURLResponse), Error>.makeStream()
+
+  init(limit: Int) { self.limit = limit }
+
+  func load(_ request: URLRequest, using network: URLSession) async throws -> (Data, HTTPURLResponse) {
+    try Task.checkCancellation()
+    let task = network.dataTask(with: request)
+    task.delegate = self
+    defer { task.cancel() }
+    task.resume()
+    for try await value in result.stream { return value }
+    throw CancellationError()
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+  ) {
+    guard let http = response as? HTTPURLResponse, http.statusCode == 206,
+      http.url == dataTask.originalRequest?.url, http.expectedContentLength <= limit
+    else { return completionHandler(.cancel) }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    guard data.count <= limit - body.count else { return dataTask.cancel() }
+    body.append(data)
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, willCacheResponse proposedResponse: CachedURLResponse,
+    completionHandler: @escaping @Sendable (CachedURLResponse?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    guard error == nil, let response = task.response as? HTTPURLResponse else {
+      return result.continuation.finish(throwing: error ?? URLError(.badServerResponse))
+    }
+    result.continuation.yield((body, response))
+    result.continuation.finish()
+  }
+}
+
+struct MovieBlock: Sendable {
+  let offset: Int
+  let info: MovieInfo
+  let data: Data
+
+  static func fetch(
+    _ service: Service, path: String, expected: MovieInfo?, offset: Int, limit: Int = MovieInfo.block
+  ) async throws -> Self {
+    let invalid = URLError(.badServerResponse)
+    let maximum = expected?.size ?? MovieInfo.driveLimit
+    guard !service.token.isEmpty, (0..<maximum).contains(offset), (1...MovieInfo.block).contains(limit) else {
+      throw invalid
+    }
+    let last = min(maximum, offset + limit) - 1
+    var request = try service.request(path)
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    request.setValue("bytes=\(offset)-\(last)", forHTTPHeaderField: "Range")
+    request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    let (data, http) = try await MovieResponse(limit: limit).load(request, using: service.network)
+    guard http.statusCode == 206, http.url == request.url, let mime = http.mimeType,
+      (http.value(forHTTPHeaderField: "Content-Encoding") ?? "identity") == "identity",
+      let range = http.value(forHTTPHeaderField: "Content-Range"),
+      let size = range.split(separator: "/").last, let total = Int(size), total > offset, total <= maximum,
+      let info = MovieInfo(size: total, mime: mime), expected.map({ $0 == info }) ?? (mime != "video/quicktime")
+    else { throw invalid }
+    let end = min(total - 1, last)
+    guard range == "bytes \(offset)-\(end)/\(total)", data.count == end - offset + 1,
+      http.expectedContentLength == -1 || http.expectedContentLength == data.count
+    else { throw invalid }
+    return Self(offset: offset, info: info, data: data)
+  }
+}
+
+// WebKit reads the MP4 index and individual samples in many tiny, overlapping
+// ranges. Keep at most four aligned blocks and coalesce concurrent misses.
+@MainActor final class MoviePlayback {
+  let url = "corona-movie://room/" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
+  private(set) var info: MovieInfo?
+  private let fetch: (Int) async throws -> MovieBlock
+  private var cache = [MovieBlock]()
+  private var pending = [Int: Task<MovieBlock, Error>]()
+  private var released = false
+
+  init(file: SharedMovie) {
+    info = file.info
+    fetch = { offset in MovieBlock(offset: offset, info: file.info, data: try await file.read(at: offset)) }
+  }
+
+  init(service: Service, path: String, expected: MovieInfo?) {
+    info = expected
+    fetch = { offset in try await MovieBlock.fetch(service, path: path, expected: expected, offset: offset) }
+  }
+
+  func release() {
+    released = true
+    for job in pending.values { job.cancel() }
+    pending.removeAll()
+    cache.removeAll()
+  }
+
+  func block(at position: Int) async throws -> MovieBlock {
+    guard !released, !Task.isCancelled else { throw CancellationError() }
+    let offset = position - position % MovieInfo.block
+    if let index = cache.firstIndex(where: { $0.offset == offset }) {
+      let block = cache.remove(at: index)
+      cache.append(block)
+      return block
+    }
+    if let job = pending[offset] { return try await job.value }
+    guard pending.count < 4 else { throw URLError(.resourceUnavailable) }
+    let job = Task {
+      defer { pending[offset] = nil }
+      try Task.checkCancellation()
+      let block = try await fetch(offset)
+      try Task.checkCancellation()
+      guard !released, info == nil || info == block.info else { throw URLError(.badServerResponse) }
+      info = block.info
+      if cache.count == 4 { cache.removeFirst() }
+      cache.append(block)
+      return block
+    }
+    pending[offset] = job
+    return try await job.value
+  }
+}
+
+@MainActor final class MovieScheme: NSObject, WKURLSchemeHandler {
+  weak var browser: WKWebView?
+  private(set) var current: MoviePlayback?
+  private var requests = [ObjectIdentifier: Task<Void, Never>]()
+
+  func replace(with playback: MoviePlayback?) {
+    guard current !== playback else { return }
+    current?.release()
+    current = playback
+  }
+
+  // Return a half-open range for a single closed, open-ended or suffix request.
+  static func range(_ header: String?, total: Int) -> Range<Int>? {
+    guard total > 0 else { return nil }
+    guard let header else { return 0..<total }
+    guard header.lowercased().hasPrefix("bytes=") else { return nil }
+    let pair = header.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+    guard pair.count == 2, pair.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+    if pair[0].isEmpty {
+      guard let suffix = Int(pair[1]), suffix > 0 else { return nil }
+      return max(0, total - suffix)..<total
+    }
+    guard let start = Int(pair[0]), start < total else { return nil }
+    if pair[1].isEmpty { return start..<total }
+    guard let end = Int(pair[1]), end >= start else { return nil }
+    return start..<(min(end, total - 1) + 1)
+  }
+
+  func webView(_ view: WKWebView, start task: WKURLSchemeTask) {
+    let request = task.request
+    guard view === browser, let playback = current, let url = request.url, url.absoluteString == playback.url,
+      request.httpMethod == "GET" || request.httpMethod == "HEAD", requests.count < 16
+    else { return task.didFailWithError(URLError(.unsupportedURL)) }
+    let key = ObjectIdentifier(task as AnyObject)
+    requests[key] = Task {
+      defer { if !Task.isCancelled { requests[key] = nil } }
+      do {
+        guard !Task.isCancelled, playback === current else { throw CancellationError() }
+        if playback.info == nil { _ = try await playback.block(at: 0) }
+        guard !Task.isCancelled, playback === current, let info = playback.info else { throw CancellationError() }
+        let raw = request.value(forHTTPHeaderField: "Range")
+        let bytes = Self.range(raw, total: info.size)
+        var headers = [
+          "Content-Type": info.mime, "Accept-Ranges": "bytes", "Content-Length": String(bytes?.count ?? 0),
+          "Cache-Control": "no-store",
+        ]
+        if let origin = view.url?.host { headers["Access-Control-Allow-Origin"] = "https://" + origin }
+        if let bytes, raw != nil {
+          headers["Content-Range"] = "bytes \(bytes.lowerBound)-\(bytes.upperBound - 1)/\(info.size)"
+        } else if bytes == nil {
+          headers["Content-Range"] = "bytes */\(info.size)"
+        }
+        let status = bytes == nil ? 416 : raw == nil ? 200 : 206
+        guard
+          let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
+        else { throw URLError(.badServerResponse) }
+        task.didReceive(response)
+        if let bytes, request.httpMethod != "HEAD" {
+          var offset = bytes.lowerBound
+          while offset < bytes.upperBound {
+            try Task.checkCancellation()
+            let block = try await playback.block(at: offset)
+            guard !Task.isCancelled, playback === current else { throw CancellationError() }
+            let start = offset - block.offset
+            let count = min(block.data.count - start, bytes.upperBound - offset)
+            guard count > 0 else { throw URLError(.badServerResponse) }
+            task.didReceive(block.data.subdata(in: start..<(start + count)))
+            offset += count
+            if offset < bytes.upperBound { await Task.yield() }
+          }
+        }
+        if !Task.isCancelled { task.didFinish() }
+      } catch {
+        if !Task.isCancelled { task.didFailWithError(URLError(.cannotLoadFromNetwork)) }
+      }
+    }
+  }
+
+  func webView(_ view: WKWebView, stop task: WKURLSchemeTask) {
+    // All callbacks and cancellation are serialized on the main actor.
+    requests.removeValue(forKey: ObjectIdentifier(task as AnyObject))?.cancel()
   }
 }

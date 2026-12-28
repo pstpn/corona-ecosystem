@@ -131,6 +131,195 @@ final class CoronaUITests: XCTestCase {
     try await assertAbove(app.scrollViews.staticTexts[recent].firstMatch, app.textFields["Message"])
     _ = try await server.request("logout", [:], token: key)
   }
+  @MainActor private func tapReady(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(item.waitForExistence(timeout: 10), file: file, line: line)
+    if !item.isEnabled || !item.isHittable {
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: item)
+      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 6), .completed, item.label, file: file, line: line)
+    }
+    item.tap()
+  }
+
+  @MainActor private func openRussianDemo() -> XCUIApplication {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launchArguments += ["--local-fixture", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    tapReady(app.buttons["Тестовый сервер"])
+    tapReady(app.buttons["Открыть демо"])
+    // The local account may have restored Weekend club after another test.
+    let picker = app.navigationBars.buttons["Сменить группу"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 10))
+    if picker.value as? String != "Afterglow" {
+      picker.tap()
+      tapReady(app.buttons["Afterglow"])
+    }
+    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 8))
+    return app
+  }
+
+  @MainActor func testDrivePhotoFilters() {
+    let app = openRussianDemo()
+    tapReady(app.tabBars.buttons["Диск"])
+    let file = app.buttons["Поделиться field-kit.md"]
+    let moon = app.buttons["Открыть фото moonrise.jpg"]
+    let north = app.buttons["Открыть фото north-light.jpg"]
+    let search = app.textFields["Найти файл"]
+    XCTAssertTrue(file.waitForExistence(timeout: 8))
+    tapReady(app.segmentedControls.buttons["Фото"])
+    XCTAssertTrue(file.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(moon.isHittable && north.isHittable)
+    capture("Drive-photos-ru")
+    tapReady(search)
+    search.typeText("MOONrise")
+    XCTAssertTrue(north.waitForNonExistence(timeout: 4))
+    XCTAssertTrue(moon.exists)
+    tapReady(app.buttons["Очистить"].firstMatch)
+    XCTAssertTrue(north.waitForExistence(timeout: 4))
+    XCTAssertFalse(file.exists, "Clearing the query must preserve the photo filter.")
+    search.typeText("field-kit")
+    XCTAssertTrue(app.staticTexts["Ничего не найдено"].waitForExistence(timeout: 5))
+    capture("Drive-no-match-ru")
+    tapReady(app.buttons["Сбросить фильтры"])
+    XCTAssertTrue(file.waitForExistence(timeout: 5))
+    XCTAssertTrue(moon.exists && north.exists)
+    XCTAssertTrue(app.segmentedControls.buttons["Все файлы"].isSelected)
+    XCTAssertFalse(app.buttons["Очистить"].exists)
+  }
+
+  @MainActor private func openTogether(_ app: XCUIApplication) -> XCUIElement {
+    tapReady(app.tabBars.buttons["Звонки"])
+    tapReady(app.buttons["Только слушать"])
+    let room = app.webViews.firstMatch
+    tapReady(inRoom(room, "Вместе"))
+    return room
+  }
+
+  // WebKit can expose aria-pressed options as switches. The visible title
+  // stays stable as file sizes, selection numbers and vote totals change.
+  @MainActor private func inRoom(_ room: XCUIElement, _ title: String) -> XCUIElement {
+    room.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+  }
+
+  @MainActor func testTogetherPhotoVote() async throws {
+    let app = openRussianDemo()
+    let server = TestServer(.demo)
+    let session = try await server.request("demo", [:])
+    let token = try XCTUnwrap(session["token"] as? String)
+    func latest() async throws -> Int {
+      let group = try await server.request("spaces/1", token: token)
+      let channels = try XCTUnwrap(group["rooms"] as? [[String: Any]])
+      let general = channels.first { $0["name"] as? String == "general" }
+      return try XCTUnwrap(general?["latest"] as? Int)
+    }
+    let before = try await latest()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Выбрать вместе"))
+    let start = room.buttons["Начать голосование"]
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    XCTAssertFalse(start.isEnabled)
+    tapReady(room.buttons["Выберите два фото"])
+    tapReady(inRoom(room, "moonrise.jpg"))
+    let one = room.buttons["Готово · 1/2"]
+    XCTAssertTrue(one.waitForExistence(timeout: 5))
+    XCTAssertFalse(one.isEnabled)
+    tapReady(inRoom(room, "north-light.jpg"))
+    tapReady(room.buttons["Готово · 2/2"])
+    XCTAssertTrue(room.buttons["Заменить фото"].waitForExistence(timeout: 5))
+    for name in ["moonrise.jpg", "north-light.jpg"] {
+      XCTAssertTrue(room.images[name].waitForExistence(timeout: 10), name)
+    }
+    capture("Together-photos-ru")
+    tapReady(start)
+    let end = room.buttons["Завершить голосование"]
+    XCTAssertTrue(end.waitForExistence(timeout: 8))
+    tapReady(inRoom(room, "moonrise.jpg"))
+    XCTAssertTrue(inRoom(room, "Голос можно изменить.").waitForExistence(timeout: 8))
+    let share = room.buttons["Поделиться итогами"]
+    XCTAssertFalse(share.exists)
+    tapReady(end)
+    XCTAssertTrue(share.waitForExistence(timeout: 8))
+    XCTAssertTrue(inRoom(room, "1 · 100%").waitForExistence(timeout: 5))
+    capture("Together-results-ru")
+    let dismiss = room.buttons["Убрать итоги"]
+    tapReady(dismiss)
+    XCTAssertTrue(inRoom(room, "Итоги исчезнут из звонка у всех участников.").waitForExistence(timeout: 5))
+    tapReady(dismiss)
+    XCTAssertTrue(dismiss.waitForNonExistence(timeout: 8))
+    tapReady(inRoom(room, "Вместе"))
+    tapReady(inRoom(room, "Выбрать вместе"))
+    XCTAssertTrue(room.buttons["Выберите два фото"].waitForExistence(timeout: 5))
+    tapReady(room.buttons["Закрыть"])
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+    let after = try await latest()
+    XCTAssertEqual(before, after, "Dismissing the results must leave the channel unchanged.")
+    _ = try await server.request("logout", [:], token: token)
+  }
+
+  @MainActor func testTogetherLocalVideoPicker() {
+    let app = openRussianDemo()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "У каждого своя копия"))
+    let choose = room.buttons["Выбрать видео"]
+    XCTAssertTrue(choose.waitForExistence(timeout: 6))
+    capture("Together-local-ru")
+    // Reopening exercises cleanup of the previous WebKit completion handler.
+    // Never enter either library or request access to a personal file.
+    if #available(iOS 18.4, *) {
+      let photos = app.buttons["Фото"]
+      let files = app.buttons["Файлы"]
+      let cancel = app.buttons["Отмена"]
+      for attempt in 1...2 {
+        tapReady(choose)
+        XCTAssertTrue(photos.waitForExistence(timeout: 6))
+        XCTAssertTrue(files.waitForExistence(timeout: 6))
+        XCTAssertTrue(photos.isHittable && files.isHittable)
+        if attempt == 1 { capture("Together-sources-ru") }
+        if cancel.exists && cancel.isHittable {
+          cancel.tap()
+        } else {
+          // A popover omits Cancel. Tap the dimmed area on the side
+          // with more space, clear of both source buttons.
+          let window = app.windows.firstMatch
+          let bounds = window.frame
+          let menu = photos.frame.union(files.frame)
+          let y = menu.midY > bounds.midY ? (bounds.minY + menu.minY) / 2 : (menu.maxY + bounds.maxY) / 2
+          window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (y - bounds.minY) / bounds.height)).tap()
+        }
+        XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(files.exists)
+        XCTAssertTrue(choose.isEnabled)
+        XCTAssertFalse(room.buttons["Завершить просмотр"].exists)
+      }
+    }
+    tapReady(room.buttons["Закрыть"])
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+  }
+
+  @MainActor func testSharedTimerKeepsTheCallOpen() {
+    let app = openRussianDemo()
+    let room = openTogether(app)
+    tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "Общий таймер"))
+    tapReady(room.buttons["Открыть общий таймер"])
+    let start = room.buttons["Начать отсчёт"]
+    tapReady(start)
+    let pause = room.buttons["Пауза"]
+    XCTAssertTrue(pause.waitForExistence(timeout: 8))
+    capture("Shared-timer-running")
+    tapReady(pause)
+    XCTAssertTrue(start.waitForExistence(timeout: 6))
+    tapReady(room.buttons["Завершить просмотр"])
+    XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+    tapReady(room.buttons["Завершить звонок"])
+    XCTAssertTrue(room.waitForNonExistence(timeout: 8))
+  }
+
   @MainActor func testCallsAndSearch() async throws {
     continueAfterFailure = false
     let app = XCUIApplication()

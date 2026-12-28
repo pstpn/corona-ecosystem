@@ -147,11 +147,12 @@ function createDisplaySource(kind = 'screen') {
   };
 }
 
-const nativeDisplay =
-  window.webkit?.messageHandlers?.corona ||
-  (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
+function nativeDisplay() {
+  return window.webkit?.messageHandlers?.corona ||
+    (window.CoronaAndroid && HTMLCanvasElement.prototype.captureStream)
     ? createDisplaySource()
     : null;
+}
 const nativeCamera =
   window.webkit?.messageHandlers?.corona && HTMLCanvasElement.prototype.captureStream
     ? createDisplaySource('camera')

@@ -13,18 +13,18 @@
 }
 :root {
   color-scheme: dark;
-  --black: #09090e;
-  --ground: #101116;
-  --raised: #191b22;
-  --light: #262a33;
+  --black: var(--ui-ink);
+  --ground: var(--ui-ground);
+  --raised: var(--ui-panel);
+  --light: var(--ui-control);
   --sub: #b6bac6;
   --faint: #a0a6b5;
-  --paper: #f8f8fc;
-  --brand: #e5e9f4;
+  --paper: var(--ui-snow);
+  --brand: var(--ui-pearl);
   --accent: #dce2f2;
   --line: #ffffff1a;
   --border: #ffffff2b;
-  --red: #ff9187;
+  --red: var(--ui-alert);
   --edge: max(4.5vw, 24px);
   --top: 80px;
   --nav-bottom: 0px;

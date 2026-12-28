@@ -374,7 +374,8 @@ function openCall(id, mode, invite = '') {
   closeModal();
   openChannel = r.id;
   liveSpace = S.sid;
-  const path = base() + '/rooms/' + r.id + '/call';
+  const spacePath = base();
+  const path = spacePath + '/rooms/' + r.id + '/call';
   liveWindow = document.createElement('dialog');
   liveWindow.id = 'rtc-window';
   liveWindow.setAttribute('aria-label', tr('Call in') + ' ' + roomName(r));
@@ -425,6 +426,10 @@ function openCall(id, mode, invite = '') {
   };
   liveRoom = coronaRoom($('.rtc', liveWindow), {
     name: roomName(r),
+    driveURL: (file) => spacePath + '/files/' + encodeURIComponent(file) + '?preview=1',
+    streamURL: (id) => path + '/playback/' + encodeURIComponent(id),
+    uploadPart: (id, offset, part, signal) =>
+      api(path + '/playback/' + encodeURIComponent(id) + '/' + offset, 'POST', part, { signal }),
     invite: invite || activeCalls.find((call) => call.space === S.sid && call.room === r.id)?.incoming?.id,
     request,
     minimize,

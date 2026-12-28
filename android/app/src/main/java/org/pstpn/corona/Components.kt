@@ -6,11 +6,14 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,20 +22,13 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-val Sky = Color(0xFF83CFFF)
-val Jade = Color(0xFF69E4B7)
-val Rose = Color(0xFFFF9DAF)
-val Iris = Color(0xFFA4AFFF)
-val Coal = Color(0xFF09090E)
-val Pearl = Color(0xFFE5E9F4)
-val Snow = Color(0xFFF8F8FC)
-val Quiet = Color(0xFFBBC1CE)
-val Panel = Color(0xFF191B22)
-val Line = Color(0xFF343845)
 val tones =
     listOf(
         Pearl,
@@ -62,7 +58,7 @@ val scheme =
     )
 
 @Composable
-fun Brand() {
+fun Brand(showName: Boolean = true) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -73,7 +69,13 @@ fun Brand() {
             modifier = Modifier.size(31.dp).scale(1.65f),
             tint = Color.Unspecified,
         )
-        Text("Corona", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.8).sp)
+        if (showName)
+            Text(
+                "Corona",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-.8).sp,
+            )
     }
 }
 
@@ -81,7 +83,7 @@ fun Brand() {
 fun Face(value: String, id: Long, size: Int = 36) {
     val tint = tones[(id % 6).toInt()]
     Box(
-        Modifier.size(size.dp).background(tint.copy(.18f), CircleShape),
+        Modifier.size(size.dp).background(tint.copy(.18f), CircleShape).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -92,6 +94,100 @@ fun Face(value: String, id: Long, size: Int = 36) {
             fontWeight = FontWeight.Bold,
         )
     }
+}
+
+@Composable
+internal fun UnreadBadge(count: Int) {
+    if (count <= 0) return
+    Badge(
+        containerColor = Sky,
+        contentColor = Coal,
+        modifier =
+            Modifier.clearAndSetSemantics {
+                contentDescription = localCopy("Unread") + " " + count
+            },
+    ) {
+        Text(if (count > 99) "99+" else count.toString())
+    }
+}
+
+@Composable
+internal fun WorkspaceChoice(
+    title: String,
+    current: Boolean,
+    unread: Int,
+    accent: Color,
+    onPick: () -> Unit,
+    leading: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+            .background(if (current) accent.copy(.11f) else Color.Transparent)
+            .selectable(selected = current, role = Role.Button, onClick = onPick)
+            .heightIn(min = CoronaStyle.minimumTarget)
+            .padding(horizontal = CoronaStyle.gap, vertical = CoronaStyle.compact),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (current) accent else Snow,
+            fontWeight = if (current || unread > 0) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        UnreadBadge(unread)
+        if (current) Icon(Icons.Outlined.Check, localCopy("Current"), tint = accent)
+        else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
+    }
+}
+
+@Composable
+internal fun WorkspaceSearch(
+    hint: String,
+    query: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
+        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        placeholder = {
+            Text(
+                hint,
+                modifier = Modifier.clearAndSetSemantics {},
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingIcon =
+            if (query.isEmpty()) null
+            else {
+                {
+                    IconButton(onClick = { onChange("") }) {
+                        Icon(Icons.Outlined.Close, localCopy("Clear"))
+                    }
+                }
+            },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        singleLine = true,
+        shape = RoundedCornerShape(CoronaStyle.radius),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = Line,
+                unfocusedContainerColor = Panel,
+                focusedContainerColor = Panel,
+                focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+            ),
+    )
 }
 
 @Composable
@@ -114,7 +210,7 @@ fun Field(
                 keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
                 autoCorrectEnabled = false,
             ),
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(CoronaStyle.radius),
         visualTransformation =
             if (secret) PasswordVisualTransformation() else VisualTransformation.None,
     )
@@ -134,7 +230,7 @@ fun Primary(label: String, ready: Boolean = true, tap: () -> Unit) {
         interactionSource = interaction,
         onClick = tap,
         enabled = ready,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(CoronaStyle.radius),
         modifier =
             Modifier.fillMaxWidth().heightIn(min = 52.dp).graphicsLayer {
                 scaleX = scale.value
@@ -148,8 +244,7 @@ fun Primary(label: String, ready: Boolean = true, tap: () -> Unit) {
 }
 
 @Composable
-fun AppSymbol(tab: Destination) {
-    val tint = tab.accent
+fun AppSymbol(tab: Destination, tint: Color = tab.accent) {
     if (tab == Destination.Calls) {
         Icon(Icons.Outlined.Phone, null, tint = tint)
         return
