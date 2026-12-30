@@ -127,6 +127,7 @@ async function checkConnections(home, app) {
 async function checkInvitation(home, app, demo, remote, address) {
   const invite = address + '/join#' + 'x'.repeat(32);
   const original = remote.url();
+  const openedAt = await remote.evaluate(() => performance.timeOrigin);
   await demo.bringToFront();
   await demo.click('[data-action=switch-server]');
   await home.fill('#host', invite);
@@ -146,10 +147,19 @@ async function checkInvitation(home, app, demo, remote, address) {
   assert(!(await home.isVisible('#error')));
   assert(await home.evaluate(() => document.hasFocus() && document.activeElement.id === 'host'));
   assert.deepEqual(await home.evaluate(() => window.launcher.list()), [address]);
-  // A subsequent explicit choice of that server still focuses the existing window.
-  await home.click('#list button:not(.forget)');
+  // Selecting an existing server hides the launcher immediately. Waiting
+  // for navigation in that hidden renderer can stall on Windows. The
+  // destination must take focus without reloading or creating a window.
+  await home.locator('#list button:not(.forget)').click({ noWaitAfter: true });
   await remote.waitForFunction(() => document.hasFocus());
-  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 3);
+  assert.equal(remote.url(), original);
+  assert.equal(await remote.evaluate(() => performance.timeOrigin), openedAt);
+  const state = await app.evaluate(({ BrowserWindow }) => {
+    const windows = BrowserWindow.getAllWindows();
+    const launcher = windows.find((win) => win.webContents.getURL().startsWith('file:'));
+    return { count: windows.length, launcherVisible: launcher?.isVisible() };
+  });
+  assert.deepEqual(state, { count: 3, launcherVisible: false });
 }
 
 test('desktop, demo, persistent local host and isolation', { timeout: 90000 }, async () => {
