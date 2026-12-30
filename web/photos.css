@@ -1,0 +1,166 @@
+/* A photograph has its own viewport. Keep file operations off the image. */
+#modal-shade:has(+ .photo-viewer) {
+  background: #07080b;
+}
+#modal.photo-viewer {
+  position: fixed;
+  inset: var(--sheet-top, 0) 0 auto;
+  width: 100%;
+  max-width: 100%;
+  height: var(--sheet-height, 100dvh);
+  max-height: 100dvh;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ui-snow);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.photo-viewer > header,
+.photo-viewer > footer {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  inset-inline: 0;
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  gap: var(--ui-compact);
+  transition: opacity var(--ui-response) var(--ui-ease);
+  z-index: 2;
+}
+.photo-viewer > header {
+  top: 0;
+  padding-top: max(env(safe-area-inset-top), var(--ui-gap));
+  padding-bottom: 24px;
+  background: linear-gradient(#06070cea 0%, #06070ca8 68%, transparent);
+}
+.photo-viewer > footer {
+  bottom: 0;
+  justify-content: center;
+  padding-bottom: max(env(safe-area-inset-bottom), var(--ui-gap));
+  padding-top: 24px;
+  font: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(transparent, #06070ca8 32%, #06070cea 100%);
+}
+.photo-viewer > footer span {
+  min-width: 7ch;
+  text-align: center;
+}
+#modal.photo-viewer [inert] {
+  pointer-events: none;
+  opacity: 0;
+}
+#modal.photo-viewer .tool {
+  color: var(--ui-snow);
+  background: transparent;
+  border-radius: 50%;
+}
+@media (hover: hover) {
+  #modal.photo-viewer .tool:enabled:hover {
+    background: var(--ui-control);
+  }
+}
+.photo-viewer .photo-caption {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+}
+.photo-viewer #modal-heading,
+.photo-caption small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+.photo-viewer #modal-heading {
+  font: var(--ui-body);
+  font-weight: 620;
+}
+.photo-caption small {
+  color: var(--ui-pearl);
+  font: var(--ui-label);
+  font-weight: 500;
+}
+.photo-viewer .modal-body {
+  padding: 0;
+  margin: 0;
+  height: 100%;
+  width: 100%;
+}
+.photo-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  cursor: zoom-in;
+}
+.photo-stage.zoomed {
+  cursor: grab;
+}
+.photo-stage.zoomed:active {
+  cursor: grabbing;
+}
+.photo-neighbor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.photo-stage .large-photo {
+  object-fit: contain;
+  max-height: none;
+  grid-area: 1/1;
+  pointer-events: none;
+  border-radius: 0;
+  background: transparent;
+}
+.photo-stage .large-photo:not([style]) {
+  visibility: hidden;
+}
+.photo-notice {
+  grid-area: 1/1;
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-gap);
+  color: var(--ui-quiet);
+}
+.photo-viewer .photo-actions {
+  position: absolute;
+  z-index: 3;
+  top: calc(max(env(safe-area-inset-top), 12px) + 52px);
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  width: min(300px, 100% - 32px);
+  max-height: calc(100% - 95px - env(safe-area-inset-bottom));
+  overflow: auto;
+  padding: var(--ui-compact);
+  margin: 0;
+  background: var(--ui-control);
+  border-radius: var(--ui-radius-large);
+  box-shadow: 0 12px 38px #0007;
+}
+.photo-actions small {
+  padding: var(--ui-gap);
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.photo-viewer .photo-actions > :is(a, button) {
+  padding: var(--ui-gap);
+  min-height: var(--ui-target);
+  font-size: 0.9375rem;
+  white-space: normal;
+}
+@media (max-width: 580px) {
+  .photo-viewer > header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+}

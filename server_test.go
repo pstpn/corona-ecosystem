@@ -107,8 +107,21 @@ func TestChat(t *testing.T) {
 	visitor := addMember(t, h, owner)
 	path := "/spaces/1/rooms/1/messages"
 	msg := obj{"text": "Hello 🎶", "client": "a123"}
-	api(t, h, "POST", path, visitor, msg, 200)
-	api(t, h, "POST", path, visitor, msg, 200)
+	first := api(t, h, "POST", path, visitor, msg, 200)
+	repeat := api(t, h, "POST", path, visitor, msg, 200)
+	if first["id"] != repeat["id"] || first["client"] != "a123" || repeat["client"] != "a123" {
+		t.Fatal("retry must acknowledge the original message with the same sender key")
+	}
+	for _, query := range []string{"", "?after=0", "?before=3", "?q=hello"} {
+		own := api(t, h, "GET", path+query, visitor, nil, 200)["messages"].([]any)
+		peer := api(t, h, "GET", path+query, owner, nil, 200)["messages"].([]any)
+		if len(own) != 1 || own[0].(obj)["client"] != "a123" || len(peer) != 1 {
+			t.Fatal("sender key missing from history", query)
+		}
+		if _, ok := peer[0].(obj)["client"]; ok {
+			t.Fatal("another member received the retry key", query)
+		}
+	}
 	api(t, h, "POST", path, owner, obj{"text": "Good morning", "reply": 1}, 200)
 	api(t, h, "POST", "/spaces/1/messages/1/react", owner, obj{"emoji": "👍"}, 200)
 	history := api(t, h, "GET", path, owner, nil, 200)["messages"].([]any)
@@ -116,6 +129,13 @@ func TestChat(t *testing.T) {
 		t.Fatal(history)
 	}
 	api(t, h, "PATCH", "/spaces/1/messages/1", owner, obj{"text": "no"}, 403)
+	edit := api(t, h, "PATCH", "/spaces/1/messages/1", visitor, obj{"text": "New version", "previousEdit": 0}, 200)
+	api(t, h, "PATCH", "/spaces/1/messages/1", visitor, obj{"text": "Old version", "previousEdit": 0}, 409)
+	latest := api(t, h, "GET", path, visitor, nil, 200)["messages"].([]any)[0].(obj)
+	if latest["text"] != "New version" || latest["edited"] == nil || edit["edited"] != latest["edited"] {
+		t.Fatal("stale edit overwrote the latest version")
+	}
+	api(t, h, "PATCH", "/spaces/1/messages/1", visitor, obj{"text": "Newer", "previousEdit": latest["edited"]}, 200)
 	api(t, h, "PATCH", "/spaces/1/messages/1", visitor, obj{"text": "Welcome"}, 200)
 	api(t, h, "POST", "/spaces/1/rooms/1/read", owner, obj{"last": 2}, 200)
 	state := api(t, h, "GET", "/spaces/1", owner, nil, 200)
@@ -136,6 +156,45 @@ func TestChat(t *testing.T) {
 	if len(api(t, h, "GET", path+"?before=23", owner, nil, 200)["messages"].([]any)) != 21 {
 		t.Fatal("earlier messages")
 	}
+}
+
+func TestReactionSelectionAndRetry(t *testing.T) {
+	_, h := fixture(t)
+	user := setup(t, h)
+	peer := addMember(t, h, user)
+	const list = "/spaces/1/rooms/1/messages"
+	const react = "/spaces/1/messages/1/react"
+	api(t, h, "POST", list, user, obj{"text": "Moonrise"}, 200)
+	state := func(token, emoji string, active bool) {
+		t.Helper()
+		result := api(t, h, "POST", react, token, obj{"emoji": emoji, "selected": active}, 200)
+		if result["selected"] != active {
+			t.Fatal("reaction not confirmed")
+		}
+	}
+	count := func(n int) {
+		t.Helper()
+		page := api(t, h, "GET", list+"?after=0&before=2", peer, nil, 200)
+		items := page["messages"].([]any)[0].(obj)["reactions"].([]any)
+		if len(items) != n {
+			t.Fatalf("expected %d reactions, got %d", n, len(items))
+		}
+	}
+	state(peer, "❤️", false)
+	state(peer, "❤️", true)
+	state(peer, "❤️", true)
+	count(1)
+	state(user, "❤️", true)
+	state(peer, "🔥", true)
+	state(peer, "❤️", false)
+	state(peer, "❤️", false)
+	count(2)
+	api(t, h, "POST", react, user, obj{"emoji": "❤️"}, 200)
+	count(1)
+	api(t, h, "POST", react, user, obj{"emoji": "unknown", "selected": true}, 400)
+	api(t, h, "POST", react, user, obj{"emoji": "🔥", "selected": "yes"}, 400)
+	api(t, h, "DELETE", "/spaces/1/members/2", user, nil, 200)
+	api(t, h, "POST", react, peer, obj{"emoji": "🔥", "selected": true}, 403)
 }
 
 func TestDriveCalendarAndArchive(t *testing.T) {
@@ -165,6 +224,7 @@ func TestDriveCalendarAndArchive(t *testing.T) {
 	if len(state["responses"].([]any)) != 2 {
 		t.Fatal(state)
 	}
+	sample := api(t, h, "POST", "/spaces/1/rooms/1/messages", visitor, obj{"text": "Hello", "client": "visitor-retry-key"}, 200)
 	arc := call(h, "GET", "/spaces/1/export", owner, nil)
 	z, err := zip.NewReader(bytes.NewReader(arc.Body.Bytes()), int64(arc.Body.Len()))
 	if err != nil {
@@ -177,10 +237,11 @@ func TestDriveCalendarAndArchive(t *testing.T) {
 		r, _ := f.Open()
 		b, _ := io.ReadAll(r)
 		closeResource(r)
-		if f.Name == "space.json" && (bytes.Contains(b, []byte("salt")) || bytes.Contains(b, []byte("object"))) {
+		if f.Name == "space.json" && (bytes.Contains(b, []byte("salt")) || bytes.Contains(b, []byte("object")) || bytes.Contains(b, []byte("visitor-retry-key"))) {
 			t.Fatal("internal fields exported")
 		}
 	}
+	api(t, h, "DELETE", fmt.Sprintf("/spaces/1/messages/%v", sample["id"]), visitor, nil, 200)
 	if len(api(t, h, "GET", "/spaces/1/rooms/1/messages", owner, nil, 200)["messages"].([]any)) != 2 {
 		t.Fatal("announcements")
 	}

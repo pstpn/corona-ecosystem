@@ -105,7 +105,7 @@ function voiceSilk(host) {
   }
   function paint(now) {
     frame = 0;
-    if (ended || collapsed || document.hidden || !host.isConnected) return;
+    if (ended || collapsed || covered || document.hidden || !host.isConnected) return;
     const still = reduced.matches;
     for (const canvas of visible) {
       const state = states.get(canvas);
@@ -190,6 +190,11 @@ function voiceSilk(host) {
         dirty: true,
       };
       states.set(canvas, state);
+      canvas.addEventListener('contextrestored', () => {
+        if (!states.has(canvas)) return;
+        state.context = canvas.getContext('2d');
+        refresh();
+      });
       byTile.set(view, state);
       avatar.before(canvas);
       sizes?.observe(canvas);
@@ -251,14 +256,16 @@ function voiceSilk(host) {
 
 // A gesture follows the finger without easing. After release the remaining
 // distance is critically damped. All samples use seconds and CSS pixels.
-function sheetSpring(distance, velocity) {
+function sheetSpring(distance, velocity, frame = (y) => ({ transform: 'translateY(' + y + 'px)' })) {
   const rate = 28;
-  const speed = Math.max(-rate * distance, Math.min(1300, velocity * 1000));
+  const sign = distance < 0 ? -1 : 1;
+  const travel = Math.abs(distance);
+  const speed = Math.max(-rate * travel, Math.min(1300, sign * velocity * 1000));
   const result = [];
   for (let i = 0; i <= 16; i++) {
     const t = i * 0.016;
-    const dy = (distance + (speed + rate * distance) * t) * Math.exp(-rate * t);
-    result.push({ transform: 'translateY(' + (i === 16 ? 0 : dy) + 'px)' });
+    const dy = (travel + (speed + rate * travel) * t) * Math.exp(-rate * t);
+    result.push(frame(i === 16 ? 0 : sign * dy));
   }
   return result;
 }
@@ -321,10 +328,63 @@ function callSheetMotion(host, shade, events) {
   const slides = new Map();
   let active = null,
     leaving = null,
+    reopen,
     gesture = null,
     heightAnimation,
+    pending,
     finalize;
-  const glide = 'cubic-bezier(.18,.79,.24,1)';
+  const style = getComputedStyle(host);
+  const glide = style.getPropertyValue('--ui-ease').trim() || 'cubic-bezier(.16,.88,.25,1)';
+  const transition = parseFloat(style.getPropertyValue('--ui-transition')) || 240;
+  const response = parseFloat(style.getPropertyValue('--ui-response')) || 160;
+  const moving = () => !reduced.matches && !document.hidden && host.dataset.modality !== 'keyboard';
+  const viewport = window.visualViewport;
+  // Keep the waiting avatar centered above the open sheet. Move only the
+  // portrait and its ring, so camera tracks and the grid never resize.
+  function placeWaitingFace(height) {
+    const stage = host.querySelector('.rtc-stage');
+    if (!stage) return;
+    if (!active || !host.classList.contains('rtc-sheet-phone')) {
+      stage.style.removeProperty('--waiting-face');
+      return;
+    }
+    const bounds = stage.getBoundingClientRect();
+    const top = host.getBoundingClientRect().bottom - (height ?? active.offsetHeight);
+    const visible = Math.max(0, Math.min(bounds.height, top - bounds.top));
+    const offset = (visible - bounds.height) / 2;
+    const scale = visible < 52 ? 0 : Math.min(1, visible / 199);
+    stage.style.setProperty('--waiting-face', 'translateY(' + offset + 'px) scale(' + scale + ')');
+  }
+  function clearKeyboard(panel) {
+    panel.style.removeProperty('--rtc-above-keyboard');
+    panel.style.removeProperty('--rtc-keyboard-space');
+    delete panel.dataset.keyboard;
+  }
+  // An on-screen keyboard can cover the layout viewport in a WebView.
+  // Constrain the active form only. Never resize or scroll the live scene.
+  function fitKeyboard() {
+    if (!active || !viewport) return;
+    const field = document.activeElement;
+    const typing =
+      active.contains(field) && field.matches('input[type=text],input[type=search],input[type=url]');
+    if (!typing && !active.hasAttribute('data-keyboard')) return;
+    const room = host.getBoundingClientRect();
+    const top = Math.max(room.top, viewport.offsetTop);
+    const bottom = Math.min(room.bottom, viewport.offsetTop + viewport.height);
+    if (viewport.scale !== 1 || bottom <= top || (top <= room.top && bottom >= room.bottom))
+      return clearKeyboard(active);
+    active.dataset.keyboard = '';
+    active.style.setProperty('--rtc-above-keyboard', room.bottom - bottom + 'px');
+    active.style.setProperty('--rtc-keyboard-space', bottom - top + 'px');
+    if (!typing) return;
+    const input = field.getBoundingClientRect();
+    const header = active.querySelector('header').getBoundingClientRect();
+    if (input.top < header.bottom) active.scrollTop -= header.bottom - input.top + 4;
+    else if (input.bottom > bottom) active.scrollTop += input.bottom - bottom + 4;
+  }
+  viewport?.addEventListener('resize', fitKeyboard, events);
+  viewport?.addEventListener('scroll', fitKeyboard, events);
+  host.addEventListener('focusin', fitKeyboard, events);
   function cancel(el) {
     const prior = slides.get(el);
     if (!prior) return;
@@ -335,7 +395,7 @@ function callSheetMotion(host, shade, events) {
   }
   function play(el, frames, duration, easing = glide, end) {
     cancel(el);
-    if (!el.animate || reduced.matches || document.hidden) {
+    if (!el.animate || !moving()) {
       end?.();
       return;
     }
@@ -361,97 +421,154 @@ function callSheetMotion(host, shade, events) {
   function complete() {
     if (!leaving) return;
     cancel(leaving);
-    heightAnimation?.cancel();
-    heightAnimation = null;
+    cancelSizing(leaving);
+    clearKeyboard(leaving);
     delete leaving.dataset.dismissing;
+    delete shade.dataset.closing;
+    shade.style.removeProperty('--sheet-bounds');
+    reopen = null;
     leaving = null;
     if (!active) shade.hidden = true;
   }
-  function enter(next) {
+  function enter(next, restore) {
     const previous = active;
     if (next === previous) return;
+    if (previous && !next) previous.dataset.dismissing = '';
     const phone = host.clientWidth <= 620 && host.clientHeight > 485;
     const returning = next && leaving === next;
-    const moving = returning ? next : next ? null : previous;
-    const mayReverse = moving && phone && slides.has(moving);
+    const sheet = returning ? next : next ? null : previous;
     // A close or a new open can arrive in the middle of settling.
     // Read the current offset before cancelling the previous effect.
     let start = gesture?.offset || 0;
     const velocity = gesture?.velocity;
     const opacity = shade.hidden ? 0 : Number(getComputedStyle(shade).opacity);
-    if (mayReverse) {
-      moving.dataset.dismissing = '';
-      start = Math.max(0, moving.getBoundingClientRect().bottom - host.getBoundingClientRect().bottom);
-    }
+    const pose = sheet && slides.has(sheet) ? getComputedStyle(sheet) : null;
+    const current = pose && { opacity: pose.opacity, transform: pose.transform };
+    const bounds = sheet?.getBoundingClientRect();
+    const area = host.getBoundingClientRect();
+    const inset = parseFloat(sheet?.style.getPropertyValue('--rtc-above-keyboard')) || 0;
+    if (bounds && phone) start = Math.max(0, bounds.bottom - area.bottom + (returning ? 0 : inset));
     clearGesture();
-    cancelAnimationFrame(finalize);
+    if (previous) cancelSizing(previous);
+    if (previous && !next && bounds) previous.style.height = bounds.height + 'px';
     complete();
     active = next;
     if (next) {
       host.classList.toggle('rtc-sheet-phone', phone);
+      placeWaitingFace();
       shade.hidden = false;
       const offset = returning ? start : next.offsetHeight + 6;
+      if (returning && Math.abs(next.offsetHeight - bounds.height) >= 1 && moving()) {
+        next.style.height = bounds.height + 'px';
+        beginChange(next);
+      }
+      const duration = phone ? transition : response;
       const frames = phone
         ? [{ transform: 'translateY(' + offset + 'px)' }, { transform: 'translateY(0)' }]
         : [
-            { transform: 'translateY(-8px)', opacity: 0.4 },
+            current || { transform: 'translateY(-8px)', opacity: 0.4 },
             { transform: 'translateY(0)', opacity: 1 },
           ];
-      play(shade, [{ opacity }, { opacity: 1 }], 175, 'ease-out');
-      play(next, frames, phone ? 257 : 163, 'cubic-bezier(.18,.67,.23,1)');
+      play(shade, [{ opacity }, { opacity: 1 }], duration);
+      play(next, frames, duration);
     } else if (previous) {
-      previous.dataset.dismissing = '';
+      placeWaitingFace();
       previous.inert = true;
       leaving = previous;
-      const height = previous.offsetHeight;
+      reopen = restore;
+      // The exposed call is interactive as soon as the sheet closes. Keep
+      // its former footprint shielded against taps through to hangup.
+      shade.dataset.closing = '';
+      shade.style.setProperty(
+        '--sheet-bounds',
+        [
+          bounds.top - area.top,
+          area.right - bounds.right,
+          Math.max(0, area.bottom - bounds.bottom),
+          bounds.left - area.left,
+        ]
+          .map((n) => n + 'px')
+          .join(' ')
+      );
+      const height = previous.offsetHeight + inset;
       const duration = phone ? Math.max(82, 196 * (1 - start / Math.max(1, height))) : 150;
       // Match the first slope of the exit to the finger's release speed.
       const slope = ((velocity || 0) * duration) / Math.max(1, height + 6 - start);
-      const launch = velocity == null ? 0.08 : Math.min(0.9, Math.max(0, 0.34 * slope));
+      const launch = Math.min(0.9, Math.max(0, 0.34 * slope));
       const exit = 'cubic-bezier(.34,' + launch + ',.51,.96)';
       const frames = phone
         ? [{ transform: 'translateY(' + start + 'px)' }, { transform: 'translateY(' + (height + 6) + 'px)' }]
-        : [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-9px)' }];
-      play(shade, [{ opacity }, { opacity: 0 }], duration, velocity == null ? 'ease-in' : exit);
-      play(previous, frames, duration, exit, complete);
+        : [current || { opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-9px)' }];
+      const easing = velocity == null ? glide : exit;
+      play(shade, [{ opacity }, { opacity: 0 }], duration, easing);
+      play(previous, frames, duration, easing, complete);
     }
   }
-  // One measured change per page switch, never a layout read per frame.
-  // Limit interpolation to the isolated panel so remote video stays put.
-  function beginChange(panel) {
-    if (reduced.matches || panel !== active || panel.hidden || gesture || document.hidden) return;
-    const oldHeight = panel.getBoundingClientRect().height;
-    const page = () => panel.querySelector('[data-section]:not([hidden])');
-    const previousPage = page();
+  function cancelSizing(panel) {
+    cancelAnimationFrame(finalize);
+    pending = null;
     heightAnimation?.cancel();
     heightAnimation = null;
-    cancelAnimationFrame(finalize);
-    finalize = requestAnimationFrame(() => {
-      if (panel.hidden || panel !== active || !panel.animate || reduced.matches || gesture) return;
-      const nextHeight = panel.getBoundingClientRect().height;
-      const nextPage = page();
-      const duration = 224,
-        ease = 'cubic-bezier(.27,.47,.23,1)';
-      const delta = oldHeight - nextHeight;
-      if (nextPage && nextPage !== previousPage) {
-        // Keep the title and rows attached to the same edge throughout
-        // the size change, including an immediate reversal.
-        play(nextPage, [{ opacity: 0.36 }, { opacity: 1 }], duration, ease);
-        const title = panel.querySelector('header b');
-        if (title) play(title, [{ opacity: 0.48 }, { opacity: 1 }], duration, ease);
-      }
-      if (Math.abs(delta) < 1) return;
-      const animation = panel.animate([{ height: oldHeight + 'px' }, { height: nextHeight + 'px' }], {
-        duration,
-        easing: ease,
-      });
-      heightAnimation = animation;
-      animation.onfinish = () => {
-        if (heightAnimation === animation) heightAnimation = null;
-      };
+    panel?.style.removeProperty('height');
+  }
+  // Pin the currently painted height *before* replacing the rows. A second
+  // navigation in the same frame takes over this exact height. The next
+  // frame measures the destination once, without reflowing the call stage.
+  function beginChange(panel) {
+    if (panel !== active || panel.hidden || !panel.animate) return;
+    if (!moving()) return cancelSizing(panel);
+    if (pending?.panel === panel) return;
+    const height = panel.getBoundingClientRect().height;
+    const source = page(panel)?.firstElementChild;
+    cancelSizing(panel);
+    panel.style.height = height + 'px';
+    pending = { panel, height, source };
+    finalize = requestAnimationFrame(resize);
+  }
+  const page = (panel) => panel.querySelector('[data-section]:not([hidden]),.ballot-body');
+  function resize() {
+    if (!pending || gesture) return;
+    const { panel, height, source } = pending;
+    pending = null;
+    panel.style.removeProperty('height');
+    if (!moving() || panel.hidden || panel !== active) return;
+    const target = panel.getBoundingClientRect().height;
+    placeWaitingFace(target);
+    const content = page(panel);
+    if (content && source !== content.firstElementChild) {
+      const title = panel.querySelector('header b');
+      const opacity = slides.has(title) ? getComputedStyle(title).opacity : 0.72;
+      for (const element of [title, content]) play(element, [{ opacity }, { opacity: 1 }], response);
+    }
+    if (Math.abs(height - target) < 1) return;
+    heightAnimation = panel.animate([{ height: height + 'px' }, { height: target + 'px' }], {
+      duration: transition,
+      easing: glide,
     });
   }
-  function press(event) {
+  // During exit the covered controls are inert. Catch the moving grip in
+  // its shield, then transfer this pointer to the same restored header.
+  shade.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (
+        !leaving ||
+        !reopen ||
+        !event.isPrimary ||
+        event.pointerType !== 'touch' ||
+        !host.classList.contains('rtc-sheet-phone')
+      )
+        return;
+      const header = leaving.querySelector('header');
+      const rect = header.getBoundingClientRect();
+      if (event.clientY < rect.top || event.clientY > rect.bottom) return;
+      event.preventDefault();
+      reopen();
+      press(event, header);
+    },
+    events
+  );
+  function press(event, header = event.currentTarget) {
     if (
       !active ||
       gesture ||
@@ -461,7 +578,6 @@ function callSheetMotion(host, shade, events) {
       !host.classList.contains('rtc-sheet-phone')
     )
       return;
-    const header = event.currentTarget;
     if (!active.contains(header)) return;
     const sheet = active;
     // Pin the rendered frame immediately. A tap or hold can then resume the
@@ -473,7 +589,8 @@ function callSheetMotion(host, shade, events) {
       animation.currentTime = time;
     }
     const rect = sheet.getBoundingClientRect();
-    const offset = Math.max(0, rect.bottom - host.getBoundingClientRect().bottom);
+    const inset = parseFloat(sheet.style.getPropertyValue('--rtc-above-keyboard')) || 0;
+    const offset = rect.bottom + inset - host.getBoundingClientRect().bottom;
     gesture = {
       id: event.pointerId,
       sheet,
@@ -483,9 +600,14 @@ function callSheetMotion(host, shade, events) {
       origin: offset,
       opacity: Number(getComputedStyle(shade).opacity),
       offset,
-      samples: [[event.timeStamp, event.clientY]],
+      lastTime: event.timeStamp,
+      speed: 0,
     };
-    header.setPointerCapture(event.pointerId);
+    try {
+      header.setPointerCapture(event.pointerId);
+    } catch {
+      release(event);
+    }
   }
   function move(event) {
     const g = gesture;
@@ -497,17 +619,23 @@ function callSheetMotion(host, shade, events) {
       cancel(g.sheet);
       cancel(shade);
     }
-    const offset = Math.min(g.height, Math.max(0, g.origin + dy));
-    g.samples.push([event.timeStamp, event.clientY]);
-    while (g.samples.length > 2 && event.timeStamp - g.samples[0][0] > 80) g.samples.shift();
+    const y = (g.origin < 0 ? g.origin / 0.15 : g.origin) + dy;
+    const offset = y < 0 ? Math.max(-12, y * 0.15) : Math.min(g.height, y);
+    if (offset !== g.offset) {
+      g.speed = (offset - g.offset) / Math.max(8, event.timeStamp - g.lastTime);
+      g.lastTime = event.timeStamp;
+    }
     g.offset = offset;
     g.sheet.style.transform = 'translateY(' + offset + 'px)';
-    // Entrance and return fade at different rates. Interpolate from the
-    // captured shade in both directions so the first move cannot flash.
+    // Interpolate from the captured shade in both directions so the
+    // first move cannot flash, even after regrabbing a moving sheet.
+    const origin = Math.max(0, g.origin);
     const opacity =
-      offset < g.origin
-        ? 1 - ((1 - g.opacity) * offset) / g.origin
-        : (g.opacity * (g.height - offset)) / Math.max(1, g.height - g.origin);
+      offset <= 0
+        ? 1
+        : offset < origin
+          ? 1 - ((1 - g.opacity) * offset) / origin
+          : (g.opacity * (g.height - offset)) / Math.max(1, g.height - origin);
     shade.style.opacity = String(opacity);
   }
   function release(event) {
@@ -516,11 +644,9 @@ function callSheetMotion(host, shade, events) {
     if (g?.id !== event.pointerId) return;
     const up = event.type === 'pointerup';
     if (up) move(event);
-    const [when, y] = g.samples[0];
-    const elapsed = event.timeStamp - when;
-    const speed = up && elapsed >= 10 && elapsed <= 130 ? (event.clientY - y) / elapsed : 0;
+    const speed = up && event.timeStamp - g.lastTime <= 50 ? g.speed : 0;
     const travel = g.offset - g.origin;
-    if (up && travel > 18 && speed > -0.5 && (travel > (g.height - g.origin) * 0.3 || speed > 0.8)) {
+    if (up && travel > 18 && speed > -0.2 && (travel > (g.height - g.origin) * 0.4 || speed > 0.5)) {
       g.velocity = speed;
       shade.click();
       return;
@@ -530,26 +656,29 @@ function callSheetMotion(host, shade, events) {
     for (const animation of [slides.get(g.sheet), slides.get(shade), heightAnimation]) {
       if (animation?.playState === 'paused') animation.play();
     }
-    if (!g.moved || g.offset < 1) return;
+    if (pending) {
+      cancelAnimationFrame(finalize);
+      finalize = requestAnimationFrame(resize);
+    }
+    if (!g.moved || Math.abs(g.offset) < 1) return;
+    const fade = sheetSpring(g.offset, speed, (y) => ({
+      opacity: Math.max(0, 1 - (1 - opacity) * (y / g.offset)),
+    }));
     play(g.sheet, sheetSpring(g.offset, speed), 256, 'linear');
-    play(shade, [{ opacity }, { opacity: 1 }], 185);
+    play(shade, fade, 256, 'linear');
   }
-  for (const button of host.querySelectorAll(
-    'aside header :is([data-rtc=dismiss],[data-watch=dismiss],[data-ballot=dismiss],[data-meeting=done])'
-  ))
+  for (const button of host.querySelectorAll('.rtc-dialog header button'))
     bindCallNavigationTap(button, events);
-  for (const header of host.querySelectorAll('aside header')) {
+  for (const header of host.querySelectorAll('.rtc-dialog header')) {
     header.addEventListener('pointerdown', press, events);
     header.addEventListener('pointermove', move, events);
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
       header.addEventListener(name, release, events);
   }
   function settle() {
-    cancelAnimationFrame(finalize);
+    cancelSizing(active);
     clearGesture();
     for (const el of slides.keys()) cancel(el);
-    heightAnimation?.cancel();
-    heightAnimation = null;
     complete();
   }
   reduced.addEventListener('change', settle, events);
@@ -559,6 +688,8 @@ function callSheetMotion(host, shade, events) {
       if (!active && !leaving) return;
       settle();
       host.classList.toggle('rtc-sheet-phone', host.clientWidth <= 620 && host.clientHeight > 485);
+      fitKeyboard();
+      placeWaitingFace();
     },
     events
   );
@@ -601,10 +732,10 @@ function callMinimizeGesture(host, shrink, allowed, events) {
       dy > dx * 1.35 &&
       speed > -0.45 &&
       (dy >= threshold || (dy >= 38 && speed > 0.68));
+    // Let the container measure the release position before clearing it.
+    if (complete) shrink.click();
     reset();
-    if (complete) {
-      shrink.click();
-    } else if (offset > 0 && !reduced.matches && !document.hidden && host.animate) {
+    if (!complete && offset > 0 && !reduced.matches && !document.hidden && host.animate) {
       released = offset;
       settling = host.animate([pose(offset), pose(0)], {
         duration: 212,
@@ -619,16 +750,13 @@ function callMinimizeGesture(host, shrink, allowed, events) {
   host.addEventListener(
     'pointerdown',
     (e) => {
-      if (touch) {
-        reset();
-        return;
-      }
+      if (touch) return;
       if (
         !e.isPrimary ||
         e.pointerType !== 'touch' ||
         !allowed() ||
         !e.target.closest('.rtc-stage,.rtc-top') ||
-        e.target.closest('button,input,select,aside,.rtc-shade,.rtc-casting,.rtc-screens')
+        e.target.closest('button,input,select,.rtc-dialog,.rtc-shade,.rtc-casting,.rtc-screens')
       )
         return;
       const inherited = settling ? released * (1 - (settling.effect?.getComputedTiming()?.progress ?? 1)) : 0;

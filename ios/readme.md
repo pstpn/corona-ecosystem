@@ -27,7 +27,13 @@ Use the default target for in-app ringing. For PushKit and CallKit, enable Push 
 
 ## Chat
 
-Swipe right to reply and tap a quote to visit the original message. Switching channels keeps the text and quote in memory. Signing out clears all drafts.
+Swipe right to reply and tap a quote to visit the original message. Hold your text to edit or delete it. Switching channels keeps the text and quote in memory. Signing out clears all drafts.
+
+Tap **+** for **Photos and videos** or **Files**. On a device with a camera, choose **Camera** to take a photo outside a call. Verify the destination and preview, then tap **Send**. Cancelling keeps the draft intact.
+
+Tap a video to open it. Use the controls at the bottom to seek or switch to full screen. In chat, select the speech bubble on a recording or video to [read the transcript](../docs/chat.md#read-speech-from-a-recording-or-video). The first use offers a 39 MB language pack. Recognition runs on the device.
+
+To share a voice message, open **+ → Voice message**. Tap **Start recording**, allow microphone access and tap **Stop recording** when finished. Listen to the result, then choose **Send** or discard it.
 
 [Chat](Corona/Chat.swift) tracks the visible messages. [MessageComposer](Corona/MessageComposer.swift) owns draft state and retries. [Hub](Corona/Hub.swift) handles sign-in, membership, history and live updates.
 

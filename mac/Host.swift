@@ -66,6 +66,30 @@ enum HostPane: String, CaseIterable {
   case share
 }
 
+enum HostLaunch: Equatable {
+  case workspace(String)
+  case demo
+  case connection(RecentMac?)
+
+  var status: String {
+    switch self {
+    case .workspace: return localCopy("Opening…")
+    case .demo: return localCopy("Preparing demo…")
+    case .connection(nil): return localCopy("Connecting…")
+    case .connection(let server?):
+      return localCopy("Connecting to {name}…").replacingOccurrences(of: "{name}", with: server.name)
+    }
+  }
+
+  func opens(demo: Bool) -> Bool {
+    switch self {
+    case .demo: return demo
+    case .workspace: return !demo
+    case .connection: return false
+    }
+  }
+}
+
 @MainActor final class Host: ObservableObject {
   static let shared = Host()
   let verification =
@@ -87,7 +111,9 @@ enum HostPane: String, CaseIterable {
   @Published var failure = false
   private var workspace: Process?
   private var sample: Process?
-  @Published var connecting = false
+  @Published private(set) var launch: HostLaunch?
+  @Published private(set) var retryServer: RecentMac?
+  private(set) var connectionTask: Task<Void, Never>?
   @Published var code = ""
   @Published var showLabel = false
   @Published var shareStatus = ""
@@ -97,11 +123,13 @@ enum HostPane: String, CaseIterable {
     "Corona-" + UUID().uuidString, isDirectory: true)
   private var lastSession = URLSession(configuration: .ephemeral)
   private let control = UUID().uuidString
-  private var generation = 0
-  private var pendingRoute = ""
   private var monitor: Task<Void, Never>?
   @Published var guestURL = ""
-  @Published var lastServer: String = UserDefaults.standard.string(forKey: "lastServer") ?? ""
+  @Published var lastServer: String
+
+  init() {
+    lastServer = verification ? "" : UserDefaults.standard.string(forKey: "lastServer") ?? ""
+  }
 
   // MARK: - Share the app bundle
 
@@ -138,11 +166,13 @@ enum HostPane: String, CaseIterable {
   // MARK: - Saved servers and invitations
 
   func openSavedServer() {
-    guard !verification, let parts = URLComponents(string: lastServer),
+    guard let parts = URLComponents(string: lastServer),
       parts.scheme == "https", parts.user == nil, parts.password == nil, parts.host != nil,
       parts.query == nil, parts.fragment == nil, parts.path.isEmpty, let url = parts.url
     else { return }
-    NSWorkspace.shared.open(url)
+    cancelLaunch()
+    say("")
+    if !verification { NSWorkspace.shared.open(url) }
   }
   func forgetServer() {
     lastServer = ""
@@ -151,6 +181,7 @@ enum HostPane: String, CaseIterable {
   @Published var recent: [RecentMac] = []
   @Published var wifiActive = false
   @Published var changingNetwork = false
+  private var openInvitationWhenReady = false
   @Published var activeAddress = ""
   var appVersion: String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -188,12 +219,8 @@ enum HostPane: String, CaseIterable {
     if saved != recent { recent = saved }
   }
   func show(_ next: HostPane) {
-    if connecting {
-      generation += 1
-      connecting = false
-    }
-    message = ""
-    failure = false
+    cancelLaunch()
+    say("")
     shareStatus = ""
     if next != .join {
       code = ""
@@ -203,10 +230,7 @@ enum HostPane: String, CaseIterable {
     refreshRecents()
   }
   func changeCode(_ value: String) {
-    if connecting {
-      generation += 1
-      connecting = false
-    }
+    cancelLaunch()
     let text = String(value.prefix(8192))
     showLabel =
       text.count >= 26
@@ -220,8 +244,7 @@ enum HostPane: String, CaseIterable {
     } else {
       code = text
     }
-    failure = false
-    message = ""
+    say("")
   }
   func paste() {
     if let value = NSPasteboard.general.string(forType: .string), !value.isEmpty {
@@ -237,6 +260,7 @@ enum HostPane: String, CaseIterable {
         || message.contains("full invitation"))
   }
   func chooseFile() {
+    cancelLaunch()
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [
       UTType(exportedAs: "org.pstpn.corona.invitation", conformingTo: .plainText)
@@ -273,6 +297,9 @@ enum HostPane: String, CaseIterable {
   // MARK: - Local server requests
 
   func endpoint(_ route: String, body: [String: String]) async throws -> [String: Any] {
+    if verification && route == "sharing" && body["action"] != "status" {
+      throw LocalIssue("The launcher check must stay on loopback.")
+    }
     guard online, let endpoint = URL(string: workspaceURL + "/api/v1/local/" + route),
       endpoint.host == "127.0.0.1"
     else { throw LocalIssue("Open Corona first.") }
@@ -302,7 +329,8 @@ enum HostPane: String, CaseIterable {
     throw LocalIssue("Quit any other copy of Corona and try again.")
   }
   func join(saved: RecentMac? = nil) {
-    if connecting { return }
+    guard launch != .connection(saved) else { return }
+    cancelLaunch()
     let raw = input
     if saved == nil {
       if raw.hasPrefix("https://") {
@@ -335,32 +363,44 @@ enum HostPane: String, CaseIterable {
         return
       }
     }
-    generation += 1
-    let current = generation
-    connecting = true
-    message = ""
-    failure = false
-    Task {
+    let body = saved.map { ["id": $0.id] } ?? ["code": raw]
+    connect(to: saved) { try await self.endpoint("connect", body: body) }
+  }
+
+  func cancelLaunch() {
+    openInvitationWhenReady = false
+    guard launch != nil else { return }
+    connectionTask?.cancel()
+    connectionTask = nil
+    launch = nil
+  }
+
+  func connect(to server: RecentMac?, request: @escaping @MainActor () async throws -> [String: Any]) {
+    guard launch == nil else { return }
+    launch = .connection(server)
+    say("")
+    connectionTask = Task {
       do {
+        try Task.checkCancellation()
         try await ensureLocal()
-        guard generation == current else { return }
-        let result = try await endpoint(
-          "connect", body: saved.map { ["id": $0.id] } ?? ["code": raw])
-        guard generation == current else { return }
+        try Task.checkCancellation()
+        let result = try await request()
+        try Task.checkCancellation()
         guard let address = result["url"] as? String, let target = URL(string: address),
           target.host == "127.0.0.1", target.scheme == "http", let port = target.port
         else { throw LocalIssue("This invitation could not be opened.") }
         guestURL = "http://127.0.0.1:" + String(port)
-        connecting = false
+        connectionTask = nil
+        launch = nil
         if !verification { NSWorkspace.shared.open(target) }
         show(.home)
       } catch {
-        if generation == current {
-          connecting = false
-          say(
-            (error as? LocalIssue)?.text ?? "Couldn’t connect. Check Wi-Fi and try again.",
-            failed: true)
-        }
+        guard !Task.isCancelled else { return }
+        connectionTask = nil
+        launch = nil
+        say(
+          (error as? LocalIssue)?.text ?? "Couldn’t connect. Check Wi-Fi and try again.",
+          failed: true, retry: server)
       }
     }
   }
@@ -399,26 +439,33 @@ enum HostPane: String, CaseIterable {
     } catch {}
   }
   func startNetwork() {
-    guard !changingNetwork && !connecting else { return }
+    guard !changingNetwork else { return }
+    cancelLaunch()
+    say("")
     if wifiActive {
       open("/invite?app=" + appVersion)
       return
     }
     changingNetwork = true
-    say("")
+    openInvitationWhenReady = true
     Task {
-      defer { changingNetwork = false }
+      defer {
+        changingNetwork = false
+        openInvitationWhenReady = false
+      }
       do {
+        guard openInvitationWhenReady else { return }
         try await ensureLocal()
+        guard openInvitationWhenReady else { return }
         let state = try await endpoint("sharing", body: ["action": "start"])
         guard let address = state["active"] as? String, !address.isEmpty else {
           throw LocalIssue("Join Wi-Fi and try again.")
         }
         activeAddress = address
         wifiActive = true
-        say("")
-        open("/invite?app=" + appVersion)
+        if openInvitationWhenReady { open("/invite?app=" + appVersion) }
       } catch {
+        guard openInvitationWhenReady else { return }
         say(
           (error as? LocalIssue)?.text
             ?? "Couldn’t start the local network. Check Wi-Fi and try again.", failed: true)
@@ -439,6 +486,8 @@ enum HostPane: String, CaseIterable {
     }
   }
   func forget(_ item: RecentMac) {
+    if launch == .connection(item) { cancelLaunch() }
+    if retryServer == item { say("") }
     Task {
       do {
         try await ensureLocal()
@@ -447,9 +496,10 @@ enum HostPane: String, CaseIterable {
       } catch { say("Couldn’t forget this Mac. Try again.", failed: true) }
     }
   }
-  func say(_ text: String, failed: Bool = false) {
-    failure = failed
-    message = text
+  func say(_ text: String, failed: Bool = false, retry: RecentMac? = nil) {
+    if retryServer != retry { retryServer = retry }
+    if failure != failed { failure = failed }
+    if message != text { message = text }
   }
 
   // MARK: - Server lifecycle
@@ -461,17 +511,18 @@ enum HostPane: String, CaseIterable {
     }
   }
   func start(demo: Bool = false, openAfterLaunch: Bool = true, route: String = "") {
-    if !demo && openAfterLaunch { pendingRoute = route }
-    if demo && demoReady {
-      open(demo: true)
-      return
+    if openAfterLaunch {
+      cancelLaunch()
+      say("")
+      launch = demo ? .demo : .workspace(route)
     }
-    if !demo && online {
-      if openAfterLaunch { open(route) }
+    if demo ? demoReady : online {
+      if openAfterLaunch { openPending(demo: demo) }
       return
     }
     guard (demo ? sample : workspace) == nil else { return }
     guard let tool = Bundle.main.url(forAuxiliaryExecutable: "corona-server") else {
+      if openAfterLaunch { launch = nil }
       say("The server executable is missing.", failed: true)
       return
     }
@@ -496,6 +547,9 @@ enum HostPane: String, CaseIterable {
     task.terminationHandler = { [weak self] task in
       Task { @MainActor in
         guard let self, (demo ? self.sample : self.workspace) === task else { return }
+        let wasReady = demo ? self.demoReady : self.online
+        let wasOpening = self.launch?.opens(demo: demo) == true
+        if wasOpening { self.launch = nil }
         if demo {
           self.sample = nil
           self.demoReady = false
@@ -506,7 +560,7 @@ enum HostPane: String, CaseIterable {
           self.wifiActive = false
           self.activeAddress = ""
         }
-        if task.terminationStatus != 0 {
+        if task.terminationStatus != 0 && (wasOpening || (wasReady && self.launch == nil)) {
           self.say(
             "Quit any other copy of Corona, then try again.",
             failed: true)
@@ -520,9 +574,9 @@ enum HostPane: String, CaseIterable {
         workspace = task
         starting = true
       }
-      say(demo ? "Preparing demo…" : "")
       try task.run()
     } catch {
+      if openAfterLaunch { launch = nil }
       if demo {
         sample = nil
       } else {
@@ -545,25 +599,34 @@ enum HostPane: String, CaseIterable {
           guard line.hasPrefix("Corona "), let url = line.split(separator: " ").last,
             url.hasPrefix("http://127.0.0.1:")
           else { continue }
-          await self?.ready(task, String(url), demo: demo, openAfterLaunch: openAfterLaunch)
+          await self?.ready(task, String(url), demo: demo)
         }
       }
     }
   }
-  func ready(_ task: Process, _ url: String, demo: Bool, openAfterLaunch: Bool) {
+  func ready(_ task: Process, _ url: String, demo: Bool) {
     guard task.isRunning, (demo ? sample : workspace) === task else { return }
     if demo {
       demoURL = url
       demoReady = true
-      say("Demo closes when you quit.")
     } else {
       workspaceURL = url
       online = true
       starting = false
-      say("")
       poll()
     }
-    if openAfterLaunch { open(demo ? "" : pendingRoute, demo: demo) }
+    openPending(demo: demo)
+  }
+  private func openPending(demo: Bool) {
+    // The local service can finish starting after a different destination was chosen.
+    guard let pending = launch, pending.opens(demo: demo) else { return }
+    launch = nil
+    if case .workspace(let route) = pending {
+      open(route)
+    } else {
+      say("Demo closes when you quit.")
+      open(demo: true)
+    }
   }
   func stop() {
     monitor?.cancel()
@@ -571,8 +634,7 @@ enum HostPane: String, CaseIterable {
     wifiActive = false
     activeAddress = ""
     hasAccount = false
-    generation += 1
-    connecting = false
+    cancelLaunch()
     guestURL = ""
     if let p = workspace, p.isRunning {
       p.interrupt()
@@ -597,6 +659,7 @@ enum HostPane: String, CaseIterable {
   // MARK: - Backups
 
   func backup() {
+    cancelLaunch()
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.zip]
     panel.nameFieldStringValue = "Corona-\(Int(Date().timeIntervalSince1970)).zip"

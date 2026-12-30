@@ -157,59 +157,96 @@ async function coronaReplaceTracks(peer, updates) {
   return results.every((result) => result.status === 'fulfilled');
 }
 
-// The self view only floats in a two-person call. Keep the two top corners
-// free for the remote participant's video and picture-in-picture controls.
+// The self view floats only in a two-person call. Re-grabbing a moving
+// preview continues at its painted position, not at the last destination.
 function movablePreview(view, stage) {
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.className = 'rtc-move';
   grip.setAttribute('aria-label', tr('Move my preview'));
   view.querySelector('video').after(grip);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let drag,
+    flight,
     skipClick = false;
-  function dock(left) {
+  function stopFlight() {
+    flight?.cancel();
+    flight = null;
+  }
+  function dock(left, top, animate = true) {
     const start = view.getBoundingClientRect();
+    stopFlight();
     view.style.removeProperty('translate');
     view.classList.toggle('rtc-left', left);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const offset = start.left - view.getBoundingClientRect().left;
-      if (offset)
-        view.animate([{ translate: offset + 'px' }, { translate: '0px' }], {
-          duration: 190,
-          easing: 'cubic-bezier(.18,.75,.22,1)',
-        });
-    }
+    view.classList.toggle('rtc-upper', top);
+    if (!animate || reduced.matches || document.hidden) return;
+    const target = view.getBoundingClientRect();
+    const x = start.left - target.left,
+      y = start.top - target.top;
+    if (!x && !y) return;
+    const settle = view.animate(
+      [
+        { translate: x + 'px ' + y + 'px' },
+        { translate: (left ? 3 : -3) + 'px ' + (top ? 3 : -3) + 'px', offset: 0.7 },
+        { translate: '0px 0px' },
+      ],
+      { duration: 302, easing: 'ease-out' }
+    );
+    flight = settle;
+    settle.onfinish = () => {
+      if (flight === settle) flight = null;
+    };
   }
   grip.onpointerdown = (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (drag || !event.isPrimary || event.button !== 0) return;
     skipClick = false;
+    const start = view.getBoundingClientRect();
+    stopFlight();
     const rect = view.getBoundingClientRect();
     const area = stage.getBoundingClientRect();
-    const min = area.left + 12 - rect.left;
-    const max = area.right - 12 - rect.right;
-    drag = { id: event.pointerId, x: event.clientX, min, max, offset: 0 };
+    const dx = start.left - rect.left,
+      dy = start.top - rect.top;
+    drag = {
+      id: event.pointerId,
+      x: event.clientX - dx,
+      y: event.clientY - dy,
+      dx,
+      dy,
+      minX: area.left + 12 - rect.left,
+      maxX: area.right - 12 - rect.right,
+      minY: area.top + 12 - rect.top,
+      maxY: area.bottom - 12 - rect.bottom,
+    };
     grip.setPointerCapture(event.pointerId);
+    view.style.translate = dx + 'px ' + dy + 'px';
   };
   grip.onpointermove = (event) => {
     if (drag?.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    if (!skipClick && Math.abs(dx) < 6) return;
+    const dx = event.clientX - drag.x,
+      dy = event.clientY - drag.y;
+    if (!skipClick && Math.hypot(dx - drag.dx, dy - drag.dy) < 4) return;
     skipClick = true;
-    drag.offset = Math.min(drag.max, Math.max(drag.min, dx));
-    view.style.translate = drag.offset + 'px';
+    drag.dx = Math.min(drag.maxX, Math.max(drag.minX, dx));
+    drag.dy = Math.min(drag.maxY, Math.max(drag.minY, dy));
+    view.style.translate = drag.dx + 'px ' + drag.dy + 'px';
   };
   grip.onpointerup = (event) => {
     if (drag?.id !== event.pointerId) return;
-    if (skipClick) dock(drag.offset < (drag.min + drag.max) / 2);
+    if (skipClick) dock(drag.dx < (drag.minX + drag.maxX) / 2, drag.dy < (drag.minY + drag.maxY) / 2);
+    else dock(view.classList.contains('rtc-left'), view.classList.contains('rtc-upper'));
     drag = null;
   };
-  grip.onlostpointercapture = () => {
-    if (drag) view.style.removeProperty('translate');
+  grip.onlostpointercapture = (event) => {
+    if (drag?.id !== event.pointerId) return;
     drag = null;
+    view.style.removeProperty('translate');
   };
-  // A tap or keyboard activation moves the tile without requiring a drag.
   grip.onclick = (event) => {
-    if (!skipClick || !event.detail) dock(!view.classList.contains('rtc-left'));
+    if (!skipClick || !event.detail) {
+      const left = view.classList.contains('rtc-left'),
+        top = view.classList.contains('rtc-upper');
+      dock(!left, left ? !top : top, event.detail !== 0);
+    }
     skipClick = false;
   };
 }
@@ -245,7 +282,7 @@ function coronaRoom(host, options) {
     check: '<path d="M5 12l4.5 4.5L19 7"/>',
     settings:
       '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
-    more: '<path stroke-width="3.3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
     hand: '<path d="M6 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-8a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v9a7 7 0 0 1-12 5l-4-6a1.6 1.6 0 0 1 2.5-2L7 15"/>',
     invite: '<path d="M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 7 0 0 1 14 0M19 6v7m-3.5-3.5h7"/>',
     saver: '<path d="M4 20v-3m5 3v-8m5 8V8m5 12V4" stroke-width="2.6"/>',
@@ -271,46 +308,47 @@ function coronaRoom(host, options) {
   }
   const control = (id, title) =>
     `<button type="button" class="rtc-button" data-rtc="${id}" title="${title}" aria-label="${title}">${glyph(id === 'display' ? 'presentation' : id, id === 'mic' || id === 'camera')}</button>`;
-  host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-label="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
+  const deviceLabels = { audio: tr('Microphone'), output: tr('Audio output'), video: tr('Camera') };
+  const deviceRow = (kind) =>
+    `<button type="button" class="rtc-device rtc-row" data-device="${kind}" disabled><b>${deviceLabels[kind]}</b><span>${tr('Loading…')}</span></button>`;
+  host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-description="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
       <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>
         <button type="button" data-ballot="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${tr('Together')}" title="${tr('Together')}" hidden>${glyph('together')}<span>${tr('Together')}</span></button>
         ${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
     </div>
     <div class="rtc-shade" hidden aria-hidden="true"></div>
-    <aside class="rtc-ballot" role="dialog" aria-modal="true" aria-label="${tr('Together')}" hidden>
-      <header><button type="button" data-ballot="back" hidden>${tr('Back')}</button><b></b>
+    <div class="rtc-ballot rtc-dialog" role="dialog" aria-modal="true" aria-labelledby="rtc-activity-title" hidden>
+      <header role="presentation"><button type="button" data-ballot="back" hidden aria-label="${tr('Back')}">${glyph('back')}</button><b id="rtc-activity-title" role="heading" aria-level="2" aria-live="polite"></b>
         <button type="button" data-ballot="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
       </header>
-      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
-    </aside>
+    </div>
     <button type="button" data-ballot="prompt" aria-live="polite" hidden><b></b><span></span></button>
-    <aside class="rtc-ballot rtc-watch" role="dialog" aria-modal="true" aria-label="${tr('Watch together')}" hidden>
-      <header><button type="button" data-watch="back" hidden>${tr('Back')}</button><b></b>
-        <button type="button" data-watch="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button>
-      </header>
-      <div class="ballot-body"></div><p class="rtc-feedback" role="alert" hidden></p>
-    </aside>
     <button type="button" data-watch="prompt" aria-live="polite" hidden><b></b><span></span></button>
-    <aside class="rtc-details" role="dialog" aria-modal="true" aria-label="${tr('Call settings')}" hidden>
-      <header><button type="button" class="rtc-back" data-pane="audio" hidden>${tr('Back')}</button><b>${tr('Call settings')}</b><button type="button" data-pane="more" aria-label="${tr('More actions')}">${glyph('more')}</button><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
+    <div class="rtc-details rtc-dialog" role="dialog" aria-modal="true" aria-labelledby="rtc-settings-title" hidden>
+      <header role="presentation"><button type="button" class="rtc-back" data-pane="audio" aria-label="${tr('Back')}" hidden>${glyph('back')}</button><b id="rtc-settings-title" role="heading" aria-level="2" aria-live="polite">${tr('Settings')}</b><button type="button" data-rtc="dismiss" aria-label="${tr('Close')}">${glyph('close')}</button></header>
       <div data-section="audio">
-       <div class="rtc-inputs" data-devices="audio"></div>
-       <div class="rtc-reading">
-         <div><span>${tr('Input level')}</span><b aria-hidden="true"></b></div>
-         <div class="rtc-meter" role="meter" aria-label="${tr('Input level')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+       <div class="rtc-inputs" data-devices="audio">
+        ${deviceRow('audio')}
+        <div class="rtc-reading" hidden>
+          <div><span>${tr('Input level')}</span><b aria-hidden="true"></b></div>
+          <div class="rtc-meter" role="meter" aria-label="${tr('Input level')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        </div>
+        ${deviceRow('output')}
+        <p class="rtc-output-note" id="rtc-output-note" hidden>${tr('If you disconnect a headset, sound may switch to the speaker.')}</p>
        </div>
-       <label class="rtc-row rtc-mirror-row">${tr('Mirror')}<input type="checkbox" class="rtc-mirror-choice" aria-label="${tr('Mirror my preview')}"><span aria-hidden="true"></span></label>
-       <button class="rtc-row" aria-label="${tr('Quality')}" data-rtc="saver" aria-pressed="false">${tr('Quality')}<span>${tr('Auto')}</span></button>
-      </div>
-      <div data-section="more" hidden>
-       <div class="rtc-more">
-        <button data-pane="video">${glyph('camera')}${tr('Devices and audio')}</button>
-        <button data-pane="network">${glyph('saver')}${tr('Connection')}</button>
+       <div class="rtc-inputs" data-devices="video">
+        ${deviceRow('video')}
+        <label class="rtc-row rtc-mirror-row">${tr('Mirror my preview')}<input type="checkbox" class="rtc-mirror-choice"></label>
+        <button class="rtc-row" data-rtc="saver" aria-pressed="false">${tr('Quality')}<span>${tr('Auto')}</span></button>
+       </div>
+       <div class="rtc-secondary">
+        <button class="rtc-row" type="button" data-pane="processing">${glyph('settings')}${tr('Audio processing')}</button>
+        <button class="rtc-row" type="button" data-pane="network">${glyph('saver')}${tr('Connection')}</button>
        </div>
       </div>
-      <div data-section="video" hidden>
-       <div class="rtc-inputs" data-devices="video"></div>
+      <div data-section="processing" hidden>
        <div class="rtc-voice-options"></div>
+       <p class="rtc-footnote">${tr('This device controls audio processing.')}</p>
       </div>
       <div data-section="choice" hidden class="rtc-options"></div><div data-section="network" hidden>
        <p class="rtc-alone">${tr('Waiting for others')}</p>
@@ -322,14 +360,14 @@ function coronaRoom(host, options) {
        </details>
       </div>
       <p class="rtc-feedback" role="status" hidden></p>
-    </aside>
+    </div>
     <div class="rtc-scene">
       <section class="rtc-theater" aria-label="${tr('Watch together')}" hidden>
         <div class="movie-screen"></div>
         <div class="movie-controls">
           <button type="button" data-watch="fold" aria-label="${tr('Return to call')}" title="${tr('Return to call')}">${glyph('restore')}</button>
           <div><span class="movie-status"></span><span class="movie-time"></span></div>
-          <button type="button" data-watch="faces" aria-pressed="true" aria-label="${tr('Show participants')}" title="${tr('Hide participants')}">${glyph('reactions')}</button>
+          <button type="button" data-watch="faces" aria-pressed="true" aria-label="${tr('Hide participants')}" title="${tr('Hide participants')}">${glyph('reactions')}</button>
           <button type="button" data-watch="sync">${tr('Catch up')}</button>
           <button type="button" data-watch="stop">${tr('End for everyone')}</button>
         </div>
@@ -353,12 +391,13 @@ function coronaRoom(host, options) {
       ${(native ? options.screenSource : navigator.mediaDevices?.getDisplayMedia) ? control('display', tr('Share screen')) : ''}
       ${control('hand', tr('Raise hand'))}${control('invite', tr('Invite to call'))}
       ${control('leave', tr('End call'))}
-    </div><aside class="rtc-people" role="dialog" aria-modal="true" aria-label="${tr('Invite to call')}" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-guests" hidden></div><div class="rtc-contacts"></div><p class="rtc-feedback" role="status" hidden></p></aside>`;
+    </div><div class="rtc-people rtc-dialog" role="dialog" aria-modal="true" aria-label="${tr('Invite to call')}" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-guests" hidden></div><div class="rtc-contacts"></div><p class="rtc-feedback" role="status" hidden></p></div>`;
   const button = (id) => $('[data-rtc="' + id + '"]');
   if (native && button('display')) button('display').hidden = true;
   button('shrink').hidden = true;
   function pulse(element) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (host.dataset.modality === 'keyboard' || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
     element.animate(
       { transform: ['translateY(3px)', 'none'], opacity: [0.72, 1] },
       { duration: 175, easing: 'cubic-bezier(.16,.88,.25,1)' }
@@ -386,7 +425,7 @@ function coronaRoom(host, options) {
   host.addEventListener(
     'change',
     (e) => {
-      if (e.target.matches('input[type=checkbox]'))
+      if (e.target.matches('input[type=checkbox]') && !e.target.closest('.rtc-details'))
         pulse(e.target.closest('label')?.querySelector('span') || e.target);
     },
     { signal: hidden.signal }
@@ -413,11 +452,15 @@ function coronaRoom(host, options) {
   const selected = { audio: '', video: '', output: '' };
   const settings = button('settings');
   settings.setAttribute('aria-expanded', 'false');
+  settings.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  const lastDevice = {};
+  panel.querySelector('.rtc-network-more summary').onclick = () => sheetMotion.beginChange(panel);
   let selectedPane = 'audio',
     lastTrigger = settings,
     heldMic = null;
   const sections = [...panel.querySelectorAll('[data-pane]')];
-  function showPane(key) {
+  function showPane(key, title) {
     paneVisit++;
     if (key !== selectedPane) sheetMotion.beginChange(panel);
     selectedPane = key;
@@ -425,14 +468,8 @@ function coronaRoom(host, options) {
     panel.querySelector('.rtc-feedback').hidden = true;
     if (key === 'audio' && analyzerContext?.state !== 'running') analyzerContext?.resume().catch(() => {});
     panel.querySelector('header b').textContent =
-      key === 'more'
-        ? tr('More actions')
-        : key === 'network'
-          ? tr('Connection')
-          : key === 'video'
-            ? tr('Devices and audio')
-            : tr('Settings');
-    panel.querySelector('[data-pane=more]').hidden = key !== 'audio';
+      title ||
+      (key === 'network' ? tr('Connection') : key === 'processing' ? tr('Audio processing') : tr('Settings'));
     panel.querySelector('[data-pane=audio]').hidden = !paneHistory.length;
     for (const section of panel.querySelectorAll('[data-section]'))
       section.hidden = section.dataset.section !== key;
@@ -441,14 +478,14 @@ function coronaRoom(host, options) {
     if (key === 'network') {
       refreshStats();
       detailTimer = setInterval(refreshStats, 2200);
-    } else if (key === 'audio' || key === 'video') return refreshDevices();
+    } else if (key === 'audio' || key === 'processing') return refreshDevices();
   }
   for (const choice of sections)
     choice.onclick = () => {
       if (choice.dataset.pane === 'audio') return backPane();
-      paneHistory.push({ pane: selectedPane, button: choice });
+      paneHistory.push({ pane: selectedPane, button: choice, top: panel.scrollTop });
       showPane(choice.dataset.pane);
-      button('dismiss').focus({ preventScroll: true });
+      panel.querySelector('.rtc-back').focus({ preventScroll: true });
     };
   function showDetails(show, focus = false, from = trigger) {
     paneVisit++;
@@ -459,15 +496,26 @@ function coronaRoom(host, options) {
       lastTrigger = from;
     }
     panel.hidden = !show;
-    paneHistory.length = 0;
-    setSheet(show ? panel : null);
+    if (show) {
+      paneHistory.length = 0;
+      showPane(from === trigger ? 'network' : 'audio');
+    }
+    setSheet(show ? panel : null, () => {
+      const top = panel.scrollTop;
+      panel.hidden = false;
+      setSheet(panel);
+      lastTrigger.setAttribute('aria-expanded', 'true');
+      showPane(selectedPane, panel.querySelector('header b').textContent);
+      if (selectedPane === 'choice') refreshDevices();
+      panel.scrollTop = top;
+      button('dismiss').focus({ preventScroll: true });
+    });
     for (const entry of [trigger, settings])
       entry.setAttribute('aria-expanded', String(show && entry === from));
     if (!show) {
       if (focus) lastTrigger.focus({ preventScroll: true });
       return;
     }
-    showPane(from === trigger ? 'network' : 'audio');
     button('dismiss').focus({ preventScroll: true });
   }
   settings.onclick = () => showDetails(panel.hidden || lastTrigger !== settings, true, settings);
@@ -521,14 +569,12 @@ function coronaRoom(host, options) {
     mirrorChoice.checked =
       mirrorPreference.get(actual) ??
       (actual === 'user' && (native || matchMedia('(pointer:coarse)').matches));
-    $('.rtc-mirror-row span').textContent = mirrorChoice.checked ? tr('On') : tr('Off');
     host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
     tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
   }
   syncMirror();
   mirrorChoice.onchange = () => {
     mirrorPreference.set(camera?.getSettings?.().facingMode || facing, mirrorChoice.checked);
-    $('.rtc-mirror-row span').textContent = mirrorChoice.checked ? tr('On') : tr('Off');
     host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
     tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
   };
@@ -576,6 +622,31 @@ function coronaRoom(host, options) {
     track.stop();
     publish();
   }
+  // Native capture can hold only one lens at a time. A choice made with
+  // video off changes the preference and mirror, never the capture state.
+  async function switchLens(next) {
+    facing = next;
+    selected.video = '';
+    if (live(camera)) {
+      camera.onended = null;
+      options.cameraSource?.()?.stop();
+      camera.stop();
+      camera = null;
+      camera = await capture('video');
+    }
+    if (!destroyed) syncMirror(camera);
+  }
+  async function chooseLens(next) {
+    if (button('camera').disabled || button('flip').disabled) return;
+    if (!live(camera)) return switchLens(next);
+    button('camera').disabled = button('flip').disabled = true;
+    try {
+      await switchLens(next);
+    } finally {
+      button('camera').disabled = button('flip').disabled = false;
+      if (active) publish();
+    }
+  }
   async function chooseOutput(id) {
     const changed = [];
     try {
@@ -591,193 +662,210 @@ function coronaRoom(host, options) {
       throw error;
     }
   }
-  async function refreshDevices() {
-    if (panel.hidden || !['audio', 'video'].includes(selectedPane)) return;
-    const generation = ++deviceVersion;
-    const kind = selectedPane;
-    const parent = $('[data-devices="' + kind + '"]');
-    const slots = [],
-      track = kind === 'audio' ? audio : camera;
-    const nativeAudio = native && kind === 'audio' && options.audioDevices;
-    let devices = [];
-    try {
-      if (!nativeAudio || window.CoronaAndroid)
-        devices = (await navigator.mediaDevices?.enumerateDevices()) || [];
-    } catch {}
-    if (panel.hidden || generation !== deviceVersion) return;
-    function add(label, entries, value, change) {
-      const row = document.createElement('button'),
-        text = document.createElement('span');
-      const current = Math.max(
-        0,
-        entries.findIndex((d) => d.deviceId === value)
-      );
-      row.type = 'button';
-      row.className = 'rtc-device rtc-row';
-      row.disabled = entries.length <= 1;
-      const deviceKey = label === tr('Speaker') ? 'output' : kind;
-      row.dataset.device = deviceKey;
-      row.dataset.index = String(current);
-      text.textContent = entries[current].label;
-      row.append(label, text);
-      if (entries.length > 2) row.setAttribute('aria-haspopup', 'dialog');
-      let busy = false;
-      async function choose(index, option = row) {
-        if (busy || row.disabled || destroyed) return;
-        const visit = paneVisit;
-        const here = () => !destroyed && !panel.hidden && visit === paneVisit;
-        busy = true;
-        option.setAttribute('aria-busy', 'true');
-        panel.querySelector('.rtc-feedback').hidden = true;
-        try {
-          if (index !== current) {
-            // Some headsets change both routes. A late response from one
-            // menu must not overwrite a newer choice or close its pane.
-            const request = routeChange.then(() => {
-              if (here()) return change(entries[index].deviceId);
-            });
-            routeChange = request.catch(() => {});
-            await request;
-          }
-        } catch (e) {
-          if (here()) {
-            tell(errorText(e));
-            option.focus({ preventScroll: true });
-          }
-          return;
-        } finally {
-          busy = false;
-          option.removeAttribute('aria-busy');
-        }
-        if (!here()) return;
-        if (selectedPane === 'choice') {
-          paneHistory.pop();
-          await showPane(kind);
-          if (paneVisit !== visit + 1) return;
-        } else {
-          await refreshDevices();
-          if (!here()) return;
-        }
-        if (panel.hidden || destroyed || selectedPane !== kind) return;
-        const updated = parent.querySelector('[data-device="' + deviceKey + '"]');
-        if (updated) {
-          updated.focus({ preventScroll: true });
-          if (index !== current) pulse(updated.querySelector(':scope > span:last-child'));
-        }
-      }
-      row.onclick = () => {
-        if (entries.length === 2) return choose(1 - current);
-        const choices = $('.rtc-options');
-        choices.replaceChildren();
-        paneHistory.push({ pane: selectedPane, button: row });
-        showPane('choice');
-        panel.querySelector('header b').textContent = label;
-        for (const [index, entry] of entries.entries()) {
-          const option = document.createElement('button');
-          option.type = 'button';
-          option.className = 'rtc-option';
-          option.textContent = entry.label;
-          option.setAttribute('aria-pressed', String(index === current));
-          if (index === current)
-            option.insertAdjacentHTML(
-              'beforeend',
-              '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg>'
-            );
-          option.onclick = () => choose(index, option);
-          choices.append(option);
-        }
-        choices.children[current].focus({ preventScroll: true });
-      };
-      slots.push(row);
-    }
-    let routed = false;
-    if (nativeAudio && active) {
+  const optionIds = new WeakMap();
+  const deviceOptions = $('.rtc-options');
+  const reading = $('.rtc-reading');
+  $('[data-device=audio] b').append(reading);
+  function showDevices(row, entries, current, change, refresh = false) {
+    const key = row.dataset.device;
+    const visit = paneVisit;
+    const here = () => !destroyed && !panel.hidden && visit === paneVisit;
+    let busy = false;
+    async function choose(index, option) {
+      if (busy || !here() || option.disabled) return;
+      if (index === current) return backPane();
+      busy = true;
+      option.setAttribute('aria-busy', 'true');
+      panel.querySelector('.rtc-feedback').hidden = true;
       try {
-        const result = await options.audioDevices();
-        if (generation !== deviceVersion) return;
-        if (result?.devices?.length) {
-          if (result.outputs?.length) {
-            add(tr('Microphone'), result.devices, result.selected, (id) => options.audioDevices(id));
-            add(tr('Speaker'), result.outputs, result.output, (id) =>
-              options.audioDevices(undefined, undefined, id)
-            );
-          } else {
-            const inputs = devices.filter(
-              (item) => item.kind === 'audioinput' && item.deviceId && item.label
-            );
-            if (!inputs.length) inputs.push({ deviceId: '', label: track?.label || tr('System default') });
-            add(tr('Microphone'), inputs, track?.getSettings?.().deviceId || selected.audio, (id) =>
-              changeInput('audio', id, audio)
-            );
-            add(tr('Speaker'), result.devices, result.selected, (id) => options.audioDevices(id));
-          }
-          if (Number.isFinite(result.gain)) {
-            const row = document.createElement('label'),
-              gain = document.createElement('input');
-            gain.type = 'range';
-            gain.min = '0';
-            gain.max = '100';
-            gain.step = '1';
-            gain.value = String(Math.round(result.gain * 100));
-            gain.onchange = async () => {
-              try {
-                await options.audioDevices(undefined, Number(gain.value) / 100);
-              } catch {
-                tell(tr('This microphone uses automatic gain.'));
-              } finally {
-                if (!panel.hidden) refreshDevices();
-              }
-            };
-            row.append(tr('Input gain'), gain);
-            slots.push(row);
-          }
-          routed = true;
+        // A headset can change both routes. Never let a late response from
+        // one picker close the next one or move focus out of it.
+        const request = routeChange.then(() => {
+          if (here()) return change(entries[index].deviceId);
+        });
+        routeChange = request.catch(() => {});
+        await request;
+      } catch (e) {
+        if (here()) {
+          tell(errorText(e));
+          option.focus({ preventScroll: true });
         }
-      } catch {
-        /* Fall back to the WebView's input list. */
+        return;
+      } finally {
+        busy = false;
+        option.removeAttribute('aria-busy');
       }
+      if (!here()) {
+        if (!destroyed && !panel.hidden && selectedPane === 'audio') refreshDevices();
+        return;
+      }
+      backPane();
     }
-    if (!routed) {
-      const entries = devices.filter((item) => item.kind === kind + 'input' && item.deviceId && item.label);
-      if (!entries.length) entries.push({ label: track?.label || tr('System default'), deviceId: '' });
-      else if (
-        !entries.some((device) => device.deviceId === 'default' || device.deviceId === '') &&
-        entries.length > 1
+    // A hot-plug can reorder every row. Preserve the focused device by
+    // identity, or return to Back if it is gone. Never select its neighbour.
+    const focused = optionIds.get(document.activeElement);
+    if (refresh) sheetMotion.beginChange(panel);
+    const buttons = entries.map((entry, index) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      optionIds.set(option, entry.deviceId);
+      option.className = 'rtc-option';
+      option.textContent = entry.label;
+      option.disabled = !!entry.disconnected;
+      option.setAttribute('aria-pressed', String(index === current));
+      if (entry.disconnected && entry.name) option.append(' · ', entry.name);
+      else if (index === current && !entry.disconnected)
+        option.insertAdjacentHTML('beforeend', glyph('check'));
+      option.onclick = () => choose(index, option);
+      return option;
+    });
+    deviceOptions.replaceChildren(...buttons);
+    if (key === 'output') {
+      const tip = document.createElement('p');
+      tip.className = 'rtc-footnote';
+      tip.textContent = $('.rtc-output-note').textContent;
+      deviceOptions.append(tip);
+    }
+    if (refresh && focused === undefined) return;
+    const target = buttons[refresh ? entries.findIndex((entry) => entry.deviceId === focused) : current];
+    (target && !target.disabled ? target : panel.querySelector('.rtc-back')).focus();
+  }
+  async function refreshDevices() {
+    if (destroyed || panel.hidden || selectedPane === 'network') return;
+    const generation = ++deviceVersion;
+    const useRoutes = native && active && options.audioDevices;
+    const nativeLens = native && active && options.cameraSource?.();
+    const [devices, routes] = await Promise.all([
+      useRoutes && nativeLens && !window.CoronaAndroid
+        ? []
+        : navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || [],
+      useRoutes ? options.audioDevices().catch(() => null) : null,
+    ]);
+    if (destroyed || generation !== deviceVersion || panel.hidden) return;
+    const initial = { label: tr('System default'), deviceId: '' };
+    const named = (kind) => devices.filter((entry) => entry.kind === kind && entry.deviceId && entry.label);
+    // Keep the three trigger buttons mounted during hot-plug and route
+    // changes. Their labels can wrap without moving focus to another row.
+    const add = (key, entries, value, change) => {
+      const row = $('[data-device="' + key + '"]');
+      const text = row.querySelector(':scope > span');
+      const prior = lastDevice[key];
+      let current = entries.findIndex((entry) => entry.deviceId === value);
+      if (current < 0 && value) {
+        const name = prior?.deviceId === value ? prior.label : '';
+        entries = [
+          ...entries,
+          { label: tr('Device disconnected'), name, disconnected: true, deviceId: value },
+        ];
+        current = entries.length - 1;
+      }
+      if (current < 0) current = 0;
+      const chosen = entries[current];
+      const label = deviceLabels[key];
+      if (text.textContent !== chosen.label && selectedPane === 'audio') sheetMotion.beginChange(panel);
+      if (key === 'output') {
+        const warning = $('.rtc-output-note');
+        const lost =
+          routes?.devices && prior?.deviceId && !entries.some((entry) => entry.deviceId === prior.deviceId);
+        const builtIn =
+          (!chosen.deviceId && chosen.label === initial.label) ||
+          chosen.deviceId === 'speaker' ||
+          chosen.label === tr('Speaker');
+        warning.hidden = !lost && !chosen.disconnected && builtIn;
+        if (warning.hidden) row.removeAttribute('aria-describedby');
+        else row.setAttribute('aria-describedby', warning.id);
+      }
+      if (!chosen.disconnected) lastDevice[key] = chosen;
+      text.textContent = chosen.label;
+      if (entries.length <= 1 && row === document.activeElement)
+        button('dismiss').focus({ preventScroll: true });
+      row.disabled = entries.length <= 1;
+      row.dataset.index = String(current);
+      row.toggleAttribute('data-disconnected', !!chosen.disconnected);
+      // The visible label and value already name the button. Only add the
+      // disconnected device's previous name as extra context.
+      if (chosen.name && chosen.name !== chosen.label) row.setAttribute('aria-description', chosen.name);
+      else row.removeAttribute('aria-description');
+      if (row.disabled) row.removeAttribute('aria-haspopup');
+      else row.setAttribute('aria-haspopup', 'dialog');
+      row.onclick = () => {
+        paneHistory.push({ pane: selectedPane, button: row, top: panel.scrollTop });
+        showPane('choice', label);
+        showDevices(row, entries, current, change);
+      };
+      if (
+        selectedPane === 'choice' &&
+        paneHistory.at(-1)?.button === row &&
+        !deviceOptions.querySelector('[aria-busy=true]')
       )
-        entries.unshift({ label: tr('System default'), deviceId: '' });
-      add(
-        kind === 'audio' ? tr('Microphone') : tr('Camera'),
-        entries,
-        track?.getSettings?.().deviceId || selected[kind],
-        (id) => changeInput(kind, id, kind === 'audio' ? audio : camera)
+        showDevices(row, entries, current, change, true);
+    };
+    function input(kind, track) {
+      const entries = named(kind + 'input');
+      const actual = track?.getSettings?.().deviceId;
+      if (track?.label && !entries.some((entry) => entry.deviceId === actual))
+        entries.unshift({ deviceId: actual || '', label: track.label });
+      if (
+        !entries.length ||
+        (!entries.some((entry) => !entry.deviceId || entry.deviceId === 'default') &&
+          (entries.length > 1 || selected[kind]))
+      )
+        entries.unshift(initial);
+      add(kind, entries, actual || selected[kind], (id) =>
+        changeInput(kind, id, kind === 'audio' ? audio : camera)
       );
-      if (kind === 'audio' && typeof HTMLMediaElement.prototype.setSinkId !== 'function')
-        add(tr('Speaker'), [{ label: tr('System default'), deviceId: '' }], '', () => {});
-      if (kind === 'audio' && typeof HTMLMediaElement.prototype.setSinkId === 'function') {
-        const outputs = devices.filter((item) => item.kind === 'audiooutput' && item.deviceId && item.label);
-        const first = { label: tr('System default'), deviceId: '' };
-        add(
-          tr('Speaker'),
-          [first, ...outputs.filter((d) => d.deviceId !== 'default')],
-          selected.output,
-          chooseOutput
-        );
+    }
+    if (routes?.devices?.length && routes.outputs?.length) {
+      add('audio', routes.devices, routes.selected, (id) => options.audioDevices(id));
+      add('output', routes.outputs, routes.output, (id) => options.audioDevices(undefined, undefined, id));
+    } else {
+      input('audio', audio);
+      if (routes?.devices?.length)
+        add('output', routes.devices, routes.selected, (id) => options.audioDevices(id));
+      else {
+        const outputs =
+          typeof HTMLMediaElement.prototype.setSinkId === 'function'
+            ? named('audiooutput').filter((entry) => entry.deviceId !== 'default')
+            : [];
+        add('output', [initial, ...outputs], selected.output, chooseOutput);
       }
     }
-    if (generation !== deviceVersion || panel.hidden) return;
-    if (kind === 'audio' && slots.length) {
-      const reading = $('.rtc-reading');
-      slots[0].querySelector('span').before(reading);
-      const gain = slots.find((row) => row.querySelector('input[type=range]'));
-      if (gain) {
-        slots.splice(slots.indexOf(gain), 1);
-        $('.rtc-voice-options').querySelector('.rtc-gain')?.remove();
-        gain.classList.add('rtc-gain');
-        $('.rtc-voice-options').prepend(gain);
+    if (nativeLens || (native && capabilities.facingMode && !named('videoinput').length)) {
+      add(
+        'video',
+        [
+          { deviceId: 'user', label: tr('Front camera') },
+          { deviceId: 'environment', label: tr('Rear camera') },
+        ],
+        camera?.getSettings?.().facingMode || facing,
+        chooseLens
+      );
+    } else input('video', camera);
+    let gain = preferenceContainer.querySelector('.rtc-gain');
+    if (Number.isFinite(routes?.gain)) {
+      if (!gain) {
+        gain = document.createElement('label');
+        gain.className = 'rtc-row rtc-gain';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '100';
+        slider.step = '1';
+        slider.onchange = async () => {
+          try {
+            await options.audioDevices(undefined, Number(slider.value) / 100);
+          } catch {
+            tell(tr('This microphone uses automatic gain.'));
+          } finally {
+            refreshDevices();
+          }
+        };
+        gain.append(tr('Input gain'), slider);
+        preferenceContainer.prepend(gain);
       }
-    }
-    parent.replaceChildren(...slots);
-    for (const toggle of preferenceContainer.querySelectorAll('input')) {
+      gain.querySelector('input').value = String(Math.round(routes.gain * 100));
+    } else gain?.remove();
+    for (const toggle of preferenceContainer.querySelectorAll('input[data-processing]')) {
       const key = toggle.dataset.processing;
       const actual = audio?.getSettings?.()[key];
       const choices = audio?.getCapabilities?.()[key];
@@ -785,8 +873,7 @@ function coronaRoom(host, options) {
       toggle.disabled = Array.isArray(choices) && (!choices.includes(true) || !choices.includes(false));
     }
     showLevel(null);
-
-    $('.rtc-reading').hidden = !live(audio);
+    reading.hidden = !live(audio);
   }
   async function refreshStats() {
     if (querying || !active || panel.hidden || document.hidden || !host.getClientRects().length) return;
@@ -841,8 +928,9 @@ function coronaRoom(host, options) {
           return row;
         })
       );
-      if (panel.hidden || !active) return;
+      if (panel.hidden || !active || selectedPane !== 'network') return;
       const list = $('.rtc-links');
+      if (list.childElementCount !== rows.length) sheetMotion.beginChange(panel);
       list.replaceChildren(...rows.filter(Boolean));
       $('.rtc-alone').hidden = !!list.childElementCount;
       const metrics = $('.rtc-metrics');
@@ -911,7 +999,7 @@ function coronaRoom(host, options) {
   document.addEventListener(
     'keydown',
     () => {
-      delete host.dataset.modality;
+      host.dataset.modality = 'keyboard';
     },
     { ...events, capture: true }
   );
@@ -927,10 +1015,12 @@ function coronaRoom(host, options) {
   const sheetMotion = callSheetMotion(host, shade, events);
   let activeSheet = null;
   const paneHistory = [];
-  function setSheet(current) {
+  function setSheet(current, restore) {
+    if (current) pressedShade = false;
+    else if (activeSheet === $('.rtc-people')) restore = () => meeting.contacts();
     activeSheet = current;
     silk.cover(!!current);
-    if (!destroyed) sheetMotion.enter(current);
+    if (!destroyed) sheetMotion.enter(current, restore);
     for (const child of host.children) {
       if (child === shade || child.tagName === 'AUDIO') continue;
       child.inert = child.hasAttribute('data-dismissing') || (!!current && child !== current);
@@ -961,49 +1051,43 @@ function coronaRoom(host, options) {
   function backPane() {
     const previous = paneHistory.pop();
     if (!previous) return;
-    const { pane, button: prior } = previous;
-    const visit = paneVisit + 1;
-    Promise.resolve(showPane(pane)).then(() => {
-      if (panel.hidden || selectedPane !== pane || visit !== paneVisit || destroyed) return;
-      const key = prior?.dataset.device;
-      const next = prior?.isConnected
-        ? prior
-        : key && panel.querySelector('[data-section="' + pane + '"] [data-device="' + key + '"]');
-      (next || button('dismiss')).focus({ preventScroll: true });
-    });
+    const { pane, button: prior, top } = previous;
+    showPane(pane);
+    panel.scrollTop = top;
+    (prior.disabled ? button('dismiss') : prior).focus({ preventScroll: true });
   }
   shade.onclick = (event) => {
     // WebKit can retarget a grip tap to a nearby clickable backdrop.
     // Dismiss by touch only if the press really began outside the sheet.
     if (!activeSheet || (event.isTrusted && event.detail && !pressedShade)) return;
-    if (activeSheet === movie.panel) movie.hide();
-    else if (activeSheet === choice.panel) choice.hide();
+    if (movie.showing()) movie.hide();
+    else if (choice.showing()) choice.hide();
     else if (!panel.hidden) showDetails(false, true);
     else meeting.dismiss();
   };
   host.addEventListener(
     'keydown',
     (e) => {
-      if (!activeSheet) return;
+      if (!activeSheet || e.isComposing) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (activeSheet === movie.panel) movie.previous();
-        else if (activeSheet === choice.panel) choice.previous();
-        else if (activeSheet === panel && selectedPane === 'choice') backPane();
-        else shade.click();
+        goBack();
         return;
       }
-      if (e.key !== 'Tab') return;
-      const controls = [...activeSheet.querySelectorAll('button:enabled,input:enabled,summary')].filter(
-        (el) => el.getClientRects().length
-      );
+      if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+      // WebKit can skip every button in an embedded dialog. Step through
+      // the actual visible controls, including disclosure summaries.
+      const controls = [
+        ...activeSheet.querySelectorAll(
+          'button:enabled,input:enabled,summary,a[href],select:enabled,textarea:enabled'
+        ),
+      ].filter((el) => !el.closest('[inert]') && el.getClientRects().length);
       if (!controls.length) return;
+      e.preventDefault();
       const index = controls.indexOf(document.activeElement);
-      if (index < 0 || (e.shiftKey ? index === 0 : index === controls.length - 1)) {
-        e.preventDefault();
-        controls[e.shiftKey ? controls.length - 1 : 0].focus();
-      }
+      if (e.shiftKey) controls[index <= 0 ? controls.length - 1 : index - 1].focus();
+      else controls[(index + 1) % controls.length].focus();
     },
     { ...events, capture: true }
   );
@@ -1132,6 +1216,7 @@ function coronaRoom(host, options) {
       signal?.removeEventListener('abort', cancel);
     }
   };
+  const activity = togetherSheet(host, setSheet, sheetMotion.beginChange);
   const movie = watchTogether(host, {
     videoRelay: () => session?.videoRelay,
     reshape: sheetMotion.beginChange,
@@ -1142,7 +1227,7 @@ function coronaRoom(host, options) {
     bridge: options.movieBridge,
     pick: options.watchPick,
     releaseMovie: options.releaseMovie,
-    setSheet,
+    sheet: activity('watch'),
     tell,
     glyph,
     events,
@@ -1152,7 +1237,7 @@ function coronaRoom(host, options) {
     movie,
     request: (data, revision) => send('choice', { data, version: revision }),
     reshape: sheetMotion.beginChange,
-    setSheet,
+    sheet: activity('ballot'),
     tell,
     glyph,
     events,
@@ -1169,10 +1254,28 @@ function coronaRoom(host, options) {
         message.hidden = true;
       }, 5500);
   }
+  let micTilt;
   function toggle(id, label, enabled) {
     const el = button(id);
     if (!el) return;
     if (el.getAttribute('aria-pressed') === String(enabled) && el.title === label) return;
+    if (
+      id === 'mic' &&
+      el.hasAttribute('aria-pressed') &&
+      el.getAttribute('aria-pressed') !== String(enabled)
+    ) {
+      micTilt?.cancel();
+      if (
+        host.dataset.modality !== 'keyboard' &&
+        !document.hidden &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        micTilt = el.querySelector('svg')?.animate([{ rotate: '-10deg' }, { rotate: '0deg' }], {
+          duration: 191,
+          easing: 'cubic-bezier(.16,.88,.25,1)',
+        });
+      }
+    }
     el.setAttribute(
       'aria-label',
       id === 'mic' ? tr('Microphone') : id === 'camera' ? tr('Camera') : tr('Share screen')
@@ -1317,6 +1420,8 @@ function coronaRoom(host, options) {
   function resumeCall() {
     if (!active || destroyed || document.hidden) return;
     resumePlayback();
+    silk.refresh();
+    levels();
     for (const peer of connections.values()) {
       if (peer.closed) continue;
       if (coronaTransportConnected(peer.pc)) {
@@ -1394,22 +1499,55 @@ function coronaRoom(host, options) {
     setVoice(id, 0);
     const old = meters.get(id);
     if (!old) return;
-    old.node.disconnect();
-    old.analyzer.disconnect();
+    old.node?.disconnect();
+    old.analyzer?.disconnect();
     meters.delete(id);
   }
-  function meter(id, track) {
-    if (!analyzerContext || !track || meters.get(id)?.track === track) return;
+  function meter(id, track, receiver) {
+    if (!track || meters.get(id)?.track === track) return;
+    dropMeter(id);
+    if (receiver) meters.set(id, { track, receiver });
+    if (!analyzerContext) return;
     try {
-      dropMeter(id);
       const node = analyzerContext.createMediaStreamSource(new MediaStream([track]));
       const analyzer = analyzerContext.createAnalyser();
       analyzer.fftSize = 1024;
       node.connect(analyzer);
-      meters.set(id, { node, track, analyzer, buf: new Float32Array(analyzer.fftSize) });
+      meters.set(id, { node, track, receiver, analyzer, buf: new Float32Array(analyzer.fftSize) });
     } catch {}
   }
   let minimized = false;
+  // An interrupted Web Audio context can return silence while the peer's
+  // audio element keeps playing. Use only that receiver's RTP measurements.
+  function receiverLevel(id, meter, now, interrupted) {
+    const peer = connections.get(id);
+    if (!peer || peer.closed || !live(meter.track)) return 0;
+    // Audio levels can still be available directly on the receiver when
+    // an analyser returns zeros after changing the system audio route.
+    try {
+      const source = meter.receiver?.getSynchronizationSources?.()[0];
+      if (Number.isFinite(source?.audioLevel) && Math.abs(now - source.timestamp) < 300)
+        return source.audioLevel;
+    } catch {}
+    if (!interrupted) return 0;
+    if (!meter.pending && (!meter.queried || now - meter.queried >= 500)) {
+      meter.queried = now;
+      meter.pending = true;
+      linkMetrics(peer)
+        .then((stats) => {
+          if (peer.closed || meters.get(id) !== meter) return;
+          meter.received = stats.outputLevel;
+          meter.receivedAt = performance.now();
+        })
+        .catch(() => {
+          meter.received = 0;
+        })
+        .finally(() => {
+          meter.pending = false;
+        });
+    }
+    return now - meter.receivedAt < 850 ? meter.received || 0 : 0;
+  }
   function levels() {
     if (minimized || document.hidden || !host.getClientRects().length) return;
     const sampledAt = performance.now();
@@ -1422,13 +1560,14 @@ function coronaRoom(host, options) {
     for (const [id, m] of meters) {
       const view = tiles.get(id);
       if (!view || (view.inert && id !== session.peer)) continue;
-      m.analyzer.getFloatTimeDomainData(m.buf);
-      const rms =
-        analyzerContext.state === 'running'
-          ? coronaVolume(m.buf)
-          : id === session.peer
-            ? senderLevel() || 0
-            : 0;
+      let rms = 0;
+      const analyzing = m.analyzer && analyzerContext?.state === 'running';
+      if (analyzing) {
+        m.analyzer.getFloatTimeDomainData(m.buf);
+        rms = coronaVolume(m.buf);
+      } else if (id === session.peer) rms = senderLevel() || 0;
+      if (id !== session.peer && rms === 0 && !view.classList.contains('rtc-muted'))
+        rms = receiverLevel(id, m, sampledAt, !analyzing);
       if (showing && id === session.peer)
         showLevel(rms || (senderLevel() ?? (analyzerContext.state === 'running' ? 0 : null)));
       const volume = view.classList.contains('rtc-muted')
@@ -1658,7 +1797,7 @@ function coronaRoom(host, options) {
     const hadFocus = closing && view.contains(document.activeElement);
     const wasVisible = view.classList.contains('rtc-visible');
     showCallVideo(view, video);
-    if (wasVisible && !view.classList.contains('rtc-visible')) silk.reset(view);
+    if (wasVisible && !view.classList.contains('rtc-visible') && !local) resetSpeaker(view);
     if (!enabled) exitPicture(view);
     if (closing) {
       showTile(null, false);
@@ -1753,7 +1892,7 @@ function coronaRoom(host, options) {
           } else ensureAudio(peer);
         };
         track.onunmute = track.onended = resume;
-        meter(other.id, track);
+        meter(other.id, track, transceiver.receiver);
         resume();
         return;
       }
@@ -1933,6 +2072,7 @@ function coronaRoom(host, options) {
         grid,
         cameraExpanded: peer.cameraExpanded,
         saver,
+        encoderLimited: !baseline && peer.pressure.display?.limited,
       });
       if (!baseline && !tier && !saver) applyPresentationHeadroom(plan, peer.headroom, connections.size);
     }
@@ -2342,6 +2482,12 @@ function coronaRoom(host, options) {
     ...coronaCapturePlan(connections.size, saver, !!screen),
     facingMode: { ideal: facing },
   });
+  const chosenInputs = () => ({
+    audio: selected.audio ? { ...audioConstraints, deviceId: { exact: selected.audio } } : audioConstraints,
+    video: selected.video
+      ? { ...videoConstraints(), deviceId: { exact: selected.video } }
+      : videoConstraints(),
+  });
   async function userMedia(constraints) {
     if (!navigator.mediaDevices?.getUserMedia)
       throw Error(tr('Use HTTPS or open Corona on this computer to use media.'));
@@ -2374,7 +2520,11 @@ function coronaRoom(host, options) {
       kind === 'audio'
         ? { audio: deviceId ? { ...audioConstraints, deviceId: { exact: deviceId } } : audioConstraints }
         : { video: deviceId ? { ...videoConstraints(), deviceId: { exact: deviceId } } : videoConstraints() }
-    );
+    ).catch((error) => {
+      if (deviceId && ['OverconstrainedError', 'NotFoundError'].includes(error.name))
+        throw Error(tr('Choose another device in call settings.'));
+      throw error;
+    });
     const track = input.getTracks().find((item) => item.kind === kind && item.readyState === 'live');
     for (const item of input.getTracks()) if (item !== track) item.stop();
     if (!track) throw Error(tr('Device unavailable. Choose another way to join.'));
@@ -2434,14 +2584,21 @@ function coronaRoom(host, options) {
       if (!analyzerContext)
         try {
           analyzerContext = new AudioContext();
+          analyzerContext.addEventListener(
+            'statechange',
+            () => {
+              if (!active || destroyed || document.hidden || minimized || analyzerContext.state !== 'running')
+                return;
+              silk.refresh();
+              levels();
+            },
+            events
+          );
           analyzerContext.resume().catch(() => {});
         } catch {}
       if (!window.RTCPeerConnection) throw Error(tr('This browser does not support WebRTC.'));
       if (mode === 'video') {
-        const input = await userMedia({
-          audio: audioConstraints,
-          video: videoConstraints(),
-        });
+        const input = await userMedia(chosenInputs());
         if (destroyed) {
           for (const track of input.getTracks()) track.stop();
           return;
@@ -2648,19 +2805,8 @@ function coronaRoom(host, options) {
       if (!active) return;
       syncMirror(camera);
     }
-    if (id === 'flip') {
-      facing = (camera?.getSettings?.().facingMode || facing) === 'user' ? 'environment' : 'user';
-      if (camera) {
-        camera.onended = null;
-        options.cameraSource?.()?.stop();
-        camera.stop();
-        camera = null;
-      }
-      selected.video = '';
-      camera = await capture('video');
-      if (!active) return;
-      syncMirror(camera);
-    }
+    if (id === 'flip')
+      await switchLens((camera?.getSettings?.().facingMode || facing) === 'user' ? 'environment' : 'user');
     if (id === 'display') {
       if (screen) {
         screen.onended = null;
@@ -2758,16 +2904,8 @@ function coronaRoom(host, options) {
     hostState: () => session?.host,
     setSheet,
     resizeSheet: sheetMotion.beginChange,
-    modal: () => !!activeSheet,
-    checkMedia: () =>
-      userMedia({
-        audio: selected.audio
-          ? { ...audioConstraints, deviceId: { exact: selected.audio } }
-          : audioConstraints,
-        video: selected.video
-          ? { ...videoConstraints(), deviceId: { exact: selected.video } }
-          : videoConstraints(),
-      }),
+    modal: () => !!activeSheet || minimized,
+    checkMedia: () => userMedia(chosenInputs()),
     explain: (error) => errorText(error, 'video'),
     startPreview: (track) => {
       syncMirror(track);
@@ -2853,6 +2991,7 @@ function coronaRoom(host, options) {
     join,
     resume: resumeCall,
     collapse(value) {
+      if (value) meeting.stopTalking();
       if (value) movie.fold();
       cancelMinimize();
       minimized = value;

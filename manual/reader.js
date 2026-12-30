@@ -270,7 +270,8 @@ const guidePaths = {
   install: [
     ['browser', 'Join in a browser', 'Войти через браузер', 'browser'],
     ['mobile', 'Phone or tablet', 'Телефон или планшет', 'mobile'],
-    ['mac', 'Mac app', 'Приложение для Mac', 'mac'],
+    ['desktop', 'Corona Desktop', 'Corona Desktop', 'desktop'],
+    ['mac', 'Mac host app', 'Сервер для Mac', 'mac'],
     ['portable', 'Run on this computer', 'Запустить на своём компьютере', 'portable'],
     ['verify', 'Check a download', 'Проверить скачанный файл', 'verify'],
     ['host', 'Host a group online', 'Разместить группу на сервере', '#host'],

@@ -218,6 +218,7 @@ const sign = async (p, name) => {
     await screen(c, 'share-off');
     await c.keyboard.press('Escape');
     await act(c, 'switch');
+    await act(c, 'space-more');
     await act(c, 'join');
     await fill(c, 'invite', fresh);
     await screen(c, 'join-modal');

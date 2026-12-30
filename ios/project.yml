@@ -20,6 +20,9 @@ targets:
       - path: Corona
       - path: ../web/assets/tones/dialogue.wav
         buildPhase: resources
+      - path: ../web/speech
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.pstpn.corona
@@ -29,8 +32,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: Scan an invitation or turn on video during a call.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Send your voice during a Corona call you choose to join.
+        INFOPLIST_KEY_NSCameraUsageDescription: Take a photo to share, scan an invitation, or turn on video during a call.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Record voice messages and speak in calls you join.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connect to your group’s Corona server on the local network.
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

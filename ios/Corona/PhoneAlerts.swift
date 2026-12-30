@@ -247,13 +247,15 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
     guard enabled, hub?.call == nil, let room = event.room, let space = event.space,
       !synced.contains("apns"), event.actor != nil
     else { return }
-    if hub?.tab == 1 && hub?.room == room && event.kind == "message" { return }
+    if hub?.chatVisible == true && hub?.group?.space.id == space && hub?.room == room && event.kind == "message" {
+      return
+    }
     let notice = UNMutableNotificationContent()
     notice.title = "Corona"
     notice.body = localCopy("New activity in Corona")
     notice.sound = .default
     notice.userInfo = ["corona": ["kind": event.kind, "space": String(space), "room": String(room), "device": device]]
-    center.add(UNNotificationRequest(identifier: "activity-\(room)", content: notice, trigger: nil)) { _ in }
+    center.add(UNNotificationRequest(identifier: "activity-\(space)-\(room)", content: notice, trigger: nil)) { _ in }
   }
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -268,7 +270,9 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
         finish([])
         return
       }
-      if let id = data["room"], let room = Int(id), hub?.tab == 1 && hub?.room == room && data["kind"] == "message" {
+      if let id = data["room"], let room = Int(id), let group = data["space"], let space = Int(group),
+        hub?.chatVisible == true, hub?.group?.space.id == space, hub?.room == room, data["kind"] == "message"
+      {
         finish([])
         return
       }
@@ -293,13 +297,13 @@ final class PhoneAlerts: NSObject, ObservableObject, UIApplicationDelegate, @pre
       return
     }
     hub.run {
-      try await hub.reload(sid)
-      guard hub.group?.space.id == sid else { return }
-      switch data["kind"] {
-      case "events": hub.tab = 3
-      case "files": hub.tab = 2
-      case "ring": hub.tab = 4
-      default: hub.showRoom(rid)
+      try await hub.reload(sid) { hub in
+        switch data["kind"] {
+        case "events": hub.tab = 3
+        case "files": hub.tab = 2
+        case "ring": hub.tab = 4
+        default: hub.showRoom(rid)
+        }
       }
     }
   }

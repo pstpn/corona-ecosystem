@@ -14,12 +14,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.net.toUri
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private class CheckedServer(
+    val address: String,
+    val status: Obj,
+    val preview: InvitationPreview?,
+    val usedInvitation: Boolean,
+)
+
+private suspend fun inspectServer(input: String): CheckedServer =
+    withContext(Dispatchers.IO) {
+        val (origin, code) = Service.address(input)
+        val server = Service(origin)
+        val info = server.query("/status")
+        check(info.name == "Corona") { localCopy("Check the server address.") }
+        val canJoin = !info.optBoolean("demo") && !info.optBoolean("needsSetup")
+        val preview = if (canJoin) server.previewInvitation(code) else null
+        val local =
+            BuildConfig.DEBUG &&
+                info.optBoolean("demo") &&
+                origin == "http://127.0.0.1:7480" &&
+                info.text("localTest").isNotEmpty()
+        CheckedServer(
+            if (local) Service.address(info.text("localTest")).first else origin,
+            info,
+            preview,
+            canJoin && code.isNotEmpty() && preview == null,
+        )
+    }
 
 @Composable
 fun SignIn(hub: Hub) {
@@ -35,52 +66,46 @@ fun SignIn(hub: Hub) {
     var group by remember { mutableStateOf("") }
     var setup by remember { mutableStateOf("") }
     var waiting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val probe = remember { ServerCheck() }
+    var permissionAddress by remember { mutableStateOf<String?>(null) }
+    fun changeAddress(next: String) {
+        permissionAddress = null
+        probe.cancel()
+        address = next
+    }
     val scan =
         rememberLauncherForActivityResult(ScanContract()) { result ->
             val value = result.contents.orEmpty()
-            if (value.startsWith("corona://") || value.startsWith("https://")) address = value
+            if (value.startsWith("corona://") || value.startsWith("https://")) changeAddress(value)
             else if (value.isNotEmpty())
                 hub.problem = localCopy("This is not a Corona connection code.")
         }
     fun connectNow() {
         if (waiting) return
         val input = address
-        waiting = true
-        hub.run {
-            try {
-                val (origin, code) = Service.address(input)
-                val server = Service(origin)
-                val info = server.api("/status")
-                check(info.name == "Corona") { localCopy("Check the server address.") }
-                val canJoin = !info.optBoolean("demo") && !info.optBoolean("needsSetup")
-                val pending = if (canJoin) server.previewInvitation(code) else null
-                if (address != input) return@run
-                preview = pending
-                usedInvitation = canJoin && code.isNotEmpty() && pending == null
-                invite = pending?.code.orEmpty()
-                join = pending != null
-                status = info
-                address = origin
-                if (
-                    BuildConfig.DEBUG &&
-                        info.optBoolean("demo") &&
-                        origin == "http://127.0.0.1:7480" &&
-                        info.text("localTest").isNotEmpty()
-                ) {
-                    address = Service.address(info.text("localTest")).first
-                }
-            } finally {
-                waiting = false
-            }
+        probe.start(scope, { inspectServer(input) }) { checked ->
+            if (address != input) return@start
+            preview = checked.preview
+            usedInvitation = checked.usedInvitation
+            invite = checked.preview?.code.orEmpty()
+            join = checked.preview != null
+            status = checked.status
+            address = checked.address
         }
     }
     val context = LocalContext.current
     val requestNearby =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) connectNow()
-            else hub.problem = localCopy("Local network access is required for Nearby.")
+            val requested = permissionAddress
+            permissionAddress = null
+            if (requested == address) {
+                if (granted) connectNow()
+                else probe.cancel(localCopy("Local network access is required for Nearby."))
+            }
         }
     fun connect() {
+        if (waiting || probe.running || permissionAddress != null) return
         val perm = "android.permission.ACCESS_LOCAL_NETWORK"
         val host =
             (if (address.contains("://")) address else "https://" + address).toUri().host.orEmpty()
@@ -92,9 +117,10 @@ fun SignIn(hub: Hub) {
                     host.endsWith(".local")) &&
                 context.checkSelfPermission(perm) !=
                     android.content.pm.PackageManager.PERMISSION_GRANTED
-        )
+        ) {
+            permissionAddress = address
             requestNearby.launch(perm)
-        else connectNow()
+        } else connectNow()
     }
     fun back() {
         status = null
@@ -104,7 +130,12 @@ fun SignIn(hub: Hub) {
         password = ""
         setup = ""
     }
-    BackHandler(enabled = status != null) { back() }
+    fun cancelCheck() {
+        probe.cancel(localCopy("Connection cancelled."))
+    }
+    BackHandler(enabled = !waiting && (status != null || probe.running)) {
+        if (probe.running) cancelCheck() else back()
+    }
     Box(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
         contentAlignment = Alignment.TopCenter,
@@ -120,13 +151,21 @@ fun SignIn(hub: Hub) {
             val info = status
             if (info == null) {
                 val height = LocalWindowInfo.current.containerSize.height
-                if (height >= with(LocalDensity.current) { 520.dp.roundToPx() }) {
-                    Glow(195)
+                val density = LocalDensity.current
+                val large = density.fontScale > 1.3f
+                val room = with(density) { height.toDp() }
+                if (room >= 520.dp) {
+                    if (room >= 620.dp || !large) Glow(if (large || room < 760.dp) 116 else 195)
                     Text(
                         localCopy("Your people,\nin one place"),
-                        fontSize = 42.sp,
-                        lineHeight = 44.sp,
-                        letterSpacing = (-1.5).sp,
+                        style =
+                            if (large) MaterialTheme.typography.headlineLarge
+                            else
+                                MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 42.sp,
+                                    lineHeight = 44.sp,
+                                    letterSpacing = (-1.5).sp,
+                                ),
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -134,10 +173,40 @@ fun SignIn(hub: Hub) {
                     localCopy("Paste a link or enter a server address."),
                     color = Quiet,
                 )
-                Field(localCopy("Server or invitation"), address, { address = it })
-                Primary(localCopy("Continue"), !waiting && address.isNotBlank()) { connect() }
+                Field(localCopy("Server or invitation"), address, ::changeAddress)
+                if (probe.running) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(
+                            localCopy("Connecting…"),
+                            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = ::cancelCheck) { Text(localCopy("Cancel")) }
+                    }
+                } else {
+                    if (probe.problem.isNotEmpty())
+                        Text(
+                            probe.problem,
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = Quiet,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    Primary(
+                        if (probe.problem.isEmpty()) localCopy("Continue") else localCopy("Retry"),
+                        !waiting && address.isNotBlank() && permissionAddress == null,
+                    ) {
+                        connect()
+                    }
+                }
                 OutlinedButton(
                     onClick = {
+                        probe.cancel()
+                        permissionAddress = null
                         scan.launch(
                             ScanOptions()
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -158,7 +227,7 @@ fun SignIn(hub: Hub) {
                 ) {
                     TextButton(
                         onClick = {
-                            address = "http://127.0.0.1:7480"
+                            changeAddress("http://127.0.0.1:7480")
                             connect()
                         },
                         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -167,7 +236,7 @@ fun SignIn(hub: Hub) {
                     }
                 }
             } else {
-                TextButton(onClick = { back() }) {
+                TextButton(onClick = { back() }, enabled = !waiting) {
                     Text(
                         if (address.startsWith("corona://"))
                             localCopy("Nearby ·") +
@@ -235,6 +304,7 @@ fun SignIn(hub: Hub) {
                             password.isNotEmpty() &&
                             (!create || (name.isNotBlank() && password.length >= 10)))
                 Primary(action, !waiting && ready) {
+                    if (waiting) return@Primary
                     val ticket = invite.trim()
                     val scanned = preview
                     val origin = address
@@ -265,7 +335,7 @@ fun SignIn(hub: Hub) {
                     }
                 }
                 if (!demo && !first)
-                    TextButton(onClick = { join = !join }) {
+                    TextButton(onClick = { join = !join }, enabled = !waiting) {
                         Text(
                             if (join) localCopy("I already have an account")
                             else localCopy("Use an invitation")

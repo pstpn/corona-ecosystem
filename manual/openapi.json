@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Corona HTTP API",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "description": "One server per origin. All timestamps are Unix milliseconds. Use a session cookie in the browser or a bearer token in native applications.",
     "license": {
       "name": "Apache-2.0",
@@ -324,7 +324,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true,
+                      "type": "boolean"
+                    },
+                    "edited": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Unix milliseconds"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "edited"
+                  ]
                 }
               }
             }
@@ -340,6 +355,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           },
           "415": {
             "$ref": "#/components/responses/Error415"
@@ -361,6 +379,13 @@
                     "maxLength": 8000,
                     "description": "Plain text, up to 8,000 characters.",
                     "x-ru": "Текст до 8 000 символов."
+                  },
+                  "previousEdit": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "description": "The last edited timestamp, or 0 for an unedited message. A stale revision returns 409.",
+                    "x-ru": "Время последней правки или 0 для исходного текста. Для устаревшей версии сервер вернёт 409."
                   }
                 },
                 "required": [
@@ -444,11 +469,11 @@
           "Messages"
         ],
         "operationId": "react",
-        "summary": "Toggle a reaction",
-        "description": "Send the same emoji again to remove your reaction.",
+        "summary": "Set a reaction",
+        "description": "Set selected to true to add or false to remove. Without selected, the same emoji toggles.",
         "x-ru": {
           "summary": "Изменить реакцию",
-          "description": "Повторите запрос с тем же эмодзи, чтобы убрать реакцию."
+          "description": "Передайте selected со значением true для добавления или false для удаления. Без selected повторное нажатие меняет состояние."
         },
         "x-source": "chat.go",
         "parameters": [
@@ -481,7 +506,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
                 }
               }
             }
@@ -522,6 +559,9 @@
                       "😂",
                       "✅"
                     ]
+                  },
+                  "selected": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -529,7 +569,8 @@
                 ]
               },
               "example": {
-                "emoji": "🙌"
+                "emoji": "🙌",
+                "selected": true
               }
             }
           }
@@ -2253,10 +2294,10 @@
         ],
         "operationId": "upload",
         "summary": "Upload a file",
-        "description": "Send the file as raw bytes, up to 64 MiB. The room defaults to the first channel.",
+        "description": "Send raw bytes up to 64 MiB. The room defaults to the first channel. Set voice=1 for a recorded audio message.",
         "x-ru": {
           "summary": "Загрузить файл",
-          "description": "Передайте байты файла в теле запроса. Лимит 64 МиБ. По умолчанию используется первый канал."
+          "description": "Передайте до 64 МиБ в теле запроса. По умолчанию используется первый канал. Для голосового сообщения укажите voice=1."
         },
         "x-source": "drive.go",
         "parameters": [
@@ -2292,6 +2333,19 @@
               "minimum": 1
             },
             "example": 2
+          },
+          {
+            "name": "voice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            },
+            "example": "0"
           }
         ],
         "responses": {
@@ -5684,6 +5738,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Unix milliseconds"
+          },
+          "voice": {
+            "type": "boolean",
+            "const": true,
+            "description": "Show as a voice message in chat.",
+            "x-ru": "Голосовое сообщение в чате."
           }
         },
         "required": [
@@ -5931,6 +5991,11 @@
                 "user"
               ]
             }
+          },
+          "client": {
+            "type": "string",
+            "description": "Retry key, returned only to the sender when provided.",
+            "x-ru": "Ключ повтора виден только отправителю, если он указал его при отправке."
           }
         },
         "required": [

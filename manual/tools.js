@@ -2,7 +2,7 @@
 const sourceRoot = 'https://github.com/pstpn/corona-ecosystem';
 const sectionIds = {
   start: ['join', 'demo', 'host', 'shortcuts'],
-  install: ['browser', 'mac', 'mobile', 'portable', 'verify'],
+  install: ['browser', 'desktop', 'mac', 'mobile', 'portable', 'verify'],
   uninstall: ['prepare', 'browser', 'mobile', 'mac', 'portable', 'systemd', 'ssh', 'compose', 'erase'],
   host: ['private', 'prepare', 'compose', 'systemd', 'proxy', 'first', 'owner', 'operations', 'video-relay'],
   linux: [
@@ -29,7 +29,7 @@ const sectionIds = {
   structure: ['entry', 'message', 'disk', 'database', 'memory', 'media', 'services', 'capacity'],
   connect: ['calendar', 'github', 'access', 'mcp', 'tools', 'revoke'],
   spaces: ['switch', 'invite', 'direct', 'members'],
-  chat: ['channels', 'send', 'reply', 'attach', 'event', 'edit'],
+  chat: ['channels', 'send', 'reply', 'attach', 'voice', 'transcription', 'event', 'edit'],
   drive: ['upload', 'find', 'share', 'delete'],
   events: ['create', 'respond', 'share', 'calendar', 'edit'],
   calls: [
@@ -46,7 +46,7 @@ const sectionIds = {
     'quality',
   ],
   search: ['matches', 'related', 'files', 'guide'],
-  account: ['profile', 'alerts', 'devices', 'password', 'usage'],
+  account: ['profile', 'alerts', 'transcription', 'devices', 'password', 'usage'],
   relay: ['routes', 'relay', 'systemd', 'compose', 'external', 'budgets', 'adapt'],
   notifications: ['web', 'apple', 'android', 'service', 'test'],
   index: ['index', 'routing', 'phrases', 'languages', 'limits'],
@@ -66,7 +66,7 @@ const sectionIds = {
     'sources',
   ],
   checks: ['video', 'audio', 'recovery', 'ranking', 'search', 'tasks', 'reproduce'],
-  release: ['nearby', 'changes', 'upgrade', 'downloads'],
+  release: ['media', 'changes', 'nearby', 'upgrade', 'downloads'],
 };
 function tag(name, cls = '', text) {
   const node = document.createElement(name);

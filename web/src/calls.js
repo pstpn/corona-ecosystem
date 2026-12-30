@@ -13,13 +13,13 @@ function roomName(r) {
   return S.space.peer ? S.space.name : '#' + r.name;
 }
 function callsScreen() {
-  const target = S.rooms.find((r) => r.id === S.rid) || S.rooms[0];
+  const target = S.rooms.find((r) => r.id === workspaceContext().callRoom) || room() || S.rooms[0];
   return `<div class="page calls-page">
    <div class="calls-cover">
     <div class="voice-art" aria-hidden="true"><canvas></canvas></div>
     <div class="call-copy"><div class="call-heading"><h1>${tr('Calls')}</h1>
      <button id="target-room" type="button" class="call-picker" value="${target.id}" ${S.space.peer || S.rooms.length < 2 ? 'disabled' : 'data-action="call-rooms" aria-haspopup="dialog"'}>${icon(S.space.peer ? 'lock' : 'hash', 18)}<span>${esc(S.space.peer ? S.space.name : target.name)}</span>${S.space.peer || S.rooms.length < 2 ? '' : icon('down', 16)}</button></div>
-     <p id="call-hint" class="call-hint">${S.space.peer ? tr('Only your contact will ring.') : tr('Join quietly or invite someone to ring them.')}</p>
+     <p id="call-hint" class="call-hint" hidden></p>
      <button type="button" class="btn primary call-primary" data-action="audio">${icon('calls', 19)}<span>${S.space.peer ? tr('Call') : tr('Start call')}</span></button>
      <div class="call-options">
        <button type="button" data-action="listen" class="call-check">${icon('headset', 18)}<span>${S.space.peer ? tr('Call with mic off') : tr('Listen only')}</span></button>
@@ -28,17 +28,8 @@ function callsScreen() {
     </div>
    </div>
    <div class="calls-body">
-    <section class="calls-present"><div class="section-title"><h2>${tr('Live now')}</h2></div><div id="call-list"></div><div id="missed-list"></div></section>
-    <section><div class="section-title"><h2>${tr('Upcoming')}</h2>${tool('new-event', tr('Plan an event'), 'plus')}</div>
-      ${
-        S.events
-          .filter((e) => e.end > Date.now())
-          .slice(0, 4)
-          .map(eventRow)
-          .join('') ||
-        blank('events', tr('No plans yet'), '', button('new-event', tr('Plan an event'), 'plus'))
-      }
-    </section>
+    <section class="calls-present" hidden><div id="call-list"></div><div id="missed-list"></div></section>
+    <section id="call-plans"></section>
    </div></div>`;
 }
 let waveMotion;
@@ -235,11 +226,12 @@ function updateCallPrimary() {
         ? tr('End this call before joining another.')
         : liveWindow.querySelector('.rtc-top strong').textContent || text;
     else
-      hint.textContent = current
-        ? current.peers.map((p) => p.name).join(', ')
-        : S.space.peer
-          ? tr('Only your contact will ring.')
+      hint.textContent = S.space.peer
+        ? ''
+        : current
+          ? current.peers.map((p) => p.name).join(', ')
           : tr('Join quietly or invite someone to ring them.');
+    hint.hidden = !hint.textContent;
   }
   for (const choice of document.querySelectorAll('.calls-cover .call-check')) choice.hidden = !!liveRoom;
 }
@@ -248,20 +240,24 @@ function displayCalls() {
   const list = $('#call-list'),
     bar = $('#callbar');
   const show = activeCalls;
-  if (list) list.closest('section')?.classList.toggle('no-live', show.length === 0);
-  const missed = $('#missed-list');
-  if (missed) {
-    renderCallRows(
-      missed,
-      missedCalls.length ? `<h3>${tr('Missed calls')}</h3>` + missedCalls.map(callRow).join('') : ''
-    );
-  }
   if (list) {
+    list.closest('section').hidden = !show.length && !missedCalls.length;
     renderCallRows(
       list,
-      show.length
-        ? show.map((call) => callRow(call)).join('')
-        : `<div class="quiet-call">${tr('No active calls')}</div>`
+      show.length ? rowTitle(tr('Live now')) + show.map((call) => callRow(call)).join('') : ''
+    );
+    renderCallRows(
+      $('#missed-list'),
+      missedCalls.length ? rowTitle(tr('Missed calls')) + missedCalls.map(callRow).join('') : ''
+    );
+    const upcoming = S.events.filter((event) => event.end > Date.now()).slice(0, 4);
+    const plan = tr('Schedule a call');
+    renderCallRows(
+      $('#call-plans'),
+      upcoming.length
+        ? rowTitle(tr('Upcoming'), tool('new-event', plan, 'plus')) +
+            upcoming.map((event) => eventRow(event)).join('')
+        : button('new-event', plan, 'events', 'bare')
     );
   }
   const badge = $('[data-nav="calls"]');
@@ -283,67 +279,7 @@ function displayCalls() {
   const summary = (call.peers[0]?.name || '') + ' · ' + call.label;
   if (label.textContent !== summary) label.textContent = summary;
 }
-function createCallStrip(name) {
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.id = 'return-call';
-  back.innerHTML = `${icon('calls', 18)}
-    <span class="return-info"><b class="trim" dir="auto"></b>
-      <span class="return-media"><span class="return-mic">${icon('mic', 15)}</span><span class="trim"></span>
-        <span class="return-camera" hidden>${icon('video', 16)}</span>
-        <span class="return-screen" hidden>${icon('computer', 16)}</span>
-      </span>
-    </span>
-    <span class="return-action">${tr('Return to call')}</span>`;
-  back.onclick = restoreCall;
-  bindCallNavigationTap(back);
-  // Only watch replacement of the workspace itself. The call stays reachable
-  // during a space switch, even if its first roster request never returns.
-  function place() {
-    const anchor = $('#panel') || root;
-    if (anchor.previousElementSibling !== back) anchor.before(back);
-  }
-  const shells = new MutationObserver(() => {
-    back.classList.add('retained');
-    place();
-  });
-  return {
-    update({ title, mic, camera, screen }) {
-      const status = mic ? tr('Microphone is on') : tr('Microphone is off');
-      const label = [tr('Return to call'), title || name, status];
-      if (camera) label.push(tr('Camera is on'));
-      if (screen) label.push(tr('You are sharing your screen'));
-      const description = label.join(' · ');
-      if (back.title === description) return;
-      back.title = description;
-      back.setAttribute('aria-label', description);
-      $('b', back).textContent = title || name;
-      $('.return-media .trim', back).textContent = status;
-      back.toggleAttribute('data-muted', !mic);
-      $('.return-camera', back).hidden = !camera;
-      $('.return-screen', back).hidden = !screen;
-    },
-    show() {
-      back.classList.remove('retained');
-      place();
-      shells.observe(root, { childList: true });
-      back.focus({ preventScroll: true });
-    },
-    hide() {
-      shells.disconnect();
-      back.remove();
-    },
-  };
-}
-function restoreCall() {
-  if (!liveWindow || liveWindow.open) return;
-  if (modal.open) closeModal();
-  liveWindow.showModal();
-  callStrip.hide();
-  liveRoom.collapse(false);
-  liveRoom.resume();
-  $('.rtc', liveWindow).focus({ preventScroll: true });
-}
+
 async function joinListedCall(item) {
   if (!item) return;
   if (liveRoom) {
@@ -372,6 +308,7 @@ function openCall(id, mode, invite = '') {
   const r = S.rooms.find((v) => v.id === (id || Number($('#target-room')?.value) || S.rid));
   if (!r) return;
   clearCallAlerts();
+  document.dispatchEvent(new Event('corona-call-audio'));
   closeModal();
   openChannel = r.id;
   liveSpace = S.sid;
@@ -384,13 +321,7 @@ function openCall(id, mode, invite = '') {
   document.body.append(liveWindow);
   liveWindow.showModal();
   callStrip = createCallStrip(roomName(r));
-  const minimize = () => {
-    if (!liveWindow?.open) return;
-    liveRoom.collapse(true);
-    liveWindow.close();
-    callStrip.show();
-    document.dispatchEvent(new Event('corona-resume'));
-  };
+  const minimize = callStrip.show;
   liveWindow.oncancel = (e) => {
     e.preventDefault();
     if (liveRoom.back()) return;
@@ -441,7 +372,7 @@ function openCall(id, mode, invite = '') {
     },
     onClose: (reason) => {
       polling.abort();
-      callStrip.hide();
+      callStrip.dispose();
       callStrip = null;
       liveWindow?.close();
       liveWindow?.remove();
@@ -463,7 +394,7 @@ const callActions = {
   'call-rooms': () => {
     const selected = Number($('#target-room')?.value);
     show(
-      tr('Call channel'),
+      tr('Choose a channel'),
       '<div class="call-rooms">' +
         S.rooms
           .map(
@@ -479,6 +410,7 @@ const callActions = {
     const channel = S.rooms.find((r) => r.id === id),
       picker = $('#target-room');
     if (channel && picker) {
+      workspaceContext().callRoom = id;
       picker.value = String(id);
       picker.querySelector('span').textContent = channel.name;
       updateCallPrimary();

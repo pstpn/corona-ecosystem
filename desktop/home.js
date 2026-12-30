@@ -3,6 +3,9 @@ const $ = (q) => document.querySelector(q);
 let ru = (localStorage.language || navigator.language).startsWith('ru');
 const copy = (en, russian) => (ru ? russian : en);
 const notice = $('#error');
+let current,
+  failed,
+  listing = 0;
 function setLanguage() {
   document.documentElement.lang = ru ? 'ru' : 'en';
   for (const item of document.querySelectorAll('[data-ru]')) {
@@ -11,13 +14,41 @@ function setLanguage() {
   }
   $('#lang').textContent = ru ? 'EN' : 'RU';
   $('#submit').ariaLabel = copy('Connect', 'Подключиться');
+  feedback();
 }
-function message(text) {
-  notice.textContent = text;
-  notice.hidden = !text;
+function feedback() {
+  const progress = $('#progress');
+  progress.hidden = !current;
+  progress.textContent = !current
+    ? ''
+    : {
+        local: copy('Opening local workspace…', 'Открываем локальную группу…'),
+        demo: copy('Opening demo…', 'Открываем демоверсию…'),
+        remote: copy('Connecting…', 'Подключаемся…'),
+      }[current.mode];
+  $('#cancel').hidden = !current;
+  notice.hidden = !failed;
+  notice.textContent = !failed
+    ? ''
+    : {
+        address: copy(
+          'Enter a server address or a complete invitation.',
+          'Введите адрес сервера или полное приглашение.'
+        ),
+        https: copy('Use HTTPS for a remote server.', 'Для подключения через интернет нужен HTTPS.'),
+        nearby: copy('Check the invitation and local Wi-Fi.', 'Проверьте приглашение и подключение к Wi-Fi.'),
+        host: copy('The local server could not start.', 'Не удалось запустить локальный сервер.'),
+        unavailable: copy(
+          'Could not reach Corona. Check the address and certificate.',
+          'Не удалось подключиться. Проверьте адрес и сертификат.'
+        ),
+      }[failed.error];
+  $('#retry').hidden = !failed || ['address', 'https'].includes(failed.error);
 }
 async function load() {
+  const revision = ++listing;
   const items = await window.launcher.list();
+  if (revision !== listing) return;
   $('#recent').hidden = !items.length;
   $('#list').replaceChildren();
   for (const entry of items) {
@@ -26,64 +57,85 @@ async function load() {
       remove = document.createElement('button');
     open.textContent = new URL(entry).host;
     open.title = entry;
-    open.onclick = () => connect('remote', entry);
+    open.onclick = () => connect('remote', entry, open);
+    if (current?.address === entry && current.source !== $('#submit')) {
+      current.source = open;
+      open.setAttribute('aria-busy', 'true');
+    }
     remove.className = 'forget';
     remove.title = remove.ariaLabel = copy('Forget server', 'Забыть сервер');
     remove.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>';
     remove.onclick = async () => {
+      if (current?.address === entry || failed?.address === entry) cancel();
       if (await window.launcher.forget(entry)) load();
     };
     line.append(open, remove);
     $('#list').append(line);
   }
 }
-let busy = false;
-async function connect(mode, address = '') {
-  if (busy) return;
-  busy = true;
-  for (const el of document.querySelectorAll('button')) el.disabled = true;
-  message(copy('Connecting…', 'Подключаемся…'));
+function cancel() {
+  if (current) {
+    current.source.removeAttribute('aria-busy');
+    window.launcher.cancel();
+  }
+  current = failed = null;
+  feedback();
+}
+function returnFocus(source) {
+  const target = source?.isConnected && source !== $('#submit') ? source : $('#host');
+  target.focus({ preventScroll: true });
+}
+async function connect(mode, address, source) {
+  if (current?.mode === mode && current.address === address) return;
+  // The trusted process aborts the previous request when the new one arrives.
+  // Keep the address editable and ignore replies for superseded choices.
+  current?.source.removeAttribute('aria-busy');
+  const operation = { mode, address, source };
+  current = operation;
+  failed = null;
+  source.setAttribute('aria-busy', 'true');
+  feedback();
+  let result;
   try {
-    const result = await window.launcher.open(mode, address);
-    if (result.error) {
-      const errors = {
-        address: copy(
-          'Enter a server address or a complete invitation.',
-          'Введите адрес сервера или полное приглашение.'
-        ),
-        https: copy('Use HTTPS for a remote server.', 'Для подключения через интернет нужен HTTPS.'),
-        nearby: copy('Check the invitation and local Wi-Fi.', 'Проверьте приглашение и подключение к Wi-Fi.'),
-        host: copy('The local server could not start.', 'Не удалось запустить локальный сервер.'),
-      };
-      message(
-        errors[result.error] ||
-          copy(
-            'Could not reach Corona. Check the address and certificate.',
-            'Не удалось подключиться. Проверьте адрес и сертификат.'
-          )
-      );
-    } else {
-      $('#host').value = '';
-      message('');
-      await load();
-    }
-  } finally {
-    busy = false;
-    for (const el of document.querySelectorAll('button')) el.disabled = false;
+    result = await window.launcher.open(mode, address);
+  } catch {
+    result = { error: 'unavailable' };
+  }
+  if (current !== operation) return;
+  current = null;
+  operation.source.removeAttribute('aria-busy');
+  if (result.error) failed = { ...operation, error: result.error };
+  feedback();
+  if (result.cancelled && document.hasFocus()) returnFocus(operation.source);
+  if (result.ok) {
+    $('#host').value = '';
+    await load();
   }
 }
+$('#cancel').onclick = () => {
+  const origin = current?.source;
+  cancel();
+  returnFocus(origin);
+};
+$('#retry').onclick = () => {
+  if (failed) connect(failed.mode, failed.address, failed.source);
+};
+$('#host').addEventListener('input', cancel);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !event.isComposing && current) $('#cancel').click();
+});
 $('#lang').onclick = () => {
   ru = !ru;
   localStorage.language = ru ? 'ru' : 'en';
-  message('');
   setLanguage();
   load();
 };
 $('form').onsubmit = (e) => {
   e.preventDefault();
-  connect('remote', $('#host').value);
+  connect('remote', $('#host').value, $('#submit'));
 };
-for (const item of document.querySelectorAll('[data-mode]')) item.onclick = () => connect(item.dataset.mode);
+for (const item of document.querySelectorAll('[data-mode]'))
+  item.onclick = () => connect(item.dataset.mode, '', item);
 setLanguage();
 load();
 // Use the original Pearl art until a real frame is visible, including on

@@ -88,7 +88,10 @@ function sampleSpace() {
     }
     const value = row(next++, text, me, room);
     if (reply) Object.assign(value, { reply: reply.id, replyName: reply.name, replyText: reply.text });
-    if (data.client) attempts.set(data.client, value);
+    if (data.client) {
+      value.client = data.client;
+      attempts.set(data.client, value);
+    }
     messages.push(value);
     rooms.find((r) => r.id === room).latest = value.id;
     catalog = undefined;
@@ -207,11 +210,13 @@ function sampleSpace() {
       }
       case 'editMessage':
         if (m.user !== me.id) return denied();
+        if (data.previousEdit != null && data.previousEdit !== (m.edited || 0))
+          return fail(409, 'Message changed. Reopen it to edit.');
         m.text = data.text.trim();
-        m.edited = Date.now();
+        m.edited = Math.max(Date.now(), (m.edited || 0) + 1);
         messages.filter((item) => item.reply === m.id).forEach((item) => (item.replyText = m.text));
         catalog = undefined;
-        return ok();
+        return success({ ok: true, edited: m.edited });
       case 'deleteMessage':
         messages.splice(messages.indexOf(m), 1);
         attempts.forEach((v, k) => {
@@ -226,9 +231,10 @@ function sampleSpace() {
         return ok();
       case 'react': {
         const i = m.reactions.findIndex((r) => r.emoji === data.emoji && r.user === 1);
-        if (i < 0) m.reactions.push({ emoji: data.emoji, user: 1 });
-        else m.reactions.splice(i, 1);
-        return ok();
+        const selected = data.selected ?? i < 0;
+        if (selected && i < 0) m.reactions.push({ emoji: data.emoji, user: 1 });
+        else if (!selected && i >= 0) m.reactions.splice(i, 1);
+        return data.selected == null ? ok() : success({ ok: true, selected });
       }
       case 'markRead': {
         const room = rooms.find((r) => r.id === args.room);

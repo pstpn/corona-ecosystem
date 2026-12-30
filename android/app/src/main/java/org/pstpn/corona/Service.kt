@@ -151,7 +151,7 @@ class Service(val origin: String, val token: String = "") {
     suspend fun previewInvitation(code: String): InvitationPreview? {
         if (code.isBlank()) return null
         return try {
-            val result = api("/preview", "POST", json("invite" to code))
+            val result = query("/preview", json("invite" to code))
             InvitationPreview(code, result.id)
         } catch (error: ServiceError) {
             if (error.code != 404) throw error
@@ -188,6 +188,29 @@ class Service(val origin: String, val token: String = "") {
         }
         return res.body
     }
+
+    // Read-only requests, including search, may be superseded while a slow host
+    // is still responding. Cancel the socket as well as discarding its result.
+    internal suspend fun query(path: String, data: Obj? = null): Obj =
+        suspendCancellableCoroutine { continuation ->
+            val operation =
+                if (data == null) request(path)
+                else request(path, "POST", data.toString().toRequestBody(contentType))
+            continuation.invokeOnCancellation { operation.cancel() }
+            operation.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWith(Result.failure(e))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        continuation.resumeWith(
+                            runCatching { response.use { Obj(body(it).string()) } }
+                        )
+                    }
+                }
+            )
+        }
 
     suspend fun api(path: String, method: String = "GET", data: Obj = Obj()): Obj =
         withContext(Dispatchers.IO) {

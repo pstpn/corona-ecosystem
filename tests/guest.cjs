@@ -152,6 +152,7 @@ const post = async (p, url, data = {}) => {
     await b.waitForSelector('.lens-hit[data-type=event]');
     await b.click('#modal [data-action=close]');
     await b.click('[data-action=switch]');
+    await b.click('[data-action=space-more]');
     await b.click('[data-action=new-space]');
     await b.fill('[name=name]', 'Other Space');
     await b.click('.submit');

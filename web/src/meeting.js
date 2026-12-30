@@ -162,6 +162,7 @@ function meetingControls(host, room) {
           empty.hidden = found;
           empty.textContent = found ? '' : tr('No matches');
         };
+        search.hidden = !!guestBox.querySelector('.rtc-duration');
         people.insertBefore(search, list);
       }
     } catch (error) {
@@ -210,14 +211,22 @@ function meetingControls(host, room) {
     guestBox.append(title);
     if (!state.id) {
       currentLink = null;
-      const durations = [15, 30, 60];
-      let minutes = durations[0];
-      const duration = actionButton(minutes + ' ' + tr('min'), () => {
-        minutes = durations[(durations.indexOf(minutes) + 1) % durations.length];
-        duration.textContent = minutes + ' ' + tr('min');
-      });
+      let minutes = 15;
+      const duration = document.createElement('div');
       duration.className = 'rtc-duration';
-      duration.title = tr('Duration');
+      duration.setAttribute('role', 'group');
+      duration.setAttribute('aria-label', tr('Duration'));
+      for (const value of [15, 30, 60]) {
+        const choice = document.createElement('button');
+        choice.type = 'button';
+        choice.textContent = value + ' ' + tr('min');
+        choice.setAttribute('aria-pressed', String(value === minutes));
+        choice.onclick = () => {
+          minutes = value;
+          for (const item of duration.children) item.setAttribute('aria-pressed', String(item === choice));
+        };
+        duration.append(choice);
+      }
       const approval = document.createElement('input');
       approval.type = 'checkbox';
       approval.checked = true;
@@ -237,13 +246,16 @@ function meetingControls(host, room) {
         }
       });
       const open = actionButton(tr('Guest link'), () => {
-        guestBox.replaceChildren(title, duration, label, create);
+        const actions = document.createElement('div');
+        actions.className = 'rtc-guest-actions';
+        actions.append(actionButton(tr('Back'), previous), create);
+        guestBox.replaceChildren(title, duration, label, actions);
         list.hidden = true;
         const search = people.querySelector('.rtc-search');
         if (search) search.hidden = true;
-        const back = actionButton(tr('Back'), previous);
-        guestBox.append(back);
-        duration.focus({ preventScroll: true });
+        if (host.dataset.modality === 'keyboard')
+          duration.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+        room.resizeSheet(people);
       });
       open.className = 'rtc-guest-link';
       open.insertAdjacentHTML(
@@ -347,18 +359,24 @@ function meetingControls(host, room) {
   }
   let pressing = false,
     release,
+    pendingHold,
+    downAt,
+    startedMuted,
     pressID = 0;
+  const holdDelay = 230;
+  const available = () =>
+    room.active() && !room.modal() && !document.hidden && !button('mic').disabled && !button('mic').hidden;
   function stopTalking() {
+    clearTimeout(pendingHold);
     pressing = false;
     pressID++;
     release?.();
     release = null;
   }
-  async function talk() {
-    pressing = true;
-    const id = ++pressID;
+  async function talk(id) {
+    if (!pressing || id !== pressID || !startedMuted || !available() || !room.canTalk()) return;
     try {
-      const stop = await room.holdMic(() => pressing && pressID === id);
+      const stop = await room.holdMic(() => pressing && pressID === id && available());
       if (!pressing || id !== pressID) stop?.();
       else release = stop;
     } catch {
@@ -391,11 +409,18 @@ function meetingControls(host, room) {
         return;
       if (
         e.code === 'Space' &&
-        (!e.target.closest('button') || e.target === button('mic')) &&
-        (pressing || room.canTalk())
+        (!e.target.closest('button,a[href],summary,[role="button"],[role="slider"]') ||
+          e.target === button('mic')) &&
+        (pressing || available())
       ) {
         e.preventDefault();
-        if (!pressing && !e.repeat) talk();
+        if (!pressing && !e.repeat) {
+          pressing = true;
+          startedMuted = room.canTalk();
+          downAt = e.timeStamp;
+          const id = ++pressID;
+          pendingHold = setTimeout(() => talk(id), holdDelay);
+        }
         return;
       }
       if (e.repeat) return;
@@ -412,7 +437,14 @@ function meetingControls(host, room) {
     (e) => {
       if (e.code === 'Space' && pressing) {
         e.preventDefault();
+        const tap =
+          e.timeStamp - downAt < holdDelay &&
+          !release &&
+          available() &&
+          room.canTalk() === startedMuted &&
+          !e.target.closest('select,input,textarea,[contenteditable]');
         stopTalking();
+        if (tap) button('mic').click();
       }
     },
     events
@@ -438,6 +470,7 @@ function meetingControls(host, room) {
     events
   );
   return {
+    stopTalking,
     hideContacts,
     contacts,
     dismiss: done,

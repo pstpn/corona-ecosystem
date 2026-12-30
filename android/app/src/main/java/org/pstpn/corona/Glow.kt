@@ -233,12 +233,13 @@ fun Glow(height: Int = 218, active: Boolean = true) {
     val displayed = remember { mutableStateOf<ImageBitmap?>(null) }
     // Trace into bounded, rotating buffers off the UI thread. The UI only
     // composites the last finished frame, even on a software renderer.
-    LaunchedEffect(active, foreground, reduced, bounds, reduced && down) {
-        if (!active || !foreground || bounds == IntSize.Zero) return@LaunchedEffect
+    val still = !active || reduced || LocalCinemaCover.current
+    LaunchedEffect(still, foreground, bounds, still && down, height) {
+        if (!foreground || bounds == IntSize.Zero) return@LaunchedEffect
         val ratio = minOf(1f, 690f / bounds.width, 360f / bounds.height)
         val w = max(1, (bounds.width * ratio).roundToInt())
         val h = max(1, (bounds.height * ratio).roundToInt())
-        val buffers = Array(if (reduced) 1 else 3) { ImageBitmap(w, h) }
+        val buffers = Array(if (still) 1 else 3) { ImageBitmap(w, h) }
         val renderer = CanvasDrawScope()
         val frame = RingFrame()
         val density = Density(h.toFloat() / height)
@@ -251,15 +252,15 @@ fun Glow(height: Int = 218, active: Boolean = true) {
             val bitmap = buffers[cursor]
             val pressed = down
             withContext(Dispatchers.Default) {
-                if (!reduced) frame.step(min(.067, (now - last) * 1e-9), pressed)
+                if (!still) frame.step(min(.067, (now - last) * 1e-9), pressed)
                 renderer.draw(density, LayoutDirection.Ltr, Canvas(bitmap), extent) {
                     drawRect(Color.Transparent, blendMode = BlendMode.Clear)
-                    frame.render(this, reduced && pressed)
+                    frame.render(this, still && pressed)
                 }
                 bitmap.prepareToDraw()
             }
             displayed.value = bitmap
-            if (reduced) break
+            if (still) break
             cursor = (cursor + 1) % buffers.size
             last = now
         }
@@ -289,6 +290,7 @@ fun Glow(height: Int = 218, active: Boolean = true) {
 // Columns carry the four harmonics shared with the web and iOS call header.
 @Composable
 internal fun CallRibbon(active: Boolean) {
+    val visible = active && !LocalCinemaCover.current
     val context = LocalContext.current
     var foreground by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
@@ -304,8 +306,8 @@ internal fun CallRibbon(active: Boolean) {
             ) == 0f
         }
     var time by remember { mutableDoubleStateOf(0.1) }
-    LaunchedEffect(active, foreground, reduced) {
-        if (!active || !foreground || reduced) return@LaunchedEffect
+    LaunchedEffect(visible, foreground, reduced) {
+        if (!visible || !foreground || reduced) return@LaunchedEffect
         var last = 0L
         while (true) {
             val now = withFrameNanos { it }

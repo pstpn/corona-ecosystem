@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,59 @@ func cleanFile(value string) string {
 }
 
 func (s *server) object(name string) string { return filepath.Join(s.dir, "objects", name) }
+
+// Keep the preview allowlist independent of client Content-Type headers. The
+// standard sniffer identifies some media containers as generic data.
+func attachmentMIME(name string, head []byte) string {
+	detected := http.DetectContentType(head)
+	if len(head) < 12 {
+		return detected
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mov", ".qt", ".mp4":
+		// Phone cameras can write QuickTime or ISO base media without
+		// the mp4-compatible brand checked by net/http.
+		size := binary.BigEndian.Uint32(head[:4])
+		if size >= 16 && size%4 == 0 && size <= uint32(len(head)) && string(head[4:8]) == "ftyp" {
+			switch string(head[8:12]) {
+			case "qt  ":
+				return "video/quicktime"
+			case "isom", "iso2", "avc1":
+				return "video/mp4"
+			}
+		}
+	case ".m4a":
+		if string(head[4:8]) == "ftyp" && (detected == "video/mp4" || string(head[8:12]) == "M4A ") {
+			return "audio/mp4"
+		}
+	case ".weba":
+		if detected == "video/webm" {
+			return "audio/webm"
+		}
+	case ".oga", ".ogg", ".opus":
+		if detected == "application/ogg" && len(head) > 27 {
+			start := 27 + int(head[26])
+			if start < len(head) && (bytes.HasPrefix(head[start:], []byte("OpusHead")) ||
+				bytes.HasPrefix(head[start:], []byte("\x01vorbis"))) {
+				return "audio/ogg"
+			}
+		}
+	case ".flac":
+		if string(head[:4]) == "fLaC" {
+			return "audio/flac"
+		}
+	case ".aac":
+		if head[0] == 0xff && head[1]&0xf6 == 0xf0 {
+			return "audio/aac"
+		}
+	case ".mp3":
+		if head[0] == 0xff && head[1]&0xe6 == 0xe2 && head[2]&0xf0 != 0xf0 && head[2]&0x0c != 0x0c {
+			return "audio/mpeg"
+		}
+	}
+	return detected
+}
+
 func newFile(tx *sql.Tx, sid, uid, rid int64, name, object, mime string, size, created int64) (int64, error) {
 	fid, err := insert(tx, "INSERT INTO files(space,user,name,object,mime,size,created) VALUES(?,?,?,?,?,?,?)", sid, uid, name, object, mime, size, created)
 	if err != nil {
@@ -62,7 +116,11 @@ func (s *server) upload(c request) error {
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return invalid("The upload was interrupted.")
 	}
-	mimeType := http.DetectContentType(head[:n])
+	mimeType := attachmentMIME(name, head[:n])
+	voice := q.Get("voice") == "1"
+	if voice && !strings.HasPrefix(mimeType, "audio/") {
+		return invalid("Choose an audio file for a voice message.")
+	}
 	object := secret(24)
 	f, err := os.OpenFile(s.object(object), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -118,6 +176,11 @@ func (s *server) upload(c request) error {
 	if err != nil {
 		return err
 	}
+	if voice {
+		if _, err = tx.Exec("INSERT INTO voice_notes(file) VALUES(?)", fid); err != nil {
+			return err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
@@ -148,8 +211,22 @@ func (s *server) download(c request) error {
 	kind := "attachment"
 	content := "application/octet-stream"
 	if c.r.URL.Query().Get("preview") == "1" {
+		// Older uploads retain their stored MIME. Check the original bytes
+		// only when a client asks to preview one of these files.
+		if mimeType == "application/octet-stream" {
+			switch strings.ToLower(filepath.Ext(name)) {
+			case ".mov", ".qt", ".mp4":
+				var header [512]byte
+				n, readErr := f.ReadAt(header[:], 0)
+				if readErr != nil && !errors.Is(readErr, io.EOF) {
+					return readErr
+				}
+				mimeType = attachmentMIME(name, header[:n])
+			}
+		}
 		switch mimeType {
-		case "image/webp", "image/jpeg", "image/png", "image/gif", "audio/mpeg", "video/mp4", "audio/wave", "video/webm":
+		case "image/webp", "image/jpeg", "image/png", "image/gif", "video/mp4", "video/webm", "video/quicktime",
+			"audio/mpeg", "audio/wave", "audio/mp4", "audio/webm", "audio/ogg", "audio/aac", "audio/flac", "audio/aiff":
 			kind = "inline"
 			content = mimeType
 		}
@@ -211,7 +288,7 @@ func (s *server) export(c request) error {
 		}
 		data[key] = list
 	}
-	files, err := rows(tx, "SELECT id,user,object,name,mime,size,created FROM files WHERE space=? ORDER BY id", c.sid)
+	files, err := spaceFiles(tx, c.sid, true)
 	if err != nil {
 		return err
 	}

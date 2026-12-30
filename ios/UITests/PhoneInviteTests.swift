@@ -57,7 +57,7 @@ final class PhoneInviteTests: XCTestCase {
     app.secureTextFields.firstMatch.tap()
     app.secureTextFields.firstMatch.typeText(password)
     app.buttons["Sign in"].tap()
-    XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.spaceTitle("Cycling").waitForExistence(timeout: 10))
     // Never save the temporary fixture password in the simulator's keychain.
     #if targetEnvironment(simulator)
       let prompt = app.sheets["Save Password?"]
@@ -77,7 +77,7 @@ final class PhoneInviteTests: XCTestCase {
     app.terminate()
     app.launchArguments += ["--resume-fixture"]
     app.launch()
-    XCTAssertTrue(app.staticTexts["Cycling"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.spaceTitle("Cycling").waitForExistence(timeout: 8))
 
     // Ring from the other space without taking the user away from Cycling.
     let path = "spaces/1/rooms/1/call"
@@ -96,7 +96,7 @@ final class PhoneInviteTests: XCTestCase {
     add(ringing)
     decline.tap()
     XCTAssertTrue(decline.waitForNonExistence(timeout: 4))
-    XCTAssertTrue(app.staticTexts["Cycling"].exists)
+    XCTAssertTrue(app.spaceTitle("Cycling").exists)
     let poll = try await server.request(path, ["action": "poll", "peer": peer, "key": key], token: guestKey)
     XCTAssertEqual(poll["outgoing"] as? String, "declined")
     _ = try await server.request(path, ["action": "leave", "peer": peer, "key": key], token: guestKey)
@@ -112,10 +112,10 @@ final class PhoneInviteTests: XCTestCase {
     _ = try await server.request(path, ["action": "leave", "peer": retryPeer, "key": retryKey], token: guestKey)
     XCTAssertTrue(decline.waitForNonExistence(timeout: 4))
     XCTAssertFalse(app.buttons["Answer"].exists)
-    XCTAssertTrue(app.staticTexts["Cycling"].exists)
+    XCTAssertTrue(app.spaceTitle("Cycling").exists)
   }
 
-  func testScanAndJoin() throws {
+  @MainActor func testScanAndJoin() throws {
     guard let file = Bundle(for: Self.self).url(forResource: "PhoneInvite", withExtension: "png")
     else {
       throw XCTSkip("No local invitation fixture.")
@@ -178,7 +178,7 @@ final class PhoneInviteTests: XCTestCase {
     secret.typeText(String(phrase.suffix(20)))
     XCTAssertTrue(app.buttons["Create account"].isEnabled)
     app.buttons["Create account"].tap()
-    XCTAssertTrue(app.staticTexts["Ridge Club"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.spaceTitle("Ridge Club").waitForExistence(timeout: 10))
     app.tabBars.buttons["Chat"].tap()
     let field = app.textFields["Message"]
     XCTAssertTrue(field.waitForExistence(timeout: 8))

@@ -15,8 +15,12 @@ import java.util.*
 @Composable
 fun DateLine(label: String, value: Long, set: (Long) -> Unit) {
     val ctx = LocalContext.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f).widthIn(min = CoronaStyle.minimumTarget))
         TextButton(
             onClick = {
                 val calendar = Calendar.getInstance().apply { timeInMillis = value }
@@ -74,20 +78,31 @@ internal fun PlanEvent(hub: Hub, submit: SubmitAction) {
     Field(localCopy("Location"), place, { place = it })
     Field(localCopy("Details"), detail, { detail = it }, lines = 5)
     val target = if (hub.tab == Destination.Chat) hub.room else hub.rooms.firstOrNull()
-    Primary(localCopy("Announce in #") + target?.name, name.isNotBlank() && end > start) {
+    val base = hub.path
+    val destination = if (hub.direct) hub.space.name else target?.name.orEmpty()
+    val announcement =
+        if (hub.direct) localCopy("New event") + " · " + destination
+        else localCopy("Announce in #") + destination
+    Primary(
+        announcement,
+        target != null && !hub.paused && hub.online && name.isNotBlank() && end > start,
+    ) {
+        if (target == null || hub.path != base || hub.navigation.pending != null) return@Primary
         submit {
-            client.api(
-                hub.path + "/events",
-                "POST",
-                json(
-                    "title" to name,
-                    "location" to place,
-                    "details" to detail,
-                    "start" to start,
-                    "end" to end,
-                    "room" to (target?.id ?: 0),
-                ),
-            )
+            await {
+                client.api(
+                    base + "/events",
+                    "POST",
+                    json(
+                        "title" to name,
+                        "location" to place,
+                        "details" to detail,
+                        "start" to start,
+                        "end" to end,
+                        "room" to target.id,
+                    ),
+                )
+            }
             hub.close()
             hub.reload()
         }

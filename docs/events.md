@@ -12,9 +12,9 @@ Already discussing a time in [Chat](chat.md)? Choose **Turn into event** from th
 
 ## Find a date and respond
 
-Choose a day in the calendar or open **Upcoming**. Select **Going**, **Maybe** or **Can’t go**. You can change your answer until the event ends.
-
-For an earlier event, choose **Past**. Clear the date filter to see the full list.
+1. Pick a day in the calendar. On a phone, tap the calendar button. For an earlier event, choose **Past**.
+2. Select **Going**, **Maybe** or **Can’t go**. You can change your answer until the event ends.
+3. Switch to Chat or Drive and return to Events. Each group remembers its date or filter during your session. Clear the date to see the full list.
 
 ## Share a meeting
 

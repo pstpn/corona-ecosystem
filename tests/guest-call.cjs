@@ -25,6 +25,7 @@ async function run() {
     const page = async (width, storageState) => {
       const p = await browser.newPage({
         viewport: { width, height: 820 },
+        hasTouch: width < 600,
         storageState,
         serviceWorkers: 'block',
         reducedMotion: 'reduce',
@@ -41,6 +42,17 @@ async function run() {
     await phone.click('[data-rtc=invite]');
     const box = phone.locator('.rtc-guests');
     await box.getByText('Guest link').click();
+    const choices = box.locator('.rtc-duration button');
+    assert.deepEqual(await choices.allTextContents(), ['15 min', '30 min', '60 min']);
+    assert.equal(await choices.first().evaluate((el) => getComputedStyle(el).outlineStyle), 'none');
+    for (const index of [1, 2, 0]) {
+      await choices.nth(index).tap();
+      assert.equal(await choices.nth(index).getAttribute('aria-pressed'), 'true');
+      assert.equal(await box.locator('.rtc-duration button[aria-pressed=true]').count(), 1);
+      const bounds = await choices.nth(index).boundingBox();
+      assert(bounds.height >= 44 && bounds.width >= 44);
+    }
+    assert(await box.locator('input[type=checkbox]').isChecked());
     await box.getByText('Create link').click();
     const url = await box.locator('[readonly]').inputValue();
     const guest = await page(390);

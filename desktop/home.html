@@ -35,7 +35,12 @@
               <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
             </button>
           </div>
-          <p role="status" id="error" hidden></p>
+          <div class="feedback">
+            <p role="status" id="progress" hidden></p>
+            <p role="alert" id="error" hidden></p>
+            <button type="button" id="cancel" data-ru="Отмена" hidden>Cancel</button>
+            <button type="button" id="retry" data-ru="Повторить" hidden>Retry</button>
+          </div>
         </form>
         <div id="recent" hidden>
           <h2 data-ru="Недавние серверы">Recent servers</h2>

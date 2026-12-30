@@ -126,6 +126,8 @@ const play = require('playwright');
           'Data erasure stays out of copyable command blocks'
         );
         assert.equal(await install.locator('section[data-jump=mac]').count(), 1);
+        const desktop = install.locator('section[data-jump=desktop]');
+        assert.equal(await desktop.locator('a[href*="/corona-desktop-"]').count(), 6);
         assert.equal(await install.locator('a[href$="corona-mac.zip"]').count(), 1);
         const linux = page.locator('article[lang=' + language + '][data-slug=linux]');
         for (const [section, example] of [

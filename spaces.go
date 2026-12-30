@@ -250,7 +250,28 @@ const roomList = `SELECT r.id,r.name,r.created,
  coalesce(rd.last,0) AS lastRead,
  coalesce((SELECT max(id) FROM messages m WHERE room=r.id),0) AS latest
  FROM rooms r LEFT JOIN reads rd ON rd.room=r.id AND rd.user=? WHERE r.space=? ORDER BY r.id`
-const fileList = `SELECT id,user,name,size,mime,created FROM files WHERE space=? ORDER BY id DESC`
+
+// The file keeps its download name even when it is a voice note in chat.
+// The separate marker keeps existing libraries intact on upgrade.
+const fileFields = `id,user,name,size,mime,created,voice_notes.file AS voice
+ FROM files LEFT JOIN voice_notes ON voice_notes.file=files.id WHERE space=?`
+
+func spaceFiles(q reader, sid int64, archive bool) ([]obj, error) {
+	query := "SELECT " + fileFields + " ORDER BY id DESC"
+	if archive {
+		query = "SELECT object," + fileFields + " ORDER BY id"
+	}
+	files, err := rows(q, query, sid)
+	for _, file := range files {
+		if file["voice"] == nil {
+			delete(file, "voice")
+		} else {
+			file["voice"] = true
+		}
+	}
+	return files, err
+}
+
 const eventList = `SELECT id,user,title,location,details,start,end,created,updated,
  coalesce((SELECT m.room FROM messages m WHERE m.event=events.id LIMIT 1),(SELECT min(id) FROM rooms WHERE rooms.space=events.space)) AS room FROM events WHERE space=? ORDER BY start`
 const memberList = `SELECT u.id,u.handle,u.name,m.joined FROM members m JOIN users u ON m.user=u.id WHERE m.space=? ORDER BY m.joined,u.id`
@@ -268,7 +289,7 @@ func (s *server) snapshot(c request) error {
 	if err != nil {
 		return err
 	}
-	files, err := rows(s.db, fileList, c.sid)
+	files, err := spaceFiles(s.db, c.sid, false)
 	if err != nil {
 		return err
 	}

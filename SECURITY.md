@@ -18,6 +18,14 @@ Corona is designed for small groups that trust their server operator. The operat
 
 The web client caches its interface and the public guide for offline use. It never writes group API responses to the service worker cache. Sign out on shared devices to clear local drafts and end your session.
 
+## Optional speech recognition
+
+Audio and video attachments follow the same membership and storage rules as other files. The client fetches the selected recording from its Corona host and processes speech locally. Transcribing does not send the recording to a speech provider or publish the text in the chat. Copying or sharing the transcript can expose it to other apps or people.
+
+Installing the language pack contacts GitHub for three pinned public files. GitHub receives normal request metadata such as an IP address and potentially the browser origin. Requests omit cookies, referrers, credentials and chat content. The client checks the runtime and model digests before use. The speech cache stores only public model files. Remove them under **Account → Transcription**.
+
+Recording a voice message needs microphone access. You can listen before sending. Once sent, the original recording is a shared file, accessible to group members and the server operator. Deleting only the chat message leaves the original in Drive.
+
 ## Shared activities
 
 Only signed-in members in the call can use [Watch together](docs/calls.md#watch-together) and [Choose together](docs/calls.md#choose-together). Guests can see anything a participant shares on screen. Drive files retain the space's usual access rules.

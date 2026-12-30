@@ -11,13 +11,22 @@ const kindMarks = { message: 'chat', file: 'drive', event: 'events', person: 'us
 function openLens() {
   if (!S.space || liveWindow?.open) return;
   const sid = S.sid;
+  const context = workspaceContext();
   show(
-    tr('Search') + ' ' + S.space.name,
-    `<div class="lens-query">${icon('search', 22)}<input type="search" aria-label="${tr('Search this space')}" maxlength="180" placeholder="${tr('Search messages, files, people and events')}" autocomplete="off"></div>
- <div class="lens-filters">${Object.entries(kinds)
+    tr('Search') + ' · ' + S.space.name,
+    `<div class="lens-query">${icon('search', 20)}<input type="search" aria-label="${tr('Search this space')}" maxlength="180" placeholder="${tr('Search this space')}" autocomplete="off" enterkeyhint="search"></div>
+ <div class="lens-info">
+   <button class="lens-toggle" type="button" aria-controls="lens-options" aria-expanded="false">${icon('filter', 17)}<span>${tr('Filters')}<small></small></span>${icon('down', 14)}</button>
+   <button class="tool lens-reset" type="button" aria-label="${tr('Reset filters')}" title="${tr('Reset filters')}" hidden>${icon('close', 17)}</button>
+   <span class="lens-count" role="status"></span>
+ </div>
+ <div id="lens-options">
+ <div class="lens-filters" role="group" aria-label="${tr('Result type')}">${Object.entries(kinds)
    .map(([k, v]) => `<button data-kind="${k}" aria-pressed="${k === 'all'}">${v}</button>`)
    .join('')}</div>
- <div class="lens-info"><label><input type="checkbox" checked id="use-related">${tr('Related matches')}</label><span aria-live="polite"></span></div>
+ <label><input type="checkbox" id="use-related">${tr('Related matches')}</label>
+ ${S.app === 'chat' && $('.top .chat-head') ? button('search-chat', tr('Search this channel'), 'findMessage', 'bare') : ''}
+ </div>
  <div class="lens-results"></div>
  <details class="lens-meta"><summary>${tr('How search works')}</summary><p>${tr('Search stays in this space. Related matches use similar spellings and words that occur together. Turn them off to search for direct terms only. Text files include up to 32 KiB of content.')}</p><output></output></details>`,
     'lens',
@@ -25,22 +34,43 @@ function openLens() {
   );
   const input = $('.lens-query input', modal),
     list = $('.lens-results', modal),
-    notice = $('.lens-info span', modal),
+    notice = $('.lens-count', modal),
+    toggle = $('.lens-toggle', modal),
+    reset = $('.lens-reset', modal),
+    options = $('#lens-options', modal),
     related = $('#use-related', modal);
-  let kind = 'all',
+  input.value = context.search?.query || '';
+  related.checked = context.search?.related ?? true;
+  let kind = context.search?.kind || 'all',
     turn = 0,
     timer,
     controller,
-    hits = [];
+    hits = [],
+    completedQuery = '';
   const output = $('.lens-meta output', modal);
   const current = () => modal.open && list.isConnected && S.sid === sid;
+  const expanded = () => toggle.getAttribute('aria-expanded') === 'true';
+  function filters(visible) {
+    toggle.setAttribute('aria-expanded', String(visible));
+    options.classList.toggle('expanded', visible);
+    if (visible) $('[aria-pressed=true]', options).focus({ preventScroll: true });
+  }
+  function selection() {
+    const active = kind !== 'all' || !related.checked;
+    const mode = related.checked ? tr('Include related') : tr('Direct matches only');
+    const label = kind !== 'all' ? kinds[kind] : input.value.trim() || active ? mode : '';
+    $('small', toggle).textContent = label;
+    toggle.setAttribute('aria-description', label === mode ? kinds[kind] : mode);
+    toggle.classList.toggle('selected', active);
+    reset.hidden = !active;
+    for (const b of $$('[data-kind]', options))
+      b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+  }
   function choose(row) {
     if (!current()) return;
     if (row.kind === 'file') {
-      closeModal();
       go('drive', sid, 0, false, { type: 'file', id: row.id }).catch(report);
     } else if (row.kind === 'event') {
-      closeModal();
       go('events', sid, 0, false, { type: 'event', id: row.id }).catch(report);
     } else if (row.kind === 'channel') go('chat', sid, row.id).catch(report);
     else if (row.kind === 'person') {
@@ -54,6 +84,7 @@ function openLens() {
     } else if (row.kind === 'message') openFoundMessage(row, sid).catch(report);
   }
   function render() {
+    const pictures = new Set(S.files.filter(isPicture).map((file) => file.id));
     const re = input.value
       .trim()
       .split(/[^\p{L}\p{N}]+/u)
@@ -70,10 +101,14 @@ function openLens() {
       ? hits
           .map(
             (item, i) => `<button class="lens-hit" data-index="${i}" data-type="${item.kind}">
-      <span class="lens-icon">${icon(kindMarks[item.kind])}</span>
+      <span class="lens-icon">${
+        item.kind === 'file' && pictures.has(item.id)
+          ? `<img alt="" loading="lazy" src="${fileURL(item.id, true)}">`
+          : icon(kindMarks[item.kind])
+      }</span>
       <span class="grow"><b>${paint(item.title)}</b>
        ${item.detail ? `<small>${paint(item.detail)}</small>` : ''}</span>
-      <span class="lens-extra">${item.related ? tr('Related') : item.kind === 'message' ? '#' + esc(S.rooms.find((r) => r.id === item.room)?.name ?? 'chat') : kinds[item.kind]}</span>
+      <span class="lens-extra${item.related ? ' related' : ''}">${item.related ? tr('Related') : item.kind === 'message' ? '#' + esc(S.rooms.find((r) => r.id === item.room)?.name ?? 'chat') : kinds[item.kind]}</span>
     </button>`
           )
           .join('')
@@ -81,23 +116,34 @@ function openLens() {
     list.scrollTop = 0;
   }
   function search(attempt = 0) {
+    if (!attempt && pendingNavigation?.dialog?.contains(list)) cancelNavigation();
     clearTimeout(timer);
     controller?.abort();
     const seq = ++turn,
       query = input.value.trim();
+    context.search = { query: input.value, kind, related: related.checked };
     output.textContent = '';
     if (!query) {
       notice.textContent = '';
+      completedQuery = '';
+      list.removeAttribute('aria-busy');
       hits = [];
-      list.innerHTML = `<div class="lens-quick"><div class="jump-actions">${button('new-event', tr('New event'), 'events')}${button('lens-upload', tr('Share a file'), 'upload')}${isOwner() ? button('integrations', tr('Integrations'), 'connect') : ''}</div><h3>${tr('Jump to a channel')}</h3>${S.rooms
+      list.innerHTML = `<div class="lens-quick"><h3>${tr('Jump to a channel')}</h3>${S.rooms
         .slice(0, 5)
         .map((r) => channelLink(r))
         .join('')}</div>`;
       return;
     }
     if (!attempt) {
-      hits = [];
-      list.replaceChildren();
+      // Category and related-match changes can narrow the visible results
+      // immediately. Never leave a result from a different query tappable.
+      hits =
+        completedQuery === query
+          ? hits.filter((hit) => (kind === 'all' || hit.kind === kind) && (related.checked || !hit.related))
+          : [];
+      if (hits.length) render();
+      else list.replaceChildren();
+      list.setAttribute('aria-busy', 'true');
       notice.textContent = tr('Searching…');
     }
     timer = setTimeout(
@@ -112,6 +158,7 @@ function openLens() {
             { signal: controller.signal }
           );
           if (!current() || turn !== seq) return;
+          completedQuery = query;
           hits = data.results;
           notice.textContent =
             (data.total > hits.length
@@ -136,27 +183,48 @@ function openLens() {
           render();
         } catch (error) {
           if (current() && turn === seq) notice.textContent = error.message;
+        } finally {
+          if (current() && turn === seq) list.removeAttribute('aria-busy');
         }
       },
       attempt ? 0 : 95
     );
   }
-  modal.addEventListener(
-    'close',
-    () => {
-      clearTimeout(timer);
-      controller?.abort();
-    },
-    { once: true }
-  );
-  input.oninput = () => search();
-  related.onchange = () => search();
-  input.focus();
+  disposeDialog = () => {
+    clearTimeout(timer);
+    controller?.abort();
+  };
+  selection();
+  input.oninput = () => {
+    selection();
+    search();
+  };
+  input.onfocus = () => filters(false);
+  related.onchange = () => {
+    selection();
+    search();
+  };
+  if (!matchMedia('(pointer:coarse)').matches || !document.documentElement.hasAttribute('data-pointer'))
+    input.focus({ preventScroll: true });
+  input.select();
+  toggle.onclick = () => filters(!expanded());
+  reset.onclick = () => {
+    kind = 'all';
+    related.checked = true;
+    filters(false);
+    selection();
+    toggle.focus({ preventScroll: true });
+    search();
+  };
   $('.lens-filters', modal).onclick = (e) => {
     const btn = e.target.closest('button[data-kind]');
     if (!btn) return;
     kind = btn.dataset.kind;
-    for (const b of $$('[data-kind]', modal)) b.setAttribute('aria-pressed', String(b === btn));
+    selection();
+    if (expanded()) {
+      filters(false);
+      toggle.focus({ preventScroll: true });
+    }
     search();
   };
   list.onclick = (e) => {
@@ -165,12 +233,7 @@ function openLens() {
   };
   $('.modal-body', modal).onkeydown = (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      closeModal();
-      return;
-    }
+    if (options.contains(e.target)) return;
     const items = $$('.lens-hit,.channel', list);
     if (e.key === 'Enter' && e.target === input && items.length) {
       e.preventDefault();
@@ -186,13 +249,17 @@ function openLens() {
   search();
 }
 async function openFoundMessage(item, sid) {
-  await go('chat', sid, item.room);
-  if (S.sid !== sid || S.rid !== item.room) return;
-  let node = $('[data-msg="' + item.id + '"]');
+  if (S.app === 'chat' && S.sid === sid && S.rid === item.room && !S.query) {
+    cancelNavigation();
+    closeModal();
+  } else if ((await go('chat', sid, item.room)) !== turn) return;
+  if (S.sid !== sid || S.rid !== item.room || modal.open || liveWindow?.open) return;
+  let node = $('#log [data-msg="' + item.id + '"]');
   if (!node) {
+    const current = trackView();
     const path = chatPath();
     const { messages } = await api(path + '/messages?before=' + (item.id + 1));
-    if (path !== chatPath() || S.app !== 'chat') return;
+    if (!current() || path !== chatPath() || S.app !== 'chat') return;
     const result = messages.find((m) => m.id === item.id);
     if (!result) {
       notify(tr('Message was removed.'));
@@ -200,16 +267,27 @@ async function openFoundMessage(item, sid) {
     }
     show(
       tr('From #') + room().name,
-      `<div class="message-context">${messages.slice(-4).map(messageRow).join('')}</div>${button('close', tr('Back to latest'), 'arrow', 'primary')}`,
+      `<div class="message-context">${messages
+        .slice(-4)
+        .map((m, index, list) => messageRow(m, list[index - 1]))
+        .join('')}</div>${button('close', tr('Back to latest'), 'arrow', 'primary')}`,
       'context-dialog'
     );
+    contextMessages.set($('.modal-body', modal), messages.slice(-4));
+    const videos = new AbortController();
+    watchVideoNotes($('.message-context', modal), videos.signal);
+    disposeDialog = () => videos.abort();
     node = $('[data-msg="' + item.id + '"]', modal);
   }
   if (node) {
     node.scrollIntoView({ block: 'center' });
-    node.classList.add('found');
-    setTimeout(() => node.classList.remove('found'), 3500);
+    markFoundMessage(node);
   }
+}
+function markFoundMessage(node) {
+  node.classList.add('found');
+  clearTimeout(node.highlightTimer);
+  node.highlightTimer = setTimeout(() => node.classList.remove('found'), 950);
 }
 document.addEventListener('keydown', (e) => {
   if (

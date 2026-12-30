@@ -10,6 +10,98 @@ struct AppIssue: LocalizedError {
   }
 }
 
+// Photos may remove its file when the transfer returns. Files may change in
+// place. Keep a private, bounded snapshot until the preview and upload finish.
+final class AttachmentFile: Sendable {
+  static let limit = 64 * 1024 * 1024
+  let url: URL
+  let size: Int
+  let voice: Bool
+  var name: String { url.lastPathComponent }
+  private let folder: URL
+
+  private init(name: String, size: Int, voice: Bool = false, write: (URL) throws -> Void) throws {
+    try Task.checkCancellation()
+    guard (0...Self.limit).contains(size) else { throw AppIssue("Choose a file up to 64 MB.") }
+    guard !["", ".", "..", "/"].contains(name), !name.contains("/"), name.unicodeScalars.count <= 200 else {
+      throw AppIssue("Give the file a name up to 200 characters.")
+    }
+    let files = FileManager.default
+    let directory = files.temporaryDirectory.appendingPathComponent(
+      "Corona-Upload-" + UUID().uuidString, isDirectory: true)
+    let target = directory.appendingPathComponent(name)
+    try files.createDirectory(at: directory, withIntermediateDirectories: false)
+    do {
+      try write(target)
+      try Task.checkCancellation()
+      #if os(iOS)
+        try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
+      #endif
+    } catch {
+      try? files.removeItem(at: directory)
+      throw error
+    }
+    folder = directory
+    url = target
+    self.size = size
+    self.voice = voice
+  }
+
+  convenience init(source: URL, voice: Bool = false) throws {
+    let invalid = AppIssue("Couldn’t open this file. Choose another.")
+    guard source.isFileURL else { throw invalid }
+    // Providers can hand us a URL whose size was cached before coordination.
+    var fresh = source
+    fresh.removeAllCachedResourceValues()
+    let info = try fresh.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+    guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize else { throw invalid }
+    try self.init(name: voice ? "voice.m4a" : source.lastPathComponent, size: size, voice: voice) { target in
+      let input = try FileHandle(forReadingFrom: source)
+      defer { try? input.close() }
+      guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw invalid }
+      let output = try FileHandle(forWritingTo: target)
+      defer { try? output.close() }
+      var remaining = size
+      while remaining > 0 {
+        try Task.checkCancellation()
+        guard let block = try input.read(upToCount: min(remaining, 256 * 1024)), !block.isEmpty else { throw invalid }
+        try output.write(contentsOf: block)
+        remaining -= block.count
+      }
+      guard (try input.read(upToCount: 1))?.isEmpty != false else { throw invalid }
+    }
+  }
+
+  convenience init(photo: Data) throws {
+    try self.init(name: "IMG_\(Int(Date().timeIntervalSince1970)).jpg", size: photo.count) { url in
+      try photo.write(to: url)
+    }
+  }
+
+  static func document(_ url: URL) async throws -> AttachmentFile {
+    try Task.checkCancellation()
+    let scope = url.startAccessingSecurityScopedResource()
+    defer { if scope { url.stopAccessingSecurityScopedResource() } }
+    // Skip coordination of an oversized cloud document when metadata is
+    // already available. Validate the coordinated snapshot again below.
+    var fresh = url
+    fresh.removeAllCachedResourceValues()
+    if let size = try? fresh.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
+      throw AppIssue("Choose a file up to 64 MB.")
+    }
+    var error: NSError?
+    var copy: Result<AttachmentFile, Error>?
+    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { source in
+      copy = Result { try AttachmentFile(source: source) }
+    }
+    if let error { throw error }
+    guard let copy else { throw AppIssue("Couldn’t open this file. Choose another.") }
+    return try copy.get()
+  }
+
+  deinit { try? FileManager.default.removeItem(at: folder) }
+}
+
 // MARK: - API responses
 
 struct Health: Decodable {
@@ -44,10 +136,25 @@ struct Room: Decodable, Identifiable {
   var unread: Int
   let name: String
 }
-struct SharedFile: Decodable, Identifiable {
+struct SharedFile: Decodable, Identifiable, Equatable {
   let id, user, size: Int
   let name, mime: String
+  var voice: Bool?
   var image: Bool { ["image/jpeg", "image/png", "image/webp", "image/gif"].contains(mime) }
+  var audio: Bool {
+    let suffix = (name as NSString).pathExtension.lowercased()
+    if mime.hasPrefix("video/") {
+      return (mime == "video/mp4" && suffix == "m4a") || (mime == "video/webm" && suffix == "weba")
+    }
+    return mime.hasPrefix("audio/")
+      || ["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "weba", "flac"].contains(suffix)
+  }
+  var video: Bool {
+    guard !audio, !image else { return false }
+    if mime.hasPrefix("video/") { return true }
+    let suffix = (name as NSString).pathExtension.lowercased()
+    return mime == "application/octet-stream" && ["mp4", "mov", "m4v", "webm"].contains(suffix)
+  }
   var bytes: String { ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) }
 }
 struct Gathering: Decodable, Identifiable {
@@ -80,8 +187,18 @@ struct Post: Decodable, Identifiable {
   let created: Double
   let edited: Double?
   let file, event, reply: Int?
-  let replyText, replyName: String?
+  var replyText, replyName: String?
   let reactions: [Reaction]
+  var source: String?
+  var client: String?
+
+  func editable(by member: Int, paused: Bool) -> Bool {
+    !paused && user == member && source == nil && !text.isEmpty
+  }
+
+  func removable(by member: Int, owner: Bool) -> Bool {
+    user == member || owner
+  }
 }
 
 struct Page: Decodable {
@@ -110,7 +227,8 @@ struct Problem: Decodable { let error: String }
 struct Change: Decodable {
   let kind: String
   let endedInvite: String?
-  let space, room, actor: Int?
+  let space, room, actor, id: Int?
+  let reaction: Bool?
 }
 
 // MARK: - Session storage
@@ -282,6 +400,24 @@ struct Service {
       req.timeoutInterval = 180
     }
     let (data, res) = try await network.data(for: req)
+    return try checked(data, response: res)
+  }
+  func recording(_ file: SharedFile, in space: Int) async throws -> Data {
+    guard file.audio, (1...AttachmentFile.limit).contains(file.size), space > 0, file.id > 0
+    else { throw URLError(.badServerResponse) }
+    let data = try await raw("/spaces/\(space)/files/\(file.id)?preview=1")
+    try Task.checkCancellation()
+    guard data.count == file.size else { throw URLError(.badServerResponse) }
+    return data
+  }
+  func upload(_ path: String, from file: URL) async throws {
+    var req = try request(path, "POST")
+    req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+    req.timeoutInterval = 180
+    let (data, res) = try await network.upload(for: req, fromFile: file)
+    _ = try checked(data, response: res)
+  }
+  private func checked(_ data: Data, response res: URLResponse) throws -> Data {
     guard let http = res as? HTTPURLResponse else { throw AppIssue(localCopy("Invalid response.")) }
     if !(200...299).contains(http.statusCode) {
       if http.statusCode == 401 && !token.isEmpty { throw URLError(.userAuthenticationRequired) }

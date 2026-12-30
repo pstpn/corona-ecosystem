@@ -6,6 +6,8 @@ One window per server, a shared server switcher and native notifications on macO
 
 ## Build for this computer
 
+For a ready-made client, [choose your operating system and processor](../docs/install.md#install-corona-desktop).
+
 Use Go 1.26 or later and Node 24. From the repository root, run the following commands. The first build downloads the pinned Electron runtime. You do not need an app signing key.
 
 ```sh
@@ -29,8 +31,9 @@ For another CPU, use `npm run package --prefix desktop -- linux arm64`. Targets 
 ## Connect
 
 1. Paste the server's HTTPS address, full invitation, or a Nearby link from a trusted host.
-2. Sign in, or create an account using the invitation. Only server origins are saved in the recent list. Each server has its own browser session.
-3. Select the space name at the top to find another group or person. Use **Switch server** to connect elsewhere.
+2. If the server is slow, press Esc or **Cancel**. The address stays in the field. You can also open a recent server, a local workspace or the demo while a connection is pending.
+3. Sign in, or create an account using the invitation. Only server origins are saved in the recent list. Each server has its own browser session.
+4. Select the space name at the top to find another group or person. Use **Switch server** to connect elsewhere.
 
 **Open a local workspace** starts a private server on this computer. **Explore the demo** uses disposable data. Neither creates an internet-facing server. For public access, follow the [hosting guide](../docs/server.md).
 
@@ -44,6 +47,8 @@ Open **Account → Turn on desktop alerts** and allow notifications. Enable **St
 | Switch space | Ctrl+Shift+K | ⌘⇧K |
 | Open Calls | Ctrl+Shift+J | ⌘⇧J |
 | Toggle microphone | Ctrl+Shift+M | ⌘⇧M |
+
+With the call in focus, tap **Space** to toggle your microphone. While muted, hold **Space** to speak only until you release it. Space still types in text fields.
 
 The [call controls](../docs/calls.md) come from the server you open. Update that server to use invitations, hand raising and notification preferences.
 

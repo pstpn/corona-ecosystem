@@ -2,7 +2,7 @@
 
 Group chat, shared files, events and calls on your own server. Corona is free and open source. One server can host several groups, each with its own members and history.
 
-**[Try the tour](https://ecorona.space/#tour/en/chat)** · [Download](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Guide](https://ecorona.space/#en/start) · [Русский](README.ru.md)
+**[Try the tour](https://ecorona.space/#tour/en/chat)** · [Download](https://github.com/pstpn/corona-ecosystem/releases/latest) · [Guide](https://ecorona.space/docs/#en/start) · [Русский](README.ru.md)
 
 ![A photo club’s space with channels, upcoming walks and shared files](docs/screens/spaces.jpg)
 
@@ -12,7 +12,7 @@ Group chat, shared files, events and calls on your own server. Corona is free an
 | --- | --- |
 | Join an existing group | [Open the invitation in a browser](docs/start.md#join-a-group). You don’t need a server. |
 | Install the Mac app | [Download corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip), unzip it and move Corona to Applications. [Mac requirements](docs/install.md#install-the-mac-app) |
-| Run Corona Desktop | [Build the desktop client](desktop/readme.md) for macOS, Windows or Linux. It can connect to your server or run a local workspace. |
+| Run Corona Desktop | [Download the app for macOS, Windows or Linux](docs/install.md#install-corona-desktop). Connect to a server or start a local workspace. [Build from source](desktop/readme.md) |
 | Use Corona on a phone | [Open the group’s HTTPS link](docs/install.md#use-a-phone-or-tablet) in Safari or Chrome. [Download the Android APK](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) · [Build for iOS](ios/readme.md) |
 | Try a private Linux server | [Connect over SSH](docs/server.md#try-a-private-server-over-ssh) with the prebuilt binary. |
 | Keep Corona running after logout | [Install a Linux service](docs/linux.md) with a [domain](docs/linux.md#https-with-a-domain), [public IP](docs/linux.md#https-with-a-public-ip) or [SSH only](docs/linux.md#private-service-over-ssh). |
@@ -33,6 +33,8 @@ On Windows, run `.\corona.exe -demo -open` in PowerShell. Choose **Explore the d
 For a group you can return to on this computer, run `./start.sh` or `start.bat`. The launcher stores your data in `runtime/`. To invite people over the internet, [set up HTTPS](docs/server.md).
 
 ## Inside a group
+
+[Record a voice message](docs/chat.md#record-a-voice-message) and listen before sending. Tap the speech bubble on audio or video to [read the transcript](docs/chat.md#read-speech-from-a-recording-or-video). After you download the optional language pack, recognition runs locally on your device. [See the player in chat](docs/screens/chat.jpg).
 
 Start a conversation in [Chat](docs/chat.md). Attachments appear in [Drive](docs/drive.md). Turn a message into an [event](docs/events.md) and join a [call](docs/calls.md) with up to six people. Compare two shared screens while you can still see the presenters. [Search](docs/search.md) opens a result in its original channel.
 

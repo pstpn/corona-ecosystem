@@ -1,0 +1,317 @@
+/* A voice sample and its language pack have a separate, local destination.
+   The reader, composer and other settings retain the workspace palette. */
+@font-face {
+  font-family: 'Playfair Display';
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+  src: url('/speech/PlayfairDisplay-Italic.ttf') format('truetype');
+}
+#modal.speech-preferences:is([open], [data-leaving]) {
+  --speech-ink: #2a1005;
+  --speech-paper: #fff2df;
+  --speech-inset: clamp(20px, 6.3cqw, 34px);
+  color-scheme: light;
+  position: fixed;
+  margin: auto;
+  padding: 0;
+  inset: var(--sheet-top, 0) 0 var(--sheet-bottom, 0);
+  width: min(440px, 100vw - 32px);
+  height: min(784px, var(--sheet-height, 100dvh) - 48px);
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 30px;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(151deg, #ffc068 -6%, #ff892f 30%, #fd5b14 64%, #ff9647 106%);
+  color: var(--speech-ink);
+  overflow: auto;
+  scrollbar-color: #5a260f60 transparent;
+  container-type: size;
+}
+#modal.speech-preferences > header {
+  flex: none;
+  position: relative;
+  gap: var(--ui-gap);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(10px, 2cqh, 20px) 4.2cqw 0;
+  min-height: 0;
+  background: transparent;
+}
+#modal.speech-preferences > header::before {
+  content: none;
+}
+#modal.speech-preferences > .modal-body {
+  padding: 0;
+  flex: 1;
+  display: flex;
+  min-height: min-content;
+  min-width: 0;
+}
+#modal.speech-preferences button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-regular);
+  margin: 0;
+  min-width: var(--ui-target);
+  min-height: var(--ui-target);
+  padding: 0;
+  gap: 6px;
+  font-weight: 640;
+  transition:
+    transform 155ms var(--ui-ease),
+    background-color 155ms ease;
+}
+#modal.speech-preferences > header button {
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 560;
+  border-radius: 24px;
+}
+#modal.speech-preferences > header button:first-child {
+  padding-right: 10px;
+}
+#modal.speech-preferences button:focus-visible {
+  outline-color: var(--speech-ink);
+  outline-offset: -3px;
+}
+#modal.speech-preferences button:not(.speech-example):active {
+  transform: scale(0.965);
+  transition-duration: 70ms;
+}
+.speech-scene {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-areas: 'title' 'wave' 'example' 'footer';
+  grid-template-rows: auto minmax(118px, 1fr) auto auto;
+}
+.speech-scene h2 {
+  grid-area: title;
+  font-weight: 750;
+  margin: clamp(12px, 3cqh, 40px) var(--speech-inset) 0;
+  font-size: clamp(3.2rem, min(19cqw, 10cqh), 6.5rem);
+  line-height: 0.995;
+  letter-spacing: -0.043em;
+  color: inherit;
+  text-wrap: balance;
+}
+.speech-scene h2 em {
+  display: block;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 1.075em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.038em;
+}
+.speech-wave {
+  grid-area: wave;
+  position: relative;
+  min-height: 118px;
+  margin: 10px 0;
+  pointer-events: none;
+}
+.speech-wave::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 31%;
+  background: radial-gradient(ellipse 42% 34% at 50% 50%, #98200948, transparent);
+}
+.speech-wave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#modal.speech-preferences .speech-example {
+  grid-area: example;
+  text-align: start;
+  font-size: clamp(1.125rem, 5.25cqw, 1.44rem);
+  line-height: 1.3;
+  font-weight: 670;
+  letter-spacing: -0.032em;
+  justify-self: start;
+  border-radius: 27px;
+  margin-inline: var(--speech-inset);
+  padding-right: 12px;
+  gap: 14px;
+}
+.speech-example .example-icon {
+  width: 50px;
+  height: 50px;
+  background: var(--speech-paper);
+  color: var(--speech-ink);
+  box-shadow: 0 6px 15px #99380429;
+}
+.speech-footer {
+  grid-area: footer;
+  padding: clamp(22px, 5.8cqh, 48px) var(--speech-inset) clamp(22px, 4.3cqh, 40px);
+  align-self: end;
+}
+.pack-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pack-actions button span {
+  text-align: center;
+  text-wrap: balance;
+}
+#modal.speech-preferences .pack-actions button {
+  min-height: 58px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1 0 auto;
+  max-width: 100%;
+  gap: 10px;
+  border-radius: 32px;
+  background: var(--speech-ink);
+  color: var(--speech-paper);
+  padding: 10px 14px;
+  letter-spacing: -0.024em;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.075rem;
+  font-weight: 710;
+}
+#modal.speech-preferences .pack-actions button:focus-visible {
+  outline-color: var(--speech-paper);
+  outline-offset: -5px;
+}
+#modal.speech-preferences .pack-actions button:active {
+  transform: scale(0.98);
+}
+#modal.speech-preferences .pack-actions [data-pack='keep'] {
+  background: #ffdebc;
+  color: var(--speech-ink);
+}
+#modal.speech-preferences .pack-actions [data-pack='cancel']::before {
+  position: absolute;
+  content: '';
+  z-index: -1;
+  inset: 0;
+  transform-origin: left;
+  background: #773011;
+  transform: scaleX(var(--completed, 0));
+  transition: transform 160ms linear;
+}
+#modal.speech-preferences .pack-state {
+  margin: 0 0 14px;
+  color: inherit;
+  font-size: 1.02rem;
+  line-height: 1.38;
+  text-wrap: balance;
+  font-weight: 595;
+}
+.speech-scene[data-info] .speech-wave {
+  visibility: hidden;
+}
+.speech-info {
+  grid-area: wave / wave / example / example;
+  align-self: center;
+  padding: 20px var(--speech-inset);
+}
+#modal.speech-preferences .speech-info p {
+  margin: 0 0 14px;
+  font-size: 1.075rem;
+  line-height: 1.38;
+  color: inherit;
+  text-wrap: pretty;
+}
+#modal.speech-preferences [data-pack='forget'] {
+  font-size: 1.02rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 670;
+}
+@media (hover: hover) {
+  #modal.speech-preferences button:enabled:hover {
+    background-color: #2a100512;
+  }
+  #modal.speech-preferences .pack-actions button:enabled:hover {
+    background-color: #40190c;
+  }
+}
+@media (max-width: 720px), (pointer: coarse) and (max-height: 540px) {
+  #modal.speech-preferences:is([open], [data-leaving]) {
+    width: 100vw;
+    height: var(--sheet-height, 100dvh);
+    border-radius: 0;
+    padding: max(0px, env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+}
+@container (height < 630px) {
+  #modal.speech-preferences > header {
+    padding-top: 6px;
+  }
+  .speech-scene h2 {
+    margin-top: 7px;
+  }
+  .speech-wave {
+    margin-block: 4px;
+  }
+  .speech-footer {
+    padding-block: 20px 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #modal.speech-preferences:is([open], [data-leaving]) {
+    width: 100%;
+    height: var(--sheet-height, 100dvh);
+    border-radius: 0;
+  }
+  .speech-scene {
+    grid-template-columns: 50% minmax(0, 1fr);
+    grid-template-rows: minmax(min-content, 1fr) auto auto;
+    grid-template-areas: 'wave title' 'wave example' 'wave footer';
+    align-content: center;
+  }
+  .speech-wave {
+    margin-block: 0;
+    min-height: 180px;
+  }
+  .speech-scene h2 {
+    align-self: center;
+    margin: 0 4cqw 12px 2cqw;
+    font-size: clamp(2.4rem, min(7.5cqw, 15cqh), 4rem);
+  }
+  #modal.speech-preferences .speech-example {
+    margin-inline: 2cqw 3cqw;
+    gap: 10px;
+  }
+  .speech-example .example-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .speech-footer {
+    padding: 18px 4cqw 14px 2cqw;
+  }
+  #modal.speech-preferences .pack-actions button {
+    min-height: 48px;
+  }
+  .speech-info {
+    grid-area: wave;
+    padding: 6px 4cqw;
+  }
+  .speech-scene[data-info] .speech-example {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #modal.speech-preferences button,
+  #modal.speech-preferences button:not(.speech-example):active {
+    transition: none;
+    transform: none;
+  }
+  #modal.speech-preferences .pack-actions [data-pack='cancel']::before {
+    transition: none;
+  }
+}

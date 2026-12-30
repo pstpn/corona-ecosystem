@@ -14,13 +14,17 @@ On desktop, the sidebar groups the space switcher, search, navigation and accoun
 | Events | Rose · `#FF9DAF` | Create an event |
 | Calls | Iris · `#A4AFFF` | Join by voice and turn on the camera when ready |
 
-![Chat, attachments and one-click replies](screens/chat.jpg)
+![Chat with a shared photo, an event and a voice message with its transcript](screens/chat.jpg)
 
 The [Pearl design system](../DESIGN.md) defines colors, typography, spacing and interaction across the web, desktop and mobile clients. Open the [interactive catalog](../kit/index.html) locally to try the controls without a server.
 
 ## Motion
 
-The entrance ring tightens while held and releases on pointer up. Product focus changes its color. A new message enters once. A speaking indicator follows audio level. Background artwork pauses during a full-screen call. Reading and composing stay still.
+The entrance ring tightens while held and releases on pointer up. A new message enters from the send button once, even if the server response arrives late. A swipe turns the message slightly toward the reply action. Adding a reaction gives a short burst of light. Removing it stays quiet.
+
+Voice messages use one line. An audio file keeps its title above a full-width timeline. Video controls sit along the bottom of the frame. A transcript opens below the recording, with a single scroll area for the entire conversation. Long transcripts reveal words in groups so the animation stays brief.
+
+In calls the microphone button tracks your voice. The large ring follows the other person. You can drag the camera preview to a new corner, even while it moves. Background artwork pauses during a full-screen call.
 
 The system’s reduced motion setting stills the artwork. Hold the ring, the logo or the download button on the website to change their color together. The resting color returns on release. Two small waves follow the edge of the download button from the contact point.
 

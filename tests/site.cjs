@@ -128,17 +128,28 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
         const links = new Set();
         for (const id of ['darwin', 'linux', 'windows']) {
           await page.click('#binaries-' + id);
+          const ext = id === 'linux' ? 'tar.gz' : 'zip';
+          for (const arch of ['amd64', 'arm64']) {
+            const file = 'corona-desktop-' + id + '-' + arch + '.' + ext;
+            assert(await page.locator('#binaries a[href$="' + file + '"]').isVisible());
+          }
+          await page.click('#binaries .server-files summary');
+          await fit('downloads ' + id);
+          for (const arch of ['amd64', 'arm64']) {
+            const file = 'corona-' + id + '-' + arch + '.zip';
+            assert(await page.locator('#binaries a[href$="' + file + '"]').isVisible());
+          }
           for (const path of await page
             .locator('.package')
             .evaluateAll((nodes) => nodes.map((a) => a.href))) {
             assert.match(
               path,
-              /^https:\/\/github\.com\/pstpn\/corona-ecosystem\/releases\/download\/v\d+\.\d+\.\d+\/[^/]+\.zip$/
+              /^https:\/\/github\.com\/pstpn\/corona-ecosystem\/releases\/download\/v\d+\.\d+\.\d+\/[^/]+\.(?:zip|tar\.gz)$/
             );
             links.add(path);
           }
         }
-        assert.equal(links.size, 7);
+        assert.equal(links.size, 13);
         await page.click('#binaries-mobile');
         assert.match(await page.getAttribute('#binaries .package', 'href'), /\/corona-android\.apk$/);
         await fit('mobile downloads');
@@ -326,7 +337,7 @@ const sizes = process.env.SIZES ? process.env.SIZES.split(',').map(Number) : [14
       console.log(
         engine.name(),
         w,
-        'English and Russian · offline tour, files, calendar, call controls, seven packages, commands, docs'
+        'English and Russian · offline tour, files, calendar, call controls, desktop and server packages, commands, docs'
       );
       await page.close();
     }

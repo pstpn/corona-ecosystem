@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import XCTest
 
@@ -13,20 +14,39 @@ import XCTest
 
   init(_ host: Host) { origin = "http://127.0.0.1:\(host.rawValue)" }
 
-  func request(_ path: String, _ body: [String: Any]? = nil, token: String = "") async throws -> [String: Any] {
+  func request(
+    _ path: String, _ body: [String: Any]? = nil, token: String = "", method: String = "GET", upload: Data? = nil
+  ) async throws -> [String: Any] {
     var request = URLRequest(url: URL(string: origin + "/api/v1/" + path)!)
+    request.httpMethod = method
     request.setValue("native", forHTTPHeaderField: "X-Corona-Client")
     if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-    if let body {
+    if let upload {
+      request.httpMethod = "POST"
+      request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+      request.httpBody = upload
+    } else if let body {
       request.httpMethod = "POST"
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
     let (bytes, response) = try await network.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      NSLog("Fixture request failed: %@ (HTTP %d)", path, (response as? HTTPURLResponse)?.statusCode ?? 0)
       throw URLError(.badServerResponse)
     }
     return try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+  }
+}
+
+extension XCUIApplication {
+  @MainActor func chatPost(_ text: String) -> XCUIElement {
+    scrollViews.buttons.matching(NSPredicate(format: "label == %@", text)).firstMatch
+  }
+
+  @MainActor func spaceTitle(_ name: String, room: String? = nil) -> XCUIElement {
+    let identity = room.map { name + " · # " + $0 } ?? name
+    return navigationBars.buttons.matching(NSPredicate(format: "value == %@", identity)).firstMatch
   }
 }
 
@@ -89,18 +109,18 @@ final class CoronaUITests: XCTestCase {
         route, ["text": "Gallery selection " + batch + " · " + String(index)], token: key)
     }
     let last = "Gallery selection " + batch + " · 23"
-    XCTAssertTrue(app.staticTexts[last].waitForExistence(timeout: 12))
+    XCTAssertTrue(app.chatPost(last).waitForExistence(timeout: 12))
     app.swipeDown()
     app.swipeDown()
     let message = "New arrival " + batch
     _ = try await server.request(route, ["text": message], token: key)
     let jump = app.buttons["New messages"]
     XCTAssertTrue(jump.waitForExistence(timeout: 8))
-    XCTAssertFalse(app.staticTexts[message].isHittable)
+    XCTAssertFalse(app.chatPost(message).isHittable)
     let whileReading = try await markers()
     XCTAssertLessThan(whileReading.0, whileReading.1)
     jump.tap()
-    XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.chatPost(message).waitForExistence(timeout: 8))
     try await Task.sleep(nanoseconds: 500_000_000)
     let atEnd = try await markers()
     XCTAssertEqual(atEnd.0, atEnd.1)
@@ -115,37 +135,51 @@ final class CoronaUITests: XCTestCase {
       _ = try await server.request(archive, ["text": "Photo " + String(index)], token: key)
     }
     _ = try await server.request(archive, ["text": "Has the time changed?", "reply": id], token: key)
-    app.navigationBars.buttons["# general"].tap()
+    app.spaceTitle("Afterglow", room: "general").tap()
     app.buttons["# field-trips"].firstMatch.tap()
     let quote = app.buttons["Show original message"].firstMatch
     XCTAssertTrue(quote.waitForExistence(timeout: 8))
     quote.tap()
-    let originalMessage = app.scrollViews.staticTexts[note].firstMatch
+    let originalMessage = app.chatPost(note)
     try await assertAbove(originalMessage, app.textFields["Message"])
     let recent = "The new time is six · " + batch
     _ = try await server.request(archive, ["text": recent], token: key)
     XCTAssertTrue(jump.waitForExistence(timeout: 8))
     XCTAssertTrue(originalMessage.isHittable)
-    XCTAssertFalse(app.staticTexts[recent].exists)
+    XCTAssertFalse(app.chatPost(recent).exists)
     jump.tap()
-    try await assertAbove(app.scrollViews.staticTexts[recent].firstMatch, app.textFields["Message"])
+    try await assertAbove(app.chatPost(recent), app.textFields["Message"])
     _ = try await server.request("logout", [:], token: key)
   }
   @MainActor private func tapReady(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertTrue(item.waitForExistence(timeout: 10), file: file, line: line)
-    if !item.isEnabled || !item.isHittable {
-      let ready = XCTNSPredicateExpectation(
-        predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: item)
-      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 6), .completed, item.label, file: file, line: line)
+    if !item.isEnabled { XCTAssertTrue(item.wait(for: \.isEnabled, toEqual: true, timeout: 6), file: file, line: line) }
+    if !item.isHittable {
+      XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 6), file: file, line: line)
     }
     item.tap()
   }
 
-  @MainActor private func openRussianDemo() -> XCUIApplication {
+  // A fresh simulator may show QuickPath over the keyboard on first focus.
+  @MainActor private func dismissTypingTip(in app: XCUIApplication) {
+    let message = "Speed up your typing by sliding your finger across the letters to compose a word."
+    for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+      let tip = owner.staticTexts[message].firstMatch
+      guard tip.exists else { continue }
+      let button = owner.buttons["Continue"].firstMatch
+      guard button.exists, button.isHittable, button.frame.midY > tip.frame.maxY else { return }
+      button.tap()
+      XCTAssertTrue(tip.waitForNonExistence(timeout: 5))
+      return
+    }
+  }
+
+  @MainActor private func openRussianDemo(size: UIContentSizeCategory? = nil) -> XCUIApplication {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .portrait
     let app = XCUIApplication()
     app.launchArguments += ["--local-fixture", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size.rawValue] }
     app.launch()
     tapReady(app.buttons["Тестовый сервер"])
     tapReady(app.buttons["Открыть демо"])
@@ -156,8 +190,277 @@ final class CoronaUITests: XCTestCase {
       picker.tap()
       tapReady(app.buttons["Afterglow"])
     }
-    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.spaceTitle("Afterglow").waitForExistence(timeout: 8))
     return app
+  }
+
+  @MainActor func testSpeechExamplePlayback() {
+    let app = openRussianDemo()
+    tapReady(app.navigationBars.buttons["Аккаунт"])
+    tapReady(app.buttons["Расшифровка"])
+    let example = app.buttons["speech.example"]
+    assertTarget(example)
+    let bounds = example.frame
+    XCTAssertEqual(example.label, "Послушать пример")
+    XCTAssertEqual(example.value as? String, "Встретимся в семь?")
+    example.doubleTap()
+    XCTAssertEqual(example.label, "Послушать пример")
+    example.tap()
+    XCTAssertTrue(example.wait(for: \.label, toEqual: "Приостановить пример", timeout: 3))
+    XCTAssertEqual(example.frame, bounds)
+    capture("Speech-example-playing")
+    let ready = app.buttons.matching(
+      NSPredicate(format: "identifier == 'speech.example' AND label == 'Послушать пример'")
+    ).firstMatch
+    XCTAssertTrue(ready.waitForExistence(timeout: 5))
+    XCTAssertEqual(ready.frame, bounds)
+    capture("Speech-example-ended")
+  }
+
+  @MainActor func testDriveRecordingSwitch() async throws {
+    let server = TestServer(.demo)
+    let session = try await server.request("demo", [:])
+    let token = try XCTUnwrap(session["token"] as? String)
+    addTeardownBlock { _ = try await server.request("logout", [:], token: token) }
+    // Mono PCM WAV headers for ten and 64 seconds of silence at 8 kHz, 16 bits per sample.
+    let headers = [
+      "UklGRiRxAgBXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQBxAgA=",
+      "UklGRiSgDwBXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQCgDwA=",
+    ]
+    let batch = UUID().uuidString.prefix(6)
+    let names = ["Встреча-\(batch).wav", "Маяк-\(batch).wav"]
+    for (index, name) in names.enumerated() {
+      var wave = try XCTUnwrap(Data(base64Encoded: headers[index]))
+      wave.append(Data(count: (index == 0 ? 10 : 64) * 16_000))
+      let file = try await server.request("spaces/1/files?room=1&name=\(name)", token: token, upload: wave)
+      let id = try XCTUnwrap(file["id"] as? Int)
+      addTeardownBlock { _ = try await server.request("spaces/1/files/\(id)", token: token, method: "DELETE") }
+    }
+
+    let app = openRussianDemo()
+    tapReady(app.tabBars.buttons["Диск"])
+    let controls = names.map { name in
+      app.buttons.matching(NSPredicate(format: "identifier == 'audio.play' AND value == %@", name)).firstMatch
+    }
+    let options = names.map { name in
+      app.buttons.matching(NSPredicate(format: "identifier == 'audio.options' AND value ENDSWITH %@", name)).firstMatch
+    }
+    for index in names.indices {
+      assertTarget(controls[index])
+      assertTarget(options[index])
+      XCTAssertEqual(options[index].value as? String, names[index])
+      XCTAssertEqual(controls[index].frame.midY, options[index].frame.midY, accuracy: 1)
+      XCTAssertLessThan(options[index].frame.maxX, controls[index].frame.minX)
+    }
+    let initial = controls.map(\.frame)
+    let menuFrames = options.map(\.frame)
+    for index in [0, 1, 0] {
+      let button = controls[index]
+      button.tap()
+      let playing = app.buttons.matching(
+        NSPredicate(format: "identifier == 'audio.play' AND value == %@ AND label == 'Пауза'", names[index])
+      ).firstMatch
+      XCTAssertTrue(playing.waitForExistence(timeout: 5))
+      XCTAssertEqual(controls[1 - index].label, "Воспроизвести запись")
+      XCTAssertEqual(button.frame, initial[index])
+      XCTAssertEqual(options[index].frame, menuFrames[index])
+      let total = index == 0 ? "0:10" : "1:04"
+      XCTAssertEqual(options[index].value as? String, total + " · " + names[index])
+      if index == 1 {
+        options[index].tap()
+        let save = app.buttons["Сохранить файл"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        capture("Drive-recording-options")
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(playing.exists)
+      }
+    }
+    let selected = controls[0]
+    let bounds = selected.frame
+    selected.doubleTap()
+    XCTAssertTrue(selected.wait(for: \.label, toEqual: "Пауза", timeout: 3))
+    selected.tap()
+    XCTAssertEqual(selected.label, "Воспроизвести запись")
+    XCTAssertEqual(selected.frame, bounds)
+    let position = app.descendants(matching: .any)["audio.position"]
+    assertTarget(position)
+    XCTAssertGreaterThan(position.frame.minY, selected.frame.maxY)
+    XCTAssertLessThan(position.frame.minX, options[0].frame.minX)
+    XCTAssertEqual(position.frame.maxX, selected.frame.maxX, accuracy: 2)
+    XCTAssertEqual(position.label, "Позиция в записи")
+    func point(_ fraction: CGFloat) -> XCUICoordinate {
+      position.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5))
+    }
+    point(0.25).tap()
+    XCTAssertEqual(position.value as? String, "0:02 / 0:10")
+    point(0.25).press(forDuration: 0.08, thenDragTo: point(0.85))
+    XCTAssertEqual(position.value as? String, "0:08 / 0:10")
+    point(0.85).press(forDuration: 0.08, thenDragTo: point(0.05))
+    XCTAssertEqual(position.value as? String, "0:00 / 0:10")
+    XCTAssertEqual(selected.label, "Воспроизвести запись")
+    XCTAssertEqual(selected.frame, bounds)
+    capture("Drive-recording-paused")
+  }
+
+  // An AAC file created from synthetic samples. No hardware capture or permission request.
+  private func syntheticRecording() throws -> Data {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let settings: [String: Any] = [
+      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
+      AVEncoderBitRateKey: 64_000,
+    ]
+    do {
+      let writer = try AVAudioFile(forWriting: url, settings: settings)
+      let pcm = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: writer.processingFormat, frameCapacity: 44_100))
+      let samples = try XCTUnwrap(pcm.floatChannelData?[0])
+      pcm.frameLength = pcm.frameCapacity
+      for i in 0..<Int(pcm.frameLength) {
+        samples[i] = i % 11_025 < 3500 ? 0.02 * sin(Float(i) * 0.04) : 0
+      }
+      for _ in 0..<8 { try writer.write(from: pcm) }
+    }
+    return try Data(contentsOf: url)
+  }
+
+  @MainActor func testVoiceMarkerOnlyChangesChatLayout() async throws {
+    let app = openRussianDemo()
+    let server = TestServer(.demo)
+    let login = try await server.request("demo", [:])
+    let token = try XCTUnwrap(login["token"] as? String)
+    addTeardownBlock { _ = try await server.request("logout", [:], token: token) }
+    let bytes = try syntheticRecording()
+    let path = "spaces/1/files?room=1&name=voice.m4a"
+    for suffix in ["", "&voice=1"] {
+      let reply = try await server.request(path + suffix, token: token, upload: bytes)
+      let id = try XCTUnwrap(reply["id"] as? Int)
+      addTeardownBlock { _ = try await server.request("spaces/1/files/\(id)", token: token, method: "DELETE") }
+    }
+    tapReady(app.spaceTitle("Afterglow"))
+    tapReady(app.buttons["# general"].firstMatch)
+    let players = app.buttons.matching(NSPredicate(format: "identifier == 'audio.play' AND value == 'voice.m4a'"))
+    let menus = app.buttons.matching(
+      NSPredicate(format: "identifier == 'audio.options' AND value ENDSWITH 'voice.m4a'"))
+    func controls() -> [(play: XCUIElement, time: XCUIElement)] {
+      XCTAssertTrue(players.element(boundBy: 1).waitForExistence(timeout: 8))
+      XCTAssertTrue(menus.element(boundBy: 1).waitForExistence(timeout: 8))
+      let play = players.allElementsBoundByIndex.sorted { $0.frame.midY < $1.frame.midY }
+      let time = menus.allElementsBoundByIndex.sorted { $0.frame.midY < $1.frame.midY }
+      return Array(zip(play, time))
+    }
+    let chat = controls()
+    XCTAssertEqual(chat.count, 2)
+    for row in chat {
+      assertTarget(row.play)
+      assertTarget(row.time)
+      XCTAssertEqual(row.play.frame.midY, row.time.frame.midY, accuracy: 1)
+    }
+    XCTAssertLessThan(chat[0].time.frame.maxX, chat[0].play.frame.minX)
+    XCTAssertLessThan(chat[1].play.frame.maxX, chat[1].time.frame.minX)
+    tapReady(chat[1].play)
+    let position = app.descendants(matching: .any)["audio.position"]
+    assertTarget(position)
+    XCTAssertEqual(position.frame.midY, chat[1].play.frame.midY, accuracy: 2)
+    XCTAssertGreaterThan(position.frame.minX, chat[1].time.frame.maxX)
+    capture("Chat-voice-and-named-recording")
+    tapReady(app.tabBars.buttons["Диск"])
+    let drive = controls()
+    XCTAssertEqual(drive.count, 2)
+    for row in drive {
+      assertTarget(row.play)
+      XCTAssertLessThan(row.time.frame.maxX, row.play.frame.minX)
+      XCTAssertEqual(row.play.label, "Воспроизвести запись")
+    }
+    capture("Drive-voice-original-files")
+  }
+
+  // Two synthetic portrait frames. The fixture has no microphone or audio track.
+  private func silentMovie() async throws -> Data {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    let input = AVAssetWriterInput(
+      mediaType: .video,
+      outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 96])
+    input.transform = CGAffineTransform(rotationAngle: .pi / 2)
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+    writer.add(input)
+    guard writer.startWriting() else { throw writer.error ?? URLError(.cannotCreateFile) }
+    writer.startSession(atSourceTime: .zero)
+    for second in [0, 7] {
+      var buffer: CVPixelBuffer?
+      CVPixelBufferCreate(nil, 160, 96, kCVPixelFormatType_32BGRA, nil, &buffer)
+      let frame = try XCTUnwrap(buffer)
+      CVPixelBufferLockBaseAddress(frame, [])
+      memset(CVPixelBufferGetBaseAddress(frame), second == 0 ? 94 : 170, CVPixelBufferGetDataSize(frame))
+      CVPixelBufferUnlockBaseAddress(frame, [])
+      for _ in 0..<100 where !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(10)) }
+      guard input.isReadyForMoreMediaData,
+        adaptor.append(frame, withPresentationTime: CMTime(value: Int64(second), timescale: 1))
+      else { throw writer.error ?? URLError(.cannotWriteToFile) }
+    }
+    writer.endSession(atSourceTime: CMTime(value: 14, timescale: 1))
+    input.markAsFinished()
+    await writer.finishWriting()
+    guard writer.status == .completed else { throw writer.error ?? URLError(.cannotWriteToFile) }
+    return try Data(contentsOf: url)
+  }
+
+  @MainActor func testInlineMovieAndSilentTrack() async throws {
+    let app = openRussianDemo()
+    let server = TestServer(.demo)
+    let login = try await server.request("demo", [:])
+    let token = try XCTUnwrap(login["token"] as? String)
+    addTeardownBlock { _ = try await server.request("logout", [:], token: token) }
+    let name = "portrait-\(UUID().uuidString.prefix(6)).mov"
+    let bytes = try await silentMovie()
+    let upload = try await server.request("spaces/1/files?room=1&name=\(name)", token: token, upload: bytes)
+    let id = try XCTUnwrap(upload["id"] as? Int)
+    addTeardownBlock { _ = try await server.request("spaces/1/files/\(id)", token: token, method: "DELETE") }
+    tapReady(app.spaceTitle("Afterglow"))
+    tapReady(app.buttons["# general"].firstMatch)
+    func button(_ identifier: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", identifier, name)).firstMatch
+    }
+    let play = button("video.play")
+    let open = button("video.open")
+    let seek = app.descendants(matching: .any)["video.position"]
+    assertTarget(open)
+    XCTAssertFalse(seek.exists)
+    open.tap()
+    assertTarget(seek)
+    XCTAssertEqual(play.label, "Воспроизвести видео")
+    capture("Inline-video-preview")
+    tapReady(play)
+    let pause = app.buttons.matching(
+      NSPredicate(format: "identifier == 'video.play' AND value == %@ AND label == 'Пауза'", name)
+    ).firstMatch
+    tapReady(pause)
+    let full = button("video.fullscreen")
+    tapReady(full)
+    defer { XCUIDevice.shared.orientation = .portrait }
+    XCUIDevice.shared.orientation = .landscapeRight
+    assertTarget(full)
+    XCTAssertEqual(full.label, "Выйти из полноэкранного режима")
+    XCTAssertEqual(play.label, "Воспроизвести видео")
+    capture("Inline-video-paused-landscape")
+    full.tap()
+    XCUIDevice.shared.orientation = .portrait
+    tapReady(button("video.transcribe"))
+    let silent = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label == 'В видео нет звуковой дорожки.'")
+    ).firstMatch
+    XCTAssertTrue(silent.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["speech.pack"].exists)
+    XCTAssertTrue(app.tabBars.buttons["Чат"].isSelected)
+    capture("Inline-video-no-track")
+    tapReady(button("video.transcribe"))
+    XCTAssertTrue(silent.waitForNonExistence(timeout: 5))
+    tapReady(app.tabBars.buttons["Диск"])
+    tapReady(app.buttons["Открыть файл " + name])
+    assertTarget(seek)
+    XCTAssertEqual(play.label, "Воспроизвести видео")
   }
 
   @MainActor func testDrivePhotoFilters() {
@@ -168,7 +471,7 @@ final class CoronaUITests: XCTestCase {
     let north = app.buttons["Открыть фото north-light.jpg"]
     let search = app.textFields["Найти файл"]
     XCTAssertTrue(file.waitForExistence(timeout: 8))
-    tapReady(app.segmentedControls.buttons["Фото"])
+    tapReady(app.buttons["Фото"])
     XCTAssertTrue(file.waitForNonExistence(timeout: 4))
     XCTAssertTrue(moon.isHittable && north.isHittable)
     capture("Drive-photos-ru")
@@ -185,8 +488,392 @@ final class CoronaUITests: XCTestCase {
     tapReady(app.buttons["Сбросить фильтры"])
     XCTAssertTrue(file.waitForExistence(timeout: 5))
     XCTAssertTrue(moon.exists && north.exists)
-    XCTAssertTrue(app.segmentedControls.buttons["Все файлы"].isSelected)
+    XCTAssertTrue(app.buttons["Все файлы"].isSelected)
     XCTAssertFalse(app.buttons["Очистить"].exists)
+  }
+
+  @MainActor private func assertTarget(
+    _ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    XCTAssertTrue(control.waitForExistence(timeout: 6), file: file, line: line)
+    // Rotation can report 44 pt as 43.999999999999986. Allow rounding of
+    // the screen coordinates, so losing even one physical pixel still fails.
+    let frame = control.frame
+    let rounding = max(44, abs(frame.maxX), abs(frame.maxY)).ulp
+    XCTAssertGreaterThanOrEqual(frame.width + rounding, 44, control.label, file: file, line: line)
+    XCTAssertGreaterThanOrEqual(frame.height + rounding, 44, control.label, file: file, line: line)
+    XCTAssertTrue(control.isHittable, control.label, file: file, line: line)
+  }
+
+  @MainActor func testSpaceContextSurvivesTabsAndAnotherSpace() {
+    let app = openRussianDemo()
+    let drive = app.tabBars.buttons["Диск"]
+    let events = app.tabBars.buttons["События"]
+    let search = app.textFields["Найти файл"]
+    let photos = app.buttons["Фото"]
+    let picker = app.navigationBars.buttons["Сменить группу"]
+    tapReady(drive)
+    assertTarget(photos)
+    photos.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.12)).tap()
+    XCTAssertTrue(photos.isSelected)
+    tapReady(search)
+    search.typeText("moon\n")
+    XCTAssertTrue(app.buttons["Открыть фото north-light.jpg"].waitForNonExistence(timeout: 5))
+    tapReady(events)
+    let date = app.buttons["Выбрать дату"]
+    assertTarget(date)
+    date.tap()
+    tapReady(app.buttons["Готово"])
+    let reset = app.buttons["Сбросить дату"]
+    assertTarget(reset)
+    let selectedDay = date.value as? String
+    XCTAssertFalse(selectedDay?.isEmpty ?? true)
+    capture("Selected-date-ru")
+
+    tapReady(app.tabBars.buttons["Чат"])
+    tapReady(drive)
+    XCTAssertEqual(search.value as? String, "moon")
+    XCTAssertTrue(photos.isSelected)
+    tapReady(picker)
+    tapReady(app.buttons["Weekend club"])
+    XCTAssertTrue(app.spaceTitle("Weekend club").waitForExistence(timeout: 8))
+    XCTAssertNotEqual(search.value as? String, "moon")
+    tapReady(events)
+    XCTAssertFalse(reset.exists)
+    tapReady(picker)
+    tapReady(app.buttons["Afterglow"])
+    XCTAssertTrue(app.spaceTitle("Afterglow").waitForExistence(timeout: 8))
+    XCTAssertEqual(date.value as? String, selectedDay)
+    assertTarget(reset)
+    reset.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+    XCTAssertTrue(reset.waitForNonExistence(timeout: 4))
+    tapReady(drive)
+    XCTAssertEqual(search.value as? String, "moon")
+    XCTAssertTrue(photos.isSelected)
+    XCTAssertTrue(app.buttons["Открыть фото moonrise.jpg"].isHittable)
+  }
+
+  @MainActor func testNearbyRolesSurviveRotationAndChangingTransport() {
+    let app = openRussianDemo(size: .extraExtraLarge)
+    let device = XCUIDevice.shared
+    defer { device.orientation = .portrait }
+    tapReady(app.tabBars.buttons["Звонки"])
+    let nearby = app.buttons["Кино рядом"].firstMatch
+    if !nearby.isHittable { app.swipeUp() }
+    tapReady(nearby)
+    let scan = app.buttons["Сканировать код"]
+    let photos = app.buttons["Выбрать из «Фото»"]
+    let files = app.buttons["Выбрать из «Файлов»"]
+    for direction in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight, .portrait] {
+      device.orientation = direction
+      assertTarget(photos)
+      assertTarget(files)
+      assertTarget(scan)
+      tapReady(app.buttons["Bluetooth"])
+      XCTAssertTrue(scan.waitForNonExistence(timeout: 5))
+      assertTarget(photos)
+      assertTarget(files)
+      tapReady(app.buttons["Wi-Fi"])
+      assertTarget(scan)
+    }
+    tapReady(app.buttons["Закрыть"].firstMatch)
+    XCTAssertTrue(app.tabBars.buttons["Звонки"].isSelected)
+  }
+
+  @MainActor func testEveryTabCanOpenTheCurrentChannel() {
+    let app = openRussianDemo()
+    for tab in ["Диск", "События", "Звонки", "Группы"] {
+      tapReady(app.tabBars.buttons[tab])
+      let trigger = app.spaceTitle("Afterglow")
+      tapReady(trigger)
+      let channel = app.buttons["# general"].firstMatch
+      assertTarget(channel)
+      channel.tap()
+      XCTAssertTrue(app.spaceTitle("Afterglow", room: "general").waitForExistence(timeout: 6), tab)
+      XCTAssertTrue(app.tabBars.buttons["Чат"].isSelected)
+    }
+  }
+
+  @MainActor func testLargeTextAndAccessibilityActions() {
+    for size in [UIContentSizeCategory.extraExtraExtraLarge, .accessibilityExtraExtraLarge] {
+      let app = openRussianDemo(size: size)
+      tapReady(app.tabBars.buttons["Диск"])
+      XCTAssertTrue(app.spaceTitle("Afterglow").isHittable)
+      assertTarget(app.textFields["Найти файл"])
+      capture("Drive-\(size.rawValue)")
+      tapReady(app.tabBars.buttons["События"])
+      assertTarget(app.buttons["Выбрать дату"])
+      capture("Events-\(size.rawValue)")
+      tapReady(app.spaceTitle("Afterglow"))
+      let channel = app.buttons["# general"].firstMatch
+      assertTarget(channel)
+      capture("Space-picker-\(size.rawValue)")
+      channel.tap()
+      XCTAssertTrue(app.spaceTitle("Afterglow", room: "general").waitForExistence(timeout: 6))
+      assertTarget(app.buttons["Прикрепить файл"])
+      capture("Chat-\(size.rawValue)")
+      app.terminate()
+    }
+  }
+
+  @MainActor private func openChatSearch(_ app: XCUIApplication) {
+    tapReady(app.navigationBars.buttons["Search this space"])
+  }
+
+  @MainActor func testChatHeaderAndEventPicker() {
+    let app = openChat()
+    XCTAssertTrue(app.navigationBars.buttons["Search this space"].isHittable)
+    XCTAssertTrue(app.navigationBars.buttons["Call channel"].isHittable)
+    XCTAssertFalse(app.navigationBars.buttons["Plan event"].exists)
+    tapReady(app.navigationBars.buttons["Switch space"])
+    tapReady(app.navigationBars.buttons["More actions"].firstMatch)
+    tapReady(app.buttons["Plan event"].firstMatch)
+    XCTAssertTrue(app.textFields["Title"].waitForExistence(timeout: 6))
+    tapReady(app.navigationBars.buttons["Cancel"].firstMatch)
+    XCTAssertTrue(app.tabBars.buttons["Chat"].isSelected)
+  }
+
+  @MainActor func testAttachmentSourcesPreserveDraftAndStayInTheirTab() {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    tapReady(field)
+    dismissTypingTip(in: app)
+    field.typeText("Keep my notes")
+    let photos = app.buttons["Photos and videos"]
+    let files = app.buttons["Files"]
+    let voice = app.buttons["attachment.voice"]
+    for tab in ["Chat", "Drive"] {
+      if tab == "Chat" {
+        tapReady(app.buttons["Attach file"])
+      } else {
+        // Cancelling the picker can restore input focus above the tab bar.
+        if !app.tabBars.buttons[tab].isHittable {
+          dismissTypingTip(in: app)
+          tapReady(app.buttons["Hide keyboard"])
+          XCTAssertEqual(field.value as? String, "Keep my notes")
+        }
+        tapReady(app.tabBars.buttons[tab])
+        tapReady(app.navigationBars.buttons["Upload"])
+      }
+      assertTarget(photos)
+      assertTarget(files)
+      XCTAssertFalse(app.buttons["confirmAttachment"].exists)
+      capture("Attachment-sources-\(tab)")
+      if tab == "Chat" {
+        assertTarget(voice)
+        tapReady(voice)
+        // Opening the recorder must not touch the microphone or send anything.
+        assertTarget(app.buttons["voice.start"])
+        XCTAssertFalse(app.buttons["voice.stop"].exists)
+        XCTAssertFalse(app.buttons["confirmAttachment"].exists)
+        capture("Attachment-voice-ready")
+        tapReady(app.buttons["attachment.back"])
+        assertTarget(voice)
+      } else {
+        XCTAssertFalse(voice.exists)
+      }
+      tapReady(app.navigationBars.buttons["Cancel"].firstMatch)
+      XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(app.tabBars.buttons[tab].isSelected)
+    }
+    tapReady(app.tabBars.buttons["Chat"])
+    XCTAssertEqual(field.value as? String, "Keep my notes")
+  }
+
+  @MainActor func testReactionSymbolsAndQuickToggle() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let note = "Which photo " + String(UUID().uuidString.prefix(6))
+    tapReady(field)
+    dismissTypingTip(in: app)
+    field.typeText(note)
+    tapReady(app.buttons["Send message"])
+    let post = app.chatPost(note)
+    try await assertAbove(post, field)
+    tapReady(post)
+    tapReady(app.buttons["React"].firstMatch)
+    for (name, title) in [
+      ("heart", "Heart"), ("like", "Like"), ("laugh", "Laughter"),
+      ("fire", "Fire"), ("cheer", "Applause"), ("done", "Done"),
+    ] {
+      let symbol = app.buttons["pick-reaction_" + name]
+      assertTarget(symbol)
+      XCTAssertEqual(symbol.label, title)
+    }
+    capture("Reaction-picker")
+    tapReady(app.buttons["pick-reaction_heart"])
+    // Other messages may already have the same reaction.
+    XCTAssertTrue(post.identifier.hasPrefix("message-"))
+    let selected = app.buttons["active-reaction_heart-" + post.identifier]
+    assertTarget(selected)
+    XCTAssertGreaterThan(selected.frame.minY, post.frame.maxY)
+    XCTAssertTrue(selected.isSelected)
+    XCTAssertEqual(selected.value as? String, "1")
+    tapReady(selected)
+    XCTAssertTrue(selected.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(post.exists)
+  }
+
+  @MainActor func testEditAndDeleteKeepUnsentText() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let text = "Meet at six " + String(UUID().uuidString.prefix(6))
+    tapReady(field)
+    dismissTypingTip(in: app)
+    field.typeText(text)
+    tapReady(app.buttons["Send message"])
+    let post = app.chatPost(text)
+    try await assertAbove(post, field)
+    let draft = "Save a seat"
+    field.typeText(draft)
+    XCTAssertGreaterThan(post.frame.midX, app.frame.midX)
+    post.tap()
+    tapReady(app.buttons["Edit"].firstMatch)
+    let edit = app.textFields["Edit message"].firstMatch
+    tapReady(edit)
+    XCTAssertEqual(edit.value as? String, text)
+    XCTAssertFalse(app.buttons["Save"].isEnabled)
+    XCTAssertTrue(app.navigationBars.buttons["Switch space"].isHittable)
+    edit.typeText("?")
+    tapReady(app.buttons["Cancel edit"])
+    XCTAssertEqual(field.value as? String, draft)
+    post.press(forDuration: 0.8)
+    tapReady(app.buttons["Edit"].firstMatch)
+    tapReady(edit)
+    XCTAssertEqual(edit.value as? String, text)
+    edit.typeText("!")
+    let revised = try XCTUnwrap(edit.value as? String)
+    XCTAssertNotEqual(revised, text)
+    tapReady(app.buttons["Save"])
+    XCTAssertTrue(edit.waitForNonExistence(timeout: 6))
+    let updated = app.chatPost(revised)
+    try await assertAbove(updated, field)
+    XCTAssertEqual(field.value as? String, draft)
+    capture("Edited-message")
+    for action in ["Cancel", "Delete"] {
+      updated.press(forDuration: 0.8)
+      tapReady(app.buttons["Delete"].firstMatch)
+      let confirmation = app.staticTexts["Delete message?"].firstMatch
+      XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+      // iOS can present confirmation as a popover. In that case the
+      // system's dismissal region replaces the separate Cancel button.
+      if action == "Cancel" && !app.buttons["Cancel"].firstMatch.exists {
+        tapReady(app.otherElements["PopoverDismissRegion"].firstMatch)
+      } else {
+        tapReady(app.buttons[action].firstMatch)
+      }
+      XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
+      if action == "Cancel" { XCTAssertTrue(updated.isHittable) }
+    }
+    XCTAssertTrue(updated.waitForNonExistence(timeout: 8))
+    XCTAssertEqual(field.value as? String, draft)
+  }
+
+  @MainActor func testSearchDismissalReturnsToEditing() {
+    let app = openChat()
+    let composer = app.textFields["Message"]
+    tapReady(composer)
+    composer.typeText("Tripod")
+    openChatSearch(app)
+    let search = app.textFields["Search this space"]
+    XCTAssertTrue(search.waitForExistence(timeout: 6))
+    search.typeText("trail")
+    tapReady(app.buttons["Done"].firstMatch)
+    XCTAssertTrue(search.waitForNonExistence(timeout: 6))
+    XCTAssertEqual(composer.value as? String, "Tripod")
+    composer.typeText(" and torch")
+    XCTAssertEqual(composer.value as? String, "Tripod and torch")
+  }
+
+  @MainActor func testDeletedQuoteRequiresExplicitRemoval() async throws {
+    let app = openChat()
+    let server = TestServer(.demo)
+    let login = try await server.request("demo", [:])
+    let key = try XCTUnwrap(login["token"] as? String)
+    let route = "spaces/1/rooms/1/messages"
+    let note = "Weather report " + String(UUID().uuidString.prefix(6))
+    let source = try await server.request(route, ["text": note], token: key)
+    let id = try XCTUnwrap(source["id"] as? Int)
+    let field = app.textFields["Message"]
+    let post = app.chatPost(note)
+    try await assertAbove(post, field)
+    post.swipeRight()
+    let clear = app.buttons["Cancel reply"]
+    assertTarget(clear)
+    let answer = "Can we leave a little later?"
+    field.typeText(answer)
+    _ = try await server.request("spaces/1/messages/\(id)", token: key, method: "DELETE")
+    let warning = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Original message deleted")).firstMatch
+    XCTAssertTrue(warning.waitForExistence(timeout: 10))
+    let send = app.buttons["Send message"]
+    XCTAssertTrue(send.exists)
+    XCTAssertFalse(send.isEnabled)
+    XCTAssertEqual(field.value as? String, answer)
+    capture("Deleted-quote")
+    clear.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.12)).tap()
+    XCTAssertTrue(clear.waitForNonExistence(timeout: 4))
+    XCTAssertEqual(field.value as? String, answer)
+    XCTAssertTrue(send.isEnabled)
+    _ = try await server.request("logout", [:], token: key)
+  }
+
+  @MainActor func testSearchKeepsQueryAndCanResetItsScope() {
+    let app = openChat()
+    openChatSearch(app)
+    let search = app.textFields["Search this space"]
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    search.typeText("moonrise")
+    tapReady(app.buttons["Search filters"])
+    tapReady(app.buttons["Files"].firstMatch)
+    let reset = app.buttons["Reset filters"]
+    XCTAssertTrue(reset.waitForExistence(timeout: 5))
+    let photo = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'moonrise.jpg'")).firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 8))
+    XCTAssertTrue(photo.isHittable)
+    if app.keyboards.firstMatch.exists { XCTAssertLessThan(photo.frame.maxY, app.keyboards.firstMatch.frame.minY) }
+    capture("Search-files")
+    tapReady(app.buttons["Done"].firstMatch)
+    XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+    openChatSearch(app)
+    XCTAssertTrue(search.waitForExistence(timeout: 5))
+    XCTAssertEqual(search.value as? String, "moonrise")
+    tapReady(reset)
+    XCTAssertTrue(reset.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(search.value as? String, "moonrise")
+    tapReady(photo)
+    XCTAssertTrue(app.images["openedPhoto"].waitForExistence(timeout: 10))
+    tapReady(app.buttons["closePhoto"])
+    XCTAssertTrue(app.tabBars.buttons["Drive"].isSelected)
+  }
+
+  @MainActor func testPhotoKeepsZoomThroughBothTurns() {
+    let app = openRussianDemo()
+    let device = XCUIDevice.shared
+    defer { device.orientation = .portrait }
+    tapReady(app.tabBars.buttons["Диск"])
+    tapReady(app.buttons["Фото"])
+    let photo = app.buttons["Открыть фото moonrise.jpg"]
+    tapReady(photo)
+    let image = app.images["openedPhoto"]
+    XCTAssertTrue(image.waitForExistence(timeout: 8))
+    let zoom = app.buttons["zoomPhoto"]
+    assertTarget(zoom)
+    image.doubleTap()
+    let enlarged = app.buttons.matching(NSPredicate(format: "label == %@", "Уменьшить")).firstMatch
+    XCTAssertTrue(enlarged.waitForExistence(timeout: 5))
+    for direction in [UIDeviceOrientation.landscapeLeft, .landscapeRight, .portrait] {
+      device.orientation = direction
+      XCTAssertTrue(enlarged.waitForExistence(timeout: 5))
+      XCTAssertTrue(zoom.isHittable)
+      image.swipeDown()
+      XCTAssertTrue(enlarged.exists)
+    }
+    capture("Zoom-restored")
+    tapReady(zoom)
+    tapReady(app.buttons["closePhoto"])
+    XCTAssertTrue(photo.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Фото"].isSelected)
   }
 
   @MainActor private func openTogether(_ app: XCUIApplication) -> XCUIElement {
@@ -272,6 +959,7 @@ final class CoronaUITests: XCTestCase {
     let app = openRussianDemo()
     let room = openTogether(app)
     tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "Другие способы просмотра"))
     tapReady(inRoom(room, "У каждого своя копия"))
     let choose = room.buttons["Выбрать видео"]
     XCTAssertTrue(choose.waitForExistence(timeout: 6))
@@ -305,6 +993,13 @@ final class CoronaUITests: XCTestCase {
         XCTAssertFalse(room.buttons["Завершить просмотр"].exists)
       }
     }
+    let back = room.buttons["Назад"].firstMatch
+    tapReady(back)
+    XCTAssertTrue(inRoom(room, "С моего устройства").waitForExistence(timeout: 5))
+    XCTAssertTrue(inRoom(room, "У каждого своя копия").exists)
+    tapReady(back)
+    XCTAssertTrue(inRoom(room, "Смотреть вместе").waitForExistence(timeout: 5))
+    XCTAssertTrue(inRoom(room, "Выбрать вместе").exists)
     tapReady(room.buttons["Закрыть"])
     tapReady(room.buttons["Завершить звонок"])
     XCTAssertTrue(room.waitForNonExistence(timeout: 8))
@@ -314,6 +1009,7 @@ final class CoronaUITests: XCTestCase {
     let app = openRussianDemo()
     let room = openTogether(app)
     tapReady(inRoom(room, "Смотреть вместе"))
+    tapReady(inRoom(room, "Другие способы просмотра"))
     tapReady(inRoom(room, "Общий таймер"))
     tapReady(room.buttons["Открыть общий таймер"])
     let start = room.buttons["Начать отсчёт"]
@@ -338,7 +1034,7 @@ final class CoronaUITests: XCTestCase {
     app.buttons["Local test server"].tap()
     XCTAssertTrue(app.buttons["Open demo"].waitForExistence(timeout: 8))
     app.buttons["Open demo"].tap()
-    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.spaceTitle("Afterglow").waitForExistence(timeout: 10))
     app.buttons["Search this space"].tap()
     let field = app.textFields["Search this space"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -487,16 +1183,21 @@ final class CoronaUITests: XCTestCase {
       app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
     }
     XCTAssertTrue(control("Настройки").waitForExistence(timeout: 6))
-    XCTAssertTrue(control("Зеркало").waitForExistence(timeout: 5))
+    let room = app.webViews.firstMatch
+    for name in ["Микрофон", "Вывод звука", "Камера", "Отразить своё видео", "Обработка звука", "Связь"] {
+      XCTAssertTrue(inRoom(room, name).waitForExistence(timeout: 5), name)
+    }
     XCTAssertFalse(control("Подавление эха").exists)
     capture("Audio-ru")
-    let quality = control("Качество")
+    let quality = inRoom(room, "Качество")
     XCTAssertTrue(quality.waitForExistence(timeout: 4))
     quality.tap()
     capture("Quality-ru")
-    control("Ещё").tap()
     control("Связь").tap()
-    XCTAssertTrue(app.staticTexts["Ожидаем участников"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Ждём участников"].waitForExistence(timeout: 5))
+    XCTAssertTrue(inRoom(room, "Показатели сети").exists)
+    control("Назад").tap()
+    XCTAssertTrue(inRoom(room, "Обработка звука").waitForExistence(timeout: 5))
     control("Закрыть").tap()
     XCTAssertTrue(control("Камера").exists)
     let share = control("Показать экран")
@@ -531,7 +1232,7 @@ final class CoronaUITests: XCTestCase {
       // Other tests append messages to this shared demo. Bring the original
       // attachment back into the lazy list before looking for the button.
       if label == "moonrise.jpg" {
-        XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.spaceTitle("Afterglow", room: "general").waitForExistence(timeout: 8))
         for _ in 0..<8 {
           if photo.isHittable { break }
           app.swipeDown()
@@ -605,7 +1306,7 @@ final class CoronaUITests: XCTestCase {
     field.tap()
     field.typeText(text)
     app.buttons["Send message"].tap()
-    let last = app.scrollViews.staticTexts[text].firstMatch
+    let last = app.chatPost(text)
     try await assertAbove(last, field)
     field.typeText("I can bring the tripod,\ntwo lenses,\nthe filters,\nspare batteries\nand a light.")
     capture("Multiline")
@@ -705,8 +1406,10 @@ final class CoronaUITests: XCTestCase {
     let picker = app.navigationBars.buttons["Switch space"]
     XCTAssertTrue(picker.waitForExistence(timeout: 5))
     picker.tap()
-    let search = app.searchFields.firstMatch
+    let search = app.textFields["spacePickerSearch"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
+    assertTarget(search)
     search.tap()
     search.typeText("Weekend")
     let weekend = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend club")).firstMatch
@@ -733,7 +1436,7 @@ final class CoronaUITests: XCTestCase {
     field.tap()
     field.typeText(question)
     app.buttons["Send message"].tap()
-    let message = app.scrollViews.staticTexts[question].firstMatch
+    let message = app.chatPost(question)
     try await assertAbove(message, field)
     message.swipeRight()
     let cancel = app.buttons["Cancel reply"]
@@ -741,26 +1444,26 @@ final class CoronaUITests: XCTestCase {
     field.typeText(answer)
     try await assertAbove(message, cancel)
     capture("SwipeReply")
-    app.navigationBars.buttons["# general"].tap()
+    app.spaceTitle("Afterglow", room: "general").tap()
     app.buttons["# field-trips"].firstMatch.tap()
-    XCTAssertTrue(app.navigationBars.buttons["# field-trips"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.spaceTitle("Afterglow", room: "field-trips").waitForExistence(timeout: 5))
     XCTAssertFalse(cancel.exists)
     XCTAssertFalse(app.buttons["Send message"].exists)
     field.tap()
     field.typeText("Two seats left")
-    app.navigationBars.buttons["# field-trips"].tap()
+    app.spaceTitle("Afterglow", room: "field-trips").tap()
     app.buttons["# general"].firstMatch.tap()
     XCTAssertTrue(cancel.waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, answer)
     app.buttons["Send message"].tap()
-    XCTAssertTrue(app.staticTexts[answer].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.chatPost(answer).waitForExistence(timeout: 8))
     let source = app.buttons["Show original message"].firstMatch
     XCTAssertTrue(source.waitForExistence(timeout: 5))
     source.tap()
     try await assertAbove(message, field)
-    app.navigationBars.buttons["# general"].tap()
+    app.spaceTitle("Afterglow", room: "general").tap()
     app.buttons["# field-trips"].firstMatch.tap()
-    XCTAssertTrue(app.navigationBars.buttons["# field-trips"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.spaceTitle("Afterglow", room: "field-trips").waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Two seats left")
   }
 
@@ -771,7 +1474,7 @@ final class CoronaUITests: XCTestCase {
     field.tap()
     field.typeText(text)
     app.buttons["Отправить сообщение"].tap()
-    let last = app.scrollViews.staticTexts[text].firstMatch
+    let last = app.chatPost(text)
     try await assertAbove(last, field)
     last.swipeRight()
     let cancel = app.buttons["Отменить ответ"]
@@ -794,7 +1497,7 @@ final class CoronaUITests: XCTestCase {
     let arrival = "Updated route " + suffix
 
     _ = try await server.request(route, ["text": previous], token: token)
-    try await assertAbove(app.scrollViews.staticTexts[previous].firstMatch, app.textFields["Message"])
+    try await assertAbove(app.chatPost(previous), app.textFields["Message"])
     app.tabBars.buttons["Spaces"].tap()
     _ = try await server.request(route, ["text": arrival], token: token)
     app.buttons["Search this space"].tap()
@@ -804,10 +1507,10 @@ final class CoronaUITests: XCTestCase {
     let match = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", previous)).firstMatch
     XCTAssertTrue(match.waitForExistence(timeout: 8))
     match.tap()
-    XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.spaceTitle("Afterglow", room: "general").waitForExistence(timeout: 6))
     let latest = app.buttons["Jump to latest"]
     if latest.waitForExistence(timeout: 2) { latest.tap() }
-    try await assertAbove(app.scrollViews.staticTexts[arrival].firstMatch, app.textFields["Message"])
+    try await assertAbove(app.chatPost(arrival), app.textFields["Message"])
     _ = try await server.request("logout", [:], token: token)
   }
 
@@ -816,20 +1519,20 @@ final class CoronaUITests: XCTestCase {
     let field = app.textFields["Message"]
     field.tap()
     field.typeText("Let me check the route")
-    app.navigationBars.buttons["Search this space"].tap()
+    openChatSearch(app)
     let search = app.textFields["Search this space"]
     XCTAssertTrue(search.waitForExistence(timeout: 5))
     search.typeText("enlarger")
     let match = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'booked the enlarger'")).firstMatch
     XCTAssertTrue(match.waitForExistence(timeout: 6))
     match.tap()
-    XCTAssertTrue(app.navigationBars.buttons["# darkroom"].waitForExistence(timeout: 6))
-    let original = app.scrollViews.staticTexts["I booked the enlarger for Thursday. Bring your negatives."].firstMatch
+    XCTAssertTrue(app.spaceTitle("Afterglow", room: "darkroom").waitForExistence(timeout: 6))
+    let original = app.chatPost("I booked the enlarger for Thursday. Bring your negatives.")
     try await assertAbove(original, field)
     XCTAssertFalse(app.buttons["Send message"].exists)
-    app.navigationBars.buttons["# darkroom"].tap()
+    app.spaceTitle("Afterglow", room: "darkroom").tap()
     app.buttons["# general"].firstMatch.tap()
-    XCTAssertTrue(app.navigationBars.buttons["# general"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.spaceTitle("Afterglow", room: "general").waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Let me check the route")
   }
 
@@ -843,7 +1546,7 @@ final class CoronaUITests: XCTestCase {
       XCTAssertTrue(app.buttons["Open demo"].waitForExistence(timeout: 10))
       app.buttons["Open demo"].tap()
     }
-    XCTAssertTrue(app.staticTexts["Afterglow"].waitForExistence(timeout: 15))
+    XCTAssertTrue(app.spaceTitle("Afterglow").waitForExistence(timeout: 15))
     capture("Spaces")
     app.tabBars.buttons["Chat"].tap()
     let field = app.textFields["Message"]
@@ -853,7 +1556,7 @@ final class CoronaUITests: XCTestCase {
     let content = "Field test " + UUID().uuidString.prefix(6)
     field.typeText(String(content))
     app.buttons["Send message"].tap()
-    XCTAssertTrue(app.staticTexts[String(content)].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.chatPost(String(content)).waitForExistence(timeout: 8))
     let hide = app.buttons["Hide keyboard"]
     XCTAssertTrue(hide.waitForExistence(timeout: 5))
     hide.tap()

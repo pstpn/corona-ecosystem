@@ -112,10 +112,21 @@ async function flow() {
   await a.waitForSelector('.event-detail');
   await a.keyboard.press('Escape');
   await b.waitForSelector('.attachment .event-row');
-  await b.click('.attachment [data-vote=going]');
+  assert.equal(await b.locator('#log .attachment .votes').count(), 0);
+  await b.click('.attachment .event-row');
+  await b.click('.event-detail [data-vote=going]');
+  await b.keyboard.press('Escape');
   await nav(a, 'events');
   await a.getByText('2 going', { exact: true }).waitFor();
   await a.locator('.event-row').first().click();
+  // A repeated snapshot must not detach the link under the pointer.
+  await a.locator('.event-detail a[download]').evaluate((node) => {
+    node.addEventListener(
+      'pointerdown',
+      () => window.eventDetail(Number(node.closest('[data-event]').dataset.event), true),
+      { once: true }
+    );
+  });
   const [calendar] = await Promise.all([a.waitForEvent('download'), a.click('.event-detail a[download]')]);
   assert.match(fs.readFileSync(await calendar.path(), 'utf8'), /SUMMARY:Breakfast/);
   await a.keyboard.press('Escape');
@@ -124,6 +135,7 @@ async function flow() {
   await a.waitForSelector('#files');
   const file = { name: 'notes with space.txt', mimeType: 'text/plain', buffer: Buffer.from('abc123') };
   await a.setInputFiles('#upload', file);
+  await a.click('[data-accept-upload]');
   await b.waitForSelector('.message .file-row');
   await b.click('.message .file-row');
   const [download] = await Promise.all([b.waitForEvent('download'), b.click('dialog [download]')]);
@@ -154,10 +166,11 @@ async function flow() {
   await a.fill('.composer textarea', 'Only in this channel');
   await a.click('.send-btn');
   await a.getByText('Only in this channel').waitFor();
-  await action(b, 'rooms');
+  await b.click('.room-title');
   await b.locator('dialog').getByText('Weekends', { exact: true }).click();
   await b.getByText('Only in this channel', { exact: true }).waitFor();
   await action(a, 'switch');
+  await action(a, 'space-more');
   await action(a, 'new-space');
   await fill(a, { name: 'Other group' });
   await submit(a);
@@ -174,6 +187,13 @@ async function flow() {
   await action(a, 'members');
   await action(a, 'pause-direct');
   await a.waitForSelector('#paused-chat');
+  const pausedText = a.locator('#log .message').filter({ hasText: 'Our one-to-one thread' });
+  await pausedText.locator('[data-action=message-options]').click();
+  for (const action of ['reply', 'react', 'edit-message', 'event-from'])
+    assert.equal(await a.locator('#modal [data-action="' + action + '"]').count(), 0);
+  for (const action of ['delete-message', 'copy-message'])
+    assert(await a.locator('#modal [data-action="' + action + '"]').isVisible());
+  await a.keyboard.press('Escape');
   await action(a, 'members');
   await action(a, 'pause-direct');
   await a.waitForSelector('.composer');

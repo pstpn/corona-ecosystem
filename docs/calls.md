@@ -27,7 +27,7 @@ A direct call rings the other person. Starting a channel call quietly updates **
 ## Invite one guest
 
 1. Start a call on an HTTPS server the guest can reach. The first device hosts the call. Select **Invite to call**.
-2. Choose a duration. Keep **Ask me before joining** on to check the name before admission. Turning it off lets the first person who submits a name join automatically.
+2. Select **Guest link** and choose 15, 30 or 60 minutes. Keep **Ask me before joining** on to check the name before admission. Turning it off lets the first person who submits a name join automatically.
 3. Select **Create link**, then **Copy link** and send it privately. Guests supply their own names.
 4. The guest opens the link in a browser and selects **Join**. If approval is enabled, choose **Admit** in the invite panel. Access covers only this call, including shared screens. Chat and Drive stay private.
 5. **Revoke link** disconnects the guest. Access also ends when time runs out or the guest or host leaves. Create another link for the next guest.
@@ -36,9 +36,15 @@ A direct call rings the other person. Starting a channel call quietly updates **
 
 Use **Raise hand** in the bottom bar to signal that you want to speak. Select it again to lower your hand.
 
-With the call in focus, press **M** for the microphone, **V** for video or **H** for your hand. Hold **Space** while muted to speak until you release it. These shortcuts leave text fields alone.
+On a computer, click an empty area of the call window.
 
-Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). On a phone, you can also pull down on a participant tile. Audio continues. Choose **Return to call** to reopen the same conversation, even after switching spaces.
+- Tap **Space** or **M** to toggle your microphone.
+- While muted, hold **Space** to speak. Release the key to mute again.
+- Press **V** for video or **H** to raise or lower your hand. These shortcuts leave text fields alone.
+
+In a two-person call, drag your preview to any corner. When a third person joins, the call switches to a grid.
+
+Choose **Minimize call** to use [Chat](chat.md) or [Drive](drive.md). On a phone, you can also pull down on a participant tile. Audio continues. In the same chat, choose **Return to call** at the top. In another group, look for the original group and channel names.
 
 To keep video above other apps, select **Picture in Picture** on another person's video or screen when supported by the system and player.
 
@@ -61,13 +67,19 @@ With four or more people, **Auto** can give a moving document extra bandwidth on
 
 ## Watch nearby without internet
 
-1. **For one clip on two iPhones**, open **Watch nearby → Wi-Fi** on both phones before signing in or from **Calls**.
-2. On the first phone, select **Choose from Photos → Host a screening**. On the second, select **Join nearby** and the number shown by the host.
-3. Check the viewer's number on both phones. Confirm the transfer only for someone you trust. Once the copy arrives, press play on the first phone. Keep Corona open. Closing the screening removes the temporary copy.
+**Before a flight**, download the movie and check that it plays offline. Choose a video file accessible in Photos or Files. Downloads restricted to a streaming app cannot be opened in Corona.
+
+In airplane mode, enable Wi-Fi or Bluetooth on both phones if permitted on board. Open **Watch nearby** before signing in, while connecting or from **Calls**. No server login is needed.
+
+1. **For one clip on two iPhones**, update both apps, enable Wi-Fi on both phones and select **Wi-Fi** in Watch nearby. A shared access point is optional.
+2. On the first phone, choose a movie from **Photos** or **Files** and select **Host a screening**. On the second, select **Scan a code** in Watch nearby and scan the host’s QR code. It contains the connection key. Keep it private.
+3. Verify the number and select **Watch with viewer**. Playback starts automatically. The second iPhone requests portions as it plays. Keep both apps open. A brief interruption pauses playback until the phones reconnect and resume from the same position.
 
 **If both phones have the movie**, open **Watch nearby → Bluetooth** on iPhone or **Watch nearby** on Android 12 or later. Pick the same cut on each phone. Select **Host a screening** on one and **Join nearby** on the other. Choose the host's number, allow Bluetooth and confirm pairing if prompted. Only playback commands travel over Bluetooth. Download any cloud copies before going offline.
 
 **With a computer**, enable [local sharing](sharing.md) and scan the QR code on the phones. Join the same call and share a file from the computer or Drive. Video services still need an internet connection.
+
+**Full screen.** On iPhone, the viewer can tap the movie or the expand button. Tap again to reveal the exit button. The host still controls pause and seeking.
 
 ## Watch together
 
@@ -75,6 +87,8 @@ With four or more people, **Auto** can give a moving document extra bandwidth on
 2. For a clip on your iPhone, select **From my device → Photos**, choose a video and check the preview. Select **Share with participants**. Each viewer chooses whether to join.
 3. Use the player's controls to start, pause or seek. The device that started the session controls the shared clock. A viewer can select **Catch up** to return to the current position. If the browser blocks automatic playback, press play inside the player.
 4. Return to the conversation with the collapse control beside the playback time. When the host closes the player, the shared clock pauses. Select **End for everyone** to stop watching and stay in the call.
+
+Participants appear along the left edge. Select **Hide participants** to clear your own view. **Show participants** brings the tiles back without restarting the movie.
 
 | Source | What you need |
 | --- | --- |
@@ -107,9 +121,10 @@ Both activities are for signed-in space members in the call. A guest link grants
 
 Open **Call settings** with the sliders at the top.
 
-1. Choose **Microphone** and **Speaker**. Available choices depend on your device. Selecting a headset may switch both. To speed up unmuting, Corona keeps a disabled audio track for up to 20 seconds.
-2. Select **Mirror** to change your own preview. **Quality** switches between **Auto** and **Save data**. Choose **More actions** → **Devices and audio** for camera and processing options.
-3. **Connection** shows the path to each person. **Direct link** sends media between devices. The server still sets up the call. **Via TURN** means a relay forwards the encrypted stream.
+1. Choose **Microphone**, **Audio output** or **Camera**. A list opens when there is a choice. Some headsets switch input and output together. If you unplug one, sound may move to the speaker.
+2. **Mirror my preview** changes only your own view. **Quality** switches between **Auto** and **Save data**.
+3. Open **Audio processing** for the controls available on your device. To speed up unmuting, Corona can keep a disabled microphone track for up to 20 seconds.
+4. Open **Connection** to check each participant’s route. **Direct link** sends media between devices. The server still sets up the call. **Via TURN** means a relay forwards the encrypted stream.
 
 Echo cancellation keeps your speaker from feeding the other person’s voice back to them. On iPhone the system manages this processing.
 

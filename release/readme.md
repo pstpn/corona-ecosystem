@@ -12,7 +12,7 @@ Run these commands from the repository root. [Publishing guide](../docs/publishi
 | Build server archives | `npm run package:servers` |
 | Build the original macOS host | `npm run package:mac` |
 | Build the desktop client | `npm ci --prefix desktop --ignore-scripts`, then `npm run package:desktop` |
-| Verify a draft locally on macOS | `npm run release:draft -- --dry-run` |
+| Build and verify the desktop clients, servers, Mac host and guide on macOS | `npm run release:draft -- --dry-run` |
 | Verify the website locally | `npm run pages:deploy -- --dry-run` |
 
 ## Prepare a release
@@ -20,6 +20,8 @@ Run these commands from the repository root. [Publishing guide](../docs/publishi
 1. Choose one bump per release. A feature increments the minor version and resets the patch to zero. A fix increments the patch. Both advance the build number once. Preparation edits [version.properties](version.properties) and refreshes the generated API specification.
 2. Describe the changes in [English](../docs/release.md) and [Russian](../docs/ru/release.md). Keep links to previous releases in compatibility tests and benchmark reports.
 3. Run the checks and review the diff. Follow the [draft process](../docs/publishing.md#release-a-new-version) after merge. Signing keys and provider credentials stay outside the repository.
+
+The draft builds both architectures of all three desktop apps from the committed snapshot. To use locally cached Electron downloads set `CORONA_ELECTRON_ZIPS` to the directory containing all six pinned runtime archives. Set `CORONA_ANDROID_APK` to include a signed APK in a dry run. Publication requires it.
 
 ## Layout
 

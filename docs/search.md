@@ -4,7 +4,9 @@ Select **Search**, or press **⌘ K** on a Mac or **Ctrl K** on Windows and Linu
 
 ## Find a match
 
-Type a name or phrase. Select **Messages**, **Files**, **Events**, **People** or **Channels** to narrow the results. Choose a result to open the original item.
+1. Type a name or phrase. Results marked **Related** may contain different words.
+2. Choose a category, such as **Messages** or **Files**. On a phone, open **Filters** in the browser or tap **All** in the app.
+3. Choose a result to open it. **Reset filters** keeps your query and brings back all categories.
 
 After three characters you can match the start of a word. Search treats Russian е and ё alike.
 

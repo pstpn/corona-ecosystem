@@ -1,4 +1,4 @@
-/* global $, $$, icon, paths, modal, notify, photoWipe, voiceSilk, watchPosition, watchTime, movieTimer, translations */
+/* global $, $$, icon, paths, modal, notify, photoWipe, voiceSilk, watchPosition, watchTime, movieTimer, translations, playbackDisc, setPlaybackGlyph */
 'use strict';
 
 // This catalog shares the production glyphs, photo divider, playback clock
@@ -158,6 +158,9 @@
     location.hash = 'chat';
   };
   $('#modal button').onclick = () => modal.close();
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) modal.close();
+  });
   function files(target, items) {
     target.replaceChildren();
     for (const file of items) {
@@ -216,6 +219,13 @@
     lastPaint = -1,
     origin = 0;
   let filmURL, filmMode;
+  const playButton = $('#play');
+  playButton.innerHTML = playbackDisc('movie-disc');
+  let animatePlayback = false;
+  function reflectMovie(on) {
+    playButton.removeAttribute('aria-busy');
+    setPlaybackGlyph(playButton, on, animatePlayback && !reduced.matches);
+  }
   const timers = [];
   const watchText = $('#film-description').textContent;
   const movieViews = ['#leader', '#viewer'].map((selector, i) => {
@@ -266,6 +276,9 @@
         const v = make('video');
         v.muted = true;
         v.playsInline = true;
+        v.onplaying = () => {
+          if (!i && v === player && playing && !v.paused) reflectMovie(true);
+        };
         v.onloadedmetadata = () => {
           if (v !== player) return;
           if (!playing && !time) v.currentTime = Math.min(0.08, v.duration / 2);
@@ -286,11 +299,14 @@
         player = v;
         box.replaceChildren(v);
       },
-      move(at, play) {
+      move(at, run) {
         if (!player) return;
         if (player.readyState > 0 && Math.abs(player.currentTime - at) > 0.1) player.currentTime = at;
-        if (play) player.play().catch(() => {});
-        else player.pause();
+        if (!run) return player.pause();
+        const current = player;
+        current.play().catch((error) => {
+          if (!i && player === current && playing && error.name !== 'AbortError') play(false);
+        });
       },
     };
   });
@@ -314,14 +330,19 @@
     time = on && at >= filmLength ? 0 : at;
     origin = performance.now();
     playing = on;
-    $('#play').innerHTML = icon(on ? 'pause' : 'play');
-    $('#play').setAttribute('aria-label', on ? 'Пауза' : 'Смотреть');
+    playButton.setAttribute('aria-label', on ? 'Пауза' : 'Смотреть');
+    if (on && filmURL && !playButton.hasAttribute('data-playing'))
+      playButton.setAttribute('aria-busy', 'true');
+    else reflectMovie(on);
     movieViews[0].move(time, on);
     movieViews[1].move(localPause ? pausedAt : time, on && !localPause);
     paint();
     schedule();
   }
-  $('#play').onclick = () => play(!playing);
+  playButton.onclick = (event) => {
+    animatePlayback = event.detail !== 0;
+    play(!playing);
+  };
   $('#seek').oninput = (e) => play(playing, Number(e.target.value));
   $('#catch').onclick = () => {
     localPause = !localPause;

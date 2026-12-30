@@ -144,7 +144,25 @@ const channel = schema(
   'Channel',
   obj({ id, name: str, created: time, unread: int, lastRead: int, latest: int })
 );
-const file = schema('File', obj({ id, user: id, name: str, size: int, mime: str, created: time }));
+const file = schema(
+  'File',
+  obj(
+    {
+      id,
+      user: id,
+      name: str,
+      size: int,
+      mime: str,
+      created: time,
+      voice: field(
+        { type: 'boolean', const: true },
+        'Show as a voice message in chat.',
+        'Голосовое сообщение в чате.'
+      ),
+    },
+    ['id', 'user', 'name', 'size', 'mime', 'created']
+  )
+);
 const event = schema(
   'Event',
   obj({
@@ -172,25 +190,36 @@ const snapshot = schema(
     responses: array(obj({ user: id, event: id, status: rsvp })),
   })
 );
+const messageFields = {
+  id,
+  user: id,
+  room: id,
+  name: str,
+  handle: str,
+  text: str,
+  created: time,
+  edited: nullable(time),
+  file: nullable(id),
+  event: nullable(id),
+  reply: nullable(id),
+  source: nullable(str),
+  replyText: nullable(str),
+  replyName: nullable(str),
+  reactions: array(obj({ emoji: str, user: id })),
+};
 const message = schema(
   'Message',
-  obj({
-    id,
-    user: id,
-    room: id,
-    name: str,
-    handle: str,
-    text: str,
-    created: time,
-    edited: nullable(time),
-    file: nullable(id),
-    event: nullable(id),
-    reply: nullable(id),
-    source: nullable(str),
-    replyText: nullable(str),
-    replyName: nullable(str),
-    reactions: array(obj({ emoji: str, user: id })),
-  })
+  obj(
+    {
+      ...messageFields,
+      client: field(
+        str,
+        'Retry key, returned only to the sender when provided.',
+        'Ключ повтора виден только отправителю, если он указал его при отправке.'
+      ),
+    },
+    Object.keys(messageFields)
+  )
 );
 const match = schema(
   'Match',
@@ -424,8 +453,22 @@ op(
   'Only the author can edit an ordinary text message.',
   'Текстовое сообщение может изменить только автор.',
   chat,
-  ok,
-  body(obj({ text: draft }), { text: 'Meet at the east pier?' }, demo)
+  obj({ ok: { const: true, type: 'boolean' }, edited: time }),
+  body(
+    obj(
+      {
+        text: draft,
+        previousEdit: field(
+          { ...int, minimum: 0 },
+          'The last edited timestamp, or 0 for an unedited message. A stale revision returns 409.',
+          'Время последней правки или 0 для исходного текста. Для устаревшей версии сервер вернёт 409.'
+        ),
+      },
+      ['text']
+    ),
+    { text: 'Meet at the east pier?' },
+    { ...demo, errors: [409] }
+  )
 );
 del(
   msg,
@@ -441,13 +484,17 @@ del(
 post(
   msg + '/react',
   'react',
-  'Toggle a reaction',
+  'Set a reaction',
   'Изменить реакцию',
-  'Send the same emoji again to remove your reaction.',
-  'Повторите запрос с тем же эмодзи, чтобы убрать реакцию.',
+  'Set selected to true to add or false to remove. Without selected, the same emoji toggles.',
+  'Передайте selected со значением true для добавления или false для удаления. Без selected повторное нажатие меняет состояние.',
   chat,
-  ok,
-  body(obj({ emoji: opts('👍', '❤️', '🔥', '🙌', '😂', '✅') }), { emoji: '🙌' }, demo)
+  obj({ ok: { type: 'boolean', const: true }, selected: bool }, ['ok']),
+  body(
+    obj({ emoji: opts('👍', '❤️', '🔥', '🙌', '😂', '✅'), selected: bool }, ['emoji']),
+    { emoji: '🙌', selected: true },
+    demo
+  )
 );
 post(
   room + '/read',
@@ -764,14 +811,18 @@ post(
   'upload',
   'Upload a file',
   'Загрузить файл',
-  'Send the file as raw bytes, up to 64 MiB. The room defaults to the first channel.',
-  'Передайте байты файла в теле запроса. Лимит 64 МиБ. По умолчанию используется первый канал.',
+  'Send raw bytes up to 64 MiB. The room defaults to the first channel. Set voice=1 for a recorded audio message.',
+  'Передайте до 64 МиБ в теле запроса. По умолчанию используется первый канал. Для голосового сообщения укажите voice=1.',
   drive,
   created,
   {
     kind: bytes,
     body: binary,
-    params: [prop('name', text(200), 'route.txt', 'query', true), prop('room', id, 2)],
+    params: [
+      prop('name', text(200), 'route.txt', 'query', true),
+      prop('room', id, 2),
+      prop('voice', opts('0', '1'), '0'),
+    ],
     errors: [413],
   }
 );

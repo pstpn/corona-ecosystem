@@ -6,17 +6,23 @@ Select your avatar to open **Account**. Your name and password belong to the ser
 
 **Edit display name** changes the name people see across your groups. Your username stays the same.
 
-Select **Русский** to use Russian on this device. To switch back, choose **English**. End an active call before changing languages.
+In the browser or Corona Desktop, the selected option under **Language** shows the current language. Choose **Русский** or **English**. End an active call before switching.
 
 ## Get notifications
 
 1. Select your avatar and open **Account**. In the mobile app, the avatar is on the **Spaces** tab.
-2. Choose **Turn on browser alerts**, **Turn on desktop alerts** or **Notifications**. Allow notifications on this device.
-3. To stop ringing, mute incoming calls separately. Messages, files and events can still trigger alerts. Message text stays out of notifications.
+2. Turn on **Notifications** and allow them on this device.
+3. Use **Incoming ringtone** in the browser or Corona Desktop to silence calls separately. Messages, files and events can still trigger alerts. Message text stays out of notifications.
 
 Without push, keep the phone app open or leave the browser tab running. Corona Desktop can stay in the system tray after you close its window. Quitting the app stops delivery.
 
 To receive alerts with the phone app closed, both the server and the app need [push support](notifications.md). The default Android build works without Google services.
+
+## Manage transcription
+
+Open **Account → Transcription** to try the example or download the pack from GitHub before opening an [audio or video message](chat.md). Each device needs the pack only once unless you clear its storage.
+
+To free up space, open **ⓘ → Remove speech pack** and confirm. Each device and browser profile keeps its own copy. A browser can clear the pack with other site data.
 
 ## Sign in elsewhere
 

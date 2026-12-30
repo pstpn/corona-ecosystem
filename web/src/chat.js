@@ -1,8 +1,6 @@
 'use strict';
 const room = () => S.rooms.find((r) => r.id === S.rid);
 const chatPath = () => base() + '/rooms/' + S.rid;
-const draftKey = () => ['draft', S.user.id, S.sid, S.rid].join('.');
-const emojis = ['👍', '❤️', '🔥', '🙌', '😂', '✅'];
 
 // Keep the last message visible when the keyboard, reply or draft takes up more
 // room. Only follow the bottom if the reader was there before the resize.
@@ -11,6 +9,22 @@ function watchConversation(log) {
   const viewport = window.visualViewport;
   const events = new AbortController();
   const options = { signal: events.signal };
+  watchVoiceNotes(log, events.signal);
+  watchVideoNotes(log, events.signal);
+  bindReplySwipe(log, events.signal);
+  log.addEventListener('keydown', messageMenuKey, options);
+  const settle = () => {
+    for (const finish of messageMotions.values()) finish();
+  };
+  events.signal.addEventListener('abort', settle, { once: true });
+  reducedChatMotion.addEventListener('change', settle, options);
+  document.addEventListener('visibilitychange', settle, options);
+  log.addEventListener('wheel', settle, { ...options, passive: true });
+  log.addEventListener('touchmove', settle, { ...options, passive: true });
+  // A full-screen call or a sheet keeps the document visible to the browser.
+  // Resume read receipts only once this log is back in front.
+  document.addEventListener('corona-resume', markRead, options);
+  modal.addEventListener('close', markRead, options);
   function fitKeyboard() {
     // Safari can shrink just the visual viewport. Keep the controls in place
     // through the blur between touching Send and receiving its click.
@@ -79,6 +93,7 @@ function applyPause() {
   input.hidden = !!S.space.paused;
   const paused = $('#paused-chat');
   paused.hidden = !S.space.paused;
+  updateSendButton();
   if (S.space.paused)
     paused.textContent = S.space.pausedByMe
       ? tr('You paused this conversation. Open members to resume.')
@@ -86,38 +101,40 @@ function applyPause() {
 }
 function chatPanel() {
   const current = room();
-  return `<div class="chat-layout">
-  <aside class="room-column">
+  const draft = readDraft();
+  S.reply = draft.reply ? { id: draft.reply, state: 'checking' } : null;
+  return `<div class="chat-layout${S.space.peer ? ' direct-chat' : ''}">
+  <aside class="room-column" aria-label="${tr('Chat')}">
    ${rowTitle(tr('Chat'), S.space.peer ? tool('switch', tr('Switch space'), 'spaces') : tool('new-room', tr('Create channel'), 'plus'))}
    <nav class="picker" id="room-list" aria-label="${tr('Channels')}">${S.rooms.map(channelLink).join('')}</nav>
    <div class="picker" id="direct-list">${directList()}</div>
    <div class="side-footer">${button('members', tr('Members'), 'people', 'bare')}${isOwner() ? button('invite', tr('Invite'), 'invite', 'bare') : ''}</div>
   </aside>
   <div class="conversation">
-    <header class="chat-head">
-      <button class="room-title" data-action="rooms">${icon(S.space.peer ? 'lock' : 'hash')}<h1 class="trim">${esc(S.space.peer ? S.space.name : current.name)}</h1>${icon('down', 15)}</button>
-      <div class="inline">${tool('audio', tr('Call'), 'calls')}${tool('search-chat', tr('Search this channel'), 'search')}${tool('new-event', tr('Plan an event'), 'events')}${tool('members', tr('Show members'), 'people')}</div>
-    </header>
+    <div class="chat-head">
+      <h1 class="chat-heading"><button class="room-title" data-action="rooms" aria-haspopup="dialog"></button></h1>
+      <div class="inline">${tool('audio', tr('Call'), 'calls')}${tool('search-chat', tr('Search this channel'), 'search')}${S.space.peer ? tool('members', tr('Members and settings'), 'info') : tool('chat-info', tr('In this space'), 'info')}</div>
+    </div>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="${tr('Search messages')}" placeholder="${lang === 'ru' ? 'Поиск в' : 'Search in'} #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">${tr('Search')}</button>${tool('clear-search', tr('Close search'), 'close')}</form></div>
     <div id="log" tabindex="0" role="log" aria-label="${tr('Channel messages')}"></div>
     <div class="composer-wrap">
-      <p class="hint" id="paused-chat" hidden></p><div id="reply-bar"></div>
+      <p class="hint" id="paused-chat" hidden></p><div id="reply-bar"></div><div id="edit-bar" hidden></div>
+      <div id="outbox" hidden></div>
       <div id="send-feedback" role="alert" hidden><span></span><button type="button" data-action="retry-message">${tr('Retry')}</button></div>
-      <form class="composer" data-form="message">
+      <form class="composer" data-form="message" data-room="${draftKey()}">
        ${tool('upload', tr('Share a file'), 'attach')}
-       <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')} #${esc(current.name)}">${esc(saved.get(draftKey()))}</textarea>
-       <button class="send-btn" aria-label="${tr('Send message')}">${icon('send', 21)}</button>
+       <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')}">${esc(draft.text)}</textarea>
+       <button class="send-btn" disabled aria-label="${tr('Send message')}">${icon('send', 21)}</button>
       </form>
     </div>
   </div>
-  <aside class="chat-context">${contextPanel()}</aside>
  </div>`;
 }
 function contextPanel() {
   const upcoming = S.events.find((e) => e.end > Date.now());
-  return `${rowTitle(tr('In this space'), tool('members', tr('Members and settings'), 'dots'))}
-  <button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>
+  return `<button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}${icon('right', 16)}</button>
   ${upcoming ? `<h3>${tr('Next event')}</h3>${eventRow(upcoming)}` : ''}
+  ${button('new-event', tr('Plan an event'), 'events', 'bare')}
   <h3>${tr('Shared files')}</h3>${S.files.slice(0, 4).map(fileRow).join('') || `<p class="muted">${tr('No files yet.')}</p>`}
   ${button('all-files', tr('Open Drive'), 'arrow', 'bare')}`;
 }
@@ -133,8 +150,6 @@ function messageRow(m, prior) {
   const grouped =
     prior &&
     !S.query &&
-    !m.reply &&
-    !m.edited &&
     prior.user === m.user &&
     prior.source === m.source &&
     day(prior.created) === day(m.created) &&
@@ -142,41 +157,174 @@ function messageRow(m, prior) {
     m.created - prior.created < 180000;
   const f = S.files.find((a) => a.id === m.file);
   const e = S.events.find((a) => a.id === m.event);
-  const member = m.source === 'github' ? { id: 0, name: 'GitHub' } : { id: m.user, name: m.name };
-  const reactions = emojis
-    .map((emoji) => {
-      const users = m.reactions.filter((r) => r.emoji === emoji).map((r) => r.user);
-      return users.length
-        ? `<button data-id="${m.id}" data-emoji="${emoji}" data-action="react" aria-pressed="${users.includes(S.user.id)}" title="${esc(users.map((id) => person(id).name).join(', '))}">${emoji} <span>${users.length}</span></button>`
-        : '';
-    })
-    .join('');
+  const author = m.source === 'github' ? 'GitHub' : m.name;
+  const own = m.user === S.user.id && !m.source;
+  const kind = f && isPicture(f) ? ' photo-post' : e || f ? ' card-post' : '';
+  const voice = f && isVoiceFile(f);
+  const reactions = reactionButtons(m);
   const attach = f
     ? isPicture(f)
       ? `<button type="button" class="photo" data-action="file" data-id="${f.id}"><img alt="${esc(f.name)}" src="${fileURL(f.id, true)}" loading="lazy"></button>`
-      : `<div class="attachment">${fileRow(f)}</div>`
+      : voice
+        ? voiceRow(f, m.id)
+        : attachmentVideoType(f)
+          ? videoRow(f)
+          : `<div class="attachment">${fileRow(f)}</div>`
     : '';
-  return `<article class="message ${grouped ? 'consecutive ' : ''}${m.user === S.user.id && !m.source ? 'outgoing' : ''}" data-msg="${m.id}">
-  ${avatar(member, 37)}
+  return `<article class="message${grouped ? ' consecutive' : ''}${own ? ' outgoing' : ''}${kind}" data-msg="${m.id}">
   <div class="body">
-   <div class="who"><b>${esc(member.name)}</b><time title="${esc(new Date(m.created).toLocaleString(lang))}">${esc(clock(m.created))}</time>${m.edited ? `<small>${tr('edited')}</small>` : ''}</div>
+   <div class="who">${!S.space.peer && !own && !grouped ? `<b>${esc(author)}</b>` : ''}${m.edited ? `<small>${tr('edited')}</small>` : ''}</div>
    ${m.reply ? `<button type="button" class="quote" data-action="original-message" data-id="${m.reply}">${icon('reply', 14)} ${esc(m.replyName)} · ${esc(maxText(m.replyText || tr('Attachment'), 100))}</button>` : ''}
    ${m.text ? `<div class="words">${formatText(m.text)}</div>` : ''}
    ${attach}
-   ${e ? `<div class="attachment">${eventRow(e)}<div class="reaction-line">${voteButtons(e, true)}</div></div>` : ''}
+   ${e ? `<div class="attachment">${eventRow(e)}</div>` : ''}
    ${reactions ? `<div class="reactions">${reactions}</div>` : ''}
   </div>
-  <div class="message-tools">${tool('reply', tr('Reply'), 'reply', m.id, 'fast-reply')}${tool('message-options', tr('Message actions'), 'dots', m.id)}</div>
+  ${voice ? '' : `<div class="message-tools"><button type="button" class="tool" data-action="message-options" data-id="${m.id}" aria-haspopup="dialog" aria-label="${tr('Message actions')} · ${esc(author)} · ${esc(clock(m.created))}" title="${tr('Message actions')}"><time>${esc(clock(m.created))}</time>${icon('dots')}</button></div>`}
  </article>`;
 }
+const reducedChatMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const messageMotions = new Map();
+
+function bounceMessagePart(part) {
+  if (!part || !sheetMotion.moves()) return;
+  part.animate(
+    [
+      { transform: 'scale(.9)', opacity: 0.4 },
+      { transform: 'scale(1.025)', opacity: 1, offset: 0.64 },
+      { transform: 'none', opacity: 1 },
+    ],
+    { duration: 303, easing: 'ease-out' }
+  );
+}
+
+// Only change the height of a row while the conversation is pinned to the
+// composer. A reader further up the history keeps the same visible anchor.
+function moveMessage(row, kind, before = 0) {
+  const log = row.closest('#log');
+  const removing = kind === 'delete';
+  messageMotions.get(row)?.();
+  if (removing) {
+    row.inert = true;
+    row.setAttribute('aria-hidden', 'true');
+    row.removeAttribute('data-msg');
+  }
+  const bounds = log.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  if (
+    reducedChatMotion.matches ||
+    document.hidden ||
+    liveWindow?.open ||
+    pendingNavigation ||
+    rect.bottom <= bounds.top ||
+    rect.top >= bounds.bottom ||
+    (modal.open &&
+      !modal.querySelector(
+        '[data-form="edit-message"][data-busy], [data-action="remove-message"][aria-busy]'
+      ))
+  ) {
+    if (removing) row.remove();
+    return;
+  }
+  if (log.scrollTop > -8 && Math.max(before, rect.height) < bounds.height * 0.65) {
+    row.style.setProperty('--from-height', (removing ? rect.height : before) + 'px');
+    row.style.setProperty('--to-height', (removing ? 0 : rect.height) + 'px');
+    row.setAttribute('data-resize', '');
+  }
+  row.dataset.motion = kind;
+  const finish = () => {
+    if (messageMotions.get(row) !== finish) return;
+    messageMotions.delete(row);
+    if (removing) {
+      const anchor = log.isConnected && readingPosition(log);
+      row.remove();
+      if (anchor) restoreReading(log, anchor);
+    } else {
+      delete row.dataset.motion;
+      row.removeAttribute('data-resize');
+      row.style.removeProperty('--from-height');
+      row.style.removeProperty('--to-height');
+      row.style.removeProperty('--send-offset');
+    }
+  };
+  messageMotions.set(row, finish);
+  const animations = row
+    .getAnimations({ subtree: true })
+    .filter((a) => a.animationName?.startsWith('message-'));
+  Promise.allSettled(animations.map((animation) => animation.finished)).then(finish);
+}
+
+function messageArrival(row) {
+  moveMessage(row, row.classList.contains('outgoing') ? 'send' : 'receive', reconcileOutbox(row));
+}
+
+// Keep a reaction attached to its message. Only an emoji whose count or
+// selected state changed moves, including updates from another device.
+function syncReactions(body, next) {
+  const current = $('.reactions', body);
+  const incoming = $('.reactions', next);
+  if (!incoming || current?.isEqualNode(incoming)) return;
+  const changed = [];
+  for (const item of incoming.children) {
+    const prior =
+      current && [...current.children].find((button) => button.dataset.emoji === item.dataset.emoji);
+    if (
+      !prior ||
+      prior.textContent !== item.textContent ||
+      prior.getAttribute('aria-pressed') !== item.getAttribute('aria-pressed')
+    )
+      changed.push(item.dataset.emoji);
+  }
+  return changed;
+}
+
+function pulseReactions(body, changed, selected) {
+  if (!changed?.length || reducedChatMotion.matches || document.hidden || liveWindow?.open || modal.open)
+    return;
+  for (const emoji of $$('.reactions button', body)) {
+    if (!changed.includes(emoji.dataset.emoji)) continue;
+    if (selected !== undefined && !sheetMotion.moves()) continue;
+    if (selected) flashRays(emoji, true);
+    if (selected === false)
+      $('svg', emoji).animate([{ scale: '0.86' }, { scale: '1' }], { duration: 162, easing: 'ease-out' });
+    $('span', emoji)?.animate(
+      [
+        { opacity: 0.35, translate: selected === false ? '0 -5px' : '0 5px' },
+        { opacity: 1, translate: '0 0' },
+      ],
+      { duration: 156, easing: 'ease-out' }
+    );
+  }
+}
+
+// Keep the text node (and any selection in it) if only a reaction, quote
+// or attachment changed. Tools live outside the body and keep their focus.
+function syncMessageBody(body, next) {
+  if (body.isEqualNode(next)) return;
+  const parts = [...next.children];
+  for (const part of [...body.children])
+    if (!parts.some((item) => item.className === part.className)) part.remove();
+  for (const [i, part] of parts.entries()) {
+    const old = body.children[i];
+    if (!old || old.className !== part.className) body.insertBefore(part, old || null);
+    else if (old.dataset.voice && old.dataset.voice === part.dataset.voice) continue;
+    else if (old.dataset.video && old.dataset.video === part.dataset.video) continue;
+    else if (!old.isEqualNode(part)) {
+      if (part.tagName === 'DIV') replaceContent(old, part.innerHTML);
+      else old.replaceWith(part);
+    }
+  }
+}
+
 function appendMessages(items) {
+  if (!items.length) return;
   const log = $('#log');
   if (!log) return;
   const list = $('.scroll-content', log),
     last = S.messages.at(-1);
   if (!last || !list || S.query) {
     S.messages.push(...items);
-    showMessages();
+    showMessages(false, 'new');
     return;
   }
   // The log grows upward from zero. Keep older messages stationary on arrival.
@@ -187,13 +335,71 @@ function appendMessages(items) {
     const date = day(item.created);
     if (date !== prev) list.insertAdjacentHTML('beforeend', `<div class="day">${date}</div>`);
     list.insertAdjacentHTML('beforeend', messageRow(item, S.messages.at(-1)));
-    list.lastElementChild?.classList.add('arrived');
     prev = date;
     S.messages.push(item);
   }
-  log.scrollTop = offset > -54 ? 0 : offset - (log.scrollHeight - previousHeight);
+  if (offset > -8) messageArrival(list.lastElementChild);
+  else log.scrollTop = offset - (log.scrollHeight - previousHeight);
+  reconcileOutbox();
 }
-function showMessages(toBottom = false) {
+// A server change can arrive before the write response. Reconcile by ID so
+// the second refresh leaves selection, focus and in-flight motion untouched.
+function syncMessages(list, markup, mode) {
+  const fragment = document.createElement('template');
+  fragment.innerHTML = markup;
+  const key = (node) =>
+    node.dataset.msg ||
+    (node.matches('.day') ? 'day-' + node.nextElementSibling?.dataset.msg : node.dataset.action || 'empty');
+  const rows = new Map([...list.children].filter((node) => !node.inert).map((node) => [key(node), node]));
+  const fresh = new Map([...fragment.content.children].map((node) => [key(node), node]));
+  const live = (mode === 'refresh' || mode === 'new') && !S.query;
+  const latest = Number([...rows.values()].at(-1)?.dataset.msg || 0);
+  const removed = [...rows].filter(([id, row]) => row.dataset.msg && !fresh.has(id));
+  for (const [id, row] of rows) {
+    if (fresh.has(id)) continue;
+    if (row.contains(document.activeElement) || row.contains(popoverOwner)) {
+      const neighbor =
+        row.nextElementSibling?.closest('.message') || row.previousElementSibling?.closest('.message');
+      const target = neighbor?.querySelector('[data-action=message-options]') || list.closest('#log');
+      if (row.contains(popoverOwner)) popoverOwner = target;
+      if (row.contains(document.activeElement)) target.focus({ preventScroll: true });
+    }
+    if (live && row.dataset.msg && removed.length === 1 && (!S.more || Number(id) >= S.messages[0]?.id)) {
+      moveMessage(row, 'delete');
+      announce(tr('Message was removed.'));
+    } else row.remove();
+  }
+  let cursor = list.firstElementChild;
+  for (const [id, incoming] of fresh) {
+    while (cursor?.inert) cursor = cursor.nextElementSibling;
+    const row = rows.get(id);
+    if (!row) {
+      list.insertBefore(incoming, cursor);
+      if (
+        live &&
+        Number(id) > latest &&
+        Number(id) === S.messages.at(-1)?.id &&
+        list.parentElement.scrollTop > -8
+      )
+        messageArrival(incoming);
+      continue;
+    }
+    cursor = row.nextElementSibling;
+    if (!row.dataset.msg) continue;
+    const body = $('.body', row);
+    const next = $('.body', incoming);
+    const edit = live && $('.words', body)?.textContent !== $('.words', next)?.textContent;
+    const height = edit ? row.getBoundingClientRect().height : 0;
+    row.classList.toggle('consecutive', incoming.classList.contains('consecutive'));
+    for (const kind of ['photo-post', 'card-post'])
+      row.classList.toggle(kind, incoming.classList.contains(kind));
+    const reactions = live && !edit && syncReactions(body, next);
+    syncMessageBody(body, next);
+    if (reactions) pulseReactions(body, reactions);
+    if (edit) moveMessage(row, 'edit', height);
+  }
+}
+function showMessages(toBottom = false, mode = '') {
   const el = $('#log');
   if (!el) return;
   const offset = el.scrollTop;
@@ -206,17 +412,34 @@ function showMessages(toBottom = false) {
       return line + messageRow(m, S.messages[index - 1]);
     })
     .join('');
-  el.innerHTML = `<div class="scroll-content">${S.more ? button('older', tr('Earlier messages'), '', 'quiet') : ''}${html || blank(S.query ? 'search' : 'chat', S.query ? tr('No results') : tr('Start the conversation'), S.query ? tr('Try another phrase.') : tr('Everyone in this space can read this channel.'))}</div>`;
+  const markup =
+    (S.more ? button('older', tr('Earlier messages'), '', 'quiet') : '') +
+    (html ||
+      blank(
+        S.query ? 'search' : 'chat',
+        S.query ? tr('No results') : tr('Start the conversation'),
+        S.query ? tr('Try another phrase.') : tr('Everyone in this space can read this channel.')
+      ));
+  const list = $('.scroll-content', el);
+  if (list && mode !== 'latest') syncMessages(list, markup, mode);
+  else replaceContent(el, `<div class="scroll-content">${markup}</div>`);
   el.scrollTop = toBottom ? 0 : offset;
+  reconcileOutbox();
 }
 function resizeComposer() {
   const text = $('.composer textarea');
   if (!text) return;
-  const submit = $('.send-btn', text.form);
-  submit.disabled = !!text.form.dataset.busy || !text.value.trim();
+  const log = $('#log');
+  const offset = log?.scrollTop;
+  const height = offset < -8 ? log.clientHeight : 0;
+  updateSendButton();
   if (text.value !== text.form.failedValue) $('#send-feedback').hidden = true;
+  const caretAtEnd = text.selectionEnd === text.value.length;
+  const scroll = text.scrollTop;
   text.style.height = 'auto';
-  text.style.height = Math.min(text.scrollHeight, 140) + 'px';
+  text.style.height = text.scrollHeight + 'px';
+  text.scrollTop = caretAtEnd ? text.scrollHeight : scroll;
+  if (height) log.scrollTop = offset + log.clientHeight - height;
 }
 // A POST acknowledgement and its watch event often arrive together.
 // Share one catch-up read, then drain any later notifications in order.
@@ -243,17 +466,59 @@ async function receiveMessages(id) {
     if (incoming === batch) incoming = null;
   }
 }
-let historyTurn = 0;
+let historyTurn = 0,
+  revalidating;
+async function historyWindow(path, query, mode, request) {
+  const data = await api(path + '/messages?' + query);
+  if (request !== historyTurn || (mode !== 'refresh' && mode !== 'return')) return data;
+  const first = S.messages[0]?.id;
+  const pageSize = data.messages.length;
+  // Revalidate the pages the reader opened. Use a single extra page for
+  // new arrivals, so a long offline period cannot fetch the entire room.
+  if (!data.more || !pageSize || !first || (S.messages.length <= pageSize && !S.more)) return data;
+  const limit = Math.ceil(S.messages.length / pageSize);
+  for (let page = 0; page < limit && data.more && data.messages[0].id > first; page++) {
+    query.set('before', data.messages[0].id);
+    const older = await api(path + '/messages?' + query);
+    if (request !== historyTurn) return data;
+    data.more = older.more;
+    data.messages = older.messages.concat(data.messages);
+  }
+  return data;
+}
+
 async function loadMessages(mode = 'latest') {
   const path = chatPath();
+  // An arrival racing an edit or deletion needs the updated history too.
+  if (mode === 'new' && revalidating === historyTurn) mode = 'refresh';
   const turn = ++historyTurn;
   if (!room() || S.app !== 'chat') return;
+  if (mode === 'refresh' || mode === 'return') revalidating = turn;
   const query = new URLSearchParams();
   if (S.query) query.set('q', S.query);
   if (mode === 'older' && S.messages.length) query.set('before', S.messages[0].id);
   if (mode === 'new' && S.messages.length && !S.query) query.set('after', S.messages.at(-1).id);
-  const data = await api(path + '/messages?' + query);
+  let data;
+  try {
+    data = await historyWindow(path, query, mode, turn);
+  } catch (error) {
+    if (turn !== historyTurn || path !== chatPath() || S.app !== 'chat') return;
+    if (S.reply?.state === 'checking') {
+      S.reply.state = 'failed';
+      showReply();
+    }
+    throw error;
+  } finally {
+    if (revalidating === turn) revalidating = null;
+  }
   if (turn !== historyTurn || path !== chatPath() || S.app !== 'chat') return;
+  const previous = $('#log');
+  const reading =
+    (mode === 'return' || mode === 'refresh' || mode === 'older') && previous
+      ? S.messages.length
+        ? readingPosition(previous)
+        : workspaceContext().reading?.get(S.rid)
+      : null;
   if (mode === 'older') S.messages = [...data.messages, ...S.messages];
   else if (query.has('after')) {
     const seen = new Set(S.messages.map((m) => m.id));
@@ -262,27 +527,46 @@ async function loadMessages(mode = 'latest') {
   if (!query.has('after')) S.more = data.more;
   const log = $('#log');
   if (!log) return;
-  if (!query.has('after')) showMessages(mode === 'latest' || mode === 'sent');
-  if (
-    !S.query &&
-    mode !== 'older' &&
-    S.messages.length &&
-    document.visibilityState === 'visible' &&
-    log.scrollTop > -8
-  )
-    markRead();
+  if (!query.has('after')) {
+    showMessages(mode === 'latest' || mode === 'return', mode);
+    reconcileReply();
+    restoreReading(log, reading);
+  } else if (S.reply?.state === 'checking') checkReply();
+  if (mode !== 'older') markRead();
   if (query.has('after') && data.more) await loadMessages('new');
 }
 function markRead() {
   const current = room();
-  if (!current || !S.messages.length || S.query || document.hidden) return;
+  const log = $('#log');
+  if (
+    S.app !== 'chat' ||
+    !current ||
+    !S.messages.length ||
+    S.query ||
+    document.hidden ||
+    modal.open ||
+    liveWindow?.open ||
+    pendingNavigation ||
+    !log ||
+    !log.clientHeight ||
+    log.scrollTop <= -8
+  )
+    return;
   const latest = S.messages.at(-1).id;
   if (latest <= current.lastRead) return;
+  const before = current.lastRead,
+    unread = current.unread;
   current.lastRead = latest;
   current.unread = 0;
   post(chatPath() + '/read', { last: latest }).catch(() => {
-    current.lastRead = 0;
+    if (current.lastRead !== latest) return;
+    current.lastRead = before;
+    current.unread = unread;
+    if (current === room()) showUnread();
   });
+  showUnread();
+}
+function showUnread() {
   S.space.unread = S.rooms.reduce((n, r) => n + r.unread, 0);
   const sidebar = $('#room-list');
   if (sidebar) sidebar.innerHTML = S.rooms.map(channelLink).join('');
@@ -292,39 +576,97 @@ function markRead() {
     tab.insertAdjacentHTML('beforeend', statusBadge(S.space.unread));
   }
 }
-function showReply() {
-  const m = S.reply;
-  const bar = $('#reply-bar');
-  if (!bar) return;
-  bar.innerHTML = m
-    ? `${icon('reply', 17)}<span class="trim">${tr('Replying to')} ${esc(m.name)} · ${esc(maxText(m.text || tr('Attachment'), 85))}</span>${tool('cancel-reply', tr('Cancel reply'), 'close')}`
-    : '';
-}
-function options(id, trigger, point) {
-  const m = S.messages.find((m) => m.id === id);
-  if (!m) return;
-  show(
-    tr('Message actions'),
-    `<div class="emoji-line">${emojis.map((emoji) => `<button data-id="${id}" data-action="react" data-emoji="${emoji}" aria-pressed="${m.reactions.some((r) => r.user === S.user.id && r.emoji === emoji)}">${emoji}</button>`).join('')}</div>
- <div class="picker">${button('reply', tr('Reply'), 'reply', 'bare', id)}
- ${m.text ? button('copy-message', tr('Copy text'), 'copy', 'bare', id) + button('event-from', tr('Turn into event'), 'events', 'bare', id) : ''}
- ${m.user === S.user.id && !m.source && m.text ? button('edit-message', tr('Edit message'), 'edit', 'bare', id) : ''}
- ${allows(m) ? button('delete-message', tr('Delete message'), 'trash', 'bare red', id) : ''}</div>`,
-    'message-menu'
+// A search result can open a short context page outside the loaded timeline.
+// Retain those rows only for their sheet and the selected row's action menu.
+const contextMessages = new WeakMap();
+function messageForAction(id) {
+  return (
+    S.messages.find((m) => m.id === id) ||
+    (modal.open && contextMessages.get($('.modal-body', modal))?.find((m) => m.id === id))
   );
+}
+const mayEditMessage = (message) =>
+  !S.space.paused && message.user === S.user.id && !message.source && !!message.text;
+function options(id, trigger, point) {
+  if (pendingNavigation?.panel || liveWindow?.open || S.app !== 'chat') return;
+  const m = messageForAction(id);
+  if (!m) return;
+  const keyboard = trigger?.matches(':focus-visible');
+  const active = !S.space.paused;
+  const items = [
+    active && button('reply', tr('Reply'), 'reply', 'bare', id),
+    m.file && voiceMenu(m),
+    m.text && button('copy-message', tr('Copy'), 'copy', 'bare', id),
+    mayEditMessage(m) && button('edit-message', tr('Edit'), 'edit', 'bare', id),
+    m.text && active && button('event-from', tr('Turn into event'), 'events', 'bare', id),
+    allows(m) && button('delete-message', tr('Delete'), 'trash', 'bare red', id),
+  ].filter(Boolean);
+  if (!items.length) return notify(tr('This conversation is paused.'));
+  const reactions = active ? `<div class="emoji-line">${reactionButtons(m, true)}</div>` : '';
+  show(tr('Message actions'), reactions + '<div class="picker">' + items.join('') + '</div>', 'message-menu');
+  if (!S.messages.includes(m)) contextMessages.set($('.modal-body', modal), [m]);
   if (!trigger?.isConnected) return;
   popoverOwner = trigger;
   trigger.setAttribute('aria-expanded', 'true');
   const bounds = trigger.getBoundingClientRect();
+  const body = trigger.closest('.message')?.querySelector('.body')?.getBoundingClientRect() || bounds;
   const x = point?.x ?? bounds.right,
     y = point?.y ?? bounds.bottom;
   const w = modal.offsetWidth,
     h = modal.offsetHeight;
-  const left = point ? (x + w + 12 <= innerWidth ? x + 3 : x - w - 3) : x - w;
-  const top = y + 7 + h <= innerHeight - 8 ? y + 7 : (point ? y : bounds.top) - h - 7;
-  modal.style.setProperty('--action-x', Math.max(9, Math.min(innerWidth - w - 9, left)) + 'px');
-  modal.style.setProperty('--action-y', Math.max(9, Math.min(innerHeight - h - 9, top)) + 'px');
-  if (!matchMedia('(pointer:coarse)').matches) $('[data-action=reply]', modal).focus({ preventScroll: true });
+  const vw = document.documentElement.clientWidth;
+  const viewport = window.visualViewport;
+  const margin = (viewport?.offsetTop || 0) + 9;
+  const bottom = margin + (viewport?.height || document.documentElement.clientHeight) - 18;
+  const left = point ? (x + w + 12 <= vw ? x + 3 : x - w - 3) : x - w;
+  // Measure the whole message, not just its timestamp. For very long
+  // messages reserve a line of context in the menu itself.
+  const below = bottom - body.bottom - 7;
+  const above = body.top - margin - 7;
+  const fits = h <= Math.max(above, below);
+  if (!fits && m.text) {
+    const snippet = document.createElement('p');
+    snippet.className = 'trim menu-context';
+    snippet.textContent = m.text;
+    $('.modal-body', modal).prepend(snippet);
+  }
+  const top = below >= h ? body.bottom + 7 : above >= h ? body.top - h - 7 : y - h / 2;
+  modal.style.setProperty('--action-x', Math.max(9, Math.min(vw - w - 9, left)) + 'px');
+  modal.style.setProperty('--action-y', Math.max(margin, Math.min(bottom - modal.offsetHeight, top)) + 'px');
+  modal.style.transformOrigin = (x > vw / 2 ? 'right ' : 'left ') + (top < y ? 'bottom' : 'top');
+  if (!matchMedia('(pointer:coarse)').matches || keyboard)
+    $('.picker :is(button,a)', modal).focus({ preventScroll: true });
+}
+// A timestamp, a tap on the text, a long press or a keyboard shortcut all
+// open the same actions. Text selections, links and attachment taps win.
+document.addEventListener('click', (event) => {
+  if (
+    event.defaultPrevented ||
+    modal.open ||
+    liveWindow?.open ||
+    event.button ||
+    event.detail > 1 ||
+    !getSelection()?.isCollapsed
+  )
+    return;
+  const content = event.target.closest('#log .body');
+  if (
+    !content ||
+    event.target.closest('button,a,input,textarea,.voice-note,.video-note') ||
+    event.target.closest('[inert]')
+  )
+    return;
+  const row = content.closest('[data-msg]');
+  if (!row || row.querySelector('.swipe-reply')) return;
+  if (event.pointerType === 'mouse' && matchMedia('(pointer:fine)').matches) return;
+  options(Number(row.dataset.msg), $('[data-action=message-options]', row));
+});
+function messageMenuKey(event) {
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+  const row = event.target.closest('.message[data-msg]');
+  if (!row || event.target.closest('a, input, textarea') || !getSelection()?.isCollapsed) return;
+  event.preventDefault();
+  options(Number(row.dataset.msg), $('[data-action=message-options]', row));
 }
 // WebKit can select a word while opening the context menu. Preserve deliberate selections.
 let menuSelection = false;
@@ -336,9 +678,15 @@ document.addEventListener(
   true
 );
 document.addEventListener('contextmenu', (e) => {
-  if (modal.open || matchMedia('(pointer:coarse)').matches) return;
-  const msg = e.target.closest('#log .message');
-  if (!msg || e.target.closest('a,button,input,textarea') || menuSelection) return;
+  if (modal.open || e.pointerType === 'touch' || pendingNavigation || liveWindow?.open) return;
+  const msg = e.target.closest('#log .message[data-msg]');
+  const photo = e.target.closest('#log .photo');
+  if (msg && photo && !menuSelection) {
+    e.preventDefault();
+    options(Number(msg.dataset.msg), photo, { x: e.clientX, y: e.clientY });
+    return;
+  }
+  if (!msg || e.target.closest('a,button:not(.voice-play),input,textarea') || menuSelection) return;
   e.preventDefault();
   if (getSelection()?.anchorNode && msg.contains(getSelection().anchorNode)) getSelection().removeAllRanges();
   const trigger = $('[data-action=message-options]', msg);
@@ -347,7 +695,7 @@ document.addEventListener('contextmenu', (e) => {
 modal.addEventListener('keydown', (e) => {
   if (!modal.classList.contains('message-menu') || !modal.open || e.altKey || e.ctrlKey || e.metaKey) return;
   const reactions = $$('.emoji-line button', modal),
-    actions = $$('.picker button', modal);
+    actions = $$('.picker :is(button,a)', modal);
   const el = document.activeElement,
     r = reactions.indexOf(el),
     i = actions.indexOf(el);
@@ -365,68 +713,112 @@ modal.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('resize', () => {
-  if (popoverOwner && modal.open && !matchMedia('(pointer:coarse)').matches) closeModal();
+  if (popoverOwner && modal.matches('.message-menu[open]') && !matchMedia('(pointer:coarse)').matches)
+    closeModal();
 });
 
-let pendingSend;
 async function sendMessage(form) {
-  const input = form.elements.text,
-    text = input.value.trim();
-  if (!text) return;
-  const path = chatPath(),
-    key = draftKey(),
-    value = input.value;
-  const reply = S.reply?.id || 0;
-  if (pendingSend?.text !== text || pendingSend.path !== path || pendingSend.reply !== reply) {
-    const words = crypto.getRandomValues(new Uint32Array(4));
-    pendingSend = { text, path, reply, client: [...words].join('-') };
-  }
-  let m;
-  const feedback = $('#send-feedback');
-  feedback.hidden = true;
-  try {
-    m = await post(path + '/messages', { text, reply, client: pendingSend.client });
-  } catch (error) {
-    if (form.isConnected && path === chatPath()) {
-      if (input.value === value) {
-        form.failedValue = value;
-        $('span', feedback).textContent = error.message;
-        feedback.hidden = false;
-        input.focus({ preventScroll: true });
-      } else report(error);
-    }
+  if (
+    !S.user ||
+    S.app !== 'chat' ||
+    !S.space ||
+    S.space.paused ||
+    S.reply?.state ||
+    pendingNavigation?.panel ||
+    !form.isConnected ||
+    form.dataset.room !== draftKey() ||
+    editingMessage(form)
+  )
     return;
+  const key = draftKey();
+  const path = chatPath();
+  const current = trackView();
+  const query = S.query,
+    log = $('#log');
+  const reading = readingPosition(log);
+  const attempt = beginDelivery(form);
+  if (!attempt) return;
+  const { text, reply, client } = attempt;
+  const state = outgoing.get(key);
+  const active = () => outgoing.get(key) === state && state.sending === attempt;
+  const here = () => S.user && S.app === 'chat' && draftKey() === key;
+  let m;
+  try {
+    // The watch read and the HTTP response are independent acknowledgements.
+    // A confirmed echo must release the field even when the POST stalls.
+    const echo = new Promise((resolve) => {
+      attempt.confirm = resolve;
+    });
+    m = await Promise.race([echo, post(path + '/messages', { text, reply, client })]);
+  } catch (error) {
+    if (!active()) return;
+    state.sending = null;
+    const missing = reply && error.message === tr('That reply is no longer available.');
+    if (!missing) {
+      attempt.error = error.code >= 400 && error.code < 500 ? tr('Not sent') : tr('Delivery not confirmed');
+      state.failed.unshift(attempt);
+    }
+    if (!here()) return;
+    const field = $('.composer textarea');
+    if (!field || editingMessage(field.form)) return;
+    if (attempt.ownsDraft && !field.value && (S.reply?.id || 0) === reply) field.value = attempt.value;
+    if (missing && S.reply?.id === reply) {
+      S.reply = { id: reply, state: 'missing' };
+      showReply();
+    }
+    resizeComposer();
+    return;
+  } finally {
+    delete attempt.confirm;
   }
-  pendingSend = null;
-  if (saved.get(key) === value) saved.set(key, null);
-  if (path !== chatPath() || S.app !== 'chat' || !form.isConnected) return;
-  if (input.value === value) {
-    input.value = '';
-    saved.set(key, null);
-  }
-  if ((S.reply?.id || 0) === reply) S.reply = null;
-  showReply();
-  resizeComposer();
-  if (S.query) {
-    S.query = '';
-    $('#searchbar').hidden = true;
-    await loadMessages();
-  } else if (S.messages.at(-1)?.id + 1 === m.id) {
-    appendMessages([m]);
-  } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
-  if (path === chatPath() && $('#log')) {
-    const log = $('#log');
-    log.scrollTop = 0;
-    markRead();
-    if (
-      !modal.open &&
-      !liveWindow?.open &&
-      (document.activeElement === document.body || form.contains(document.activeElement))
-    )
-      input.focus({ preventScroll: true });
+  if (!active()) return;
+  attempt.id = m.id;
+  const draft = readDraft(key);
+  const unchanged = attempt.ownsDraft && draft.text === attempt.value && draft.reply === reply;
+  attempt.ownsDraft = false;
+  if (unchanged) writeDraft(key, '', 0);
+  try {
+    if (!here()) return;
+    if (unchanged && reply && S.reply?.id === reply) {
+      S.reply = null;
+      showReply();
+    }
+    if (!form.isConnected) {
+      if (!S.query && !S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
+      return;
+    }
+    if (S.query) {
+      if (!current() || !unchanged || S.query !== query) return;
+      S.query = '';
+      $('#searchbar').hidden = true;
+      await loadMessages();
+      const sent = $('[data-msg="' + m.id + '"]', log);
+      if (current() && sent && !sent.dataset.motion && !S.query) messageArrival(sent);
+    } else if (S.messages.at(-1)?.id + 1 === m.id && revalidating !== historyTurn) {
+      appendMessages([m]);
+    } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
+    if (current() && unchanged && form.isConnected && !S.query && !pendingNavigation && !modal.open) {
+      const position = readingPosition(log);
+      if (
+        position &&
+        (!reading || position.id !== reading.id || Math.abs(position.offset - reading.offset) > 2)
+      )
+        return;
+      log.scrollTop = 0;
+      markRead();
+      if (document.activeElement === document.body || form.contains(document.activeElement))
+        form.elements.text.focus({ preventScroll: true });
+    }
+  } finally {
+    if (active()) {
+      state.sending = null;
+      if (!state.failed.length) outgoing.delete(key);
+      if (here()) resizeComposer();
+    }
   }
 }
 const chatActions = {
+  'chat-info': () => show(S.space.name, '<div class="chat-context">' + contextPanel() + '</div>'),
   'new-room': () =>
     show(
       tr('Create a channel'),
@@ -437,17 +829,11 @@ const chatActions = {
         tr('Create channel')
       )
     ),
-  rooms: () =>
-    S.space.peer
-      ? switcher()
-      : show(
-          tr('Channels'),
-          `<div id="channel-picker" class="picker">${S.rooms.map(channelLink).join('')}</div><div class="picker">${directList()}</div>` +
-            button('new-room', tr('Create channel'), 'plus')
-        ),
+  rooms: () => switcher(true),
   room: (id) => go('chat', S.sid, id),
   older: () => loadMessages('older'),
   'search-chat': () => {
+    if (modal.open) closeModal();
     $('#searchbar').hidden = false;
     $('#searchbar input').focus();
   },
@@ -457,8 +843,10 @@ const chatActions = {
     $('#searchbar input').value = '';
     return loadMessages();
   },
-  'message-options': (id, el) => options(id, el),
+  'message-options': (id, el) =>
+    el.classList.contains('voice-time') ? recordingOptions(el) : options(id, el),
   'retry-message': () => $('.composer')?.requestSubmit(),
+  'retry-reply': checkReply,
   'original-message': (id) => {
     const node = $('#log [data-msg="' + id + '"]');
     if (!node) return openFoundMessage({ room: S.rid, id }, S.sid);
@@ -467,55 +855,48 @@ const chatActions = {
       block: 'center',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-    node.classList.add('found');
-    clearTimeout(node.highlightTimer);
-    node.highlightTimer = setTimeout(() => node.classList.remove('found'), 1700);
+    markFoundMessage(node);
   },
   reply: (id) => {
-    S.reply = S.messages.find((m) => m.id === id);
+    if (editingMessage($('.composer'))) return notify(tr('Finish editing the current message first.'));
+    if (S.space.paused) return notify(tr('This conversation is paused.'));
+    const original = messageForAction(id);
     closeModal();
-    showReply();
+    setReply(original || { id, state: 'checking' });
+    if (!S.messages.includes(original)) checkReply();
     $('.composer textarea').focus({ preventScroll: true });
   },
   'cancel-reply': () => {
-    S.reply = null;
-    showReply();
+    setReply(null);
     $('.composer textarea')?.focus({ preventScroll: true });
   },
   'copy-message': (id) => {
+    const text = messageForAction(id)?.text;
     closeModal();
-    return copy(
-      S.messages.find((m) => m.id === id)?.text || '',
-      $('#log [data-msg="' + id + '"] [data-action=message-options]')
-    );
+    return copy(text || '', $('#log [data-msg="' + id + '"] [data-action=message-options]'));
   },
-  react: async (id, el) => {
-    closeModal();
-    await post(base() + '/messages/' + id + '/react', { emoji: el.dataset.emoji });
-    await loadMessages('refresh');
-  },
-  'edit-message': (id) =>
-    show(
-      tr('Edit message'),
-      form(
-        'edit-message',
-        area(tr('Message'), 'text', S.messages.find((m) => m.id === id)?.text, 8000, 'required'),
-        tr('Save changes'),
-        `data-id="${id}"`
-      )
-    ),
-  'delete-message': (id) =>
+  react: toggleReaction,
+  'edit-message': startMessageEdit,
+  'cancel-edit': () => finishMessageEdit($('.composer')),
+  'delete-message': (id) => {
+    if (!allows(messageForAction(id))) return;
+    const origin = popoverOwner;
     confirmAction(
       tr('Delete message?'),
       tr('It will disappear for everyone in this channel. Shared files and events stay in their own apps.'),
       tr('Delete'),
       'remove-message',
       id
-    ),
+    );
+    if (origin?.isConnected) popoverOwner = origin;
+    $('[data-action=close]', $('.modal-body', modal)).focus({ preventScroll: true });
+  },
   'remove-message': async (id) => {
+    const current = trackView();
     await api(base() + '/messages/' + id, 'DELETE');
+    if (!current()) return;
     closeModal();
     await loadMessages('refresh');
   },
-  'event-from': (id) => eventForm(null, S.messages.find((m) => m.id === id)?.text || ''),
+  'event-from': (id) => eventForm(null, messageForAction(id)?.text || ''),
 };

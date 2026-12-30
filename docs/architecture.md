@@ -30,6 +30,8 @@ The default [Mac app](install.md), [Compose and systemd](server.md) installation
 
 The [interactive table reference](https://ecorona.space/#en/structure/database/messages) comes from [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Start with `messages`. A message belongs to a room and can refer to an uploaded file, an event or another message. The `members` table determines who can read the space.
 
+In schema 5, `voice_notes` links a recorded message to its file by ID. The original audio stays in `objects/` with the other attachments. Deleting the file also removes this marker. Transcripts are computed on the device and stay out of the database and space export.
+
 ## Search and temporary state
 
 The server runs the [Rust search module](index.md) in WebAssembly through wazero. Each group has an isolated index. The cache size is configurable. Two indexes can be built at once. Content changes invalidate that group’s index. Search rebuilds it on demand. With [multilingual search](index.md) enabled, Corona also keeps vectors for recent content in that same group’s memory cache. Text reaches the local encoder through a private Unix socket.

@@ -137,25 +137,28 @@ async function run() {
   assert.equal(await b.locator('.rtc-path').textContent(), 'Напрямую');
   await photo(b, 'mic-phone');
   assert(await b.locator('[data-rtc=saver]').isVisible());
-  assert.equal(await b.locator('.rtc-device:visible').count(), 2);
+  assert.deepEqual(
+    await b.locator('.rtc-device:visible').evaluateAll((buttons) => buttons.map((el) => el.dataset.device)),
+    ['audio', 'output', 'video']
+  );
   assert.equal(await b.locator('.rtc-mirror').count(), 0);
   await b.check('.rtc-mirror-choice');
   assert.equal(await b.locator('.rtc-mirror').count(), 1);
   assert.equal(await a.locator('.rtc-mirror').count(), 0);
   await b.uncheck('.rtc-mirror-choice');
-  await b.click('[data-pane=more]');
-  await b.click('[data-pane=video]');
   await b.waitForSelector('[data-devices=video] .rtc-device');
+  await b.click('[data-pane=processing]');
+  await b.waitForSelector('[data-processing=noiseSuppression]:visible');
   await b.click('[data-pane=audio]');
-  await b.waitForSelector('[data-pane=network]:visible');
-  await b.click('[data-pane=audio]');
+  await b.waitForSelector('[data-pane=processing]:focus');
   assert.equal(await button(b, 'camera').getAttribute('aria-pressed'), 'false');
-  await b.click('[data-pane=more]');
   await b.click('[data-pane=network]');
   await b.waitForSelector('.rtc-links li span');
   assert.equal(await b.locator('.rtc-metrics').isVisible(), false);
   await b.click('.rtc-network-more summary');
   await b.waitForSelector('.rtc-direction:visible');
+  await b.keyboard.press('Escape');
+  await b.waitForSelector('[data-pane=network]:focus');
   await b.keyboard.press('Escape');
   assert.equal(await button(b, 'settings').evaluate((el) => el === document.activeElement), true);
   await a.click('[data-meeting=done]');
@@ -165,8 +168,20 @@ async function run() {
   await b.waitForSelector('.rtc-raised:visible', { state: 'hidden' });
   await button(a, 'mic').click();
   await a.waitForSelector('[data-rtc=mic][aria-pressed=false]:enabled');
+  const mic = button(a, 'mic');
+  await a.keyboard.press('Space');
+  await a.waitForSelector('[data-rtc=mic][aria-pressed=true]:enabled');
+  await a.keyboard.press('Space', { delay: 320 });
+  assert.equal(await mic.getAttribute('aria-pressed'), 'true', 'holding preserves an open microphone');
+  await a.keyboard.press('Space');
+  await a.waitForSelector('[data-rtc=mic][aria-pressed=false]:enabled');
+  await a.keyboard.down('Space');
+  await a.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await a.keyboard.up('Space');
+  assert.equal(await mic.getAttribute('aria-pressed'), 'false', 'focus loss cancels a tap');
   await a.keyboard.down('Space');
   await a.waitForSelector('[data-rtc=mic][aria-pressed=true]');
+  await a.keyboard.down('Space');
   await a.keyboard.up('Space');
   await a.waitForSelector('[data-rtc=mic][aria-pressed=false]');
   await button(a, 'details').click();

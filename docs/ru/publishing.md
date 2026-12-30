@@ -37,7 +37,10 @@ export CORONA_ANDROID_APK=/path/to/corona-android.apk
 npm run release:draft
 ```
 
-В черновик попадут шесть архивов с сервером, приложение для Mac, APK для Android, справка, описание API и файл `sha256sums.txt`. Проверьте описание и все 11 файлов. Чтобы опубликовать выпуск, нажмите **Publish release** на GitHub или выполните команду ниже. Сначала сверьте тег черновика с выводом `node release/manage.mjs tag`.
+Команда установит закреплённые зависимости Desktop во временную папку. Из того же коммита, что и сервер, она соберёт приложения для macOS, Windows и Linux на x86-64 и ARM64. Если шесть архивов Electron уже скачаны, укажите папку в `CORONA_ELECTRON_ZIPS`. Перед сборкой программа сверит их контрольные суммы.
+
+5. Проверьте описание и 17 файлов в черновике на GitHub. В нём должны быть шесть приложений Desktop, шесть архивов с сервером, универсальное приложение для Mac, подписанный APK, справка, описание API и `sha256sums.txt`. Сборки iOS для личных устройств храните отдельно.
+6. Сверьте тег черновика с выводом `node release/manage.mjs tag`. Для публикации нажмите **Publish release** на GitHub или выполните команду ниже.
 
 ```sh
 tag=$(node release/manage.mjs tag) &&
@@ -57,6 +60,6 @@ npm run release:draft -- --dry-run
 
 ## Домен и HTTPS
 
-В **Settings → Pages** выберите источник **GitHub Actions**, укажите домен `ecorona.space` и включите **Enforce HTTPS**. Перед публикацией скрипт сверит домен с адресом в [site/index.html](../../site/index.html) и проверит наличие всех десяти файлов выпуска.
+В **Settings → Pages** выберите источник **GitHub Actions**, укажите домен `ecorona.space` и включите **Enforce HTTPS**. Перед публикацией скрипт сверит домен с адресом в [site/index.html](../../site/index.html) и проверит наличие всех 17 файлов выпуска.
 
 Для публикации из ветки требовался файл `gh-pages/CNAME`. Сейчас GitHub Actions передаёт готовый сайт напрямую в Pages. Домен хранится в [настройках Pages](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).

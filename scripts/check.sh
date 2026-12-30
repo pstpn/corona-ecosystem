@@ -43,6 +43,16 @@ if [[ "${1:-}" = "--browsers" ]]; then
     echo "$engine"
     BROWSER=$engine node tests/flow.cjs
     BROWSER=$engine node tests/interaction.cjs
+    BROWSER=$engine node tests/workspace.cjs
+    BROWSER=$engine node tests/continuity.cjs
+    BROWSER=$engine node tests/attachments.cjs
+    BROWSER=$engine node tests/voice-recording.cjs
+    BROWSER=$engine node tests/transcription.cjs
+    BROWSER=$engine node tests/speech-bridge.cjs
+    BROWSER=$engine node tests/chat-motion.cjs
+    BROWSER=$engine node tests/outbox.cjs
+    BROWSER=$engine node tests/sheets.cjs
+    BROWSER=$engine node tests/photos.cjs
     BROWSER=$engine node tests/product.cjs
     BROWSER=$engine node tests/design.cjs
     BROWSER=$engine node tests/together.cjs

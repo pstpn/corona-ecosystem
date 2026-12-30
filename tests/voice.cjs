@@ -166,6 +166,17 @@ async function checkCameraFlip(page) {
   });
 }
 
+async function movingRing(page) {
+  const ring = page.locator('.rtc-tile[data-local=false].rtc-speaking canvas.rtc-voice');
+  await ring.waitFor({ state: 'visible' });
+  const frames = new Set();
+  for (let i = 0; i < 10 && frames.size < 4; i++) {
+    frames.add(await ring.evaluate((canvas) => canvas.toDataURL()));
+    await page.waitForTimeout(100);
+  }
+  assert.equal(frames.size, 4, 'remote speech must change the rendered ring');
+}
+
 async function pair(engine, origin) {
   const browser = await engine.launch(
     engine === chromium
@@ -184,6 +195,11 @@ async function pair(engine, origin) {
         page.setDefaultTimeout(13000);
         await page.addInitScript((freq) => {
           window.cameraTracks = [];
+          const createSource = AudioContext.prototype.createMediaStreamSource;
+          AudioContext.prototype.createMediaStreamSource = function (stream) {
+            if (this !== window.voiceContext) window.meterContext = this;
+            return createSource.call(this, stream);
+          };
           window.getTone = async (constraints) => {
             if (constraints.video) {
               const canvas = document.createElement('canvas');
@@ -262,12 +278,29 @@ async function pair(engine, origin) {
       });
       assert.equal(await a.locator('.rtc-tile[data-local=true] .rtc-voice').count(), 0);
     }
+    await a.emulateMedia({ reducedMotion: 'no-preference' });
+    await movingRing(a);
+    if (engine === chromium) {
+      // Suspend only the analyser. The incoming WebRTC track keeps playing.
+      await a.evaluate(() => window.meterContext.suspend());
+      try {
+        await a.waitForTimeout(1000);
+        await movingRing(a);
+        await b.click('[data-rtc=mic]');
+        await a.waitForSelector('.rtc-tile[data-local=false].rtc-muted:not(.rtc-speaking)');
+        await b.click('[data-rtc=mic]');
+        await movingRing(a);
+      } finally {
+        await a.evaluate(() => window.meterContext.resume());
+      }
+    }
     await checkDirection(a, b, 760, 440);
     await checkDirection(b, a, 440, 760);
     for (const p of pages) assert.equal(await p.evaluate(() => window.cameraTracks.length), 0);
     await a.click('[data-rtc=shrink]');
     await hear(a, 760);
     await a.click('#return-call');
+    await movingRing(a);
     await a.click('[data-rtc=mic]');
     await b.waitForSelector('.rtc-tile[data-local=false].rtc-muted');
     await a.click('[data-rtc=mic]');
@@ -279,6 +312,8 @@ async function pair(engine, origin) {
     await checkCameraFlip(a);
     await a.click('[data-rtc=camera]');
     await b.waitForSelector('.rtc-visible video', { state: 'hidden' });
+    await b.emulateMedia({ reducedMotion: 'no-preference' });
+    await movingRing(b);
     assert(await a.evaluate(() => window.cameraTracks.every((track) => track.readyState === 'ended')));
     await Promise.all([hear(a, 760), hear(b, 440)]);
     await a.click('[data-rtc=leave]');

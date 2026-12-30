@@ -13,6 +13,7 @@ const entries = {
   catalog: ['kit/catalog.js'],
   launcher: ['web/src/light.js', 'desktop/home.js'],
   share: ['desktop/share.js'],
+  speech: ['web/speech/client.js', 'web/speech/bridge.js'],
   web: [...read('web/index.html').matchAll(/<script defer src="\/([^"]+)"/g)].map(
     ([, file]) => 'web/' + file
   ),
@@ -67,6 +68,7 @@ const results = await lint.lintFiles([
   'desktop/test/*.cjs',
   'bench/*.{cjs,js}',
   'web/sw.js',
+  'web/speech/worker.js',
 ]);
 const errors = new Set();
 function report(file, line, msg) {

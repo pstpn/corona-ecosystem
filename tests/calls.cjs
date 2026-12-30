@@ -65,76 +65,16 @@ async function verifyLandscape(room) {
   await room.waitForFunction(() => document.querySelector('.rtc-stage').classList.contains('rtc-stack'));
 }
 
+let failedVideoWindows = 0;
 async function measureShares(viewer, participants) {
   if (!process.env.SHARE_SECONDS) return;
   const seconds = Number(process.env.SHARE_SECONDS);
   assert(Number.isInteger(seconds) && seconds >= 3 && seconds <= 600);
-  if (process.env.ALL_CAMERAS === '1')
-    return require('./shared-video.cjs')(pages.slice(0, participants), seconds);
-  const counters = () =>
-    viewer.evaluate(async () => {
-      const streams = [];
-      const video = new Map(
-        [...document.querySelectorAll('.rtc-visible video')].map((el) => [
-          el.srcObject.getVideoTracks()[0].id,
-          el.closest('.rtc-screens') ? 'screen' : 'camera',
-        ])
-      );
-      for (const pc of window.rtcPeers) {
-        for (const row of (await pc.getStats()).values()) {
-          if (row.type !== 'inbound-rtp' || row.kind !== 'video' || !video.has(row.trackIdentifier)) continue;
-          streams.push({
-            id: row.trackIdentifier,
-            role: video.get(row.trackIdentifier),
-            frames: row.framesDecoded,
-            bytes: row.bytesReceived,
-            t: row.timestamp,
-            frozen: row.totalFreezesDuration || 0,
-            width: row.frameWidth,
-            height: row.frameHeight,
-          });
-        }
-      }
-      return streams;
-    });
-  await viewer.waitForTimeout(1400);
-  const start = await counters();
-  // A start/end sample alone can hide a stalled or replaced stream. Long runs
-  // also cover idle timeouts and the two-minute regression reported on mobile.
-  let end = start;
-  let audio = await audioStats(viewer);
-  for (let elapsed = 0; elapsed < seconds; elapsed += 10) {
-    await viewer.waitForTimeout(Math.min(10, seconds - elapsed) * 1000);
-    const sample = await counters();
-    assert.equal(sample.length, 4);
-    for (const track of sample) {
-      const old = end.find((other) => other.id === track.id);
-      assert(old && track.frames > old.frames, track.role + ' stopped decoding');
-    }
-    const next = await audioStats(viewer);
-    assert.equal(next.length, participants - 1);
-    for (const [i, streams] of next.entries()) {
-      const bytes = (list) => list.find(([kind]) => kind === 'audio')?.[1] || 0;
-      assert(bytes(streams) > bytes(audio[i]), 'inbound audio stopped');
-    }
-    end = sample;
-    audio = next;
-  }
-  assert.equal(end.length, 4);
-  const rows = end.map((to) => {
-    const from = start.find((ref) => ref.id === to.id);
-    assert(from && to.frames > from.frames, 'every presentation and camera must keep decoding');
-    const duration = (to.t - from.t) / 1000;
-    return {
-      role: to.role,
-      width: to.width,
-      height: to.height,
-      fps: Number(((to.frames - from.frames) / duration).toFixed(2)),
-      rateKbps: Math.round(((to.bytes - from.bytes) * 0.008) / duration),
-      freezeMs: Math.round((to.frozen - from.frozen) * 1000),
-    };
-  });
-  console.log('Presentations', JSON.stringify({ participants, seconds, rows }));
+  failedVideoWindows += await require('./shared-video.cjs')(
+    pages.slice(0, participants),
+    seconds,
+    process.env.ALL_CAMERAS === '1' ? null : viewer
+  );
 }
 async function waitForMedia(page, count, video) {
   const end = Date.now() + 15000;
@@ -433,6 +373,25 @@ async function waitForMedia(page, count, video) {
     await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x < 50);
     await preview.press('Enter');
     await b.waitForFunction(() => document.querySelector('.rtc-move').getBoundingClientRect().x > 195);
+    // Grabbing a spring in flight must start from the last painted frame.
+    await b.emulateMedia({ reducedMotion: 'no-preference' });
+    const regrab = await preview.evaluate((button) => {
+      const tile = button.closest('.rtc-tile');
+      const move = () => button.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+      move();
+      const spring = tile.getAnimations().find((a) => a.effect.getTiming().duration === 302);
+      if (!spring) return null;
+      spring.pause();
+      spring.currentTime = 92;
+      const x = tile.getBoundingClientRect().x;
+      move();
+      const after = tile.getBoundingClientRect().x;
+      const moving = tile.getAnimations().filter((a) => a.effect.getTiming().duration === 302);
+      moving.forEach((a) => a.finish());
+      return { delta: Math.abs(x - after), count: moving.length };
+    });
+    assert(regrab && regrab.delta < 1 && regrab.count === 1, JSON.stringify(regrab));
+    await b.emulateMedia({ reducedMotion: null });
     await b.waitForSelector('[data-rtc=camera][aria-pressed=true]');
     await a.evaluate(() => {
       window.controlIcons = ['mic', 'camera', 'display'].map((id) =>
@@ -839,6 +798,11 @@ async function waitForMedia(page, count, video) {
       await second.close();
     }
     assert.deepEqual(errors, []);
+    assert.equal(
+      failedVideoWindows,
+      0,
+      'Video streams missed decoding or presentation. See Video window failed above.'
+    );
     console.log(
       'Three participants, camera changes, mic, synthetic screen share, minimize, leave and track cleanup passed'
     );

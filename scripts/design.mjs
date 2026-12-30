@@ -118,6 +118,60 @@ const kotlin = [
 ];
 save('android/app/src/main/java/org/pstpn/corona/PearlTheme.kt', kotlin.join('\n'));
 
+// Keep the wire values stable while rendering the same marks on every screen.
+const marks = JSON.parse(read('kit/reactions.json'));
+const languages = JSON.parse(read('locales/ru.json'));
+for (const { id, label, tint, path } of marks) {
+  if (
+    !/^[a-z]+$/.test(id) ||
+    !/^#[a-f0-9]{6}$/.test(tint) ||
+    !/^[MLHCASVZQ0-9. ,-]+$/.test(path) ||
+    !languages.shared[label]
+  )
+    throw new Error('Invalid reaction asset: ' + id);
+  const asset = 'reaction_' + id;
+  const imageset = 'ios/Corona/Assets.xcassets/' + asset + '.imageset';
+  if (!verify) fs.mkdirSync(imageset, { recursive: true });
+  const manifest = {
+    images: [{ filename: asset + '.svg', idiom: 'universal' }],
+    info: { author: 'xcode', version: 1 },
+    properties: { 'preserves-vector-representation': true, 'template-rendering-intent': 'template' },
+  };
+  save(
+    imageset + '/Contents.json',
+    await format(JSON.stringify(manifest), { parser: 'json', ...(await resolveConfig('kit/reactions.json')) })
+  );
+  save(
+    imageset + '/' + asset + '.svg',
+    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <path d="${path}" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`
+  );
+  save(
+    'android/app/src/main/res/drawable/' + asset + '.xml',
+    `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="${path}"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>
+`
+  );
+}
+const file = 'web/src/reaction-icons.js';
+save(
+  file,
+  await format(
+    "// Generated from kit/reactions.json by scripts/design.mjs.\n'use strict';\nconst reactionIcons = " +
+      JSON.stringify(marks) +
+      ';\n',
+    { ...(await resolveConfig(file)), filepath: file }
+  )
+);
+
 // Keep the portable design reference in sync without rewriting its prose.
 const guide = [
   '---',
