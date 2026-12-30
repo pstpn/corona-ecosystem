@@ -1,0 +1,6 @@
+<resources>
+    <style name="CoronaTheme" parent="CoronaBaseTheme">
+        <item name="android:windowSplashScreenBackground">@color/ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/rays</item>
+    </style>
+</resources>

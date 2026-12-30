@@ -41,18 +41,76 @@ function photoWipe(pair, loadImage, label) {
   return frame;
 }
 
-// Only an authenticated room member gets this control. Opening the sheet
-// is local. Neither a draft nor its images are sent to the other members.
-function callChoice(host, { request, setSheet, tell, glyph, events, reshape, movie }) {
-  const find = (selector) => host.querySelector(selector);
-  const panel = find('.rtc-ballot');
-  const trigger = find('[data-ballot=open]');
-  const prompt = find('[data-ballot=prompt]');
-  const body = panel.querySelector('.ballot-body');
-  const note = panel.querySelector('.rtc-feedback');
-  const title = panel.querySelector('header b');
+// The menu and player setup share a single dialog, grip and backdrop.
+// Each feature keeps its own body so a late vote or picker completion
+// cannot change the controls, focus or busy state of the other page.
+function togetherSheet(host, setSheet, reshape) {
+  const panel = host.querySelector('.rtc-ballot');
+  const trigger = host.querySelector('[data-ballot=open]');
   const back = panel.querySelector('[data-ballot=back]');
   const close = panel.querySelector('[data-ballot=dismiss]');
+  const title = panel.querySelector('header b');
+  let owner = 'ballot';
+  return (key) => {
+    const body = document.createElement('div');
+    body.className = 'ballot-body';
+    const note = document.createElement('p');
+    note.className = 'rtc-feedback';
+    note.setAttribute('role', 'alert');
+    note.hidden = true;
+    const showing = () => !panel.hidden && owner === key;
+    function open(render, focus) {
+      const first = panel.hidden;
+      if (!first) reshape(panel);
+      if (owner !== key) {
+        delete back.dataset[owner];
+        delete close.dataset[owner];
+        back.dataset[key] = 'back';
+        close.dataset[key] = 'dismiss';
+        owner = key;
+      }
+      panel.classList.toggle('rtc-watch', owner === 'watch');
+      panel.classList.remove('comparing');
+      panel.querySelector('.ballot-body')?.remove();
+      panel.querySelector('.rtc-feedback')?.remove();
+      panel.append(body, note);
+      render();
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      if (first) setSheet(panel);
+      (focus?.() || (back.hidden ? close : back)).focus({ preventScroll: true });
+    }
+    function hide(focus = true, resume, release) {
+      if (!showing()) return;
+      function restore() {
+        panel.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        setSheet(panel);
+        resume?.();
+        (back.hidden ? close : back).focus({ preventScroll: true });
+      }
+      panel.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      setSheet(null, focus ? restore : null);
+      if (focus) trigger.focus({ preventScroll: true });
+      // Keep the closing frame painted until the animation finishes or
+      // is caught. Then drop decoded content and any private form values.
+      const animations = panel.getAnimations?.() || [];
+      Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+        if (showing()) return;
+        body.replaceChildren();
+        release?.();
+      });
+    }
+    return { panel, trigger, title, back, close, body, note, open, hide, showing };
+  };
+}
+
+// Only an authenticated room member gets this control. Opening the sheet
+// is local. Neither a draft nor its images are sent to the other members.
+function callChoice(host, { request, sheet, tell, glyph, events, reshape, movie }) {
+  const { panel, trigger, body, note, title, back, close, showing } = sheet;
+  const prompt = host.querySelector('[data-ballot=prompt]');
   let version = -1;
   let current = null;
   let seen = '';
@@ -63,6 +121,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
   let saving = false;
   let disposed = false;
   const images = new Map();
+  const positions = new Map();
   function node(tag, name, text) {
     const item = document.createElement(tag);
     if (name) item.className = name;
@@ -108,35 +167,28 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
       prompt.querySelector('span').textContent = current.closed ? tr('Results') : tr('Vote');
     }
   }
-  function open(menu = false) {
+  function open(menu = false, focus) {
     if (trigger.hidden || disposed) return;
-    panel.hidden = false;
-    trigger.setAttribute('aria-expanded', 'true');
     if (current && !menu) seen = current.id + (current.closed ? '-done' : '');
     header();
-    render(menu && movie.enabled() ? 'menu' : 'main', false);
-    setSheet(panel);
-    close.focus({ preventScroll: true });
+    sheet.open(() => render(menu && movie.enabled() ? 'menu' : 'main', false), focus);
   }
   function hide() {
-    if (panel.hidden) return;
+    if (!showing()) return;
     cancelSearch();
     images.clear();
-    panel.hidden = true;
-    trigger.setAttribute('aria-expanded', 'false');
-    setSheet(null);
-    // Drop decoded content as soon as the closing transition finishes.
-    const animations = panel.getAnimations?.() || [];
-    Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (panel.hidden) body.replaceChildren();
+    sheet.hide(!disposed, () => {
+      if (page === 'pick' || body.querySelector('.ballot-loading')) render(page, false);
     });
-    if (!disposed) trigger.focus({ preventScroll: true });
   }
   function previous() {
-    if (panel.hidden) return false;
+    if (!showing()) return false;
     if (page === 'menu' || (page === 'main' && !movie.enabled())) hide();
-    else if (page === 'main') render('menu');
-    else render('main');
+    else if (page === 'main') render('menu', true, '[data-watch=decide]');
+    else {
+      const id = page === 'publish' || page === 'clear' ? page + '-view' : page;
+      render('main', true, '[data-ballot=' + id + ']');
+    }
     return true;
   }
   function sync(result) {
@@ -147,7 +199,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     const old = current;
     current = result.choice;
     if (!current && !old) return;
-    if (page === 'menu' && !panel.hidden) {
+    if (page === 'menu' && showing()) {
       if (old?.id !== current?.id) {
         draft = null;
         images.clear();
@@ -163,14 +215,14 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
       if (!current) {
         hide();
         if (result.choiceRemoved === old?.id) tell(tr('A photo was removed. Voting stopped.'));
-      } else if (!panel.hidden) render('main');
-    } else if (!panel.hidden) {
+      } else if (showing()) render('main');
+    } else if (showing()) {
       if (page === 'main' && (old.closed !== current.closed || old.published !== current.published)) {
         render('main');
       } else if (page === 'main') updateVotes();
       else if (page === 'publish' && current.published) render('main');
     }
-    if (current && !panel.hidden && page !== 'menu') seen = current.id + (current.closed ? '-done' : '');
+    if (current && showing() && page !== 'menu') seen = current.id + (current.closed ? '-done' : '');
     header();
   }
   // One write at a time. A late reply cannot overwrite a newer poll, and
@@ -185,7 +237,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
       const result = await request({ op, id, ...data }, version);
       if (!disposed) sync(result);
     } catch (error) {
-      if (!disposed && !panel.hidden && current?.id === id) message(problem(error));
+      if (!disposed && showing() && current?.id === id) message(problem(error));
     } finally {
       saving = false;
       if (!disposed) lock();
@@ -233,19 +285,19 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
       const job = images.get(key);
       job
         .then(async (src) => {
-          if (!panel.contains(wait) || panel.hidden) return;
+          if (!panel.contains(wait) || !showing()) return;
           const image = new Image();
           image.alt = file.label;
           image.src = src;
           await image.decode();
-          if (!panel.contains(wait) || panel.hidden) return;
+          if (!panel.contains(wait) || !showing()) return;
           wait.replaceWith(image);
           measured?.(image);
           lock();
         })
         .catch(() => {
           if (job === images.get(key)) images.delete(key);
-          if (!panel.contains(wait) || panel.hidden) return;
+          if (!panel.contains(wait) || !showing()) return;
           // Thumbnails sit inside vote buttons. Keep one retry outside
           // both options and above the comparison slider's hit area.
           wait.textContent = tr('Photo unavailable');
@@ -349,6 +401,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
       try {
         const result = await request({ op: 'files', filter: search.value.trim(), before });
         if (query !== requestId) return;
+        if (showing()) reshape(panel);
         loading.remove();
         for (const file of result.files) {
           const row = button('select', '', 'ballot-file');
@@ -513,7 +566,7 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
   }
   function refresh() {
     header();
-    if (!panel.hidden && page === 'menu') {
+    if (showing() && page === 'menu') {
       const focused = document.activeElement?.dataset.watch;
       body.replaceChildren();
       menu();
@@ -521,9 +574,12 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
         body.querySelector('[data-watch=' + focused + ']')?.focus({ preventScroll: true });
     }
   }
-  function render(next, animate = true) {
+  function render(next, animate = true, focus) {
     cancelSearch();
-    if (animate) reshape(panel);
+    if (animate) {
+      positions.set(page, panel.scrollTop);
+      reshape(panel);
+    }
     page = next;
     back.hidden = next === 'menu' || (next === 'main' && !movie.enabled());
     panel.classList.toggle('comparing', next === 'compare');
@@ -537,7 +593,9 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     else if (current) ballot();
     else setup();
     lock();
-    if (animate) (back.hidden ? close : back).focus({ preventScroll: true });
+    if (focus) panel.scrollTop = positions.get(next) || 0;
+    if (animate)
+      ((focus && body.querySelector(focus)) || (back.hidden ? close : back)).focus({ preventScroll: true });
   }
   trigger.onclick = () => open(true);
   prompt.onclick = () => open();
@@ -545,10 +603,16 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     'click',
     (event) => {
       const key = event.target.closest('button[data-watch]')?.dataset.watch;
-      if (page !== 'menu' || panel.hidden) return;
+      if (page !== 'menu' || !showing()) return;
       if (key === 'movie') {
-        hide();
-        if (!movie.visible()) movie.open();
+        if (movie.visible()) return hide();
+        const top = panel.scrollTop;
+        movie.open(() =>
+          open(true, () => {
+            panel.scrollTop = top;
+            return body.querySelector('[data-watch=movie]');
+          })
+        );
       }
       if (key === 'decide') {
         if (current) seen = current.id + (current.closed ? '-done' : '');
@@ -562,19 +626,18 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     'click',
     (event) => {
       const el = event.target.closest('button[data-ballot]');
-      if (!el || el.disabled || panel.hidden) return;
+      if (!el || el.disabled || !showing()) return;
       const key = el.dataset.ballot;
       if (key === 'dismiss') return hide();
       if (key === 'back') return previous();
       if (saving) return;
       if (key === 'words' || key === 'photos') {
         draft.files = key === 'photos';
-        render('main');
-        body.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        render('main', true, '[aria-pressed=true]');
       } else if (key === 'pick') render('pick');
       else if (key === 'chosen') {
         images.clear();
-        render('main');
+        render('main', true, '[data-ballot=pick]');
       } else if (key === 'start') {
         const options = draft.files
           ? draft.selected.map(({ file }) => ({ file }))
@@ -601,5 +664,5 @@ function callChoice(host, { request, setSheet, tell, glyph, events, reshape, mov
     },
     { once: true }
   );
-  return { panel, sync, hide, previous, refresh };
+  return { showing, sync, hide, previous, refresh };
 }

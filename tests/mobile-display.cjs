@@ -309,6 +309,17 @@ async function checkDeviceChoices(page) {
     await page.waitForFunction(() => window.displayTest.pendingRoute != null);
   };
   await control('settings').click();
+  const camera = page.locator('[data-device=video]');
+  await camera.waitFor();
+  const before = await page.evaluate(() => window.displayTest.tracks.length);
+  for (const index of [1, 0]) {
+    await camera.click();
+    await page.locator('.rtc-option[aria-pressed=false]').click();
+    await page.waitForSelector('[data-device=video][data-index="' + index + '"]:focus');
+    assert.equal(await page.evaluate(() => window.displayTest.cameras), undefined);
+    assert.equal(await page.evaluate(() => window.displayTest.tracks.length), before);
+    assert.equal(await control('camera').getAttribute('aria-pressed'), 'false');
+  }
   await open();
   await page.evaluate(() => {
     const stats = window.displayTest;
@@ -346,6 +357,66 @@ async function checkDeviceChoices(page) {
   });
 }
 
+async function checkNativePicker(page) {
+  await page.evaluate(() => {
+    const stats = window.displayTest;
+    window.complete(stats.poll, {
+      data: {
+        version: ++stats.version,
+        choiceEnabled: true,
+        watchEnabled: true,
+        watchStream: true,
+        peers: [{ id: 'one', user: 1, name: 'River', splitVideo: true }],
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.click('[data-ballot=open]');
+  await page.click('[data-watch=movie]');
+  await page.click('[data-watch=stream]');
+  await page.waitForSelector('[data-watch=pick-stream]:enabled');
+  assert.equal(await page.evaluate(() => window.displayTest.picks), 1);
+  // Catching an outgoing page must not repeat the user's file request.
+  await page.evaluate(() => {
+    const panel = document.querySelector('.rtc-watch');
+    const header = panel.querySelector('header');
+    panel.querySelector('[data-watch=dismiss]').click();
+    const [exit] = panel.getAnimations();
+    exit.pause();
+    exit.currentTime = 20;
+    const rect = header.getBoundingClientRect();
+    const send = (target, type) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 5,
+          pointerType: 'touch',
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + 10,
+        })
+      );
+    const capture = header.setPointerCapture;
+    header.setPointerCapture = () => {};
+    try {
+      send(document.querySelector('.rtc-shade'), 'pointerdown');
+      send(header, 'pointerup');
+    } finally {
+      header.setPointerCapture = capture;
+    }
+  });
+  await page.waitForSelector('[data-watch=pick-stream]:enabled');
+  assert.equal(await page.evaluate(() => window.displayTest.picks), 1);
+  await page.click('[data-watch=pick-stream]');
+  assert.equal(await page.evaluate(() => window.displayTest.picks), 2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const target of ['[data-watch=stream]', '[data-watch=movie]', '[data-ballot=open]']) {
+    assert(await page.evaluate(() => window.callBack()));
+    await page.waitForSelector(target + ':focus');
+  }
+  assert.equal(await page.evaluate(() => window.displayTest.movieRequests), 0);
+}
+
 async function exercise(engine, origin) {
   const browser = await engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL || undefined } : {}
@@ -366,6 +437,8 @@ async function exercise(engine, origin) {
         version: 1,
         profiles: [],
         media: [],
+        picks: 0,
+        movieRequests: 0,
         tracks: [],
       });
       const capture = HTMLCanvasElement.prototype.captureStream;
@@ -410,6 +483,13 @@ async function exercise(engine, origin) {
             case 'poll':
               stats.poll = id;
               return;
+            case 'watchPick':
+              stats.picks++;
+              data = { cancelled: true };
+              break;
+            case 'watch':
+              stats.movieRequests++;
+              break;
             case 'audioDevices':
               if (stats.routes) {
                 if (body.output) {
@@ -468,7 +548,7 @@ async function exercise(engine, origin) {
       Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
         value: {
-          getSupportedConstraints: () => ({ echoCancellation: true }),
+          getSupportedConstraints: () => ({ echoCancellation: true, facingMode: true }),
           enumerateDevices: async () => [],
           getUserMedia: async ({ video, audio }) => {
             if (audio || !video) throw Error('No audio access in this scenario');
@@ -516,6 +596,7 @@ async function exercise(engine, origin) {
     await checkPresenterUpdates(page);
     await checkRotation(page);
     await checkDeviceChoices(page);
+    await checkNativePicker(page);
     for (const [width, height] of [
       [320, 568],
       [375, 800],
@@ -555,11 +636,15 @@ async function exercise(engine, origin) {
       );
     }
     await page.click('[data-rtc=settings]');
-    await page.click('[data-pane=more]');
-    await page.click('[data-pane=video]');
+    assert.equal(await page.locator('.rtc-device:visible').count(), 3);
+    await page.click('[data-pane=processing]');
+    await page.waitForSelector('[data-section=processing]:visible');
+    assert(await page.evaluate(() => window.callBack()));
+    await page.waitForSelector('[data-pane=processing]:focus');
+    await page.click('[data-pane=network]');
+    await page.waitForSelector('.rtc-network-more:visible');
     await page.click('[data-pane=audio]');
-    await page.waitForSelector('[data-pane=network]:visible');
-    await page.click('[data-pane=audio]');
+    await page.waitForSelector('[data-pane=network]:focus');
     await page.waitForSelector('[data-rtc=saver]:visible');
     const hangup = await page.locator('[data-rtc=leave]').boundingBox();
     await page.mouse.click(hangup.x + hangup.width / 2, hangup.y + hangup.height / 2);
@@ -755,6 +840,30 @@ async function exercise(engine, origin) {
       final = await start();
       assert(await send(final));
     }
+    // Change lenses from the same first-level row with a presentation
+    // running. The previous lens closes, the display remains untouched.
+    await page.click('[data-rtc=settings]');
+    for (const index of [1, 0]) {
+      await page.evaluate(() => {
+        window.displayTest.oldLens = document
+          .querySelector('.rtc-faces [data-local=true] video')
+          .srcObject.getVideoTracks()[0];
+      });
+      await page.click('[data-device=video]');
+      await page.locator('.rtc-option[aria-pressed=false]').click();
+      await page.waitForSelector('[data-device=video][data-index="' + index + '"]:focus');
+      await page.waitForFunction(() => {
+        const previous = window.displayTest.oldLens;
+        const current = document
+          .querySelector('.rtc-faces [data-local=true] video')
+          .srcObject?.getVideoTracks()[0];
+        return previous.readyState === 'ended' && current?.readyState === 'live';
+      });
+      assert.equal(await display.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.rtc-mirror').count(), 0, 'keep each lens’s mirror preference');
+    }
+    await page.click('[data-rtc=dismiss]');
+    assert(await send(final));
     await page.evaluate(() => {
       window.displayTest.images = [...document.querySelectorAll('.rtc video')];
     });

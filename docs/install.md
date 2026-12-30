@@ -10,9 +10,24 @@ An invitation opens directly in your browser. To host a group, choose where you 
 2. **First visit?** [Join the group](start.md). **Already a member?** Sign in with your username and password.
 3. Bookmark the server address. The invitation works only once.
 
+## Install Corona Desktop
+
+1. Choose your processor. Pick **x86-64** for Intel or AMD and **ARM64** for Apple silicon or a Windows or Linux computer with an Arm processor.
+
+| System | x86-64 | ARM64 |
+| --- | --- | --- |
+| macOS | [Intel](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-darwin-amd64.zip) | [Apple silicon](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-darwin-arm64.zip) |
+| Windows | [Intel / AMD](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-windows-amd64.zip) | [Windows on Arm](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-windows-arm64.zip) |
+| Linux | [Intel / AMD](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-linux-amd64.tar.gz) | [Linux on Arm](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-linux-arm64.tar.gz) |
+
+2. Extract the archive. On Mac, move **Corona Desktop** to Applications. On Windows or Linux, keep the folder together and launch **Corona Desktop.exe** or `./corona-desktop`.
+3. Paste your invitation or server address. To try the app first, choose **Explore the demo**. To keep a space on this computer, choose **Open a local workspace**.
+
+The Mac client has a local signature without Apple notarization. The Windows client has no publisher signature. If your system blocks the app, open the invitation in a browser.
+
 ## Install the Mac app
 
-For a standalone client on Windows, Linux or macOS, [build Corona Desktop](https://github.com/pstpn/corona-ecosystem/blob/main/desktop/readme.md) from source. The Mac download below is the original host app.
+Use **Corona** to run a group from the Mac menu bar. If you already host a group here, keep its data directory when you update.
 
 1. Download [corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip). It works on Intel and Apple silicon Macs running macOS 14 or later.
 2. Unzip the file and drag **Corona** to **Applications**.
@@ -26,7 +41,7 @@ The Mac app saves local groups in `~/Library/Application Support/Corona/Server`.
 
 1. **Choose how to open Corona.** Use Safari on iPhone or iPad, Chrome on Android, or [install the APK](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) on Android 8 or later.
 2. **Join or sign in.** Open your invitation in the browser or scan its QR code in the app. If you already joined, use the server address and your password.
-3. **Make a call.** Open Calls and choose audio or video. Allow microphone and camera access when prompted.
+3. **Make a call.** Open Calls, tap **Call** and allow microphone access. Turn on the camera in the call if you want to share video.
 
 In the browser, use **Add to Home Screen** for quicker access. Developers can [build the iOS app in Xcode](https://github.com/pstpn/corona-ecosystem/tree/main/ios).
 

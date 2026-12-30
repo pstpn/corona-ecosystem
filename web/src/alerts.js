@@ -95,7 +95,7 @@ async function toggleAlerts() {
     }
     saved.set(alertKey(), null);
     await forgetPush();
-    settings();
+    updateAccountToggles();
     return;
   }
   if (!canAlert()) return notify(tr('This browser does not support alerts.'));
@@ -105,7 +105,7 @@ async function toggleAlerts() {
     return;
   }
   saved.set(alertKey(), 'on');
-  settings();
+  updateAccountToggles();
   if (!window.coronaDesktop) {
     try {
       await syncPush(await navigator.serviceWorker.getRegistration());
@@ -113,14 +113,13 @@ async function toggleAlerts() {
       pushActive = false;
     }
   }
-  const delivery = document.querySelector('#alert-delivery');
-  if (delivery) delivery.textContent = alertDelivery();
+  updateAccountToggles();
   notify(pushActive ? tr('Push notifications enabled') : tr('Alerts enabled while Corona is open.'));
 }
 async function toggleRinging() {
   saved.set(ringKey(), ringingOn() ? 'off' : 'on');
   if (!ringingOn()) silenceChime();
-  settings();
+  updateAccountToggles();
   if (pushActive) await syncPush(await navigator.serviceWorker.getRegistration());
 }
 
@@ -235,6 +234,7 @@ function presentIncoming(calls, now) {
   if (activeInvite?.id === invitation.id && $('#incoming-call')) return;
   clearCallAlerts();
   activeInvite = invitation;
+  document.dispatchEvent(new Event('corona-call-audio'));
   const bar = document.createElement('aside');
   bar.id = 'incoming-call';
   bar.setAttribute('role', 'region');

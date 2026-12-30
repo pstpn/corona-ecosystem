@@ -88,19 +88,24 @@ function choosePackage(system = osName()) {
     tabs(one('#os-options'), Object.entries(labels), id, 'binaries', (v) => select(v, true));
     const previous = section.offsetHeight;
     const OS = id === 'darwin' ? 'macOS' : labels[id];
-    const cpu = (arch) =>
-      row(
-        'corona-' + id + '-' + arch + '.zip',
-        OS + ' · ' + (arch === 'amd64' ? 'x86-64' : 'ARM64'),
-        (arch === 'arm64'
-          ? id === 'darwin'
-            ? 'Apple silicon'
-            : 'Arm'
-          : id === 'darwin'
-            ? 'Intel'
-            : 'Intel / AMD') + ' · ZIP',
-        arch === 'amd64' && id !== 'darwin'
-      );
+    const mac = id === 'darwin';
+    const order = mac ? ['arm64', 'amd64'] : ['amd64', 'arm64'];
+    function builds(desktop) {
+      const ext = desktop && id === 'linux' ? 'tar.gz' : 'zip';
+      return order
+        .map((arch, i) => {
+          const chip = arch === 'arm64' ? (mac ? 'Apple silicon' : 'ARM64') : mac ? 'Intel' : 'Intel / AMD';
+          const format = ext === 'zip' ? 'ZIP' : 'tar.gz';
+          const archLabel = arch === 'amd64' ? ' · x86-64' : mac ? ' · ARM64' : '';
+          return row(
+            'corona-' + (desktop ? 'desktop-' : '') + id + '-' + arch + '.' + ext,
+            (desktop ? OS : say('Server', 'Сервер')) + ' · ' + chip,
+            (desktop ? 'Corona Desktop' : OS) + archLabel + ' · ' + format,
+            desktop && i === 0
+          );
+        })
+        .join('');
+    }
     if (id === 'mobile')
       section.innerHTML = `<h3>${say('iPhone, iPad and Android', 'iPhone, iPad и Android')}</h3>
       <p>${say('Open your invitation in Safari or Chrome, then add Corona to your Home Screen.', 'Откройте приглашение в Safari или Chrome и добавьте Corona на главный экран.')}</p>
@@ -108,15 +113,16 @@ function choosePackage(system = osName()) {
       ${row('corona-android.apk', say('Download for Android', 'Скачать для Android'), 'Android 8+ · APK', true)}
       <p>${say('Source code', 'Исходный код')}</p>
       <div class="sources"><a href="${homeRepo}/tree/main/ios">iOS ${svg('external')}</a><a href="${homeRepo}/tree/main/android">Android ${svg('external')}</a></div>`;
-    else if (id === 'darwin')
-      section.innerHTML = `${row('corona-mac.zip', say('Download for Mac', 'Скачать для Mac'), 'macOS 14+ · Apple silicon & Intel', true)}
-       <p>${say('Unzip the app and move it to Applications. If macOS blocks it, see the installation guide.', 'Распакуйте архив и перенесите Corona в «Программы». В инструкции описано, что делать, если macOS блокирует запуск.')}</p>
-       ${link('mac', say('Mac installation guide', 'Как установить на Mac'))}
-       <details class="server-files"><summary>${say('Server only', 'Только сервер')}${svg('down')}</summary><div>${cpu('arm64')}${cpu('amd64')}</div></details>`;
-    else
-      section.innerHTML = `<h3>${say('Portable server', 'Сервер из архива')}</h3>
-      <p>${say('Choose the processor of the computer that will host your group.', 'Выберите процессор компьютера, на котором будет работать сервер.')}</p>
-      ${cpu('amd64')}${cpu('arm64')}${link('portable', say('How to start the server', 'Как запустить сервер'))}`;
+    else {
+      const host = mac
+        ? row('corona-mac.zip', say('Mac host app', 'Сервер для Mac'), 'macOS 14+ · Apple silicon & Intel')
+        : '';
+      section.innerHTML = `${builds(true)}
+      ${link('desktop', say('Install Corona Desktop', 'Как установить Corona Desktop'))}
+      <details class="server-files"><summary>${say('Host a group', 'Запустить сервер')}${svg('down')}</summary>
+      <div>${host}${builds(false)}</div>
+      ${link('portable', say('Portable server guide', 'Как запустить сервер из архива'))}</details>`;
+    }
     if (focus) {
       one('#binaries-' + id).focus({ preventScroll: true });
       if (!reduce.matches) {

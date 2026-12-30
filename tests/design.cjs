@@ -61,6 +61,9 @@ async function check(engine) {
     await p.click('#library button');
     await p.waitForSelector('dialog[open]');
     await p.keyboard.press('Escape');
+    await p.waitForSelector('dialog[open]', { state: 'detached' });
+    assert.deepEqual(issues, [], 'the standalone catalog closes without workspace scripts');
+    assert.equal(await p.inputValue('#query'), 'moon');
     await p.fill('#query', 'missing');
     await p.click('#clear');
     assert.equal(await p.locator('#library button').count(), 3);
@@ -74,6 +77,14 @@ async function check(engine) {
     await p.waitForFunction(() => document.querySelector('#viewer .timer-digits').textContent === '00:00');
     await p.click('[data-film=waves]');
     await p.click('#play');
+    await p.locator('#play[data-playing] .playback-glyph').waitFor();
+    assert.equal(await p.locator('#play').getAttribute('aria-label'), 'Пауза');
+    assert.equal(
+      await p
+        .locator('#play .playback-glyph')
+        .evaluate((el) => parseFloat(getComputedStyle(el, '::before').transitionDuration) * 1000),
+      240
+    );
     await p.waitForFunction(() => Number(document.querySelector('#seek').value) > 0.1);
     await p.click('#catch');
     await p.locator('#seek').focus();
@@ -84,6 +95,7 @@ async function check(engine) {
     await p.click('#catch');
     assert.equal(await p.locator('#host-time').textContent(), await p.locator('#guest-time').textContent());
     await p.click('[data-film=eclipse]');
+    assert.equal(await p.locator('#play[data-playing]').count(), 0);
     if (process.env.TEST_ECLIPSE) {
       await p.waitForFunction(
         () =>
@@ -93,7 +105,9 @@ async function check(engine) {
       );
       await p.click('#play');
       await p.waitForFunction(() => document.querySelector('#viewer video').currentTime > 0.4);
+      assert.equal(await p.locator('#play[data-playing]').count(), 1);
       await p.click('#play');
+      assert.equal(await p.locator('#play[data-playing]').count(), 0);
     }
     await nav('controls');
     await p.click('[data-tone=jade]');

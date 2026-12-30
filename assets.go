@@ -74,10 +74,16 @@ func mediaType(name string) string {
 	switch ext := path.Ext(name); ext {
 	case ".js":
 		return "text/javascript; charset=utf-8"
+	case ".wasm":
+		return "application/wasm"
 	case ".css":
 		return "text/css; charset=utf-8"
 	case ".wav":
 		return "audio/wav"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".ttf":
+		return "font/ttf"
 	case ".woff2":
 		return "font/woff2"
 	case ".webmanifest":
@@ -100,6 +106,10 @@ func buildWebsite() http.Handler {
 	err = fs.WalkDir(bundle, "web", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
+		}
+		if name == "web/speech/native.html" || name == "web/speech/bridge.js" {
+			// Only the signed mobile clients supply the packaged runtime.
+			return nil
 		}
 		data, err := bundle.ReadFile(name)
 		if err != nil {
@@ -125,6 +135,11 @@ func buildWebsite() http.Handler {
 		if !found {
 			http.NotFound(w, r)
 			return
+		}
+		if name == "/speech/worker.js" {
+			// Only the isolated recognizer may fetch the pinned public weights
+			// and compile WebAssembly. Chat and file pages keep their strict CSP.
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'self' https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/")
 		}
 		asset.serve(w, r)
 	})

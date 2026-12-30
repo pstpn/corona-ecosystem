@@ -10,9 +10,24 @@
 2. **Впервые на сервере?** [Вступите в группу](start.md). **Уже есть аккаунт?** Введите логин и пароль.
 3. Сохраните адрес сервера в закладках. Приглашение действует один раз.
 
+## Установить Corona Desktop
+
+1. Выберите процессор. Для Intel и AMD подойдёт **x86-64**, для чипов Apple и компьютеров с процессором Arm — **ARM64**.
+
+| Система | x86-64 | ARM64 |
+| --- | --- | --- |
+| macOS | [Intel](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-darwin-amd64.zip) | [Чип Apple](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-darwin-arm64.zip) |
+| Windows | [Intel / AMD](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-windows-amd64.zip) | [Windows на Arm](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-windows-arm64.zip) |
+| Linux | [Intel / AMD](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-linux-amd64.tar.gz) | [Linux на Arm](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-desktop-linux-arm64.tar.gz) |
+
+2. Распакуйте архив. На Mac перенесите **Corona Desktop** в «Программы». На Windows и Linux сохраните всю папку и запустите в ней **Corona Desktop.exe** или `./corona-desktop`.
+3. Вставьте приглашение или адрес сервера. Чтобы осмотреться, нажмите **Попробовать демоверсию**. Чтобы сохранить группу на компьютере, нажмите **Открыть локальную группу**.
+
+У версии для Mac локальная подпись без нотариального заверения Apple. Версия для Windows без подписи издателя. Если система блокирует запуск, откройте приглашение в браузере.
+
 ## Установить приложение на Mac
 
-Для Windows, Linux и macOS можно [собрать Corona Desktop](https://github.com/pstpn/corona-ecosystem/blob/main/desktop/readme.ru.md) из исходного кода. В архиве для Mac ниже находится прежнее приложение со встроенным сервером.
+Приложение **Corona** позволяет управлять сервером из строки меню Mac. Если здесь уже есть группа, при обновлении сохраните её папку с данными.
 
 1. Скачайте [corona-mac.zip](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-mac.zip). Приложение работает на Mac с процессорами Apple и Intel под управлением macOS 14 или новее.
 2. Распакуйте архив и перетащите **Corona** в папку **Программы**.
@@ -26,7 +41,7 @@
 
 1. **Выберите приложение.** На iPhone и iPad откройте Safari. На Android используйте Chrome или [установите APK](https://github.com/pstpn/corona-ecosystem/releases/latest/download/corona-android.apk) для Android 8 и новее.
 2. **Войдите в группу.** Откройте приглашение в браузере или отсканируйте QR-код в приложении. Если уже вступили в группу, введите адрес сервера, логин и пароль.
-3. **Проверьте звонок.** Откройте «Звонки», выберите аудио или видео и разрешите доступ к микрофону и камере по запросу.
+3. **Проверьте звонок.** Откройте «Звонки», нажмите **Позвонить** и разрешите доступ к микрофону. Камеру можно включить во время разговора.
 
 Для быстрого доступа добавьте сайт на главный экран через меню браузера. Приложение для iOS можно [собрать в Xcode](https://github.com/pstpn/corona-ecosystem/tree/main/ios).
 

@@ -4,6 +4,17 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const api = vm.createContext({ window: {} });
 for (const f of ['call-video', 'rtc']) vm.runInContext(fs.readFileSync('web/src/' + f + '.js', 'utf8'), api);
+test('receiver meter ignores microphone, video and remote feedback reports', () => {
+  const report = [
+    { type: 'media-source', kind: 'audio', audioLevel: 0.9 },
+    { type: 'inbound-rtp', kind: 'video', audioLevel: 0.7 },
+    { type: 'inbound-rtp', kind: 'audio', isRemote: true, audioLevel: 1 },
+  ];
+  assert.equal(api.coronaMetrics(report).outputLevel, undefined);
+  report.push({ type: 'inbound-rtp', mediaType: 'audio', audioLevel: 0.13 });
+  assert.equal(api.coronaMetrics(report).outputLevel, 0.13);
+  assert.equal(api.coronaMetrics(report).inputLevel, 0.9);
+});
 test('compact device labels distinguish tablets, phones and computers', () => {
   assert.equal(api.callPlatform('Macintosh', 5), 'iPad');
   assert.equal(api.callPlatform('Macintosh', 0), 'Mac');
@@ -165,6 +176,37 @@ test('only a severely congested dual stream uses the small camera budget', () =>
         }
       }
     }
+});
+test('only sustained screen encoder pressure scales a large room thumbnail', () => {
+  const peer = { pressure: {} };
+  let time = 0;
+  const sample = (cpu) => {
+    time += 1000;
+    const display = { source: 12, frames: time / 50, work: time / 100000, time, cpu };
+    api.updateEncoderPressure(peer, { outgoing: { display } });
+  };
+  function target(links, grid = true, tier = 0) {
+    const plan = api.coronaVideoPlan(links, tier, true, true, false);
+    api.adaptPresentationLink(plan, links, tier, {
+      grid,
+      encoderLimited: peer.pressure.display?.limited,
+    });
+    return plan.display.height;
+  }
+  sample(false);
+  sample(true);
+  assert.equal(target(5), 540);
+  sample(true);
+  assert.equal(target(2), 1080);
+  assert.equal(target(3), 540);
+  assert.equal(target(4), 450);
+  assert.equal(target(5), 450);
+  assert.equal(target(5, false), 720);
+  assert.equal(target(5, true, 2), 240);
+  for (let i = 0; i < 4; i++) sample(false);
+  assert.equal(target(5), 450);
+  sample(false);
+  assert.equal(target(5), 540);
 });
 test('a focused document keeps extra detail within the congested connection budget', () => {
   for (const links of [1, 2, 3, 4, 5])

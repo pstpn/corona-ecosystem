@@ -99,7 +99,7 @@ internal class CallInbox(app: Application, private val hub: Hub) {
             return
         if (
             hub.space.id == event.optLong("space") &&
-                hub.tab == Destination.Chat &&
+                hub.chatActive &&
                 hub.rid == event.optLong("room")
         )
             return
@@ -108,21 +108,21 @@ internal class CallInbox(app: Application, private val hub: Hub) {
 
     fun tap(intent: Intent?) {
         val (route, answer) = phone.readTap(intent) ?: return
-        val client = hub.service ?: return
+        if (hub.service == null) return
         if (hub.callTarget != null) return
         if (route.kind == "ring") {
             if (answer) answerId = route.id
             hub.run { hub.getCalls() }
         } else {
-            hub.run {
-                hub.reload(route.space)
-                if (hub.service !== client || hub.space.id != route.space) return@run
+            val destination =
                 when (route.kind) {
-                    "files" -> hub.openTab(Destination.Drive)
-                    "events" -> hub.openTab(Destination.Events)
-                    else -> hub.openRoom(route.room)
+                    "files" -> Destination.Drive
+                    "events" -> Destination.Events
+                    else -> Destination.Chat
                 }
-            }
+            val label = hub.spaces.firstOrNull { it.id == route.space }?.name.orEmpty()
+            val room = if (destination == Destination.Chat) route.room else null
+            hub.switchTo(SpaceTarget(route.space, label, destination, room))
         }
     }
 
@@ -185,6 +185,8 @@ internal class CallInbox(app: Application, private val hub: Hub) {
     }
 
     fun decline(room: Obj) {
+        if (hub.callTarget != null || room.offerId.isBlank() || incoming?.offerId != room.offerId)
+            return
         val current = hub.client
         timeout?.cancel()
         incoming = null

@@ -21,6 +21,12 @@
         android:label="Corona" android:icon="@mipmap/corona"
         android:theme="@style/CoronaTheme" android:networkSecurityConfig="@xml/transport"
         android:supportsRtl="true">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.capture"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/capture_paths"/>
+        </provider>
         <receiver android:name=".DeclineCall" android:exported="false"/>
         <service android:name=".ProjectionService" android:exported="false"
             android:foregroundServiceType="mediaProjection" android:stopWithTask="true"/>

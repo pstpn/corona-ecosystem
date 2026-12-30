@@ -20,6 +20,13 @@ extension LiveRoom {
 }
 
 extension Hub {
+  func liveTitle(_ room: LiveRoom) -> String {
+    guard let space = groups.first(where: { $0.id == room.space }), (space.peer ?? 0) > 0 else {
+      return room.label
+    }
+    return space.name
+  }
+
   func selectCall(
     _ room: LiveRoom, mode: String = "audio", answering: Bool = false, systemAudio: SystemCallAudio? = nil
   ) {
@@ -29,8 +36,10 @@ extension Hub {
     sheet = nil
     switching = false
     find = false
+    photo = nil
+    attachment = nil
     call = CallDestination(
-      id: room.room, name: room.label, endpoint: room.path, transport: api, mode: mode, invite: invite,
+      id: room.room, name: liveTitle(room), endpoint: room.path, transport: api, mode: mode, invite: invite,
       systemAudio: systemAudio)
     incoming = nil
     alerts?.silence()
@@ -57,11 +66,10 @@ extension Hub {
     if handleExistingCall(at: item.path) { return }
     run {
       guard self.call == nil else { return }
-      try await self.reload(item.space)
-      guard self.group?.space.id == item.space, let room = self.group?.rooms.first(where: { $0.id == item.room }) else {
-        return
+      try await self.reload(item.space) { hub in
+        guard hub.call == nil, let room = hub.group?.rooms.first(where: { $0.id == item.room }) else { return }
+        hub.openCall(room)
       }
-      self.openCall(room)
     }
   }
 }
@@ -82,27 +90,37 @@ struct CallBanner: View {
 
 private struct IncomingCall: View {
   @EnvironmentObject private var hub: Hub
+  @Environment(\.dynamicTypeSize) private var type
   let live: LiveRoom
   let offer: CallOffer
   var body: some View {
-    HStack(spacing: 12) {
-      Avatar(name: offer.name, id: offer.from, size: 44)
+    let layout =
+      type.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: CoronaStyle.compact))
+      : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
+    let title = hub.liveTitle(live)
+    layout {
+      if !type.isAccessibilitySize { Avatar(name: offer.name, id: offer.from, size: CoronaStyle.minimumTarget) }
       VStack(alignment: .leading, spacing: 2) {
-        Text(offer.name).font(.headline).lineLimit(1)
-        Text(live.label).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(1)
+        Text(offer.name).font(.headline).lineLimit(type.isAccessibilitySize ? 2 : 1)
+        if title != offer.name {
+          Text(title).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(type.isAccessibilitySize ? 2 : 1)
+        }
       }.frame(maxWidth: .infinity, alignment: .leading)
-      Button {
-        hub.decline(live)
-      } label: {
-        Image(systemName: "phone.down.fill").frame(width: 48, height: 48)
-          .foregroundStyle(.white).background(Color(red: 0.80, green: 0.21, blue: 0.30), in: Circle())
-      }.accessibilityLabel(localCopy("Decline"))
-      Button {
-        hub.selectCall(live, mode: "audio", answering: true)
-      } label: {
-        Image(systemName: "phone.fill").frame(width: 48, height: 48)
-          .foregroundStyle(Color.coal).background(Color.fern, in: Circle())
-      }.accessibilityLabel(localCopy("Answer"))
+      HStack(spacing: CoronaStyle.gap) {
+        Button {
+          hub.decline(live)
+        } label: {
+          Image(systemName: "phone.down.fill").frame(minWidth: 48, minHeight: 48)
+            .foregroundStyle(.white).background(Color(red: 0.80, green: 0.21, blue: 0.30), in: Circle())
+        }.buttonStyle(TouchFeedback(rays: false)).accessibilityLabel(localCopy("Decline"))
+        Button {
+          hub.selectCall(live, mode: "audio", answering: true)
+        } label: {
+          Image(systemName: "phone.fill").frame(minWidth: 48, minHeight: 48)
+            .foregroundStyle(Color.coal).background(Color.fern, in: Circle())
+        }.accessibilityLabel(localCopy("Answer"))
+      }
     }
     .buttonStyle(TouchFeedback())
     .padding(14).frame(maxWidth: 460)
@@ -133,13 +151,13 @@ struct RecentCalls: View {
               Spacer()
               Text(Date(timeIntervalSince1970: item.at / 1000), style: .time).font(.caption).foregroundStyle(.secondary)
             }.frame(minHeight: 44).contentShape(Rectangle())
-          }.buttonStyle(.plain).disabled(entry == .unavailable)
+          }.buttonStyle(TouchFeedback()).disabled(entry == .unavailable)
             .accessibilityHint(localCopy(entry == .restore ? "Return to call" : "Call back"))
           Button {
             h.clearMissed(item)
           } label: {
             Image(systemName: "xmark").frame(width: 44, height: 44)
-          }.accessibilityLabel(localCopy("Dismiss call"))
+          }.buttonStyle(TouchFeedback(rays: false)).accessibilityLabel(localCopy("Dismiss call"))
         }
       }
     }

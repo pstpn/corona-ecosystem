@@ -8,6 +8,7 @@ const { once } = require('node:events');
 const { pathToFileURL } = require('node:url');
 const { gunzipSync } = require('node:zlib');
 const play = require('playwright');
+const schema = require('../manual/schema.json');
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'corona-docs-'));
@@ -126,6 +127,8 @@ const play = require('playwright');
           'Data erasure stays out of copyable command blocks'
         );
         assert.equal(await install.locator('section[data-jump=mac]').count(), 1);
+        const desktop = install.locator('section[data-jump=desktop]');
+        assert.equal(await desktop.locator('a[href*="/corona-desktop-"]').count(), 6);
         assert.equal(await install.locator('a[href$="corona-mac.zip"]').count(), 1);
         const linux = page.locator('article[lang=' + language + '][data-slug=linux]');
         for (const [section, example] of [
@@ -236,7 +239,11 @@ const play = require('playwright');
       await page.waitForSelector('dialog[open]', { state: 'hidden' });
       await page.goto(url + '#ru/structure/database/messages');
       const model = page.locator('article:visible .schema');
-      assert.equal(await model.locator('option').count(), 17);
+      assert.deepEqual(await model.locator('option').allTextContents(), Object.keys(schema.tables));
+      await model.locator('select').selectOption('voice_notes');
+      assert.equal(await model.locator('.schema-ref[data-table=files]').count(), 1);
+      assert.match(await model.locator('.schema-link').innerText(), /ON DELETE CASCADE/);
+      await model.locator('select').selectOption('messages');
       await model.locator('.schema-ref[data-table=rooms]').first().click();
       assert.equal(await model.locator('select').inputValue(), 'rooms');
       await page.click('#language');

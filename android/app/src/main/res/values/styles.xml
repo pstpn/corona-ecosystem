@@ -1,9 +1,10 @@
 <resources>
-<style name="CoronaTheme" parent="android:style/Theme.Material.NoActionBar">
-    <item name="android:windowBackground">#09090e</item>
-    <item name="android:colorBackground">#09090e</item>
-    <item name="android:navigationBarColor">#09090e</item>
-    <item name="android:statusBarColor">#09090e</item>
-    <item name="android:colorAccent">#e5e9f4</item>
-</style>
+    <style name="CoronaBaseTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:colorBackground">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:colorAccent">#e5e9f4</item>
+    </style>
+    <style name="CoronaTheme" parent="CoronaBaseTheme" />
 </resources>

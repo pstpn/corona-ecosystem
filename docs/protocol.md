@@ -30,6 +30,12 @@ Post to the same messages URL. Include `text` and a unique `client` string of at
 
 If you lose the response, resend the same request with the same key. The server returns the saved message without sending another notification. Use a new key for every new message.
 
+History returns the retry key only to the author. A client can match an update to a pending message even if the notification arrives before the POST response.
+
+For an audio message, use the usual file upload with `voice=1`. The file in the space snapshot carries `voice: true`. A regular attachment with the same filename has no marker. Send the original filename in both cases.
+
+For `PATCH /spaces/{space}/messages/{message}`, send `previousEdit` with the last known `edited` timestamp or `0` for the original. On HTTP 409, fetch the latest text before saving again. To retry a reaction safely, send `emoji` and an explicit `selected` boolean to the message’s `/react` endpoint. Omitting `selected` toggles the reaction.
+
 ## Follow changes
 
 Open one `GET /watch` stream per active client. Each data line carries a JSON event.

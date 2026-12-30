@@ -93,6 +93,19 @@ const engine = process.env.BROWSER || 'chromium';
         // On iPhone the keyboard can pan the visual viewport and shrink
         // innerHeight while the page still lays out at its full height.
         await page.evaluate(() => {
+          const props = [
+            [window, 'innerHeight'],
+            [visualViewport, 'height'],
+            [visualViewport, 'offsetTop'],
+          ];
+          const original = props.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+          window.restoreViewport = () => {
+            props.forEach(([target, key], i) => {
+              if (original[i]) Object.defineProperty(target, key, original[i]);
+              else delete target[key];
+            });
+            delete window.restoreViewport;
+          };
           Object.defineProperty(window, 'innerHeight', { configurable: true, value: 287 });
           Object.defineProperties(visualViewport, {
             height: { configurable: true, value: 287 },
@@ -107,9 +120,7 @@ const engine = process.env.BROWSER || 'chromium';
         assert(area.y + area.height <= input.y && input.y + input.height <= 389, 'Input fits above keyboard');
         assert(Math.abs(await distance()) < 2, 'Keyboard keeps the last row in view');
         await page.evaluate(() => {
-          delete window.innerHeight;
-          delete visualViewport.height;
-          delete visualViewport.offsetTop;
+          window.restoreViewport();
           visualViewport.dispatchEvent(new Event('resize'));
         });
         await settle();
@@ -162,7 +173,14 @@ const engine = process.env.BROWSER || 'chromium';
         if (w > 720) {
           const anchor = await menu.boundingBox();
           assert(Math.abs(anchor.x + anchor.width - box.x - box.width) < 18, 'Menu follows its message');
-        } else assert(box.y + box.height >= 797, 'Sheet anchored at bottom');
+        } else {
+          const anchor = await message.locator('.body').boundingBox();
+          const separation = Math.max(box.y - anchor.y - anchor.height, anchor.y - box.y - box.height);
+          assert(
+            separation >= -1 && separation < 20,
+            'Actions are adjacent and leave the entire message readable ' + JSON.stringify({ box, anchor })
+          );
+        }
       };
       await show();
       await shot('options');
@@ -189,6 +207,14 @@ const engine = process.env.BROWSER || 'chromium';
       await composer.fill(input);
       let requests = [];
       const route = '**/api/v1/spaces/*/rooms/*/messages';
+      // Older servers omit retry keys in their history responses. Losing
+      // the POST response in that case must still offer a safe retry.
+      await page.route(route + '?after=*', async (intercepted) => {
+        const response = await intercepted.fetch();
+        const json = await response.json();
+        for (const m of json.messages) delete m.client;
+        await intercepted.fulfill({ response, json });
+      });
       await page.route(route, async (intercepted) => {
         if (intercepted.request().method() !== 'POST') return intercepted.continue();
         requests.push(intercepted.request().postDataJSON().client);

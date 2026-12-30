@@ -1,12 +1,152 @@
 'use strict';
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+// Keep both halves mounted so the next tap can reverse a partial morph.
+function playbackDisc(name) {
+  return `<span class="playback-disc ${name}" aria-hidden="true"><span class="playback-glyph"></span></span>`;
+}
+
+const playbackBreaths = new WeakMap();
+function setPlaybackGlyph(surface, playing, animate) {
+  if (surface.hasAttribute('data-playing') === playing) return;
+  const disc = $('.playback-disc', surface);
+  const glyph = $('.playback-glyph', disc);
+  const moves = animate && surface.isConnected && !surface.hidden && !document.hidden && glyph.animate;
+  const style = moves && getComputedStyle(glyph);
+  const current = parseFloat(style?.scale) || 1;
+  playbackBreaths.get(disc)?.cancel();
+  disc.toggleAttribute('data-motion', !!moves);
+  surface.toggleAttribute('data-playing', playing);
+  if (!moves || (!playing && current === 1)) return;
+  const easing = style.getPropertyValue('--ui-ease').trim();
+  const frames = [{ scale: String(current), easing }];
+  if (playing) frames.push({ scale: '1.11', offset: 0.42, easing });
+  frames.push({ scale: '1' });
+  const duration = playing ? 292 : parseFloat(style.getPropertyValue('--ui-response'));
+  playbackBreaths.set(disc, glyph.animate(frames, { duration }));
+}
+
+// Draw feedback outside the control. A reaction can replace its button
+// immediately, and no transient markup belongs in a message comparison.
+const reducedTouch = matchMedia('(prefers-reduced-motion: reduce)');
+let touchRays;
+function clearTouchRays() {
+  touchRays?.remove();
+  touchRays = null;
+}
+function flashRays(button, compact = false) {
+  clearTouchRays();
+  if (reducedTouch.matches || document.hidden || !button.isConnected || !button.animate) return;
+  const icon = $('svg', button);
+  const target = icon?.getClientRects().length ? icon : button;
+  const rect = target.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dialog = button.closest('dialog');
+  const box = dialog?.getBoundingClientRect();
+  const rays = document.createElement('span');
+  rays.className = 'touch-rays';
+  rays.setAttribute('aria-hidden', 'true');
+  rays.style.color = getComputedStyle(target).color;
+  rays.style.left = rect.left + rect.width / 2 - (box?.left || 0) + (dialog?.scrollLeft || 0) + 'px';
+  rays.style.top = rect.top + rect.height / 2 - (box?.top || 0) + (dialog?.scrollTop || 0) + 'px';
+  (dialog || document.body).append(rays);
+  touchRays = rays;
+  const frames = [
+    { transform: 'translateY(-9px) scaleY(.1)', opacity: 0 },
+    { transform: 'translateY(-16px) scaleY(1)', opacity: 1, offset: 0.38 },
+    { transform: 'translateY(-' + (compact ? 19 : 25) + 'px) scaleY(.22)', opacity: 0 },
+  ];
+  for (let i = 0; i < 6; i++) {
+    const ray = document.createElement('i');
+    ray.style.rotate = 60 * i + 10 + 'deg';
+    rays.append(ray);
+    const run = ray.animate(frames, { duration: 286, easing: 'ease-out' });
+    if (i === 5)
+      run.onfinish = run.oncancel = () => {
+        if (touchRays === rays) clearTouchRays();
+      };
+  }
+}
+
+function bindTouchFeedback() {
+  const presses = new WeakMap();
+  let pressed;
+  function cancel() {
+    clearTouchRays();
+    pressed?.cancel();
+    pressed = null;
+  }
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.isPrimary || event.button !== 0 || reducedTouch.matches || !Element.prototype.animate)
+        return;
+      clearTouchRays();
+      const el = event.target.closest('button,a[href],summary');
+      if (!el || el.closest(':disabled,[inert]')) return;
+      const disc = $('.playback-disc', el);
+      if (!disc) {
+        if (
+          !el.closest('.workspace,#modal') ||
+          el.closest('.rtc,.photo-stage,.reaction-mark,.votes,.speech-preferences,#return-call') ||
+          el.matches('.voice-text[aria-expanded=true], .voice-text[aria-busy=true]')
+        )
+          return;
+        if (
+          el.matches(
+            '[aria-pressed=true],[aria-checked=true],[aria-expanded=true],[aria-selected=true],.danger'
+          ) ||
+          el.closest('details[open] > summary') ||
+          /^(cancel|remove|delete|close|clear|unpin|dismiss|back|undo|leave|discard|again)(-|$)/.test(
+            el.dataset.action || el.dataset.record
+          )
+        )
+          return;
+        return flashRays(el);
+      }
+      const style = getComputedStyle(disc);
+      const current = parseFloat(style.scale) || 1;
+      presses.get(disc)?.cancel();
+      pressed = disc.animate([{ scale: String(current) }, { scale: '0.944', offset: 0.32 }, { scale: '1' }], {
+        duration: 205,
+        easing: style.getPropertyValue('--ui-ease').trim(),
+      });
+      presses.set(disc, pressed);
+    },
+    { capture: true, passive: true }
+  );
+  function settle() {
+    cancel();
+    if (!document.hidden && !reducedTouch.matches) return;
+    for (const disc of $$('.playback-disc')) {
+      disc.removeAttribute('data-motion');
+      playbackBreaths.get(disc)?.cancel();
+      presses.get(disc)?.cancel();
+    }
+  }
+  document.addEventListener(
+    'pointerup',
+    () => {
+      pressed = null;
+    },
+    true
+  );
+  document.addEventListener('pointercancel', cancel, true);
+  document.addEventListener('scroll', clearTouchRays, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', settle, true);
+  window.addEventListener('blur', cancel);
+  reducedTouch.addEventListener('change', settle);
+}
+bindTouchFeedback();
 const esc = (value) =>
   String(value ?? '').replace(
     /[<>&"']/g,
     (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[ch]
   );
 const paths = {
+  zoomIn: '<circle cx="10" cy="10" r="7"/><path d="M7 10h6m-3-3v6m5 2 6 6"/>',
+  zoomOut: '<circle cx="10" cy="10" r="7"/><path d="M7 10h6m2 5 6 6"/>',
   headset: '<path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H5a2 2 0 0 1-2-2Zm18 0h-4v7h2a2 2 0 0 0 2-2Z"/>',
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/>',
   usage: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -31,6 +171,12 @@ const paths = {
   user: '<circle cx="12" cy="7.5" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
   invite: '<circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0m3-14v6m-3-3h6"/>',
   search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  filter:
+    '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+  sort: '<path d="M3 5h10M3 10h7M3 15h4m11-10v14m-4-4 4 4 4-4"/>',
+  findMessage:
+    '<path d="M19.5 10a8.6 8.6 0 0 0-17 1.5c0 2 .7 3.8 1.9 5.2L3 21l4.8-1.6 1.2.4"/><circle cx="15.5" cy="15.5" r="4.3"/><path d="m18.7 18.7 3.3 3.3"/>',
+  book: '<path d="M3 5c3-1.4 6-1.4 9 0 3-1.4 6-1.4 9 0v15c-3-1.4-6-1.4-9 0-3-1.4-6-1.4-9 0V5zm9 0v15"/>',
   hash: '<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
   upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
   download: '<path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
@@ -38,6 +184,11 @@ const paths = {
   copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16H3V5a2 2 0 0 1 2-2h10v1"/>',
   send: '<path d="M12 21V4m-7 7 7-7 7 7"/>',
   play: '<path d="M7 4v16l13-8Z"/>',
+  fullScreen: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
+  fitScreen: '<path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>',
+  transcript:
+    '<path stroke-width="1.8" d="M7 4h10q4 0 4 4v7q0 4-4 4H9l-5 2v-3Q3 17 3 15V8q0-4 4-4Z M8 10h8m-8 4h5"/>',
+  waveform: '<path d="M2 11v2m4-6v10M10 3v18m4-13v8m4-11v14m4-9v4"/>',
   pause: '<path d="M9 5v14m6-14v14" stroke-width="2.4"/>',
   pin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -45,11 +196,12 @@ const paths = {
   trash: '<path d="M3 6h18M9 3h6M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7"/>',
   reply: '<path d="M10 5 3 12l7 7v-4c5-1 8 0 11 4 0-7-3-10-11-10Z"/>',
   attach: '<path d="m9 13 7-7a2 2 0 0 1 3 3L9 19a4 4 0 1 1-6-6L14 2m4 11-7 7a6.5 6.5 0 0 1-9-9l7-7"/>',
+  camera: '<path d="M3 7h3l2-3h8l2 3h3v13H3Z"/><circle cx="12" cy="13" r="4"/>',
   file: '<path d="M5 3h9l5 5v13H5Zm8 0v6h6M8 13h8m-8 4h6"/>',
   photo:
     '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" stroke-width="2"/>',
   menu: '<path d="M3 8h18M3 16h18"/>',
   logout: '<path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
@@ -156,6 +308,7 @@ function clearPlacement() {
   popoverOwner.removeAttribute('aria-expanded');
   modal.style.removeProperty('--action-x');
   modal.style.removeProperty('--action-y');
+  modal.style.removeProperty('transform-origin');
   popoverOwner = null;
 }
 function helpLink(chapter, position = 'modal') {
@@ -163,42 +316,20 @@ function helpLink(chapter, position = 'modal') {
   const rail = position === 'rail';
   return `<a class="${rail ? 'rail-help' : 'tool topic-link'}" href="/docs#${lang}/${chapter}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title)}" title="${esc(title)}">${icon('help', 19)}${rail ? '<span class="rail-text">' + tr('Help') + '</span><kbd>?</kbd>' : ''}</a>`;
 }
-let disposeDialog;
-function show(title, html, style = '', chapter = '') {
-  disposeDialog?.();
-  disposeDialog = null;
-  clearPlacement();
-  modal.className = style;
-  const incoming = $('#incoming-call');
-  if ($('#toast', modal)) document.body.append($('#toast', modal));
-  modal.innerHTML = `<header><h2 id="modal-heading">${esc(title)}</h2>${chapter ? helpLink(chapter) : ''}${tool('close', tr('Close'), 'close')}</header><div class="modal-body">${html}</div>`;
-  if (!modal.open) modal.showModal();
-  if (incoming) modal.append(incoming);
-  modal.scrollTop = 0;
-  if (!matchMedia('(pointer:coarse)').matches) $('input:not([type=hidden]),textarea', modal)?.focus();
+// Preserve the keyboard target when fresh data replaces a list. A different
+// button occupying the old position must not inherit focus.
+function replaceContent(region, html) {
+  const active = document.activeElement;
+  const key = region.contains(active) && active.dataset.action ? active.dataset : null;
+  const top = region.scrollTop;
+  region.innerHTML = html;
+  if (top) region.scrollTop = top;
+  if (!key) return;
+  const match = $$('[data-action]', region).find((el) =>
+    ['action', 'id', 'vote', 'emoji'].every((name) => el.dataset[name] === key[name])
+  );
+  match?.focus({ preventScroll: true });
 }
-function closeModal() {
-  disposeDialog?.();
-  disposeDialog = null;
-  const owner = popoverOwner;
-  clearPlacement();
-  if ($('#toast', modal)) document.body.append($('#toast', modal));
-  const incoming = $('#incoming-call', modal);
-  if (incoming) document.body.append(incoming);
-  if (modal.open) modal.close();
-  modal.replaceChildren();
-  if (owner?.isConnected) owner.focus({ preventScroll: true });
-}
-modal.addEventListener('cancel', (e) => {
-  e.preventDefault();
-  closeModal();
-});
-modal.addEventListener('click', (e) => {
-  if (e.target === modal) {
-    const r = modal.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeModal();
-  }
-});
 // Keep transient feedback attached to the control that changed.
 function announce(message) {
   const status = $('#announcement');
@@ -272,7 +403,10 @@ const saved = {
     try {
       if (v === null) localStorage.removeItem('corona:' + key);
       else localStorage.setItem('corona:' + key, v);
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   },
 };
 const apiRoot = '/api/v1';
@@ -305,10 +439,12 @@ async function api(path, method = 'GET', body, { signal, keepalive = false } = {
   let res;
   try {
     res = await fetch(path.startsWith(apiRoot) ? path : apiRoot + path, init);
-  } catch {
-    throw Error(tr('Connection interrupted. Check your server and try again.'));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw Error(tr('Connection interrupted. Check your server and try again.'), { cause: error });
   }
   const data = await res.json().catch(() => ({ error: tr('The server returned an unexpected response.') }));
+  signal?.throwIfAborted();
   if (path === '/status' && res.headers.get('X-Corona-Guest') === '1' && here()) {
     data.localGuest = true;
     data.localDesktop = false;

@@ -1,0 +1,160 @@
+.touch-rays,
+.touch-rays i {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+}
+.touch-rays {
+  z-index: 100;
+  width: 0;
+  height: 0;
+}
+body > .touch-rays {
+  position: fixed;
+}
+.touch-rays i {
+  top: -3px;
+  left: -1.25px;
+  width: 2.5px;
+  height: 6px;
+  border-radius: 5px;
+  background: currentColor;
+  opacity: 0;
+}
+
+/* Message motion stays inside its row, independent of the horizontal reply gesture. */
+/* Programmatic focus returns to the right control after dismissal. A tap
+   should not leave a keyboard ring behind, even on a hybrid display. */
+@media (forced-colors: none) {
+  :root[data-pointer] :is(.workspace, #modal) :is(button, a, [tabindex]):focus-visible {
+    outline: none;
+  }
+  :root[data-pointer] .chat-layout .composer:focus-within {
+    border-color: var(--ui-line);
+    box-shadow: none;
+  }
+  :root[data-pointer='touch']
+    :is(.message-tools, .composer, .message-menu)
+    :is(.tool, .btn):hover:not(:active):not([aria-expanded='true']) {
+    background: transparent;
+  }
+}
+.conversation:has(#paused-chat:not([hidden])) #log .fast-reply {
+  display: none;
+}
+#log .message[data-press] {
+  background: var(--ui-touch);
+  border-radius: var(--ui-radius-small);
+}
+#log .message [data-action='message-options'][aria-expanded='true'] {
+  color: var(--ui-sky);
+  background: var(--ui-control);
+}
+#log .message-tools:has([aria-expanded='true']) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .composer textarea:not(:placeholder-shown) + .send-btn svg {
+    animation: ready-send var(--ui-transition) var(--ui-ease);
+  }
+  #reply-bar .reply-preview {
+    border-inline-start-width: 2px;
+  }
+  @keyframes ready-send {
+    from {
+      transform: translateY(4px) scale(0.8);
+      opacity: 0.28;
+    }
+    70% {
+      transform: translateY(-1px);
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  #log .message[data-resize] {
+    overflow: clip;
+    animation: message-fit var(--ui-transition) var(--ui-ease) both;
+  }
+  #log .message[data-resize]:is([data-motion='send'], [data-motion='receive']) {
+    animation-name: message-expand;
+  }
+  #log .message[data-resize][data-motion='edit'] {
+    animation-duration: 303ms;
+  }
+  #log .message[data-motion='delete'] {
+    pointer-events: none;
+    animation: message-delete var(--ui-response) ease-in both;
+  }
+  #log .message[data-resize][data-motion='delete'] {
+    animation-name: message-delete, message-shrink;
+  }
+  #log .message[data-press] {
+    transition: background-color var(--ui-response) var(--ui-ease);
+  }
+  #log .message[data-motion='receive'] .body {
+    animation: message-receive var(--ui-transition) var(--ui-ease);
+  }
+  #log .message[data-motion='send'] .body {
+    transform-origin: bottom right;
+    animation: message-send 232ms cubic-bezier(0.19, 0.85, 0.25, 1);
+  }
+  #log .message[data-motion='edit'] .words {
+    animation: message-edit 303ms ease-out;
+  }
+  @keyframes message-fit {
+    from {
+      height: var(--from-height, auto);
+    }
+    to {
+      height: var(--to-height, auto);
+    }
+  }
+  @keyframes message-expand {
+    from {
+      height: var(--from-height, auto);
+      padding-block: 0;
+    }
+    to {
+      height: var(--to-height, auto);
+    }
+  }
+  @keyframes message-shrink {
+    from {
+      height: var(--from-height, auto);
+    }
+    to {
+      height: var(--to-height, auto);
+      padding-block: 0;
+    }
+  }
+  @keyframes message-delete {
+    to {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  @keyframes message-receive {
+    from {
+      opacity: 0.3;
+      translate: 0 7px;
+    }
+  }
+  @keyframes message-send {
+    from {
+      opacity: 0.13;
+      transform: translate(18px, 24px) scale(0.69);
+    }
+  }
+  @keyframes message-edit {
+    from {
+      opacity: 0.4;
+      transform: scale(0.9);
+    }
+    64% {
+      opacity: 1;
+      transform: scale(1.025);
+    }
+  }
+}

@@ -2,8 +2,14 @@ import SwiftUI
 import VisionKit
 
 struct SignIn: View {
+  private struct Probe: Equatable {
+    let id = UUID()
+    let address: String
+  }
+
   @EnvironmentObject var hub: Hub
   @Environment(\.verticalSizeClass) private var height
+  @Environment(\.dynamicTypeSize) private var type
   @State private var address = ""
   @State private var scanning = false
   @State private var health: Health?
@@ -17,41 +23,90 @@ struct SignIn: View {
   @State private var setup = ""
   @State private var registering = false
   @State private var working = false
+  @State private var probe: Probe?
+  @State private var connectionIssue: String?
   @FocusState private var addressFocused: Bool
   @FocusState private var passwordFocused: Bool
   private var creating: Bool { registering || health?.needsSetup == true }
   private var ready: Bool {
     !working && !handle.isEmpty && !password.isEmpty && (!creating || (password.count >= 10 && !name.isEmpty))
   }
+  @ViewBuilder private var artwork: some View {
+    if height != .compact && !type.isAccessibilitySize {
+      let fraction: CGFloat = type > .xLarge ? 0.16 : 0.28
+      Glow().accessibilityHidden(true)
+        .containerRelativeFrame(.vertical) { available, _ in
+          min(208, available * fraction)
+        }
+    }
+  }
+  private var serverField: some View {
+    let title = localCopy("Server or invitation")
+    let separateLabel = type >= .xLarge
+    return VStack(alignment: .leading, spacing: CoronaStyle.compact) {
+      if separateLabel {
+        Text(title).font(.subheadline.weight(.medium))
+          .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+      }
+      entry(separateLabel ? "" : title, value: $address, kind: .URL)
+        .accessibilityLabel(title).keyboardType(.URL).focused($addressFocused).onSubmit { connect() }
+    }
+  }
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: type > .xLarge ? CoronaStyle.compact : 15) {
           if health == nil {
-            if height != .compact {
-              Glow().accessibilityHidden(true).frame(height: 208)
+            artwork
+            if height != .compact && type <= .xLarge {
               Text(localCopy("Your people,\nin one place")).font(
                 .system(.largeTitle, design: .default, weight: .medium)
               ).tracking(-1.3)
             }
-            Text(
-              localCopy("Paste a link or enter a server address.")
-            ).foregroundStyle(Color.quiet)
-            entry(localCopy("Server or invitation"), value: $address, kind: .URL).keyboardType(.URL).focused(
-              $addressFocused
-            ).onSubmit { connect() }
-            Primary(localCopy("Continue"), system: "arrow.right") { connect() }.disabled(
-              working || address.isEmpty)
+            serverField
+            if let connectionIssue {
+              Text(connectionIssue).font(.subheadline).foregroundStyle(Color.bloom)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if probe != nil {
+              let layout =
+                type > .xLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: CoronaStyle.compact))
+                : AnyLayout(HStackLayout(spacing: CoronaStyle.compact))
+              layout {
+                HStack(spacing: CoronaStyle.compact) {
+                  ProgressView()
+                  Text(localCopy("Connecting…")).foregroundStyle(Color.quiet)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button(localCopy("Cancel")) {
+                  probe = nil
+                  addressFocused = true
+                }.keyboardShortcut(.cancelAction).buttonStyle(TouchFeedback(rays: false))
+              }
+              .padding(.horizontal, CoronaStyle.gap).frame(minHeight: 52)
+              .background(Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radius))
+            } else {
+              Primary(localCopy(connectionIssue == nil ? "Continue" : "Try again"), system: "arrow.right") { connect() }
+                .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
             if DataScannerViewController.isSupported {
-              Button(localCopy("Scan a code"), systemImage: "qrcode.viewfinder") { scanning = true }
-                .frame(maxWidth: .infinity, minHeight: 44)
+              Button {
+                probe = nil
+                scanning = true
+              } label: {
+                Label(localCopy("Scan a code"), systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+              }.buttonStyle(TouchFeedback())
             }
             CinemaButton()
             #if targetEnvironment(simulator)
-              Button(Credential.fixture ? localCopy("Local test server") : localCopy("Connect to Corona on this Mac")) {
+              Button {
                 address = Credential.fixture ? "http://127.0.0.1:7480" : "http://127.0.0.1:7474"
                 connect()
-              }.frame(maxWidth: .infinity, minHeight: 44)
+              } label: {
+                Text(Credential.fixture ? localCopy("Local test server") : localCopy("Connect to Corona on this Mac"))
+                  .frame(maxWidth: .infinity)
+              }.buttonStyle(TouchFeedback())
             #endif
           } else if let health {
             Button {
@@ -62,19 +117,23 @@ struct SignIn: View {
               signInHint = false
             } label: {
               Label(Service(origin: address).endpoint, systemImage: "chevron.left").lineLimit(1)
+                .truncationMode(.middle)
             }
-            Text(
-              health.demo
-                ? localCopy("Explore Corona")
-                : health.needsSetup
-                  ? localCopy("Start a space") : registering ? localCopy("Join the group") : localCopy("Welcome back")
-            ).font(.largeTitle.bold())
+            .buttonStyle(TouchFeedback()).disabled(working)
             if health.demo {
-              Glow().frame(height: 220).accessibilityHidden(true)
+              if height != .compact && type <= .xLarge {
+                Text(localCopy("Explore Corona")).font(.largeTitle.bold())
+              }
+              artwork
               Text(localCopy("Try a sample group. Changes disappear when the demo server stops."))
-                .foregroundStyle(Color.quiet)
+                .font(.subheadline).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
               Primary(localCopy("Open demo"), system: "arrow.right") { authenticate(demo: true) }
+                .disabled(working)
             } else {
+              Text(
+                health.needsSetup
+                  ? localCopy("Start a space") : registering ? localCopy("Join the group") : localCopy("Welcome back")
+              ).font(.largeTitle.bold())
               if signInHint && !creating {
                 Text(
                   localCopy("Already joined? Sign in with your existing account. Otherwise, ask for a new invitation.")
@@ -107,51 +166,74 @@ struct SignIn: View {
               }
               .disabled(!ready)
               if !health.needsSetup {
-                Button(registering ? localCopy("I already have an account") : localCopy("Use an invitation")) {
+                Button {
                   registering.toggle()
-                }.frame(maxWidth: .infinity, minHeight: 44)
+                } label: {
+                  Text(registering ? localCopy("I already have an account") : localCopy("Use an invitation"))
+                    .frame(maxWidth: .infinity)
+                }.buttonStyle(TouchFeedback()).disabled(working)
               }
             }
           }
           if working { ProgressView().frame(maxWidth: .infinity) }
         }.frame(maxWidth: 510, alignment: .leading).padding(24).frame(maxWidth: .infinity)
       }.background(Color.coal).scrollDismissesKeyboard(.interactively)
+        .onChange(of: address) { _, value in
+          if let probe, probe.address != value { self.probe = nil }
+          connectionIssue = nil
+        }
+        .task(id: probe) {
+          if let probe { await inspect(probe) }
+        }
         .toolbar { ToolbarItem(placement: .principal) { Brand().fixedSize() } }
         .sheet(isPresented: $scanning) {
           NavigationStack {
             CodeReader(
               found: { value in
+                guard scanning else { return }
                 address = value
                 scanning = false
                 connect()
               },
               cancelled: {
+                guard scanning else { return }
                 scanning = false
                 hub.error = localCopy("Camera unavailable. Paste the connection code instead.")
               }
             ).navigationTitle(localCopy("Scan a Corona code")).navigationBarTitleDisplayMode(.inline)
-              .toolbar { Button(localCopy("Cancel")) { scanning = false } }
+              .toolbar { Button(localCopy("Cancel")) { scanning = false }.keyboardShortcut(.cancelAction) }
           }
         }
     }
   }
   func entry(_ title: String, value: Binding<String>, kind: UITextContentType? = nil) -> some View {
-    TextField(title, text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
+    TextField(title, text: value, prompt: Text(title).foregroundStyle(Color.quiet))
+      .textInputAutocapitalization(.never).autocorrectionDisabled()
       .textContentType(kind)
       .padding().background(Color.raised, in: RoundedRectangle(cornerRadius: 15))
   }
   func connect() {
-    guard !working else { return }
-    working = true
+    guard !working, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      probe?.address != address
+    else { return }
     addressFocused = false
-    hub.run {
-      defer { working = false }
-      let (origin, code) = try Service.address(address)
+    connectionIssue = nil
+    probe = Probe(address: address)
+  }
+
+  // Only the read-only server check is replaceable. Account creation and
+  // sign-in still submit once and retain their fields on an error.
+  private func inspect(_ request: Probe) async {
+    defer { if probe == request { probe = nil } }
+    do {
+      let (origin, code) = try Service.address(request.address)
       let client = Service(origin: origin)
       let status: Health = try await client.fetch("/status")
+      guard !Task.isCancelled, probe == request, address == request.address else { return }
       guard status.name == "Corona" else { throw AppIssue(localCopy("Check the server address.")) }
       let canJoin = !status.needsSetup && !status.demo
       let pending = canJoin ? try await client.previewInvitation(code) : nil
+      guard !Task.isCancelled, probe == request, address == request.address else { return }
       address = origin
       invite = pending?.code ?? ""
       preview = pending
@@ -166,6 +248,13 @@ struct SignIn: View {
           address = try Service.address(local).0
         }
       #endif
+    } catch {
+      guard !Task.isCancelled, probe == request, address == request.address else { return }
+      let message =
+        (error as? AppIssue)?.errorDescription
+        ?? localCopy("Connection interrupted. Check your server and try again.")
+      connectionIssue = message
+      AccessibilityNotification.Announcement(message).post()
     }
   }
   func authenticate(demo: Bool) {

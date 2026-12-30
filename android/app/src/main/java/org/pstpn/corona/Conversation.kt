@@ -34,7 +34,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -104,156 +107,216 @@ private fun AudioActionIcon(listen: Boolean) {
 }
 
 @Composable
-fun Calls(hub: Hub) {
-    var selected by remember(hub.space.id) { mutableLongStateOf(hub.rid) }
-    var menu by remember { mutableStateOf(false) }
-    val current = hub.rooms.find { it.id == selected } ?: hub.rooms.firstOrNull()
+private fun CallChannel(hub: Hub, current: Obj?, place: WorkspacePlace) {
+    if (hub.direct) return
+    val label = "# " + (current?.name ?: localCopy("Channel"))
+    if (hub.rooms.size <= 1) {
+        Text(label, color = Iris, style = MaterialTheme.typography.titleMedium)
+        return
+    }
+    var menu by remember(hub.space.id) { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { menu = true },
+            modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+            shape = RoundedCornerShape(CoronaStyle.radius),
+            colors = ButtonDefaults.textButtonColors(containerColor = Iris.copy(.1f)),
+        ) {
+            Text(label, Modifier.weight(1f, fill = false), color = Pearl, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(19.dp), tint = Iris)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            hub.rooms.forEach { room ->
+                DropdownMenuItem(
+                    text = { Text("# " + room.name) },
+                    trailingIcon = {
+                        if (room.id == current?.id) Icon(Icons.Outlined.Check, localCopy("Current"))
+                    },
+                    onClick = {
+                        place.callRoom = room.id
+                        menu = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallActions(hub: Hub, current: Obj?, entry: CallEntry, live: Obj?, stacked: Boolean = false) {
+    // When connected, the return strip already owns this action.
+    if (entry == CallEntry.Restore) return
+    val enabled = entry != CallEntry.Unavailable
+    Button(
+        onClick = { current?.let { hub.call(it) } },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        shape = RoundedCornerShape(17.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Iris, contentColor = Coal),
+        enabled = enabled,
+    ) {
+        Icon(Icons.Outlined.Phone, null, Modifier.size(19.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            localCopy(
+                if (live != null) "Join call"
+                else if (hub.direct) "Call" else "Start call"
+            ),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+    if (hub.callTarget == null) {
+        if (stacked) {
+            CallSecondary(hub, current, live, enabled, Modifier.fillMaxWidth(), Modifier.fillMaxWidth())
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CallSecondary(hub, current, live, enabled, Modifier.weight(1f), Modifier.weight(1.2f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallSecondary(
+    hub: Hub,
+    current: Obj?,
+    live: Obj?,
+    enabled: Boolean,
+    modifier: Modifier,
+    testModifier: Modifier,
+) {
+    TextButton(
+        onClick = { current?.let { hub.call(it, "listen") } },
+        modifier = modifier.heightIn(min = CoronaStyle.minimumTarget),
+        enabled = enabled,
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        AudioActionIcon(listen = true)
+        Text(
+            localCopy(
+                if (hub.direct && live == null) "Call with mic off"
+                else "Listen only"
+            ),
+            color = Pearl,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+    TextButton(
+        onClick = { current?.let { hub.call(it, "check") } },
+        modifier = testModifier.heightIn(min = CoronaStyle.minimumTarget),
+        enabled = enabled,
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        AudioActionIcon(listen = false)
+        Text(
+            localCopy("Test audio and video"),
+            color = Pearl,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+internal fun callInvitationHint(serverRings: Boolean?, direct: Boolean, contactVisible: Boolean) =
+    when {
+        serverRings == null -> null
+        !serverRings -> "Others must join from Calls. Update the server to ring them."
+        !direct -> "Join quietly or invite someone to ring them."
+        contactVisible -> null
+        else -> "Only your contact will ring."
+    }
+
+@Composable
+private fun CallHint(peers: String, hint: String?) {
+    if (peers.isNotBlank()) {
+        Text(
+            peers,
+            color = Quiet,
+            maxLines = 2,
+            modifier = Modifier.padding(top = CoronaStyle.compact),
+        )
+    }
+    if (hint != null)
+        Text(
+            localCopy(hint),
+            color = Quiet,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = CoronaStyle.compact),
+        )
+}
+
+@Composable
+internal fun Calls(hub: Hub, place: WorkspacePlace) {
+    val compact = compactList()
+    val screen = LocalWindowInfo.current.containerSize
+    val short = with(LocalDensity.current) { screen.height.toDp() < 500.dp }
+    val wide = short && with(LocalDensity.current) {
+        screen.width.toDp() >= 540.dp && screen.width.toDp() / fontScale >= 400.dp
+    }
+    val stacked = wide && with(LocalDensity.current) { screen.width.toDp() / fontScale < 630.dp }
+    val current = place.selectedCallRoom(hub)
+    val upcoming = hub.events.filter { it.end > System.currentTimeMillis() }.take(2)
+    val available = hub.calls.filterNot { it.callPath == hub.callTarget?.path }
     LaunchedEffect(hub.space.id) { hub.getCalls() }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = place.calls,
         contentPadding = outer,
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+        verticalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
     ) {
-        item {
-            CallRibbon(
-                active =
-                    hub.tab == Destination.Calls &&
-                        hub.screen.isEmpty() &&
-                        !hub.searching &&
-                        hub.callTarget == null
-            )
-            if (hub.direct || hub.rooms.size <= 1) {
-                Text(
-                    if (hub.direct) hub.space.name
-                    else "# " + (current?.name ?: localCopy("Channel")),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            } else
-                Box {
-                    TextButton(onClick = { menu = true }) {
-                        Text(
-                            if (hub.direct) hub.space.name
-                            else "# " + (current?.name ?: localCopy("Channel"))
-                        )
-                        Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(19.dp))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        hub.rooms.forEach { r ->
-                            DropdownMenuItem(
-                                text = { Text("# " + r.name) },
-                                trailingIcon = {
-                                    if (r.id == current?.id)
-                                        Icon(Icons.Outlined.Check, localCopy("Current"))
-                                },
-                                onClick = {
-                                    selected = r.id
-                                    menu = false
-                                },
-                            )
-                        }
-                    }
-                }
-        }
-        item {
+        item(key = "room", contentType = "room") {
             val entry = current?.let { hub.callEntry(it) } ?: CallEntry.Unavailable
-            val enabled = entry != CallEntry.Unavailable
-            val live =
-                hub.calls.firstOrNull {
-                    it.optLong("room") == current?.id && it.optLong("space") == hub.space.id
-                }
-            if (live != null) {
-                Text(
-                    live.list("peers").joinToString(", ") { it.name },
-                    color = Quiet,
-                    maxLines = 2,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
+            val live = hub.calls.firstOrNull {
+                it.optLong("room") == current?.id && it.optLong("space") == hub.space.id
             }
-            val ongoing = hub.callTarget
-            if (ongoing != null && (!enabled || hub.calls.any { it.callPath != ongoing.path }))
-                Text(
-                    localCopy("End this call before joining another."),
-                    color = Quiet,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-            else if (hub.callTarget == null && live == null)
-                hub.serverRings?.let { available ->
-                    val hint =
-                        when {
-                            !available ->
-                                "Others must join from Calls. Update the server to ring them."
-                            hub.direct -> "Only your contact will ring."
-                            else -> "Join quietly or invite someone to ring them."
-                        }
-                    Text(
-                        localCopy(hint),
-                        color = Quiet,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(bottom = 16.dp),
+            val peers = live?.list("peers")?.joinToString(", ") { it.name }.orEmpty()
+            val hint =
+                when {
+                    hub.callTarget != null &&
+                        (entry == CallEntry.Unavailable || available.isNotEmpty()) ->
+                        "End this call before joining another."
+                    hub.callTarget != null || live != null -> null
+                    else ->
+                        callInvitationHint(
+                            hub.serverRings,
+                            hub.direct,
+                            contactVisible = hub.space.name.isNotBlank() && hub.navigation.pending == null,
+                        )
+                }
+            val hasContext = !hub.direct || peers.isNotBlank() || hint != null
+            if (wide && hasContext && entry != CallEntry.Restore) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CoronaStyle.inset)) {
+                    Column(Modifier.weight(1f)) {
+                        CallChannel(hub, current, place)
+                        CallHint(peers, hint)
+                        if (stacked && hub.callTarget == null) NearbyCinemaButton()
+                    }
+                    Column(Modifier.weight(1.3f)) {
+                        CallActions(hub, current, entry, live, stacked)
+                        if (!stacked && hub.callTarget == null) NearbyCinemaButton()
+                    }
+                }
+            } else {
+                if (!short) {
+                    CallRibbon(
+                        active = hub.tab == Destination.Calls && hub.screen.isEmpty() &&
+                            !hub.searching && hub.callTarget == null
                     )
+                    Spacer(Modifier.height(CoronaStyle.gap))
                 }
-            Button(
-                onClick = { current?.let { hub.call(it) } },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Iris, contentColor = Coal),
-                enabled = enabled,
-            ) {
-                Icon(Icons.Outlined.Phone, null, Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    localCopy(
-                        if (entry == CallEntry.Restore) "Return to call"
-                        else if (live != null) "Join call"
-                        else if (hub.direct) "Call" else "Start call"
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                if (hasContext) {
+                    CallChannel(hub, current, place)
+                    CallHint(peers, hint)
+                    if (entry != CallEntry.Restore) Spacer(Modifier.height(CoronaStyle.inset))
+                }
+                CallActions(hub, current, entry, live, stacked = compact)
+                if (hub.callTarget == null) NearbyCinemaButton()
             }
-            if (hub.callTarget == null)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { current?.let { hub.call(it, "listen") } },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        enabled = enabled,
-                        contentPadding = PaddingValues(4.dp),
-                    ) {
-                        AudioActionIcon(listen = true)
-                        Text(
-                            localCopy(
-                                if (hub.direct && live == null) "Call with mic off"
-                                else "Listen only"
-                            ),
-                            color = Pearl,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
-                    TextButton(
-                        onClick = { current?.let { hub.call(it, "check") } },
-                        modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
-                        enabled = enabled,
-                        contentPadding = PaddingValues(4.dp),
-                    ) {
-                        AudioActionIcon(listen = false)
-                        Text(
-                            localCopy("Test audio and video"),
-                            color = Pearl,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
-                }
         }
-        item {
-            if (hub.callTarget == null) NearbyCinemaButton()
-            HorizontalDivider(Modifier.padding(vertical = 9.dp))
-            if (hub.calls.isNotEmpty())
+        if (available.isNotEmpty())
+            item(key = "notice", contentType = "heading") {
                 Text(localCopy("Live now"), style = MaterialTheme.typography.titleLarge)
-        }
-        if (hub.callTarget == null && hub.calls.isEmpty() && hub.missed.isEmpty())
-            item { Text(localCopy("No active calls"), color = Quiet) }
-        items(hub.calls) { call ->
+            }
+        items(available, key = { it.callPath }, contentType = { "call" }) { call ->
             val route = call.callPath
             val entry = hub.callEntry(route)
             Row(
@@ -276,16 +339,28 @@ fun Calls(hub: Hub) {
                 }
                 if (entry != CallEntry.Unavailable)
                     Text(
-                        localCopy(if (entry == CallEntry.Restore) "Return to call" else "Join"),
+                        localCopy("Join"),
                         color = Iris,
                     )
             }
         }
         if (hub.missed.isNotEmpty())
-            item { Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge) }
-        items(hub.missed) { call -> MissedCallRow(hub, call) }
-        items(hub.events.filter { it.end > System.currentTimeMillis() }.take(2)) {
-            EventRow(hub, it)
+            item(key = "missed", contentType = "heading") {
+                Text(localCopy("Missed calls"), style = MaterialTheme.typography.titleLarge)
+            }
+        items(hub.missed, key = { "missed-" + it.text("id") }, contentType = { "missed" }) {
+            MissedCallRow(hub, it)
+        }
+        if (upcoming.isNotEmpty())
+            item(key = "upcoming", contentType = "heading") {
+                Text(localCopy("Coming up"), style = MaterialTheme.typography.titleLarge)
+            }
+        items(
+            upcoming,
+            key = { it.id },
+            contentType = { "event" },
+        ) {
+            EventRow(hub, it, compact)
         }
     }
 }

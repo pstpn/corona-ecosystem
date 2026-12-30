@@ -12,7 +12,7 @@ Each invitation works once and expires in seven days. If you received an address
 
 ## Try a local demo
 
-[Download a server archive](install.md), extract it and open a terminal in the extracted folder. The demo runs only on this computer.
+In [Corona Desktop](install.md), choose **Explore the demo**. For the portable server, extract the archive and open a terminal in the extracted folder. The demo runs only on this computer.
 
 ```sh
 ./corona -demo -open

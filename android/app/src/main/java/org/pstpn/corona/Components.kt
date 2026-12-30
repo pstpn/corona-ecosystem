@@ -3,8 +3,6 @@ package org.pstpn.corona
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -22,7 +20,10 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
@@ -50,6 +51,7 @@ val scheme =
         surface = Coal,
         onSurface = Snow,
         surfaceContainer = Panel,
+        surfaceContainerHigh = Color(0xFF262A33),
         background = Coal,
         onBackground = Snow,
         onSurfaceVariant = Quiet,
@@ -79,18 +81,27 @@ fun Brand(showName: Boolean = true) {
     }
 }
 
+internal fun initials(value: String, single: Boolean): String =
+    value
+        .splitToSequence(' ')
+        .filter { it.isNotBlank() }
+        .take(if (single) 1 else 2)
+        .joinToString("") { word -> word.substring(0, word.offsetByCodePoints(0, 1)).uppercase() }
+
 @Composable
 fun Face(value: String, id: Long, size: Int = 36) {
     val tint = tones[(id % 6).toInt()]
+    val single = LocalDensity.current.fontScale > 1.3f
     Box(
         Modifier.size(size.dp).background(tint.copy(.18f), CircleShape).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            value.trim().split(" ").take(2).map { it.take(1) }.joinToString("").uppercase(),
+            remember(value, single) { initials(value, single) },
             color = tint,
             maxLines = 1,
             fontSize = (size * .34).sp,
+            lineHeight = (size * .4).sp,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -118,6 +129,7 @@ internal fun WorkspaceChoice(
     unread: Int,
     accent: Color,
     onPick: () -> Unit,
+    pending: Boolean = false,
     leading: @Composable () -> Unit,
 ) {
     Row(
@@ -141,7 +153,9 @@ internal fun WorkspaceChoice(
             overflow = TextOverflow.Ellipsis,
         )
         UnreadBadge(unread)
-        if (current) Icon(Icons.Outlined.Check, localCopy("Current"), tint = accent)
+        if (pending)
+            CircularProgressIndicator(Modifier.size(20.dp), color = accent, strokeWidth = 2.dp)
+        else if (current) Icon(Icons.Outlined.Check, localCopy("Current"), tint = accent)
         else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
     }
 }
@@ -152,8 +166,13 @@ internal fun WorkspaceSearch(
     query: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onClear: () -> Unit = { onChange("") },
+    placeholder: String = hint,
+    quiet: Boolean = false,
 ) {
-    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
+    val quietTouch = quiet && LocalInputModeManager.current.inputMode == InputMode.Touch
     OutlinedTextField(
         value = query,
         onValueChange = onChange,
@@ -161,9 +180,9 @@ internal fun WorkspaceSearch(
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
         placeholder = {
             Text(
-                hint,
+                placeholder,
                 modifier = Modifier.clearAndSetSemantics {},
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -171,21 +190,25 @@ internal fun WorkspaceSearch(
             if (query.isEmpty()) null
             else {
                 {
-                    IconButton(onClick = { onChange("") }) {
+                    IconButton(
+                        onClick = onClear,
+                        modifier = Modifier.size(CoronaStyle.minimumTarget),
+                    ) {
                         Icon(Icons.Outlined.Close, localCopy("Clear"))
                     }
                 }
             },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         singleLine = true,
         shape = RoundedCornerShape(CoronaStyle.radius),
         colors =
             OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = Line,
-                unfocusedContainerColor = Panel,
-                focusedContainerColor = Panel,
-                focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = if (quiet) Color.Transparent else colors.outline,
+                focusedBorderColor = if (quietTouch) Color.Transparent else colors.primary,
+                unfocusedContainerColor = if (quiet) colors.surfaceContainerHigh else Panel,
+                focusedContainerColor = if (quiet) colors.surfaceContainerHigh else Panel,
+                focusedLeadingIconColor = if (quiet) Quiet else colors.primary,
             ),
     )
 }
@@ -218,24 +241,11 @@ fun Field(
 
 @Composable
 fun Primary(label: String, ready: Boolean = true, tap: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale =
-        animateFloatAsState(
-            if (pressed) .976f else 1f,
-            spring(dampingRatio = .84f, stiffness = 710f),
-            label = "Press",
-        )
     Button(
-        interactionSource = interaction,
         onClick = tap,
         enabled = ready,
         shape = RoundedCornerShape(CoronaStyle.radius),
-        modifier =
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).pressRays(Coal, ready),
     ) {
         Text(label, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(10.dp))

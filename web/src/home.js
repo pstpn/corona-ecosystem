@@ -81,6 +81,8 @@ const handleField = () =>
     extra:
       'autocapitalize="off" spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}" title="3 to 32 letters, numbers, underscores, dots or hyphens"',
   });
+const spaceCaption = (space) =>
+  tag(space.color, space.name) + '<span>' + esc(space.name) + '</span>' + icon('down', 15);
 function shell() {
   const sp = activeSpace();
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
@@ -96,12 +98,13 @@ function shell() {
         ${window.coronaDesktop ? tool('switch-server', tr('Switch server'), 'computer', '', 'switch-server') : ''}
         ${sp ? `<button class="lens-button" aria-keyshortcuts="Control+k Meta+k" aria-label="${tr('Search')} ${shortcut} · ${tr('Search this space')}" title="${tr('Search this space')}" data-action="lens">${icon('search', 18)}<span class="rail-text">${tr('Search')}</span><kbd>${shortcut}</kbd></button>` : ''}
         ${S.info.demo ? `<span class="demo-label">${tr('Demo')}</span>` : ''}
-        ${sp ? `<button class="switch" data-action="switch" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+k Meta+Shift+k" title="${tr('Switch space')}">${tag(sp.color, sp.name)}<span>${esc(sp.name)}</span>${icon('down', 15)}</button>` : button('switch', tr('Spaces'), 'spaces', 'bare')}
+        ${sp ? `<button class="switch" data-action="switch" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+k Meta+Shift+k" title="${tr('Switch space')}">${spaceCaption(sp)}</button>` : button('switch', tr('Spaces'), 'spaces', 'bare')}
         ${helpLink(S.app, 'rail')}
         <button data-action="settings" class="user" title="${tr('Account settings')}">${avatar(S.user, 34)} <span class="rail-text trim">${esc(S.user.name)}</span><span class="account-purpose"> ${tr('Account settings')}</span>${icon('dots', 18)}</button>
       </div>
     </header>
     <div id="network" role="status" hidden></div><div id="callbar" hidden role="status"></div>
+    <div id="navigation-status" hidden></div>
     <main id="panel" tabindex="-1"></main>
   </div>`;
 }
@@ -113,54 +116,163 @@ function noSpace() {
     `<div class="inline">${button('new-space', tr('Create space'), 'plus', 'primary')}${button('join', tr('Join a space'))}</div>`
   );
 }
-function switcher() {
+function switchTo(id) {
+  const space = S.spaces.find((space) => space.id === id);
+  if (!space) {
+    cancelNavigation();
+    notify(tr('This space is no longer available.'));
+    return;
+  }
+  if (id === S.sid && S.space) {
+    cancelNavigation();
+    closeModal();
+    return;
+  }
+  return go(space.peer ? 'chat' : S.app, id);
+}
+function switcher(channelsFirst = false) {
+  cancelNavigation();
   const current = S.sid;
-  const spaces = [...S.spaces].sort(
-    (a, b) => Number(b.id === current) - Number(a.id === current) || Number(!!b.unread) - Number(!!a.unread)
-  );
+  const previous = Number(saved.get('previous:' + S.user.id));
+  const rank = (sp) => (sp.id === current ? 3 : sp.id === previous ? 2 : Number(!!sp.unread));
   show(
     tr('Switch space'),
     `
-    <label class="space-filter">${icon('search', 18)}<input type="search" aria-label="${tr('Find a channel, space or person')}" placeholder="${tr('Find a channel, space or person')}" autocomplete="off" /></label>
+    <label class="space-filter">${icon('search', 18)}<input type="search" name="destination" aria-label="${tr('Find a channel, space or person')}" placeholder="${S.space?.peer ? tr('Space or person') : tr('Space, channel or person')}" autocomplete="off" /></label>
     <div id="switch-options"></div>
-    <div class="space-actions">${button('new-space', tr('Create space'), 'plus', 'bare')}${button('join', tr('Join a space'), 'link', 'bare')}</div>`,
+    <div class="switch-status" hidden></div>
+    <div id="space-tools" hidden>
+      <div class="picker" role="group" aria-label="${tr('More actions')}">
+        ${S.space && !S.space.peer ? button('new-room', tr('Create channel'), 'hash', 'bare') : ''}
+        ${S.space ? button('members', tr('Members'), 'people', 'bare') : ''}
+        ${S.app === 'chat' && !S.space?.paused ? button('new-event', tr('Plan an event'), 'events', 'bare') : ''}
+        ${S.space?.peer && S.app === 'chat' ? button('settings', tr('Account settings'), 'user', 'bare') : ''}
+        ${button('new-space', tr('Create space'), 'plus', 'bare')}
+        ${button('join', tr('Join a space'), 'link', 'bare')}
+      </div>
+    </div>`,
     'space-chooser'
   );
   const input = $('.space-filter input'),
     options = $('#switch-options');
+  const menu = $('#space-tools');
+  $('header [data-action=close]', modal).insertAdjacentHTML(
+    'beforebegin',
+    tool('space-more', tr('More actions'), 'dots')
+  );
+  const more = $('[data-action=space-more]', modal);
+  more.setAttribute('aria-controls', menu.id);
+  more.setAttribute('aria-expanded', 'false');
+  more.onclick = () => {
+    const opening = menu.hidden;
+    if (opening && pendingNavigation) return;
+    menu.hidden = !opening;
+    more.setAttribute('aria-expanded', String(opening));
+    options.inert = input.closest('label').inert = opening;
+    (opening ? $('button', menu) : more).focus({ preventScroll: true });
+  };
+  menu.onclick = (event) => {
+    if (event.target === menu) more.click();
+  };
   function filter() {
+    const spaces = [...S.spaces].sort((a, b) => rank(b) - rank(a));
     const q = input.value.trim().toLocaleLowerCase();
     const found = spaces.filter((sp) => sp.name.toLocaleLowerCase().includes(q));
     const channels =
-      q && S.space && !S.space.peer
+      S.space && !S.space.peer
         ? S.rooms.filter((r) => r.name.toLocaleLowerCase().includes(q.replace(/^#/, '').trim()))
         : [];
     const matches = [false, true]
       .map((direct) => {
         const list = found.filter((sp) => !!sp.peer === direct);
         if (!list.length) return '';
-        return `<h3>${direct ? tr('Direct messages') : tr('Spaces')}</h3><div class="picker">${list
+        return `<h3>${direct ? tr('Direct messages') : tr('Spaces')}</h3><div class="picker${direct ? '' : ' space-row'}">${list
           .map((sp) => {
             const active = sp.id === current;
-            return `<button data-action="switch-to" data-id="${sp.id}" ${active ? 'aria-current="true"' : ''}>
-          ${direct ? avatar({ id: sp.peer, name: sp.name }, 35) : tag(sp.color, sp.name)}
-          <span class="trim grow"><b class="trim">${esc(sp.name)}</b></span>
+            return `<button data-action="switch-to" data-id="${sp.id}" title="${esc(sp.name)}" ${active ? 'aria-current="true"' : ''}>
+          ${direct ? avatar({ id: sp.peer, name: sp.name }, 35) : ''}
+          <span class="trim grow"><b class="trim">${esc(sp.name)}</b>${!active && sp.id === previous ? '<small>' + (direct ? tr('Previous conversation') : tr('Previous space')) + '</small>' : ''}</span>
           ${statusBadge(sp.unread)}${active ? icon('check') : ''}</button>`;
           })
           .join('')}</div>`;
       })
       .join('');
     const local = channels.length
-      ? `<h3>${tr('Channels')} · ${esc(S.space.name)}</h3><div class="picker">${channels.map(channelLink).join('')}</div>`
+      ? `<div class="channel-heading"><h3>${tr('Channels')} · ${esc(S.space.name)}</h3></div><div class="picker">${channels.map(channelLink).join('')}</div>`
+      : '';
+    const people =
+      q && !S.space?.peer
+        ? S.members.filter(
+            (member) =>
+              member.id !== S.user.id &&
+              !spaces.some((sp) => sp.peer === member.id) &&
+              [member.name, member.handle].some((value) =>
+                value?.toLocaleLowerCase().includes(q.replace(/^@/, ''))
+              )
+          )
+        : [];
+    const contacts = people.length
+      ? `<h3>${tr('Members')}</h3><div class="picker">${people
+          .map(
+            (member) =>
+              `<button data-action="direct" data-id="${member.id}">${avatar(member, 35)}<span class="trim grow">${esc(member.name)}</span>${icon('chat', 18)}</button>`
+          )
+          .join('')}</div>`
       : '';
     options.innerHTML =
-      (q.startsWith('#') ? local + matches : matches + local) ||
+      (q.startsWith('#') || (!q && channelsFirst) ? local + matches : matches + local) + contacts ||
       '<p class="quiet">' + tr('No matches') + '</p>';
   }
   filter();
-  input.oninput = filter;
+  const row = $('.space-row', options);
+  if (row && sheetMotion.moves()) revealSpaces(row);
+  // Fit the unfiltered list once. Keep the field under the finger when
+  // search results shrink and reserve enough height for the overflow menu.
+  const overhead = modal.offsetHeight - options.offsetHeight;
+  const last = options.lastElementChild;
+  const height = last ? last.offsetTop + last.offsetHeight : 0;
+  modal.style.setProperty('--chooser-height', Math.max(374, overhead + height + 5) + 'px');
+  input.oninput = () => {
+    if (!pendingNavigation) $('.switch-status', modal).hidden = true;
+    filter();
+    options.scrollTop = 0;
+  };
+  // Watch events can add a channel, remove a membership or update unread
+  // totals while the chooser is open. Leave its field and focus in place.
+  options.refresh = () => {
+    if (pendingNavigation || current !== S.sid || !modal.open || $('[aria-busy=true]', options)) return;
+    const button = options.contains(document.activeElement) && document.activeElement;
+    const top = options.scrollTop;
+    const left = $('.space-row', options)?.scrollLeft || 0;
+    filter();
+    const strip = $('.space-row', options);
+    if (strip) strip.scrollLeft = left;
+    if (button) {
+      const { action, id } = button.dataset;
+      const replacement = $$('button', options).find(
+        (row) => row.dataset.action === action && row.dataset.id === id
+      );
+      (replacement || input).focus({ preventScroll: true });
+    }
+    options.scrollTop = top;
+  };
   const keys = (e) => {
-    const list = $$('button', options),
+    const strip = e.target.closest('.space-row');
+    if (strip && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const buttons = $$('button:not(:disabled)', strip);
+      const start = buttons.indexOf(e.target);
+      const step = e.key === 'ArrowLeft' ? -1 : 1;
+      const index =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? buttons.length - 1
+            : (start + step + buttons.length) % buttons.length;
+      buttons[index]?.focus();
+      return;
+    }
+    const list = $$('.picker button:not(:disabled)', menu.hidden ? options : menu),
       i = list.indexOf(document.activeElement);
     if (e.key === 'Enter' && e.target === input) {
       e.preventDefault();
@@ -169,11 +281,13 @@ function switcher() {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = i + (e.key === 'ArrowDown' ? 1 : -1);
-      (list[next] || (i === -1 ? list.at(-1) : input))?.focus();
+      (list[next] || (i === -1 ? list.at(-1) : menu.hidden ? input : more))?.focus();
     }
   };
   modal.addEventListener('keydown', keys);
-  disposeDialog = () => modal.removeEventListener('keydown', keys);
+  disposeDialog = () => {
+    modal.removeEventListener('keydown', keys);
+  };
 }
 function groupForm(edit = false) {
   const current = edit ? S.space : { color: S.spaces.length % 6 };
@@ -189,22 +303,46 @@ function groupForm(edit = false) {
     )
   );
 }
+function accountToggle(action, label, glyph, enabled) {
+  return `<button type="button" class="account-toggle" data-action="${action}" role="switch" aria-checked="${enabled}">${icon(glyph, 18)}<span class="grow">${esc(label)}</span><i aria-hidden="true"></i></button>`;
+}
+function updateAccountToggles() {
+  if (!modal.matches('.settings-dialog[open]')) return;
+  $('[data-action=ring-sound]', modal)?.setAttribute('aria-checked', String(ringingOn()));
+  $('[data-action=alerts]', modal)?.setAttribute('aria-checked', String(alertOn()));
+  const hint = $('#alert-delivery', modal);
+  if (hint) {
+    hint.hidden = !alertOn();
+    hint.textContent = alertDelivery();
+  }
+}
 function settings() {
+  const language = (code, label) =>
+    `<button type="button" ${lang !== code ? 'data-action="language"' : ''} aria-pressed="${lang === code}" lang="${code}">${label}</button>`;
   show(
     tr('Account'),
     `<div class="account-id">${avatar(S.user, 54)}<div><b>${esc(S.user.name)}</b><small>@${esc(S.user.handle)}${here() ? '' : ' · ' + esc(location.host)}</small></div></div>
+    <div class="picker account-profile">
+      ${button('rename', tr('Edit display name'), 'edit', 'bare')}
+      ${button('password', tr('Change password'), 'lock', 'bare')}
+      <div class="account-language">${icon('globe', 18)}<span>${tr('Language')}</span>
+        <div role="group" aria-label="${tr('Language')}">${language('ru', 'Русский')}${language('en', 'English')}</div>
+      </div>
+    </div>
+    <div class="picker">
+      ${accountToggle('ring-sound', tr('Incoming ringtone'), 'calls', ringingOn())}
+      ${button('speech-settings', tr('Transcription'), 'transcript', 'bare')}
+      ${canAlert() ? accountToggle('alerts', tr('Notifications'), 'bell', alertOn()) : ''}
+      <small id="alert-delivery" role="status" ${alertOn() ? '' : 'hidden'}>${esc(alertDelivery())}</small>
+    </div>
     <div class="picker">
       ${S.canViewUsage ? button('server-usage', tr('Server usage'), 'usage', 'bare') : ''}
       ${isOwner() && S.space ? button('integrations', tr('Integrations'), 'connect', 'bare') : ''}
-      ${button('language', lang === 'ru' ? 'English' : 'Русский', 'globe', 'bare')}
-      ${button('rename', tr('Edit display name'), 'edit', 'bare')}
-      ${button('password', tr('Change password'), 'lock', 'bare')}
       ${S.info.localDesktop && S.user.id === 1 ? button('wifi-settings', tr('Local network'), 'wifi', 'bare') : ''}
-      ${button('ring-sound', ringingOn() ? tr('Mute incoming calls') : tr('Unmute incoming calls'), 'calls', 'bare')}
-      ${canAlert() ? button('alerts', alertOn() ? tr('Turn off alerts') : window.coronaDesktop ? tr('Turn on desktop alerts') : tr('Turn on browser alerts'), 'bell', 'bare') : ''}
-      ${alertOn() ? `<small class="muted" id="alert-delivery" role="status">${alertDelivery()}</small>` : ''}
       ${S.nearby ? button('show-pair', tr('Connect another device'), 'globe', 'bare') : ''}
-      <a class="current-help" href="/docs#${lang}/${S.app}" target="_blank" rel="noopener noreferrer">${icon('help', 18)} ${tr('Help')} · ${products[S.app]}</a>
+      <a class="current-help" href="/docs#${lang}/${S.app}" target="_blank" rel="noopener noreferrer">${icon('book', 18)} ${esc(tr('Help for {product}').replace('{product}', products[S.app]))}</a>
+    </div>
+    <div class="picker account-exit">
       ${button('logout', tr('Sign out'), 'logout', 'bare')}
     </div>
     <p class="muted">Corona ${esc(S.info.version)}${S.info.demo ? ' ' + tr('· Your demo data resets on server restart.') : ''}</p>`,
@@ -243,7 +381,7 @@ function spaceScreen() {
       <div class="orbit" aria-hidden="true"></div>
       <div class="space-info">
         <h1>${esc(sp.name)}</h1>
-        ${sp.about ? `<p>${esc(sp.about)}</p>` : ''}
+        ${sp.peer ? `<p>${tr('Direct conversation')}</p>` : sp.about ? `<p>${esc(sp.about)}</p>` : ''}
         <div class="inline group-actions">
           <button type="button" class="btn primary resume-chat" data-action="room" data-id="${S.rid}">
             ${icon('chat', 18)}<span>${tr('Open chat')}</span>
@@ -252,7 +390,7 @@ function spaceScreen() {
           ${isOwner() ? button('invite', tr('Invite'), 'invite') : button('audio', tr('Call'), 'calls')}
           ${S.info.localDesktop && S.user.id === 1 ? '<div id="lan-control">' + networkButton() + '</div>' : ''}
         </div>
-        <div class="roster"><button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}</button>${isOwner() ? tool('integrations', tr('Integrations'), 'connect') : ''}</div>
+        <div class="roster"><button class="members" data-action="members">${stack(S.members)}${number(S.members.length, 'member')}${icon('right', 16)}</button></div>
       </div>
     </section>
     <div class="space-grid">
@@ -260,15 +398,16 @@ function spaceScreen() {
         <div class="picker">${S.rooms.map((r) => channelLink(r)).join('')}</div>
       </section>
       <section>${rowTitle(tr('Coming up'), tool('new-event', tr('Plan an event'), 'plus'))}
-        ${upcoming.length ? upcoming.map(eventRow).join('') : button('new-event', tr('Plan an event'), 'events', 'bare empty-row')}
+        ${upcoming.length ? upcoming.map((event) => eventRow(event)).join('') : button('new-event', tr('Plan an event'), 'events', 'bare empty-row')}
       </section>
     </div>
     <section class="recent">${rowTitle(tr('Recent files'), '<div class="inline">' + tool('upload', tr('Share a file'), 'upload') + button('all-files', tr('Open Drive'), 'arrow', 'bare') + '</div>')}
       ${S.files.length ? `<div class="file-grid">${S.files.slice(0, 4).map(tile).join('')}</div>` : button('upload', tr('Share a file'), 'upload', 'bare empty-row')}
     </section>
+    ${isOwner() ? '<div class="space-integrations">' + button('integrations', tr('Integrations'), 'connect', 'bare') + '</div>' : ''}
   </div>`;
 }
 function channelLink(r) {
-  const selected = S.rid === r.id && S.app === 'chat';
-  return `<button data-action="room" data-id="${r.id}" class="channel ${selected ? 'selected' : ''}"${selected ? ' aria-current="true"' : ''}>${icon(S.space.peer ? 'lock' : 'hash', 19)}<span class="grow trim">${esc(S.space.peer ? S.space.name : r.name)}</span>${statusBadge(r.unread)}</button>`;
+  const selected = S.rid === r.id;
+  return `<button data-action="room" data-id="${r.id}" class="channel ${selected ? 'selected' : ''}"${selected ? ' aria-current="true"' : ''}>${icon(S.space.peer ? 'lock' : 'hash', 19)}<span class="grow trim">${esc(S.space.peer ? S.space.name : r.name)}</span>${statusBadge(r.unread)}${selected ? icon('check', 17) : ''}</button>`;
 }

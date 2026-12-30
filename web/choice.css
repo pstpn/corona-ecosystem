@@ -8,7 +8,7 @@
   border-radius: var(--ui-radius-regular);
   font: var(--ui-label);
 }
-.rtc .rtc-top .rtc-tools [data-ballot='open']:is(:hover, .has-vote, [aria-expanded='true']) {
+.rtc .rtc-top .rtc-tools [data-ballot='open']:is(.has-vote, [aria-expanded='true']) {
   color: var(--ui-iris);
   background: #a4afff17;
 }
@@ -48,7 +48,7 @@
   max-height: calc(100% - 154px);
   background: var(--ui-surface);
   box-shadow: 0 16px 48px #03050b55;
-  padding: 10px var(--ui-inset) var(--ui-inset);
+  padding: 0 var(--ui-inset) var(--ui-inset);
   border-radius: var(--ui-radius-large);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -57,7 +57,7 @@
 }
 .rtc .rtc-ballot > header {
   position: sticky;
-  top: -10px;
+  top: 0;
   background: var(--ui-surface);
   display: flex;
   align-items: center;
@@ -66,7 +66,7 @@
   color: inherit;
   border: none;
   z-index: 2;
-  padding: 0;
+  padding: var(--ui-compact) 0 0;
   touch-action: pan-x;
 }
 .rtc .rtc-ballot > header b {
@@ -75,13 +75,18 @@
   flex: 1;
 }
 .rtc .rtc-ballot button {
-  min-width: var(--ui-target);
-  min-height: var(--ui-target);
+  min-width: 48px;
+  min-height: 48px;
   border-radius: var(--ui-radius-regular);
   font-weight: 610;
+  overflow-wrap: anywhere;
 }
-.rtc .rtc-ballot :is([data-ballot='back'], [data-watch='back']) {
+.rtc .rtc-ballot header button:first-child {
   color: var(--ui-mint);
+  margin-inline-start: -12px;
+}
+.rtc .rtc-ballot header button:last-child {
+  margin-inline-end: -8px;
 }
 .rtc .ballot-body {
   display: grid;
@@ -164,7 +169,7 @@
   text-align: left;
   cursor: pointer;
   padding: 14px 6px;
-  min-height: var(--ui-target);
+  min-height: 48px;
   border-top: 1px solid var(--ui-line);
 }
 .rtc .movie-tools summary::-webkit-details-marker {
@@ -200,7 +205,7 @@
   font-weight: 635;
 }
 .rtc .together-item small {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 510;
   color: var(--ui-quiet);
   overflow-wrap: anywhere;
@@ -271,19 +276,17 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .rtc .movie-tools summary i {
-    transition: transform 180ms var(--ui-ease);
+    transition: transform var(--ui-response) var(--ui-ease);
   }
-  .rtc .rtc-watch:not([data-dismissing]) .ballot-body > :not([hidden]),
-  .rtc .movie-tools[open] .together-item,
   .rtc .rtc-theater:not([hidden]) .movie-controls {
     animation: movie-arrival 205ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .rtc .rtc-ballot .together-item i {
-    transition: transform 165ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--ui-response) var(--ui-ease);
   }
-  .rtc .rtc-ballot .together-item:active i {
-    transform: scale(0.91);
-    transition-duration: 65ms;
+  .rtc .rtc-ballot .together-item:is(:active, [data-touching]) i {
+    transform: scale(0.97);
+    transition-duration: 100ms;
   }
   @keyframes movie-arrival {
     from {
@@ -415,28 +418,117 @@
 .rtc .movie-controls [data-watch='faces'] {
   display: none;
 }
-/* A viewer can keep the people in view on a wide screen. The media
-   elements stay mounted so toggling focus never restarts the film. */
-@media (min-width: 840px) and (min-height: 540px) and (min-aspect-ratio: 4/5) {
-  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    gap: var(--ui-gap);
+/* Use the stage as a narrow overlay. Hiding people never resizes the film
+   or replaces its video element, even while the viewer is seeking. */
+.rtc.rtc-watching .rtc-scene {
+  display: flex;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+}
+.rtc.rtc-watching
+  .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'], [data-total='0']))
+  [data-watch='faces'] {
+  display: inline-flex;
+  color: var(--ui-quiet);
+}
+.rtc.rtc-watching .movie-controls [data-watch='faces'][aria-pressed='true'] {
+  color: var(--ui-iris);
+  background: var(--ui-surface);
+}
+.rtc.rtc-watching:not(.rtc-movie-focus) .rtc-stage[data-shares='0']:not([data-total='1'], [data-total='0']) {
+  display: grid;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0']:not([data-total='1'], [data-total='0']) {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  width: clamp(72px, 14vw, 152px);
+  bottom: calc(var(--ui-target) + 32px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 5px;
+  pointer-events: none;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-faces {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  max-height: calc(var(--people, 6) * clamp(68px, 11vw, 120px));
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) {
+  grid-column: 1;
+  grid-row: auto;
+  border-radius: 14px;
+  pointer-events: auto;
+}
+.rtc.rtc-watching
+  .rtc-stage[data-total='2'][data-shares='0']
+  .rtc-tile[data-local='true']:not(.rtc-featured) {
+  position: relative;
+  inset: auto;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+/* A whole thumbnail is one target. Show the separate window action
+   only once the person has room for both controls. */
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) :is(.rtc-move, .rtc-pip) {
+  display: none;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) .rtc-portrait span {
+  font-size: clamp(13px, 1.8vw, 22px);
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile.rtc-visible:not(.rtc-featured) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: inherit;
+  background: transparent;
+  outline-offset: -3px;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) .rtc-focus svg {
+  display: none;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0']:not([data-total='1'], [data-total='0']):has(.rtc-featured) {
+  right: 8px;
+  width: auto;
+}
+.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile.rtc-featured {
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rtc.rtc-watching:not([data-modality='keyboard']) .rtc-stage[data-shares='0'] {
+    transition:
+      translate 216ms var(--ui-ease),
+      opacity 216ms ease-out;
+    transition-property: translate, opacity, display;
+    transition-behavior: allow-discrete;
   }
-  .rtc.rtc-watching:not(.rtc-movie-focus) .rtc-stage[data-shares='0']:not([data-total='1']) {
-    display: grid;
-    flex: 0 0 clamp(184px, 22vw, 350px);
-    min-width: 0;
-    margin-bottom: calc(var(--ui-target) + var(--ui-compact));
+  .rtc.rtc-watching.rtc-movie-focus:not([data-modality='keyboard']) .rtc-stage[data-shares='0'] {
+    transition-duration: 157ms;
+    translate: -22px 0;
+    opacity: 0;
   }
-  .rtc.rtc-watching .rtc-scene:has(.rtc-stage[data-shares='0']:not([data-total='1'])) [data-watch='faces'] {
-    display: inline-flex;
-    color: var(--ui-quiet);
+  @starting-style {
+    .rtc.rtc-watching:not([data-modality='keyboard']) .rtc-stage[data-shares='0'] {
+      translate: -22px 0;
+      opacity: 0;
+    }
   }
-  .rtc.rtc-watching .movie-controls [data-watch='faces'][aria-pressed='true'] {
-    color: var(--ui-iris);
-    background: var(--ui-surface);
+}
+@media (max-width: 620px) {
+  .rtc.rtc-watching .movie-controls {
+    gap: 2px;
+  }
+  .rtc.rtc-watching .movie-controls button {
+    padding-inline: 5px;
+  }
+  .rtc.rtc-watching .movie-controls [data-watch='stop'] {
+    max-width: 31%;
   }
 }
 @media (max-height: 485px) and (orientation: landscape) {
@@ -581,7 +673,7 @@
   background: var(--ui-selection);
 }
 .rtc .ballot-option b {
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.3;
   font-weight: 600;
 }
@@ -631,7 +723,7 @@
 }
 .rtc .ballot-loading {
   color: var(--ui-quiet);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .rtc .ballot-totals {
   color: var(--ui-snow);
@@ -706,7 +798,11 @@
   outline: 2px solid var(--ui-iris);
   outline-offset: 2px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
+  .rtc .rtc-top .rtc-tools [data-ballot='open']:hover {
+    color: var(--ui-iris);
+    background: #a4afff17;
+  }
   .rtc .rtc-ballot button.ballot-primary:hover:not(:disabled) {
     background: color-mix(in srgb, var(--ui-iris), var(--ui-snow) 32%);
   }
@@ -733,26 +829,19 @@
     display: none;
   }
 }
-/* A wide movie fits above the people on a tall phone. A tall recording
-   or a live screen benefits from the whole stage instead. */
-@media (max-aspect-ratio: 4/5) and (min-height: 640px) {
-  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .rtc-theater {
-    flex: none;
-    gap: 2px;
-  }
-  .rtc.rtc-watching:has(.rtc-stage[data-shares='0']):not(:has(.movie-screen.portrait)) .movie-screen {
-    flex: none;
-    height: clamp(200px, 56.25vw, 42dvh);
-  }
-  .rtc.rtc-watching:not(:has(.movie-screen.portrait)) .rtc-stage[data-shares='0'] {
-    display: grid;
-    margin-top: 5px;
+@media (max-height: 485px) and (orientation: landscape) {
+  .rtc.rtc-watching .rtc-stage[data-shares='0']:not([data-total='1'], [data-total='0']) {
+    bottom: 14px;
   }
 }
 @media (max-height: 485px) {
   .rtc .rtc-ballot {
-    inset: 6px 8px auto auto;
-    max-height: calc(100% - 12px);
+    inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto auto;
+    max-height: calc(100% - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+    width: min(
+      488px,
+      calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)))
+    );
   }
   .rtc .rtc-ballot.comparing {
     padding-block: 4px;
@@ -767,11 +856,13 @@
 }
 .rtc.rtc-sheet-phone .rtc-ballot {
   inset: auto 0 0;
-  max-height: calc(100% - 50px);
+  max-height: calc(100% - max(72px, env(safe-area-inset-top) + 56px));
   width: auto;
   border-radius: var(--ui-radius-large) var(--ui-radius-large) 0 0;
   padding: 0 clamp(16px, 5.5vw, 26px) max(var(--ui-inset), env(safe-area-inset-bottom));
-  box-shadow: 0 -12px 40px #02061a38;
+  box-shadow:
+    0 12px 0 var(--ui-surface),
+    0 -12px 40px #02061a38;
 }
 .rtc.rtc-sheet-phone .rtc-ballot > header {
   position: sticky;

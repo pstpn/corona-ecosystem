@@ -24,6 +24,8 @@ Follow a feature from its entry point to its data. For example, sending a messag
 | Mac | [Window and menus](../mac/HostView.swift) · [Local server](../mac/Host.swift) · [Launcher checks](../mac/HostVerification.swift) |
 | Desktop | [Launcher and packaging](../desktop/readme.md) · [Permissions](../desktop/main.cjs) |
 | Notifications | [Call invitations](../ring.go) · [Delivery](../notifications.go) · [Configuration](notifications.md) |
+| Voice to text | [Playback](../web/src/audio-player.js) · [Recognition](../web/speech/worker.js) · [iOS](../ios/Corona/VoiceNote.swift) · [Android](../android/app/src/main/java/org/pstpn/corona/VoiceNotes.kt) |
+| Video attachments | [Browser and Desktop](../web/src/video-player.js) · [iOS](../ios/Corona/MediaPreview.swift) · [Android](../android/app/src/main/java/org/pstpn/corona/InlineVideo.kt) · [File previews](../drive.go) |
 | Calls | [Signaling](../calls.go) · [Media](../web/src/rtc.js) · [Native bridge](../mobile/entry.js) · [TURN](../relay.go) |
 | Search and integrations | [Rust index](../search/lib.rs) · [Ranking](../search.go) · [Optional vectors](../vectors.go) · [MCP](../mcp.go) |
 | Website and guide | [Homepage](../site/index.html) · [Product tour](../site/product.js) · [Chapter list](../internal/guide/render.go) · [Section IDs](../manual/tools.js) |
@@ -64,6 +66,8 @@ RACE=1 npm run test:browsers
 ```
 
 Set `PREVIOUS_CORONA_BINARY` to an older executable to include the [upgrade fixture](../tests/upgrade.cjs). See [Contributing](../CONTRIBUTING.md) for the other linters.
+
+The [recording](../tests/transcription.cjs) and [mobile bridge](../tests/speech-bridge.cjs) tests block external model requests. To include recognition, set `CORONA_SPEECH_MODELS` to a local test directory containing the three compressed files listed in the [worker](../web/speech/worker.js) and two synthetic WAV files. The Russian sample `sample-ru.wav` should include “северного входа” and the English sample `sample-en.wav` should include “train leaves tomorrow”. Keep the pack and test recordings outside the repository.
 
 To measure a [shared movie](../tests/shared-movie.cjs) during a three- and six-person call, use a silent synthetic test clip longer than 24 seconds. Both presentations, cameras and microphones use simulated input. The fixture runs on loopback.
 

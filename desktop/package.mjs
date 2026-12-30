@@ -146,7 +146,7 @@ async function pack(platform, arch) {
       prune: false,
       extraResource: [binary, path.join(root, 'LICENSE'), path.join(root, 'docs', 'notice.txt')],
       extendInfo: {
-        NSMicrophoneUsageDescription: 'Use the microphone when you start or answer an audio or video call.',
+        NSMicrophoneUsageDescription: 'Record voice messages and speak in calls you join.',
         NSCameraUsageDescription: 'Show your camera in video calls.',
         NSLocalNetworkUsageDescription: 'Connect to a group on your local network.',
       },

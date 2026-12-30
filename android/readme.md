@@ -61,7 +61,13 @@ Build with `./gradlew -PcoronaPush=true :app:assembleDebug`. [Set up FCM](../doc
 
 ## Chat
 
-Swipe right to reply, tap a quote to see the original, or use search in the channel header. Each channel keeps its own draft in memory. Signing out clears drafts.
+Swipe right to reply, tap a quote to see the original, or use the magnifying glass in the header to search. Hold your text to edit or delete it. Each channel keeps its own draft in memory. Signing out clears drafts.
+
+The paperclip opens **Photos and videos**, **Files** and, when available, **Camera**. Check the preview and destination before sending. The app uses the system photo picker and a temporary private file for camera capture. Cancelling leaves the conversation unchanged.
+
+For a voice message, choose **Voice message → Start recording** and allow microphone access. Tap **Stop recording** to listen to the result. Choose **Send** or discard it.
+
+Open a video in Chat, Drive or the attachment preview. The controls sit at the bottom of the frame. In Chat, tap the speech bubble on a recording or video to [read the transcript](../docs/chat.md#read-speech-from-a-recording-or-video). The first use offers a 39 MB language pack. Recognition runs on the device. Playback and audio decoding use the codecs available on that device.
 
 [Workspace](app/src/main/java/org/pstpn/corona/Workspace.kt) handles navigation. [Chat history](app/src/main/java/org/pstpn/corona/ChatHistory.kt) keeps older results separate from new arrivals. [Draft tests](app/src/test/java/org/pstpn/corona/MessageDraftTest.kt) cover retries, edits and channel changes.
 

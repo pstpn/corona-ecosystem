@@ -27,6 +27,7 @@ const clients = new Map(),
   services = new Map(),
   pickers = new Map();
 let home,
+  opening,
   tray,
   quitting = false,
   closing = false,
@@ -65,6 +66,19 @@ function showWindow(win) {
   win.show();
   win.focus();
 }
+const visibleClients = () => [...clients.values()].filter((client) => !client.loading);
+function cancelOpening() {
+  const pending = opening;
+  opening = null;
+  pending?.controller.abort();
+}
+// An explicit choice in a native menu supersedes a pending launcher request.
+// Ordinary window activation (including the launcher's own dialog) does not.
+function selectWorkspace(win) {
+  if (!win || win.isDestroyed()) return;
+  cancelOpening();
+  showWindow(win);
+}
 function showHome() {
   if (home && !home.isDestroyed()) return showWindow(home);
   home = new BrowserWindow({
@@ -79,10 +93,15 @@ function showHome() {
     webPreferences: preferencesFor('launcher.cjs', 'persist:home'),
   });
   home.webContents.on('will-navigate', (e) => e.preventDefault());
+  home.webContents.on('render-process-gone', cancelOpening);
+  home.webContents.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) cancelOpening();
+  });
   home.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   home.on('close', (e) => {
+    cancelOpening();
     if (quitting) return;
-    if (clients.size) {
+    if (visibleClients().length) {
       e.preventDefault();
       home.hide();
     } else app.quit();
@@ -110,10 +129,12 @@ function workspace(e) {
   return client;
 }
 
-function startLocal(id) {
+function startLocal(id, signal) {
   if (services.has(id)) return services.get(id).ready;
   const exe = process.platform === 'win32' ? 'corona-server.exe' : 'corona-server';
-  const program = app.isPackaged ? path.join(process.resourcesPath, exe) : file('build/' + exe);
+  const program = app.isPackaged
+    ? path.join(process.resourcesPath, exe)
+    : process.env.CORONA_BINARY || file('build/' + exe);
   const dir = app.getPath('userData');
   const args = [
     '-listen',
@@ -142,8 +163,9 @@ function startLocal(id) {
     });
     const ended = () => {
       clearTimeout(timer);
-      services.delete(id);
       reject(Error('host'));
+      if (services.get(id)?.child !== child) return;
+      services.delete(id);
       if (!quitting) {
         for (const c of [...clients.values()])
           if (c.id === id || (id === 'local' && c.id.startsWith('nearby:'))) c.win.destroy();
@@ -154,6 +176,21 @@ function startLocal(id) {
     child.once('exit', ended);
   });
   services.set(id, { child, ready });
+  // Only this attempt owns a newly spawned host. A retry or a cancelled
+  // pairing must never terminate a host another window is already using.
+  signal.addEventListener(
+    'abort',
+    () => {
+      if (services.get(id)?.child !== child) return;
+      for (const client of clients.values()) {
+        if (!client.loading && (client.id === id || (id === 'local' && client.id.startsWith('nearby:'))))
+          return;
+      }
+      services.delete(id);
+      child.kill('SIGTERM');
+    },
+    { once: true }
+  );
   return ready;
 }
 function localEnv() {
@@ -174,8 +211,9 @@ function localEnv() {
   return env;
 }
 
-async function connect(mode, raw) {
+async function connect(mode, raw, signal = new AbortController().signal) {
   let id, link;
+  const timeout = (ms) => AbortSignal.any([signal, AbortSignal.timeout(ms)]);
   if (mode === 'bridge') {
     // Only the bundled loopback host can open a freshly paired client.
     const connected = parseServer(raw);
@@ -185,17 +223,18 @@ async function connect(mode, raw) {
     id = 'nearby:' + connected.origin;
   } else if (mode === 'demo' || mode === 'local') {
     id = mode;
-    link = await startLocal(id);
+    link = await startLocal(id, signal);
   } else {
     const target = parseServer(raw);
     if (target.type === 'nearby') {
-      const origin = await startLocal('local');
+      const origin = await startLocal('local', signal);
+      signal.throwIfAborted();
       const r = await fetch(origin + '/api/v1/local/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Corona-Local': '1' },
         body: JSON.stringify({ code: target.code }),
         redirect: 'error',
-        signal: AbortSignal.timeout(12000),
+        signal: timeout(12000),
       });
       if (!r.ok) throw Error('nearby');
       link = (await r.json()).url;
@@ -206,11 +245,13 @@ async function connect(mode, raw) {
       link = target.url;
     }
   }
+  signal.throwIfAborted();
   const origin = new URL(link).origin;
-  const existing = [...clients.values()].find((c) => c.id === id);
+  const existing = visibleClients().find((c) => c.id === id);
   if (existing) {
     if (new URL(link).hash) {
-      const result = await dialog.showMessageBox(existing.win, {
+      const result = await dialog.showMessageBox(mode === 'bridge' ? existing.win : home, {
+        signal,
         message: words('Open this invitation?', 'Открыть приглашение?'),
         detail: words(
           'Reloading this window interrupts any active call.',
@@ -219,24 +260,29 @@ async function connect(mode, raw) {
         buttons: [words('Cancel', 'Отмена'), words('Open', 'Открыть')],
         cancelId: 0,
       });
-      if (result.response === 1) await existing.win.loadURL(link);
+      signal.throwIfAborted();
+      if (result.response !== 1) return { cancelled: true };
+      await existing.win.loadURL(link);
     }
+    signal.throwIfAborted();
     showWindow(existing.win);
     home.hide();
-    return;
+    return { ok: true };
   }
   const status = await fetch(origin + '/api/v1/status', {
-    signal: AbortSignal.timeout(10000),
+    signal: timeout(10000),
     redirect: 'error',
     credentials: 'omit',
   });
   if (!status.ok || (await status.json()).name !== 'Corona') throw Error('host-unreachable');
+  signal.throwIfAborted();
   // Two simultaneous clicks while status was pending should open one window.
   const nowOpen = [...clients.values()].find((c) => c.id === id);
   if (nowOpen) {
+    if (nowOpen.loading) return { cancelled: true };
     showWindow(nowOpen.win);
     home.hide();
-    return;
+    return { ok: true };
   }
   const partition = id === 'demo' || id.startsWith('nearby:') ? 'session-' + id : partitionFor(id);
   const ses = session.fromPartition(partition);
@@ -253,7 +299,15 @@ async function connect(mode, raw) {
     webPreferences: { ...preferencesFor('bridge.cjs', partition), backgroundThrottling: false },
   });
   const key = win.webContents.id;
-  const client = { win, id, origin, permissions: new Set(), notifications: new Map(), lastAlert: 0 };
+  const client = {
+    win,
+    id,
+    origin,
+    loading: true,
+    permissions: new Set(),
+    notifications: new Map(),
+    lastAlert: 0,
+  };
   clients.set(key, client);
   secureSession(ses, client);
   const wc = win.webContents;
@@ -339,9 +393,9 @@ async function connect(mode, raw) {
     if (client.videoRoute) ses.setProxy({ mode: 'system' }).catch(() => {});
     clients.delete(key);
     for (const n of client.notifications.values()) n.close();
-    if (!quitting) {
+    if (!quitting && !client.loading) {
       rebuildMenus();
-      if (!clients.size) showHome();
+      if (!visibleClients().length) showHome();
     }
   });
   win.on('focus', () => win.flashFrame(false));
@@ -352,18 +406,30 @@ async function connect(mode, raw) {
   wc.on('render-process-gone', () => {
     if (!quitting && !win.isDestroyed()) {
       win.destroy();
-      showHome();
+      if (!client.loading) showHome();
     }
   });
   wc.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) client.callOpen = false;
   });
+  // Until loadURL completes this is a private, provisional window. Cancelling
+  // it also stops slow subresources and prevents a late focus or recent entry.
+  const stop = () => {
+    if (!win.isDestroyed()) win.destroy();
+  };
+  const loading = timeout(20000);
+  loading.addEventListener('abort', stop, { once: true });
   try {
     await win.loadURL(link);
-  } catch {
-    win.destroy();
-    throw Error('host-unreachable');
+    loading.throwIfAborted();
+    if (win.isDestroyed()) throw Error('host-unreachable');
+  } catch (cause) {
+    stop();
+    throw Error('host-unreachable', { cause });
+  } finally {
+    loading.removeEventListener('abort', stop);
   }
+  client.loading = false;
   if (mode === 'remote' && id.startsWith('http')) {
     preferences.recent = [id, ...preferences.recent.filter((x) => x !== id)].slice(0, 10);
     remember();
@@ -371,6 +437,7 @@ async function connect(mode, raw) {
   rebuildMenus();
   showWindow(win);
   home.hide();
+  return { ok: true };
 }
 
 function connectionError(win) {
@@ -542,12 +609,11 @@ async function chooseScreen(parent) {
 }
 
 function rebuildMenus() {
-  const focus = () =>
-    clients.get(BrowserWindow.getFocusedWindow()?.webContents.id) || [...clients.values()][0];
+  const focus = () => clients.get(BrowserWindow.getFocusedWindow()?.webContents.id) || visibleClients()[0];
   const command = (cmd) => () => {
     const c = focus();
     if (c) {
-      showWindow(c.win);
+      selectWorkspace(c.win);
       c.win.webContents.send(cmd);
     }
   };
@@ -557,7 +623,7 @@ function rebuildMenus() {
       accelerator: 'CmdOrCtrl+Shift+S',
       click: showHome,
     },
-    ...[...clients.values()].map((c) => ({ label: label(c.id), click: () => showWindow(c.win) })),
+    ...visibleClients().map((c) => ({ label: label(c.id), click: () => selectWorkspace(c.win) })),
   ];
   const background = {
     label: words('Stay available when closed', 'Оставаться на связи после закрытия окна'),
@@ -636,15 +702,30 @@ function installIPC() {
     return true;
   });
   ipcMain.handle('server-list', (e) => (trustedHome(e) ? preferences.recent : []));
-  ipcMain.handle('server-open', async (e, kind, value) => {
-    if (!trustedHome(e) || !['remote', 'local', 'demo'].includes(kind)) return { error: 'address' };
+  ipcMain.on('server-cancel', (e, request) => {
+    if (trustedHome(e) && opening?.request === request) cancelOpening();
+  });
+  ipcMain.handle('server-open', async (e, kind, value, request) => {
+    if (
+      !trustedHome(e) ||
+      !['remote', 'local', 'demo'].includes(kind) ||
+      !Number.isSafeInteger(request) ||
+      request < 1
+    )
+      return { error: 'address' };
+    cancelOpening();
+    const operation = { request, controller: new AbortController() };
+    opening = operation;
     try {
-      await connect(kind, value);
-      return { ok: true };
+      return await connect(kind, value, operation.controller.signal);
     } catch (err) {
+      if (operation.controller.signal.aborted) return { cancelled: true };
+      operation.controller.abort();
       return {
         error: ['address', 'https', 'nearby', 'host'].includes(err.message) ? err.message : 'unavailable',
       };
+    } finally {
+      if (opening === operation) opening = null;
     }
   });
   ipcMain.handle('server-forget', async (e, id) => {
@@ -726,7 +807,7 @@ function installIPC() {
     c.notifications.set(key, n);
     n.on('click', () => {
       if (!c.win.isDestroyed()) {
-        showWindow(c.win);
+        selectWorkspace(c.win);
         c.win.webContents.send('open-notice', data);
       }
     });
@@ -744,12 +825,13 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId('org.pstpn.corona.desktop');
   app.on('second-instance', () => showHome());
-  app.on('activate', () => showWindow([...clients.values()][0]?.win || home));
+  app.on('activate', () => showWindow(visibleClients()[0]?.win || home));
   app.on('before-quit', (e) => {
     if (quitting) return;
     e.preventDefault();
     if (closing) return;
     closing = true;
+    cancelOpening();
     const tasks = [...services.values()].map(
       ({ child }) =>
         new Promise((resolve) => {
@@ -776,7 +858,11 @@ else {
     try {
       tray = new Tray(nativeImage.createFromPath(icon).resize({ width: mac ? 18 : 24 }));
       tray.setToolTip('Corona Desktop');
-      tray.on('click', () => showWindow([...clients.values()][0]?.win || home));
+      tray.on('click', () => {
+        const client = visibleClients()[0];
+        if (client) selectWorkspace(client.win);
+        else showHome();
+      });
     } catch {
       preferences.background = false;
     }

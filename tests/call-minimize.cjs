@@ -13,6 +13,9 @@ async function checkChat(page) {
     [393, 852],
   ]) {
     await page.setViewportSize({ width, height });
+    await page.waitForFunction(
+      () => Boolean(document.querySelector('.top .chat-head')) === matchMedia('(max-width:780px)').matches
+    );
     const layout = await page.evaluate(async () => {
       await document.fonts.ready;
       const strip = document.querySelector('#return-call');
@@ -24,7 +27,19 @@ async function checkChat(page) {
       const r = strip.getBoundingClientRect();
       return {
         reachable: hit(strip) && hit(send),
-        clear: r.bottom <= document.querySelector('#panel').getBoundingClientRect().top + 1,
+        clear:
+          !!strip.closest('.chat-head') &&
+          r.bottom <= document.querySelector('#log').getBoundingClientRect().top + 1,
+        unique:
+          !(strip.innerText || '').includes('#general') &&
+          document.querySelector('.room-title').innerText.includes('general'),
+        actions:
+          document.querySelector('.chat-head [data-action=audio]').offsetWidth === 0 &&
+          hit(
+            document.querySelector('.top .chat-head')
+              ? document.querySelector('.top .lens-button')
+              : document.querySelector('.chat-head [data-action=search-chat]')
+          ),
         fits: strip.scrollWidth <= strip.clientWidth && r.height >= 44 && r.height <= 48,
         title: strip.querySelector('b').clientWidth > 40,
       };
@@ -124,6 +139,57 @@ async function checkPullDown(page) {
   }
 }
 
+async function checkFlight(page) {
+  await page.waitForSelector('#rtc-window[open]:not([data-travel])');
+  for (const fraction of [0.3, 0.7]) {
+    const poses = await page.evaluate((part) => {
+      const dialog = document.querySelector('#rtc-window');
+      const current = () => {
+        const bounds = dialog.getBoundingClientRect();
+        const style = getComputedStyle(dialog);
+        const clipY = Number.parseFloat(style.clipPath.split('(')[1]) || 0;
+        const scale = bounds.height / dialog.offsetHeight;
+        return [
+          bounds.x,
+          bounds.y,
+          bounds.width,
+          bounds.height,
+          Number(style.opacity),
+          bounds.height - 2 * clipY * scale,
+        ];
+      };
+      const travel = () =>
+        dialog.getAnimations().find((a) => a.effect.getKeyframes().some((k) => k.clipPath));
+      const full = current();
+      dialog.querySelector('[data-rtc=shrink]').click();
+      const out = travel();
+      if (out.effect.getTiming().duration !== 225) throw Error('unexpected collapse duration');
+      if (document.querySelector('#return-call').getAnimations().length) throw Error('moving header target');
+      out.pause();
+      out.currentTime = out.effect.getTiming().duration * part;
+      const before = current();
+      document.querySelector('#return-call').click();
+      const after = current();
+      travel().finish();
+      return { full, before, after };
+    }, fraction);
+    const { full, before, after } = poses;
+    // The full-width strip collapses by cropping vertically. In Chat the
+    // smaller return control also scales the call surface.
+    if (fraction === 0.3)
+      assert(
+        before[4] > 0.95 && before[5] > full[5] * 0.48,
+        'the call stays legible at the beginning of a fold ' + JSON.stringify(poses)
+      );
+    assert(before[5] < full[5] - 1, 'the fold has started ' + JSON.stringify(poses));
+    assert(
+      before.every((v, i) => Math.abs(v - after[i]) < (i === 4 ? 0.025 : 1.5)),
+      'jump on reversal ' + JSON.stringify(poses)
+    );
+    await page.waitForSelector('#rtc-window[open]:not([data-travel])');
+  }
+}
+
 async function run() {
   const server = spawn(process.env.CORONA_BINARY || 'build/corona', ['-demo', '-listen', '127.0.0.1:0'], {
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -193,9 +259,11 @@ async function run() {
     await phone.goto(host + '/calls?space=1&room=1');
     await phone.tap('[data-action=listen]');
     await checkPullDown(phone);
+    await checkFlight(phone);
     await phone.tap('[data-rtc=shrink]');
     await strip.waitFor();
-    assert.match(await strip.getAttribute('aria-label'), /Return to call .*Microphone is off/);
+    assert.match(await strip.getAttribute('aria-label'), /Return to call/);
+    assert.match(await strip.getAttribute('aria-label'), /Microphone is off/);
     await phone.unroute(roster);
     await nav('chat');
     const draft = phone.locator('.composer textarea');
@@ -208,7 +276,26 @@ async function run() {
     await checkChat(phone);
     await strip.tap();
     await dialog.waitFor();
+    await checkFlight(phone);
     assert.equal(await phone.evaluate(() => window.captures.length), 0);
+
+    // The full-size call covers Chat while the page itself stays visible.
+    // Dropping a file there must not send it to the hidden conversation.
+    const reads = [],
+      uploads = [];
+    phone.on('request', (request) => {
+      if (request.method() !== 'POST') return;
+      const { pathname } = new URL(request.url());
+      if (pathname.endsWith('/rooms/1/read')) reads.push(request.postDataJSON().last);
+      if (pathname.endsWith('/files')) uploads.push(pathname);
+    });
+    const incoming = await post(other, 'spaces/1/rooms/1/messages', { text: 'While in a call' });
+    await phone.locator('#log [data-msg="' + incoming.id + '"]').waitFor({ state: 'attached' });
+    await dialog.evaluate((node) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(['sample'], 'call-only.txt', { type: 'text/plain' }));
+      node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    });
 
     // A platform dismiss request first closes the active sheet.
     await phone.tap('[data-rtc=settings]');
@@ -218,8 +305,14 @@ async function run() {
     await phone.tap('[data-rtc=mic]');
     await phone.waitForSelector('[data-rtc=mic][aria-pressed=true]:enabled');
     await phone.emulateMedia({ reducedMotion: 'reduce' });
+    assert(!reads.includes(incoming.id), 'a message behind the call stays unread');
+    assert.deepEqual(uploads, []);
+    const acknowledgement = phone.waitForRequest(
+      (request) => request.url().endsWith('/rooms/1/read') && request.postDataJSON().last === incoming.id
+    );
     await phone.keyboard.press('Escape');
     await strip.waitFor();
+    await acknowledgement;
     assert.match(await strip.getAttribute('aria-label'), /Microphone is on/);
     assert(await strip.evaluate((el) => document.activeElement === el && !el.getAnimations().length));
     // Simulate a device disappearing while the call is out of sight.
@@ -245,6 +338,7 @@ async function run() {
     await phone.tap('[data-action=switch-to][data-id="2"]');
     await phone.waitForURL(/space=2/);
     await phone.waitForSelector('.workspace > #return-call');
+    assert.match(await strip.locator('b').textContent(), /Afterglow.*#general/);
     assert(await original.evaluate((el) => el.isConnected && !el.getAnimations().length));
     assert.equal(await strip.count(), 1);
     await strip.tap();

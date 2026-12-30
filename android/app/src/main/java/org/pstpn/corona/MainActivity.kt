@@ -1,15 +1,16 @@
 package org.pstpn.corona
 
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import androidx.activity.*
 import androidx.activity.compose.*
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,8 +19,14 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -45,29 +52,35 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = scheme) {
                 val hub = session
-                var active by remember { mutableStateOf(false) }
+                val places = remember(hub.service) { WorkspacePlaces() }
+                val active = hub.foreground
                 LifecycleResumeEffect(hub) {
-                    active = true
+                    hub.foreground = true
                     PhoneNotifications.foreground = true
                     hub.begin()
                     onPauseOrDispose {
-                        active = false
+                        hub.foreground = false
                         PhoneNotifications.foreground = false
                         hub.stop()
                     }
                 }
-                Surface(Modifier.fillMaxSize(), color = Coal) {
+                NearbyCinemaHost {
+                    if (LocalCinemaCover.current) {
+                        DisposableEffect(hub) {
+                            hub.cinemaVisible = true
+                            onDispose { hub.cinemaVisible = false }
+                        }
+                    }
                     if (hub.service == null) SignIn(hub)
-                    else if (!hub.online && hub.space.id == 0L && hub.callTarget == null) {
+                    else if (!hub.online && !hub.spacesReady && hub.callTarget == null) {
                         Column(
                             Modifier.safeDrawingPadding()
+                                .widthIn(max = 540.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(26.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                                .padding(CoronaStyle.inset),
+                            verticalArrangement = Arrangement.spacedBy(CoronaStyle.inset),
                         ) {
                             Brand()
-                            Spacer(Modifier.height(64.dp))
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(42.dp), tint = Pearl)
                             Text(
                                 localCopy("Waiting for your server"),
                                 style = MaterialTheme.typography.headlineLarge,
@@ -79,56 +92,56 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 color = Quiet,
                             )
+                            Primary(localCopy("Retry"), ready = !hub.retrying) { hub.reconnect() }
                             NearbyCinemaButton()
-                            TextButton(onClick = hub::logout) { Text(localCopy("Sign out")) }
+                            TextButton(onClick = { hub.panel("account") }) {
+                                Text(localCopy("Account"))
+                            }
                         }
+                        if (hub.screen.isNotEmpty()) Sheet(hub)
                     } else if (!hub.spacesReady && hub.callTarget == null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.fillMaxSize().safeDrawingPadding(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             CircularProgressIndicator(color = Pearl)
+                            if (hub.navigation.pending != null)
+                                TextButton(onClick = hub::cancelSwitch) {
+                                    Text(localCopy("Cancel"))
+                                }
+                            NearbyCinemaButton()
                         }
                     } else {
                         Box(Modifier.fillMaxSize()) {
                             val route = hub.callTarget
-                            val reduced = remember(active) { !ValueAnimator.areAnimatorsEnabled() }
+                            val anchor = remember(route) { CallAnchor() }
+                            val reduced = !active || !interactionMotion()
                             val folded by
                                 key(route) {
                                     animateFloatAsState(
                                         targetValue = if (hub.minimized) 1f else 0f,
                                         animationSpec =
                                             if (reduced) snap()
-                                            else
-                                                tween(
-                                                    390,
-                                                    easing = CubicBezierEasing(.16f, .88f, .25f, 1f),
-                                                ),
+                                            else tween(CallFoldMillis, easing = chatEase),
                                         label = "Call",
                                     )
                                 }
                             // Keep the workspace under the call until the fade finishes.
                             val revealing by remember(route) { derivedStateOf { folded > 0f } }
                             if (route == null || hub.minimized || revealing) {
-                                val inset =
-                                    if (route == null) Modifier else Modifier.statusBarsPadding()
-                                Column(
-                                    if (route != null && !hub.minimized)
-                                        inset.clearAndSetSemantics {}
-                                    else inset
-                                ) {
-                                    if (route != null)
-                                        ReturnToCall(route.name) { hub.minimized = false }
-                                    Box(Modifier.weight(1f)) {
-                                        val tone = hub.tab.accent
-                                        MaterialTheme(
-                                            colorScheme =
-                                                scheme.copy(
-                                                    primary = tone,
-                                                    secondary = tone,
-                                                    secondaryContainer = tone.copy(alpha = .16f),
-                                                    onSecondaryContainer = tone,
-                                                )
-                                        ) {
-                                            Workspace(hub)
-                                        }
+                                Box(Modifier.interactiveWhen(route == null || hub.minimized)) {
+                                    val tone = hub.tab.accent
+                                    MaterialTheme(
+                                        colorScheme =
+                                            scheme.copy(
+                                                primary = tone,
+                                                secondary = tone,
+                                                secondaryContainer = tone.copy(alpha = .16f),
+                                                onSecondaryContainer = tone,
+                                            )
+                                    ) {
+                                        Workspace(hub, places, anchor)
                                     }
                                 }
                             }
@@ -149,11 +162,41 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
+                                        .pointerInput(route) {
+                                            // During the fold the WebView can still cover the
+                                            // return
+                                            // button. Let a second tap immediately reverse
+                                            // direction.
+                                            awaitEachGesture {
+                                                val down =
+                                                    awaitFirstDown(pass = PointerEventPass.Initial)
+                                                if (!hub.minimized) return@awaitEachGesture
+                                                down.consume()
+                                                if (anchor.bounds?.contains(down.position) != true)
+                                                    return@awaitEachGesture
+                                                val up =
+                                                    waitForUpOrCancellation(
+                                                        PointerEventPass.Initial
+                                                    ) ?: return@awaitEachGesture
+                                                if (anchor.bounds?.contains(up.position) == true) {
+                                                    up.consume()
+                                                    hub.minimized = false
+                                                }
+                                            }
+                                        }
                                         .graphicsLayer {
-                                            alpha = 1f - folded
-                                            scaleX = 1f - .07f * folded
-                                            scaleY = scaleX
-                                            translationY = -42.dp.toPx() * folded
+                                            val progress = folded
+                                            val target = anchor.bounds
+                                            alpha = 1f - progress
+                                            // Fold the existing WebView onto the measured header.
+                                            // It stays mounted and a second tap retargets the layer.
+                                            if (target != null && !target.isEmpty && !reduced && size.width > 0f && size.height > 0f) {
+                                                transformOrigin = TransformOrigin(.5f, 0f)
+                                                scaleX = foldScale(size.width, target.width, progress)
+                                                scaleY = foldScale(size.height, target.height, progress)
+                                                translationX = (target.center.x - size.width / 2) * progress
+                                                translationY = target.top * progress
+                                            }
                                         }
                                 ) {
                                     CallSurface(hub, route)
@@ -180,8 +223,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+internal class CallAnchor {
+    var bounds by mutableStateOf<Rect?>(null)
+}
+
 @Composable
-private fun ReturnToCall(name: String, restore: () -> Unit) {
+internal fun ReturnToCall(anchor: CallAnchor, name: String? = null, restore: () -> Unit) {
     val view = LocalView.current
     val stacked = LocalDensity.current.fontScale > 1.3f
     val label = localCopy("Return to call")
@@ -191,14 +238,20 @@ private fun ReturnToCall(name: String, restore: () -> Unit) {
             restore()
         },
         modifier =
-            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = Jade),
+            Modifier.then(if (name != null) Modifier.fillMaxWidth() else Modifier)
+                .heightIn(min = CoronaStyle.minimumTarget)
+                .onPlaced { anchor.bounds = it.boundsInRoot() },
+        contentPadding = PaddingValues(horizontal = CoronaStyle.gap, vertical = 6.dp),
+        colors =
+            ButtonDefaults.textButtonColors(contentColor = Jade, containerColor = Jade.copy(.1f)),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(CoronaStyle.radius),
     ) {
         Icon(Icons.Outlined.Phone, null)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(CoronaStyle.compact))
+        if (name == null) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            return@TextButton
+        }
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
                 name,

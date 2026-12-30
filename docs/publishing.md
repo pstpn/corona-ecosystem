@@ -37,7 +37,10 @@ export CORONA_ANDROID_APK=/path/to/corona-android.apk
 npm run release:draft
 ```
 
-The draft includes the six portable servers, the universal Mac app, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Review the generated notes and all 11 files on GitHub. Only people with push access can review this draft. Choose **Publish release** when it’s ready. You can also publish the reviewed draft with GitHub CLI. Check the tag printed by `node release/manage.mjs tag` first.
+The draft command installs the locked Desktop dependencies in a temporary directory. It packages macOS, Windows and Linux for x86-64 and ARM64 from the same commit as the server. If you already have the six Electron archives, set `CORONA_ELECTRON_ZIPS` to their folder. The packager verifies each runtime against the pinned checksums.
+
+5. Review the release notes and all 17 files in the GitHub draft. Expect six desktop clients, six portable servers, the universal Mac host, the signed Android APK, the offline guide, OpenAPI and `sha256sums.txt`. Keep device-specific iOS builds private.
+6. Check the tag printed by `node release/manage.mjs tag`. Choose **Publish release** on GitHub or run the following command.
 
 ```sh
 tag=$(node release/manage.mjs tag) &&
@@ -57,6 +60,6 @@ npm run release:draft -- --dry-run
 
 ## Domain and HTTPS
 
-In **Settings → Pages**, choose **GitHub Actions** as the source, set the custom domain to `ecorona.space` and enable **Enforce HTTPS**. The build compares these settings with the canonical URL in [site/index.html](../site/index.html). It checks all ten downloads before publishing.
+In **Settings → Pages**, choose **GitHub Actions** as the source, set the custom domain to `ecorona.space` and enable **Enforce HTTPS**. The build compares these settings with the canonical URL in [site/index.html](../site/index.html). It checks all 17 downloads before publishing.
 
 The previous branch-based deployment used `gh-pages/CNAME`. The current workflow uploads a static artifact directly. The domain lives in [Pages settings](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).

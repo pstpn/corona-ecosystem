@@ -2,7 +2,6 @@ package org.pstpn.corona
 
 import android.app.Application
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.runtime.*
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -10,12 +9,6 @@ import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlinx.coroutines.*
 import okhttp3.Call
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody
-import okio.BufferedSink
-import okio.source
-
-private val binaryType = "application/octet-stream".toMediaType()
 
 internal enum class CallEntry {
     Open,
@@ -23,12 +16,24 @@ internal enum class CallEntry {
     Unavailable,
 }
 
-internal fun resolveCallEntry(active: String?, requested: String, paused: Boolean = false) =
+internal fun resolveCallEntry(
+    active: String?,
+    requested: String,
+    paused: Boolean = false,
+    switching: Boolean = false,
+) =
     when {
         active == requested -> CallEntry.Restore
-        active != null || paused -> CallEntry.Unavailable
+        active != null || paused || switching -> CallEntry.Unavailable
         else -> CallEntry.Open
     }
+
+internal fun activeDestination(
+    tab: Destination,
+    covered: Boolean,
+    inCall: Boolean,
+    minimized: Boolean,
+): Destination? = tab.takeUnless { covered || inCall && !minimized }
 
 class Hub(private val app: Application) : AndroidViewModel(app) {
     private val vault = Credentials(app)
@@ -54,8 +59,13 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         get() = currentCall
         set(value) {
             // Only a second tap on the same room can reveal the existing WebView.
-            if (value == null || currentCall == null) currentCall = value
-            else if (callEntry(value.path) != CallEntry.Restore) return
+            if (value == null) currentCall = null
+            else
+                when (callEntry(value.path)) {
+                    CallEntry.Unavailable -> return
+                    CallEntry.Open -> currentCall = value
+                    CallEntry.Restore -> Unit
+                }
             minimized = false
         }
 
@@ -63,7 +73,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     var me by mutableStateOf(Obj())
     var spaces by mutableStateOf(listOf<Obj>())
     var snapshot by mutableStateOf(Obj())
+        private set
+
     val history = ChatHistory()
+    internal val votes = EventVotes()
     val rid
         get() = history.roomId
 
@@ -74,28 +87,28 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     var ticket by mutableStateOf("")
     var busy by mutableStateOf(false)
     var online by mutableStateOf(true)
-    private var revision = 0
+        private set
+
+    var retrying by mutableStateOf(false)
+        private set
+
+    internal val navigation = SpaceNavigation()
+    var previousSpace by mutableLongStateOf(0L)
+        private set
+
     private var lastGroupSync = 0L
-    private var pendingSpace: Long? = null
     private var watch: Job? = null
     private var live: Call? = null
     val space
         get() = snapshot.optJSONObject("space") ?: Obj()
 
-    val members
-        get() = snapshot.list("members")
-
-    val rooms
-        get() = snapshot.list("rooms")
-
-    val files
-        get() = snapshot.list("files")
-
-    val events
-        get() = snapshot.list("events")
-
-    val responses
-        get() = snapshot.list("responses")
+    // The host replaces the snapshot as a whole. Decode each list once,
+    // even when a composer, badge and multiple visible rows read it.
+    val members by derivedStateOf { snapshot.list("members") }
+    val rooms by derivedStateOf { snapshot.list("rooms") }
+    val files by derivedStateOf { snapshot.list("files") }
+    val events by derivedStateOf { snapshot.list("events") }
+    val responses by derivedStateOf { snapshot.list("responses") }
 
     val owner
         get() = me.id > 0 && me.id == space.optLong("owner")
@@ -112,8 +125,67 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     val channel
         get() = "$path/rooms/$rid"
 
-    val room
-        get() = rooms.firstOrNull { it.id == rid }
+    internal var foreground by mutableStateOf(false)
+    internal var cinemaVisible by mutableStateOf(false)
+
+    private val visibleTab
+        get() =
+            activeDestination(
+                tab,
+                cinemaVisible ||
+                    screen.isNotEmpty() ||
+                    searching ||
+                    problem.isNotEmpty() ||
+                    navigation.pending != null,
+                callTarget != null,
+                minimized,
+            )
+
+    internal val chatActive
+        get() = foreground && attachment == null && visibleTab == Destination.Chat
+
+    internal var attachment by mutableStateOf<AttachmentChoice?>(null)
+        private set
+
+    private val fileTarget: UploadTarget?
+        get() {
+            val current = service ?: return null
+            if (paused) return null
+            val source = visibleTab ?: return null
+            val target =
+                when (source) {
+                    Destination.Chat -> room?.id
+                    Destination.Drive -> rooms.firstOrNull()?.id
+                    else -> null
+                } ?: return null
+            if (target <= 0) return null
+            return UploadTarget(
+                current,
+                source,
+                "$path/files?room=$target",
+                navigation.addressVersion,
+            )
+        }
+
+    internal val uploadDestination: UploadTarget?
+        get() = if (!online || busy || attachment != null) null else fileTarget
+
+    internal fun chooseAttachment(target: UploadTarget) {
+        if (foreground && target == uploadDestination) attachment = AttachmentChoice(target)
+    }
+
+    internal fun matchesAttachment(choice: AttachmentChoice) =
+        attachment === choice && choice.target == fileTarget
+
+    internal fun dismissAttachment(choice: AttachmentChoice) {
+        choice.close()
+        if (attachment === choice) attachment = null
+    }
+
+    val room by derivedStateOf {
+        val selected = rid
+        rooms.firstOrNull { it.id == selected }
+    }
 
     private val local = app.getSharedPreferences("selection", 0)
     private val key
@@ -126,15 +198,19 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             problem = localCopy("Sign in again to continue.")
             return
         }
-        problem = e.message ?: localCopy("Please try again.")
+        problem =
+            if (e is IOException && e !is ServiceError)
+                localCopy("Connection interrupted. Check your server and try again.")
+            else e.message ?: localCopy("Please try again.")
     }
 
     fun run(action: suspend () -> Unit) {
+        val current = service
         viewModelScope.launch {
             try {
                 action()
             } catch (e: Exception) {
-                issue(e)
+                if (current == null || current === service) issue(e)
             }
         }
     }
@@ -177,11 +253,12 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     private fun forget() {
         stop()
-        revision++
-        pendingSpace = null
+        attachment = null
+        navigation.reset()
+        previousSpace = 0
         spacesReady = false
         history.clear()
-        lastRead.clear()
+        votes.clear()
         rosterRevision++
         alerts.reset()
         missed = emptyList()
@@ -199,6 +276,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         selected = Obj()
         ticket = ""
         online = true
+        retrying = false
+        busy = false
     }
 
     fun logout() {
@@ -207,11 +286,17 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { old?.api("/logout", "POST") } }
     }
 
-    private fun callPath(room: Obj) = "$path/rooms/" + room.id + "/call"
+    internal fun callPath(room: Obj) = "$path/rooms/" + room.id + "/call"
 
-    internal fun callEntry(room: Obj) = resolveCallEntry(callTarget?.path, callPath(room), paused)
+    internal fun callEntry(room: Obj) = callEntry(callPath(room))
 
-    internal fun callEntry(path: String) = resolveCallEntry(callTarget?.path, path)
+    internal fun callEntry(requested: String) =
+        resolveCallEntry(
+            callTarget?.path,
+            requested,
+            paused = paused && requested.startsWith("$path/"),
+            switching = navigation.pending != null,
+        )
 
     fun call(target: Obj, mode: String = "audio") {
         if (callTarget != null) {
@@ -222,6 +307,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             problem = localCopy("Resume this conversation to call.")
             return
         }
+        if (navigation.pending != null || rooms.none { it.id == target.id }) return
         callTarget =
             CallTarget(
                 callPath(target),
@@ -240,7 +326,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     suspend fun getCalls() {
         val current = service ?: return
         val stamp = ++rosterRevision
-        val result = runCatching { current.api("/calls") }.getOrNull() ?: return
+        val result = runCatching { current.query("/calls") }.getOrNull() ?: return
         if (current !== service || stamp != rosterRevision) return
         calls = result.list("calls")
         serverRings = result.optBoolean("ringEnabled", result.has("missed"))
@@ -252,56 +338,80 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         if (service == null || watch?.isActive == true) return
         val current = client
         alerts.sync()
-        watch =
-            viewModelScope.launch {
-                var backoff = 1800L
-                while (isActive && current === service) {
-                    try {
-                        reload()
-                        val call = current.request("/watch")
-                        live = call
-                        withContext(Dispatchers.IO) {
-                            call.execute().use { result ->
-                                val source = current.body(result).source()
+        watch = viewModelScope.launch {
+            var backoff = 1800L
+            while (isActive && current === service) {
+                try {
+                    reload()
+                    val call = current.request("/watch")
+                    live = call
+                    withContext(Dispatchers.IO) {
+                        call.execute().use { result ->
+                            val source = current.body(result).source()
+                            withContext(Dispatchers.Main) {
+                                online = true
+                                retrying = false
+                                backoff = 1800L
+                            }
+                            while (isActive) {
+                                val line = source.readUtf8Line() ?: break
+                                if (!line.startsWith("data: ")) continue
+                                val evt = Obj(line.substring(6))
                                 withContext(Dispatchers.Main) {
-                                    online = true
-                                    backoff = 1800L
-                                }
-                                while (isActive) {
-                                    val line = source.readUtf8Line() ?: break
-                                    if (!line.startsWith("data: ")) continue
-                                    val evt = Obj(line.substring(6))
-                                    withContext(Dispatchers.Main) {
-                                        if (current !== service) return@withContext
-                                        if (evt.has("endedInvite"))
-                                            alerts.cancelOffer(evt.text("endedInvite"))
-                                        alerts.activity(evt)
-                                        if (evt.text("kind") in setOf("call", "ring", "ready"))
-                                            getCalls()
-                                        else if (
-                                            evt.text("kind") == "message" &&
-                                                evt.optLong("space") == space.id &&
+                                    if (current !== service) return@withContext
+                                    if (evt.has("endedInvite"))
+                                        alerts.cancelOffer(evt.text("endedInvite"))
+                                    alerts.activity(evt)
+                                    if (evt.text("kind") in setOf("call", "ring", "ready"))
+                                        getCalls()
+                                    else if (
+                                        evt.text("kind") == "change" &&
+                                            evt.optBoolean("reaction") &&
+                                            evt.id > 0
+                                    ) {
+                                        if (
+                                            evt.optLong("space") == space.id &&
                                                 evt.optLong("room") == rid &&
-                                                tab == Destination.Chat
-                                        )
-                                            refresh(HistoryUpdate.Newer)
-                                        else reload()
-                                    }
+                                                history.message(evt.id) != null
+                                        ) {
+                                            val updates = history.reactions
+                                            val address = channel
+                                            this@Hub.run {
+                                                try {
+                                                    syncReaction(current, address, updates, evt.id)
+                                                } catch (error: IOException) {
+                                                    // The next snapshot can reconcile a missed change.
+                                                    if (error is ServiceError && error.code == 401)
+                                                        throw error
+                                                }
+                                            }
+                                        }
+                                    } else if (
+                                        evt.text("kind") == "message" &&
+                                            evt.optLong("space") == space.id &&
+                                            evt.optLong("room") == rid &&
+                                            tab == Destination.Chat
+                                    )
+                                        refresh(HistoryUpdate.Newer)
+                                    else reload()
                                 }
                             }
                         }
-                    } catch (e: Exception) {
-                        if (!isActive || current !== service) break
-                        if (e is ServiceError && e.code == 401) {
-                            issue(e)
-                            return@launch
-                        }
-                        online = false
                     }
-                    delay(backoff)
-                    backoff = minOf(backoff * 17 / 10, 25000L)
+                } catch (e: Exception) {
+                    if (!isActive || current !== service) break
+                    if (e is ServiceError && e.code == 401) {
+                        issue(e)
+                        return@launch
+                    }
                 }
+                if (!isActive || service !== current) break
+                retrying = false
+                online = false
+                delay(backoff)
+                backoff = minOf(backoff * 17 / 10, 25000L)
             }
+        }
     }
 
     fun stop() {
@@ -309,50 +419,134 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         live?.cancel()
         watch = null
         live = null
+        retrying = false
+    }
+
+    fun reconnect() {
+        if (service == null || online || retrying) return
+        stop()
+        retrying = true
+        begin()
     }
 
     override fun onCleared() {
         stop()
+        navigation.reset()
+    }
+
+    fun pickSpace(group: Obj) {
+        val chat = group.optLong("peer") > 0
+        if (group.id == space.id) {
+            close()
+            if (chat && tab != Destination.Chat) openTab(Destination.Chat)
+            return
+        }
+        switchTo(SpaceTarget(group.id, group.name, if (chat) Destination.Chat else null))
+    }
+
+    internal fun switchTo(target: SpaceTarget) {
+        if (navigation.pending == target) return
+        run { loadSpace(target) }
+    }
+
+    fun cancelSwitch() {
+        navigation.cancel()
+        if (!spacesReady && service != null && watch?.isActive == true) {
+            stop()
+            begin()
+        }
     }
 
     suspend fun reload(target: Long = 0) {
-        // A membership event can start a second reload before a join finishes.
-        if (target != 0L) pendingSpace = target
-        val stamp = ++revision
-        val profile = client.api("/me")
-        if (revision != stamp) return
-        me = profile.getJSONObject("user")
-        spaces = profile.list("spaces")
-        val id = pendingSpace ?: space.id.takeIf { it != 0L } ?: local.getLong(key, 0)
-        val new = spaces.firstOrNull { it.id == id } ?: spaces.firstOrNull()
-        if (new == null) {
-            spacesReady = true
+        val name = if (target != 0L) spaces.firstOrNull { it.id == target }?.name else null
+        loadSpace(if (target != 0L) SpaceTarget(target, name.orEmpty()) else null)
+    }
+
+    private suspend fun loadSpace(target: SpaceTarget?) {
+        val current = service ?: return
+        val request = navigation.begin(target, currentCoroutineContext()[Job]) ?: return
+        val account: Obj
+        val memberships: List<Obj>
+        val group: Obj?
+        val update: Obj
+        val selectedRoom: Long
+        try {
+            val profile = current.query("/me")
+            if (!navigation.current(request) || current !== service) return
+            account = profile.getJSONObject("user")
+            memberships = profile.list("spaces")
+            val accountKey = current.origin + "-" + account.id
+            val wanted = target?.id ?: space.id.takeIf { it != 0L } ?: local.getLong(accountKey, 0)
+            group =
+                memberships.firstOrNull { it.id == wanted }
+                    ?: if (target == null) memberships.firstOrNull()
+                    else error(localCopy("This space is no longer available."))
+            update = if (group != null) current.query("/spaces/" + group.id) else Obj()
+            if (!navigation.current(request) || current !== service) return
+            val available = update.list("rooms")
+            if (group != null) {
+                check(update.optJSONObject("space")?.id == group.id && available.isNotEmpty()) {
+                    localCopy("The server returned an unexpected response.")
+                }
+            }
+            val remembered =
+                when {
+                    group == null -> 0
+                    target?.room != null -> target.room
+                    group.id == space.id -> rid
+                    else -> local.getLong("$accountKey/room/" + group.id, 0)
+                }
+            selectedRoom =
+                available.firstOrNull { it.id == remembered }?.id
+                    ?: if (target?.room != null) error(localCopy("Message no longer available."))
+                    else available.firstOrNull()?.id ?: 0L
+        } catch (e: Exception) {
+            val picker = screen == "spaces" && target != null
+            val retry =
+                picker && e !is CancellationException && !(e is ServiceError && e.code == 401)
+            if (navigation.finish(request, error = retry) && current === service && !retry) {
+                if (
+                    target != null &&
+                        !spacesReady &&
+                        e !is CancellationException &&
+                        !(e is ServiceError && e.code == 401)
+                )
+                    cancelSwitch()
+                throw e
+            }
+            return
+        }
+
+        // Publish the confirmed address and its draft in one main-thread turn.
+        if (!navigation.finish(request)) return
+        val previous = space.id
+        if (target == null && (previous != group?.id || selectedRoom != rid))
+            navigation.changeAddress()
+        if (group?.id != previous || target != null) {
+            if (previous != 0L && previous != group?.id && !direct) previousSpace = previous
+            close()
+            searching = false
+        }
+        me = account
+        spaces = memberships
+        snapshot = update
+        spacesReady = true
+        history.selectRoom(selectedRoom, group?.id ?: 0)
+        history.retain(memberships.mapTo(mutableSetOf()) { it.id })
+        if (group == null) {
             callTarget = null
             calls = emptyList()
             missed = emptyList()
             alerts.offer(emptyList(), 0)
-            searching = false
-            snapshot = Obj()
-            history.selectRoom(0)
-            pendingSpace = null
-            screen = ""
             tab = Destination.Spaces
             return
         }
-        val update = client.api("/spaces/" + new.id)
-        if (stamp != revision) return
-        if (new.id != space.id) screen = ""
-        pendingSpace = null
-        snapshot = update
-        spacesReady = true
+        if (target?.destination != null) tab = target.destination
         lastGroupSync = android.os.SystemClock.elapsedRealtime()
         if (paused && callTarget?.path?.startsWith("$path/") == true) callTarget = null
-        local.edit { putLong(key, new.id) }
-        if (rooms.none { it.id == rid }) {
-            val remembered = local.getLong("$key/room/" + new.id, 0)
-            history.selectRoom(
-                rooms.firstOrNull { it.id == remembered }?.id ?: rooms.firstOrNull()?.id ?: 0
-            )
+        local.edit {
+            putLong(key, group.id)
+            putLong("$key/room/" + group.id, selectedRoom)
         }
         coroutineScope {
             launch { getCalls() }
@@ -365,143 +559,297 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openTab(next: Destination) {
+        navigation.cancel()
+        attachment = null
+        if (tab != next) navigation.changeAddress()
         tab = next
+        if (!online) return
         if (next == Destination.Chat && history.target == null) run { refresh() }
         val stale = android.os.SystemClock.elapsedRealtime() - lastGroupSync > 30000L
-        if (next == Destination.Spaces && (!online || stale || space.id == 0L)) run { reload() }
+        if (next == Destination.Spaces && (stale || space.id == 0L)) run { reload() }
     }
 
     fun openRoom(id: Long, message: Long? = null) {
         if (rooms.none { it.id == id }) return
+        if (id != rid || tab != Destination.Chat) navigation.changeAddress()
+        close()
         local.edit { putLong("$key/room/" + space.id, id) }
-        history.selectRoom(id)
+        history.selectRoom(id, space.id)
         history.target = message?.let { MessageTarget(it, MessageSource.Search) }
-        screen = ""
         tab = Destination.Chat
-        if (message == null) run { refresh(HistoryUpdate.Latest) }
+        if (message == null && online) run { refresh() }
     }
 
     fun replyTo(post: Obj) {
-        if (paused) return
-        history.draft.reply = Reply(post.id, post.name, post.text("text"))
+        if (!canActOn(post) || history.draft.edit != null) return
+        history.draft.reply = post.asReply()
+        history.draft.focusReply = true
     }
 
-    fun sendMessage(onSuccess: () -> Unit) {
-        if (paused || room == null) return
-        val draft = history.draft
-        val message = draft.startSend() ?: return
-        val sender = client
-        val destination = channel
+    internal fun currentMessage(post: Obj): Obj? {
+        if (tab != Destination.Chat || post.optLong("room") != rid) return null
+        return history.message(post.id)
+    }
+
+    private fun canActOn(post: Obj) =
+        foreground &&
+            (chatActive || screen == "post" && selected.id == post.id && tab == Destination.Chat) &&
+            navigation.pending == null &&
+            !paused &&
+            post.optLong("room") == rid
+
+    internal fun canCompose(draft: MessageDraft, destination: String): Boolean =
+        chatActive &&
+            online &&
+            !paused &&
+            room != null &&
+            history.draft === draft &&
+            channel == destination
+
+    internal fun beginEdit(post: Obj) {
+        val message = currentMessage(post) ?: return
+        if (!canActOn(message) || !rights(message).edit) return
+        if (history.draft.beginEdit(message.id, message.text("text"), message.optLong("edited")))
+            close()
+    }
+
+    internal fun saveEdit(draft: MessageDraft, destination: String, edit: MessageEdit) {
+        val sender = service ?: return
+        val version = navigation.addressVersion
+        val address = "$path/messages/" + edit.id
+        val retrying = edit.error == "Save failed"
         run {
-            var delivered = false
-            try {
-                sender.api(
-                    "$destination/messages",
-                    "POST",
-                    json(
-                        "text" to message.text,
-                        "client" to message.clientId,
-                        "reply" to message.replyId,
-                    ),
-                )
-                delivered = true
-            } finally {
-                draft.finishSend(message, delivered)
-            }
+            var edited = 0L
+            val saved =
+                edit.save(
+                    eligible = {
+                        draft.edit === edit &&
+                            service === sender &&
+                            navigation.permitsSend(version) &&
+                            canCompose(draft, destination)
+                    },
+                    current = {
+                        val local = history.messages.firstOrNull { it.id == edit.id }
+                        val row =
+                            if (retrying || local == null) sender.messageAt(destination, edit.id)
+                            else local
+                        row?.takeIf { rights(it).edit }?.let {
+                            edited = it.optLong("edited")
+                            it.text("text")
+                        }
+                    },
+                ) { text ->
+                    val result =
+                        sender.api(
+                            address,
+                            "PATCH",
+                            json("text" to text, "previousEdit" to edit.previousEdit),
+                        )
+                    edited = result.optLong("edited", System.currentTimeMillis())
+                }
+            if (!saved) return@run
+            draft.finishEdit(edit)
             if (service !== sender || history.draft !== draft || channel != destination) return@run
-            refresh(if (history.inArchive) HistoryUpdate.Latest else HistoryUpdate.Newer)
-            if (service === sender && channel == destination) onSuccess()
+            if (edited > 0) history.confirmedChange(edit.id, edit.text.trim(), edited)
+            refresh()
         }
     }
 
-    suspend fun react(post: Obj, emoji: String) {
-        val sender = client
-        val destination = channel
-        sender.api("$path/messages/" + post.id + "/react", "POST", json("emoji" to emoji))
-        if (service === sender && channel == destination) refresh()
+    internal fun sendMessage(
+        draft: MessageDraft,
+        destination: String,
+        followLatest: () -> Unit,
+        retry: PendingMessage? = null,
+    ) {
+        val sender = service ?: return
+        val author = me
+        val version = navigation.addressVersion
+        val archive = history.inArchive
+        val anchor = history.reading.anchor()
+        fun samePosition() =
+            navigation.permitsSend(version) &&
+                canCompose(draft, destination) &&
+                history.target == null &&
+                anchor.unchanged(history.reading)
+        run {
+            val delivered =
+                draft.sendIfCurrent(
+                    eligible = {
+                        navigation.permitsSend(version) &&
+                            canCompose(draft, destination) &&
+                            sender === service
+                    },
+                    original = { sender.original(destination, it) },
+                    author = author.id,
+                    after = history.messages.lastOrNull()?.id ?: 0L,
+                    retry = retry,
+                ) { message ->
+                    val send = checkNotNull(draft.pending)
+                    if (!archive && !history.inArchive && samePosition()) followLatest()
+                    val result =
+                        sender.api(
+                            "$destination/messages",
+                            "POST",
+                            json(
+                                "text" to message.text,
+                                "client" to message.clientId,
+                                "reply" to message.replyId,
+                            ),
+                        )
+                    if (result.id <= 0) throw IOException()
+                    if (service === sender && history.draft === draft && channel == destination)
+                        history.accepted(
+                            result.id,
+                            result.optLong("created", System.currentTimeMillis()),
+                            author,
+                            send,
+                        )
+                }
+            if (
+                !delivered ||
+                    service !== sender ||
+                    history.draft !== draft ||
+                    channel != destination
+            )
+                return@run
+            val leaveArchive = archive && history.inArchive && samePosition()
+            try {
+                refresh(
+                    when {
+                        leaveArchive -> HistoryUpdate.Latest
+                        history.inArchive -> HistoryUpdate.Newer
+                        else -> HistoryUpdate.Current
+                    }
+                )
+                if (leaveArchive && !history.inArchive && samePosition()) followLatest()
+            } catch (failure: IOException) {
+                // Receipt is final. A later watch refresh can replace the cached
+                // row without asking the user to send the same message again.
+                if (failure is ServiceError && failure.code == 401) throw failure
+            }
+        }
     }
 
-    private val lastRead = mutableStateMapOf<Long, Long>()
+    private suspend fun syncReaction(
+        sender: Service,
+        destination: String,
+        updates: ReactionUpdates,
+        id: Long,
+    ) {
+        fun current() =
+            sender === service && destination == channel && updates === history.reactions
+        if (!current() || history.message(id) == null) return
+        updates.refresh(
+            id,
+            fetch = {
+                if (current()) sender.messageAt(destination, id)?.reactionSet() else null
+            },
+            latest = { if (current()) history.message(id)?.reactionSet() else null },
+        ) { reactions ->
+            if (current()) history.updateReactions(id, reactions)
+        }
+    }
+
+    internal fun react(post: Obj, emoji: String, selected: Boolean) {
+        if (!canActOn(post) || !online) return
+        val message = currentMessage(post) ?: return
+        val sender = client
+        val destination = channel
+        val endpoint = "$path/messages/" + message.id + "/react"
+        val reaction = Reaction(me.id, emoji)
+        val updates = history.reactions
+        if (screen == "post") close()
+        if ((reaction in message.reactionSet()) == selected) return
+        val write = updates.begin(message.id, reaction, selected) ?: return
+        fun current() =
+            sender === service && destination == channel && updates === history.reactions
+        run {
+            try {
+                val result =
+                    sender.api(
+                        endpoint,
+                        "POST",
+                        json("emoji" to emoji, "selected" to write.selected),
+                    )
+                if (!current()) return@run
+                val confirmed = result.opt("selected") as? Boolean
+                if (confirmed == null) {
+                    // Legacy hosts toggle once and return only ok.
+                    syncReaction(sender, destination, updates, message.id)
+                } else {
+                    val latest = history.message(message.id)?.reactionSet() ?: return@run
+                    history.updateReactions(message.id, latest.withSelection(reaction, confirmed))
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (!current()) return@run
+                if (failure is IOException && failure !is ServiceError) {
+                    val latest = history.message(message.id)?.reactionSet() ?: return@run
+                    if ((reaction in latest) == selected) return@run
+                }
+                throw failure
+            } finally {
+                updates.finish(write)
+            }
+        }
+    }
+
+    fun vote(spaceId: Long, event: Obj, status: String) {
+        val sender = service ?: return
+        val details = screen == "event" && selected.id == event.id
+        if (
+            !foreground ||
+                !online ||
+                paused ||
+                spaceId != space.id ||
+                navigation.pending != null ||
+                (!details && visibleTab != Destination.Events)
+        )
+            return
+        val destination = "$path/events/" + event.id + "/rsvp"
+        run {
+            votes.choose(spaceId, event.id, status) { response ->
+                sender.api(destination, "POST", json("status" to response))
+            }
+            if (sender === service && space.id == spaceId && votes.pending(spaceId, event.id) == null)
+                reload()
+        }
+    }
 
     fun unread(room: Obj): Int {
-        val acknowledged = lastRead[room.id] ?: return room.optInt("unread")
-        return if (acknowledged >= room.optLong("latest")) 0 else room.optInt("unread")
+        val acknowledged = history.readThrough(ChannelAddress(space.id, room.id))
+        return if (acknowledged > 0 && acknowledged >= room.optLong("latest")) 0
+        else room.optInt("unread")
     }
 
     suspend fun readThrough(message: Long) {
         if (
             history.inArchive ||
                 history.target != null ||
-                tab != Destination.Chat ||
+                !chatActive ||
                 history.messages.lastOrNull()?.id != message
         )
             return
         val sender = client
-        val roomId = rid
-        if ((lastRead[roomId] ?: 0L) >= message) return
+        val address = ChannelAddress(space.id, rid)
+        if (history.readThrough(address) >= message) return
         sender.api("$channel/read", "POST", json("last" to message))
-        if (service === sender) lastRead[roomId] = maxOf(lastRead[roomId] ?: 0L, message)
+        if (service === sender && spaces.any { it.id == address.space })
+            history.acknowledge(address, message)
     }
 
     fun panel(name: String, item: Obj = Obj()) {
+        navigation.cancel()
+        attachment = null
         selected = item
         screen = name
     }
 
     fun close() {
+        navigation.cancel()
+        attachment = null
         screen = ""
         selected = Obj()
-    }
-
-    fun upload(uri: Uri) {
-        val current = client
-        val target = if (tab == Destination.Chat) rid else rooms.firstOrNull()?.id ?: 0
-        val dest = "$path/files?room=$target"
-        run {
-            busy = true
-            try {
-                withContext(Dispatchers.IO) {
-                    val resolver = app.contentResolver
-                    var name = "attachment"
-                    var length = -1L
-                    resolver
-                        .query(
-                            uri,
-                            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                            null,
-                            null,
-                            null,
-                        )
-                        ?.use {
-                            if (it.moveToFirst()) {
-                                name = it.getString(0) ?: "attachment"
-                                if (!it.isNull(1)) length = it.getLong(1)
-                            }
-                        }
-                    require(length <= 67108864) { localCopy("Choose a file up to 64 MB.") }
-                    val fileBody =
-                        object : RequestBody() {
-                            override fun contentType() = binaryType
-
-                            override fun contentLength() = length
-
-                            override fun writeTo(sink: BufferedSink) {
-                                val stream =
-                                    resolver.openInputStream(uri)
-                                        ?: throw IOException(localCopy("Cannot read the file."))
-                                stream.source().use { sink.writeAll(it) }
-                            }
-                        }
-                    current
-                        .request(dest + "&name=" + Uri.encode(name), "POST", fileBody)
-                        .execute()
-                        .use { current.body(it).close() }
-                }
-                reload()
-            } finally {
-                busy = false
-            }
-        }
     }
 
     fun download(uri: Uri, url: String) {
@@ -519,7 +867,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
             } finally {
-                busy = false
+                if (service === current) busy = false
             }
         }
     }

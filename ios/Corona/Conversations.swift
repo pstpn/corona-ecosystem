@@ -37,6 +37,10 @@ struct CallDestination: Identifiable {
   var mode: String = "audio"
   var invite: String?
   var systemAudio: SystemCallAudio?
+  // Live-room labels already include their origin. A locally opened channel
+  // needs the space captured now, before the user navigates somewhere else.
+  var sourceSpace: String?
+  var returnLabel: String { sourceSpace.map { $0 + " · " + name } ?? name }
 }
 enum CallEntry { case open, restore, unavailable }
 
@@ -100,7 +104,8 @@ extension Hub {
     incoming = nil
     alerts?.silence()
     call = CallDestination(
-      id: room.id, name: title, endpoint: endpoint, transport: api, mode: mode)
+      id: room.id, name: title, endpoint: endpoint, transport: api, mode: mode,
+      sourceSpace: direct ? nil : group?.space.name)
   }
 }
 struct RoomChoices: View {
@@ -124,7 +129,7 @@ struct RoomChoices: View {
 }
 
 // The same four harmonics used by the web and Android call header.
-private struct CallRibbon: View {
+struct CallRibbon: View {
   let active: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.scenePhase) private var phase
@@ -218,22 +223,22 @@ private struct CallRibbon: View {
 
 struct PhoneCalls: View {
   @EnvironmentObject var h: Hub
-  @State private var choice: Int?
   @ViewBuilder private func actions(_ room: Room, active: LiveRoom?) -> some View {
     let entry = h.callEntry(for: room)
-    let label = entry == .restore ? "Return to call" : active != nil ? "Join call" : h.direct ? "Call" : "Start call"
+    let label = active != nil ? "Join call" : h.direct ? "Call" : "Start call"
     VStack(spacing: 6) {
       Button {
         if let active { h.selectCall(active) } else { h.openCall(room) }
       } label: {
-        Label(localCopy(label), systemImage: "phone.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 42)
+        Label(localCopy(label), systemImage: "phone.fill").font(.headline)
+          .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
       }.buttonStyle(.borderedProminent).tint(Color.iris).foregroundStyle(Color.coal)
         .buttonBorderShape(.roundedRectangle(radius: 17))
       if h.call == nil {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 12) { secondary(room, active: active) }.fixedSize(horizontal: true, vertical: false)
-          VStack(spacing: 0) { secondary(room, active: active) }
-        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.coronaPearl)
+          VStack(spacing: CoronaStyle.compact) { secondary(room, active: active) }
+        }.font(.subheadline.weight(.medium)).foregroundStyle(Color.coronaPearl).buttonStyle(TouchFeedback())
       }
     }.disabled(entry == .unavailable)
   }
@@ -250,76 +255,130 @@ struct PhoneCalls: View {
       Label(localCopy("Test audio and video"), systemImage: "waveform").frame(minHeight: 46)
     }
   }
-  var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        CallRibbon(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find).frame(maxWidth: .infinity)
-        if let group = h.group, let fallback = group.rooms.first {
-          let room = group.rooms.first(where: { $0.id == choice }) ?? h.current ?? fallback
-          if h.direct || group.rooms.count == 1 {
-            Text(h.direct ? group.space.name : "# " + room.name).font(.headline)
-          } else {
-            Menu {
-              RoomChoices(rooms: group.rooms, selected: room.id) { choice = $0 }
-            } label: {
-              HStack(spacing: 5) {
-                Text("# " + room.name).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption)
-              }.frame(minHeight: 44)
+  @Environment(\.verticalSizeClass) private var height
+  @Environment(\.dynamicTypeSize) private var type
+
+  private var ribbon: some View {
+    CallRibbon(active: h.tab == 4 && h.call == nil && h.sheet == nil && !h.find && !h.switching && h.photo == nil)
+      .frame(maxWidth: .infinity, maxHeight: 110)
+  }
+
+  @ViewBuilder private func title(_ room: Room, group: SpaceContents) -> some View {
+    let heading = Text(localCopy("Calls")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+    let compact = height == .compact || type.isAccessibilitySize
+    let layout =
+      compact
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: CoronaStyle.compact))
+      : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
+    layout {
+      heading.fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+      if !h.direct {
+        if !compact { Spacer(minLength: 0) }
+        if group.rooms.count == 1 {
+          Text("# " + room.name).font(.headline).foregroundStyle(Color.iris)
+        } else {
+          Menu {
+            RoomChoices(rooms: group.rooms, selected: room.id) { h.context.callRoom = $0 }
+          } label: {
+            HStack(spacing: 5) {
+              Text("#").foregroundStyle(Color.iris)
+              Text(room.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+              Image(systemName: "chevron.down").font(.caption).foregroundStyle(Color.iris)
             }
-          }
-          let active = h.calls.first(where: { $0.room == room.id && $0.space == group.space.id })
-          if let active {
-            Text(active.peers.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.quiet)
-              .lineLimit(2)
-          }
-          if let call = h.call,
-            h.callEntry(for: room) == .unavailable || h.calls.contains(where: { $0.path != call.endpoint })
-          {
-            Text(localCopy("End this call before joining another.")).font(.subheadline).foregroundStyle(Color.quiet)
-          } else if h.call == nil, active == nil, let ringing = h.serverRings {
-            Text(
-              localCopy(
-                ringing
-                  ? (h.direct ? "Only your contact will ring." : "Join quietly or invite someone to ring them.")
-                  : "Others must join from Calls. Update the server to ring them.")
-            )
-            .font(.subheadline).foregroundStyle(Color.quiet)
-          }
+            .padding(.horizontal, CoronaStyle.gap).frame(minHeight: CoronaStyle.minimumTarget)
+            .foregroundStyle(Color.coronaPearl)
+            .background(Color.iris.opacity(0.10), in: RoundedRectangle(cornerRadius: CoronaStyle.radius))
+          }.buttonStyle(TouchFeedback()).menuIndicator(.hidden)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func callHint(_ room: Room, active: LiveRoom?) -> some View {
+    let namedContact = h.direct && h.group?.space.name.isEmpty == false
+    if let active, !active.peers.isEmpty {
+      Text(active.peers.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.quiet)
+        .lineLimit(2)
+    }
+    if let call = h.call,
+      h.callEntry(for: room) == .unavailable || h.calls.contains(where: { $0.path != call.endpoint })
+    {
+      Text(localCopy("End this call before joining another.")).font(.subheadline).foregroundStyle(Color.quiet)
+    } else if h.call == nil, active == nil, let ringing = h.serverRings, !ringing || !namedContact {
+      Text(
+        localCopy(
+          ringing
+            ? (h.direct ? "Only your contact will ring." : "Join quietly or invite someone to ring them.")
+            : "Others must join from Calls. Update the server to ring them.")
+      )
+      .font(.subheadline).foregroundStyle(Color.quiet)
+    }
+  }
+
+  private func start(_ room: Room, group: SpaceContents) -> some View {
+    let active = h.calls.first(where: { $0.room == room.id && $0.space == group.space.id })
+    let wide = height == .compact && !type.isAccessibilitySize
+    let layout =
+      wide
+      ? AnyLayout(HStackLayout(alignment: .top, spacing: CoronaStyle.inset))
+      : AnyLayout(VStackLayout(alignment: .leading, spacing: CoronaStyle.inset))
+    return layout {
+      VStack(alignment: .leading, spacing: CoronaStyle.gap) {
+        if !wide && !type.isAccessibilitySize { ribbon }
+        title(room, group: group)
+        callHint(room, active: active)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      if h.callEntry(for: room) != .restore {
+        VStack(spacing: CoronaStyle.compact) {
           actions(room, active: active)
           if h.call == nil { CinemaButton() }
-          Divider()
-          if !h.calls.isEmpty {
+        }.frame(maxWidth: .infinity)
+      }
+    }
+  }
+
+  var body: some View {
+    let otherCalls = h.calls.filter { $0.path != h.call?.endpoint }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        if let group = h.group, let room = h.selectedCallRoom {
+          start(room, group: group)
+          if !otherCalls.isEmpty {
+            Divider()
             Text(localCopy("Live now")).font(.title2.weight(.semibold))
-          } else if h.call == nil && h.missed.isEmpty {
-            Text(localCopy("No active calls")).font(.subheadline).foregroundStyle(Color.quiet)
           }
-          ForEach(h.calls) { live in
+          ForEach(otherCalls) { live in
             let entry = h.callEntry(at: live.path)
             Button {
               h.selectCall(live)
             } label: {
               HStack {
                 VStack(alignment: .leading) {
-                  Text(live.label).bold()
+                  Text(h.liveTitle(live)).bold()
                   Text(live.peers.map(\.name).joined(separator: ", ")).font(.subheadline)
                     .foregroundStyle(Color.quiet)
                 }
                 Spacer()
-                if entry != .unavailable { Text(localCopy(entry == .restore ? "Return to call" : "Join")) }
+                if entry != .unavailable { Text(localCopy("Join")) }
               }.frame(minHeight: 48)
-            }.disabled(entry == .unavailable)
+            }.buttonStyle(TouchFeedback()).disabled(entry == .unavailable)
           }
           RecentCalls()
-          ForEach(group.events.filter { $0.finish > Date() }.prefix(2)) { EventRow(item: $0) }
+          let events = group.events.filter { $0.finish > Date() }.prefix(2)
+          if !events.isEmpty {
+            Text(localCopy("Coming up")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+              .padding(.top, CoronaStyle.compact)
+            ForEach(events) { EventRow(item: $0) }
+          }
         } else {
+          if height != .compact && !type.isAccessibilitySize { ribbon }
           Text(localCopy("Join a space to start calling.")).foregroundStyle(Color.quiet)
+          if h.call == nil { CinemaButton() }
         }
       }.frame(maxWidth: 630, alignment: .leading).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle(localCopy("Calls")).toolbar {
-      ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+    }.background(Color.coal).navigationTitle(localCopy("Calls")).navigationBarTitleDisplayMode(.inline).toolbar {
+      ToolbarItem(placement: .principal) { SpaceButton() }
     }
-    .onChange(of: h.group?.space.id) { _, _ in choice = nil }
     .task { await h.getCalls() }
     .refreshable { await h.getCalls() }
   }

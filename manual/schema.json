@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "tables": {
     "attendance": {
       "columns": [
@@ -1002,6 +1002,29 @@
         ]
       ],
       "foreign": []
+    },
+    "voice_notes": {
+      "columns": [
+        [
+          "file",
+          "INTEGER",
+          1,
+          0
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "file"
+          ],
+          "table": "files",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
+        }
+      ]
     }
   }
 }

@@ -121,7 +121,7 @@ function serveMovie({ session, file, next, upload, bridge, interrupted }) {
 
 // Selecting a file only opens a muted preview. The confirmation below is
 // the sole entry point to sharing bytes. Replacing a preview revokes it.
-function sharedMoviePicker({ body, bridge, release, node, action, hint, start }) {
+function sharedMoviePicker({ body, bridge, release, node, action, hint, start, pickNow, resize }) {
   const input = node('input');
   input.type = 'file';
   input.accept = 'video/mp4,video/webm,video/quicktime,.mov,.mp4,.m4v,.webm';
@@ -163,6 +163,7 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
       if (bridge) release?.(selected.url);
       return;
     }
+    resize();
     hint();
     clear();
     const meta = filmSource(selected);
@@ -176,6 +177,7 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
       ? nativeMovieURL(selected.url, false)
       : { local: selected, url: URL.createObjectURL(selected) };
     const failed = () => {
+      resize();
       clear();
       summary.textContent = tr('Choose an MP4, MOV or WebM video.');
       hint(tr('This video cannot play here. Try another source.'));
@@ -189,6 +191,7 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
         !preview.videoWidth
       )
         return failed();
+      resize();
       source.duration = preview.duration;
       // WebKit can leave the poster black until the first decoded frame.
       // This is a muted local preview. The shared clock still starts at zero.
@@ -212,6 +215,7 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
     }
     choose.disabled = true;
     // A native picker holds one file descriptor at a time.
+    resize();
     clear();
     summary.textContent = tr('Preparing video…');
     try {
@@ -246,9 +250,9 @@ function sharedMoviePicker({ body, bridge, release, node, action, hint, start })
     share,
     choose
   );
-  // The source row is the user's selection gesture. The file stays
-  // private until the separate confirmation under the preview.
-  if (bridge) choose.click();
+  // Only an explicit tap on the source row can open the system picker.
+  // Restoring an interrupted dismissal must never present it a second time.
+  if (bridge && pickNow) choose.click();
   return (keep) => {
     closed = true;
     clear(keep);

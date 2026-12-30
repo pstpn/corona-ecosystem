@@ -58,14 +58,21 @@ const path = require('node:path'),
       await p.fill('.lens-query input', 'moonrise');
       await p.waitForSelector('.lens-hit[data-type=event]');
       await shot('search');
-      await p.click('[data-kind=file]');
+      const filter = async (type) => {
+        const toggle = p.locator('.lens-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await p.click('[data-kind=' + type + ']');
+        await p.waitForSelector('[data-kind=' + type + '][aria-pressed=true]', { state: 'attached' });
+        assert(await p.locator('.lens-reset').isVisible());
+      };
+      await filter('file');
       await p.waitForSelector('.lens-hit[data-type=file]');
       await p.locator('.lens-hit').first().click();
       await p.waitForSelector('.media-dialog[open]');
       await p.keyboard.press('Escape');
       await p.click('[data-action=lens]');
       await p.fill('.lens-query input', 'tripod');
-      await p.click('[data-kind=message]');
+      await filter('message');
       await p.fill('.lens-query input', 'light');
       await p.waitForSelector('.lens-hit[data-type=message]');
       await p.keyboard.press('ArrowDown');
@@ -80,7 +87,7 @@ const path = require('node:path'),
       }
       await p.click('[data-action=lens]');
       await p.fill('.lens-query input', 'Mara');
-      await p.click('[data-kind=person]');
+      await filter('person');
       await p.waitForSelector('.lens-hit[data-type=person]');
       await p.keyboard.press('Escape');
       assert.deepEqual(errors, []);

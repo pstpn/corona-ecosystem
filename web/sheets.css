@@ -1,0 +1,404 @@
+/* One top layer for menus and task sheets. Native dialog focus is restored
+   as soon as the user dismisses it, while the last frame moves out. */
+#modal-shade {
+  position: fixed;
+  inset: 0;
+  background: rgb(3 4 9 / 63%);
+  pointer-events: none;
+  z-index: 90;
+}
+#modal[open],
+#modal::backdrop {
+  animation: none;
+}
+#modal::backdrop {
+  backdrop-filter: none;
+  background: transparent;
+}
+#modal[data-leaving] {
+  display: block;
+  position: fixed;
+  z-index: 91;
+  pointer-events: none;
+}
+#modal-heading {
+  outline: 0;
+}
+#modal > header .tool {
+  min-width: var(--ui-target);
+  min-height: var(--ui-target);
+}
+#modal:is(.space-chooser, .lens):is([open], [data-leaving]) {
+  display: flex;
+  flex-direction: column;
+  height: min(660px, var(--sheet-height, 100dvh) - 48px);
+}
+#modal.space-chooser:is([open], [data-leaving]) {
+  height: min(var(--chooser-height, 660px), var(--sheet-height, 100dvh) - 48px);
+}
+#modal:is(.space-chooser, .lens) > header {
+  flex: none;
+  background: inherit;
+}
+#modal:is(.space-chooser, .lens) .modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: auto;
+  min-height: 0;
+}
+#modal #switch-options,
+#modal .lens-results {
+  flex: auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+#modal #switch-options {
+  position: relative;
+}
+#modal .space-filter,
+#modal .switch-status {
+  flex: none;
+}
+#modal #switch-options:has(+ .switch-status:not([hidden])) {
+  flex-grow: 0;
+  margin-bottom: var(--ui-compact);
+}
+#modal #switch-options button[aria-busy='true'] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+#modal.space-chooser > header {
+  gap: 4px;
+}
+#modal.space-chooser > header h2 {
+  margin-right: auto;
+  min-width: 0;
+}
+#modal.space-chooser:has(.switch-status:not([hidden])) [data-action='space-more'] {
+  visibility: hidden;
+}
+#space-tools {
+  position: absolute;
+  inset: 58px 0 0;
+  z-index: 3;
+  padding: 0 var(--ui-gap) var(--ui-gap);
+  overflow: auto;
+  background: rgb(8 9 14 / 40%);
+}
+#space-tools .picker {
+  width: min(268px, 100%);
+  margin: 0 0 0 auto;
+  padding: var(--ui-compact);
+  border-radius: var(--ui-radius-large);
+  background: var(--ui-control);
+  box-shadow: 0 10px 24px #0005;
+}
+#space-tools .btn {
+  min-height: var(--ui-target);
+  white-space: normal;
+}
+#modal .space-filter input {
+  font-size: 1rem;
+}
+#modal .space-filter input::placeholder {
+  text-overflow: ellipsis;
+}
+.settings-dialog .account-id {
+  margin-bottom: var(--ui-compact);
+}
+.settings-dialog .account-id > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-dialog .picker + .picker {
+  border-top: 1px solid var(--line);
+}
+#modal.settings-dialog .picker > :is(button, a),
+.settings-dialog .account-language {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap);
+  padding: 6px 4px;
+  min-height: 46px;
+  color: var(--ui-pearl);
+  font: var(--ui-body);
+  font-weight: 550;
+  text-align: start;
+  white-space: normal;
+}
+.settings-dialog .picker > :is(button, a, div) > svg {
+  flex: none;
+  color: var(--ui-slate);
+}
+.settings-dialog .account-language {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.account-language [role='group'] {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.account-language button {
+  min-height: var(--ui-target);
+  min-width: var(--ui-target);
+  padding-inline: var(--ui-gap);
+  border-radius: var(--ui-radius-small);
+  color: var(--ui-quiet);
+  font: var(--ui-label);
+}
+.account-language [aria-pressed='true'] {
+  background: var(--ui-control);
+  color: var(--ui-snow);
+  cursor: default;
+}
+.account-toggle i {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 42px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 16px;
+  background: var(--ui-line);
+  transition: background var(--ui-response) var(--ui-ease);
+}
+.account-toggle i::after {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ui-quiet);
+  transition:
+    transform var(--ui-response) var(--ui-ease),
+    background var(--ui-response) var(--ui-ease);
+}
+.account-toggle[aria-checked='true'] i {
+  background: var(--ui-mint);
+}
+.account-toggle[aria-checked='true'] i::after {
+  transform: translateX(16px);
+  background: var(--ui-ink);
+}
+.settings-dialog #alert-delivery {
+  padding-inline-start: 34px;
+}
+#modal.settings-dialog .account-exit > button,
+.account-exit > button > svg {
+  color: var(--ui-alert);
+}
+.settings-dialog .modal-body > .muted {
+  color: var(--ui-quiet);
+  margin: 0 4px;
+  font-size: 0.8125rem;
+}
+@media (max-width: 360px) {
+  .settings-dialog .account-language button {
+    padding-inline: var(--ui-compact);
+  }
+}
+#modal.lens .modal-body {
+  container-type: inline-size;
+}
+#modal.lens .lens-results {
+  flex: 1 1 0;
+}
+#modal.lens[data-short] .lens-meta {
+  display: none;
+}
+@media (min-width: 721px) {
+  #modal.lens:not([data-short]) .modal-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+  .lens :is(.lens-query, .lens-filters, .lens-results, .lens-meta) {
+    grid-column: 1 / -1;
+  }
+  .lens .lens-info {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .lens .lens-reset {
+    order: 1;
+  }
+  .lens:not([data-short]) #lens-options {
+    display: contents;
+  }
+  .lens #lens-options label {
+    align-self: start;
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .lens .lens-meta {
+    max-height: 135px;
+  }
+}
+@container (max-width: 560px) {
+  .lens .lens-info {
+    gap: 0;
+  }
+  .lens .lens-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-compact);
+    min-height: var(--ui-target);
+    color: var(--ui-quiet);
+    font: var(--ui-label);
+    text-align: start;
+    min-width: 0;
+  }
+  .lens .lens-toggle span {
+    display: grid;
+    line-height: 1.25;
+  }
+  .lens .lens-toggle small {
+    font-size: 0.8125rem;
+    color: var(--ui-quiet);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .lens .lens-toggle[aria-expanded='true'] svg:last-child {
+    transform: rotate(180deg);
+  }
+  .lens .lens-toggle:is([aria-expanded='true'], .selected) {
+    color: var(--tone);
+  }
+  .lens .lens-count {
+    font: var(--ui-label);
+  }
+  #lens-options:not(.expanded) {
+    display: none;
+  }
+  .lens .lens-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+    padding: var(--ui-compact) 0;
+    gap: 6px;
+  }
+  .lens .lens-filters button {
+    background: var(--ui-control);
+    font: var(--ui-label);
+    text-align: center;
+    overflow-wrap: anywhere;
+    padding-inline: 4px;
+  }
+  .lens .lens-filters button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--tone) 14%, var(--ui-panel));
+    color: var(--tone);
+  }
+  #lens-options.expanded {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-bottom: var(--ui-gap);
+    border-bottom: 1px solid var(--line);
+  }
+  #lens-options.expanded label {
+    margin-bottom: var(--ui-compact);
+  }
+  #modal[data-short] #lens-options.expanded ~ .lens-results {
+    display: none;
+  }
+  #modal[data-short] #lens-options.expanded {
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+}
+@container (min-width:21rem) and (max-width:560px) {
+  .lens .lens-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) and (max-height: 540px) {
+  #modal:not(.photo-viewer) {
+    inset: var(--sheet-top, 0) 0 var(--sheet-bottom, 0);
+    margin: auto auto 0;
+    width: min(100%, 560px);
+    max-width: 100%;
+    max-height: calc(var(--sheet-height, 100dvh) - max(env(safe-area-inset-top), 12px));
+    padding: 0 0 max(env(safe-area-inset-bottom), 8px);
+    border-radius: var(--ui-radius-large) var(--ui-radius-large) 0 0;
+    border: 0;
+    background: var(--ui-panel);
+    box-shadow: none;
+  }
+  #modal:not(.photo-viewer) > header {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    padding: 18px 12px 8px var(--ui-inset);
+    min-height: 66px;
+    background: var(--ui-panel);
+    gap: var(--ui-compact);
+  }
+  #modal:not(.photo-viewer) > header::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 17px);
+    width: 34px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ui-slate) 58%, var(--ui-panel));
+  }
+  #modal:not(.photo-viewer) > header h2 {
+    flex: auto;
+    font: var(--ui-heading);
+    letter-spacing: var(--ui-heading-tracking);
+  }
+  #modal:not(.photo-viewer) > header .tool {
+    color: var(--ui-quiet);
+  }
+  #modal:not(.photo-viewer) > .modal-body {
+    padding: 0 var(--ui-inset) var(--ui-gap);
+  }
+  #modal:is(.space-chooser, .lens):is([open], [data-leaving]) {
+    height: min(680px, var(--sheet-height, 100dvh) - 24px);
+  }
+  #modal.space-chooser:is([open], [data-leaving]) {
+    height: min(var(--chooser-height, 680px), var(--sheet-height, 100dvh) - 24px);
+  }
+  #modal .picker > .btn {
+    min-height: 48px;
+  }
+  #modal.message-menu .emoji-line {
+    gap: 0;
+  }
+  #modal.message-menu .emoji-line button {
+    font-size: 1.375rem;
+  }
+  #modal[data-short]:not(.photo-viewer) > header {
+    padding-block: 12px 0;
+    min-height: 56px;
+  }
+  #modal[data-short] #switch-options {
+    margin-block: 4px;
+  }
+  #modal[data-short] #switch-options h3 {
+    margin-block: 8px 0;
+  }
+}
+@media (max-height: 640px) {
+  #modal #switch-options .picker > button {
+    min-height: var(--ui-target);
+    padding-block: 5px;
+  }
+  #modal #switch-options h3 {
+    margin-block: var(--ui-compact) 2px;
+  }
+  #modal #switch-options .picker {
+    gap: 1px;
+    margin-block: 0;
+  }
+}
+@media (max-width: 374px) {
+  #modal:not(.photo-viewer) > .modal-body {
+    padding-inline: var(--ui-gap);
+  }
+}

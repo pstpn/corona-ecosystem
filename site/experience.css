@@ -580,6 +580,7 @@ dialog::backdrop {
   margin-top: 3px;
 }
 #binaries > a:not(.package),
+#binaries .server-files > a,
 #binaries .sources a,
 .server-files summary,
 #packages .verify a {
@@ -592,11 +593,13 @@ dialog::backdrop {
   text-underline-offset: 4px;
 }
 #binaries > a:not(.package) svg,
+#binaries .server-files > a svg,
 #packages .verify svg {
   width: 15px;
   height: 15px;
 }
 #binaries > a:not(.package):hover,
+#binaries .server-files > a:hover,
 #packages .verify a:hover {
   text-decoration: underline;
 }

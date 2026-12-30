@@ -30,7 +30,7 @@ export default [
     languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {
-    files: ['web/sw.js'],
+    files: ['web/sw.js', 'web/speech/worker.js'],
     languageOptions: { sourceType: 'script', globals: globals.serviceworker },
   },
 ];

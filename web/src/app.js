@@ -34,10 +34,29 @@ let stream,
 const spaceFields = ['space', 'members', 'events', 'rooms', 'files', 'responses'];
 function adoptSpace(data) {
   for (const k of spaceFields) S[k] = data[k];
+  if (modal.matches('.voice-recorder[open]') && (S.space?.paused || !room())) closeModal();
+  releaseStaleVideos();
   S.spaces = S.spaces.map((sp) => (sp.id === S.sid ? S.space : sp));
   freshUntil = performance.now() + 30000;
 }
 function disconnect() {
+  if (modal.matches('.voice-recorder[open]')) closeModal();
+  releaseStaleVideos(true);
+  stopVoiceNotes();
+  clearReactionRequests();
+  cancelNavigation();
+  uploading?.abort();
+  uploading = null;
+  for (const vote of votesInFlight.values()) vote.controller.abort();
+  votesInFlight.clear();
+  workspaces.clear();
+  recentConversation = null;
+  temporaryDrafts.clear();
+  outgoing.clear();
+  appliedIdentity = ++identityTurn;
+  ++turn;
+  ++snapshotTurn;
+  ++historyTurn;
   clearCallAlerts();
   callsVersion++;
   activeCalls = [];
@@ -55,8 +74,20 @@ function network(online) {
   status.hidden = online;
   status.textContent = online ? '' : tr('Reconnecting to your server…');
 }
-async function loadIdentity() {
-  const data = await api('/me');
+let identityTurn = 0,
+  appliedIdentity = 0;
+async function loadIdentity(signal) {
+  const request = ++identityTurn;
+  const data = await api('/me', 'GET', undefined, { signal });
+  if (request < appliedIdentity) return;
+  appliedIdentity = request;
+  if (S.user && S.user.id !== data.user.id) {
+    disconnect();
+    location.replace('/');
+    throw new DOMException('Account changed', 'AbortError');
+  }
+  const available = new Set(data.spaces.map((space) => space.id));
+  for (const space of S.spaces) if (!available.has(space.id)) forgetWorkspace(data.user.id, space.id);
   S.user = data.user;
   S.canViewUsage = data.serverUsage === true;
   S.spaces = data.spaces;
@@ -68,6 +99,7 @@ function listen() {
   stream = new EventSource(apiRoot + '/watch');
   stream.onerror = () => {
     freshUntil = 0;
+    recentConversation = null;
     network(false);
   };
   stream.onmessage = (event) => {
@@ -104,6 +136,7 @@ function listen() {
       refreshCalls().catch(report);
       return;
     }
+    if (update.space === S.sid && update.kind !== 'message') recentConversation = null;
     if (update.space === S.sid && !['message', 'change'].includes(update.kind)) freshUntil = 0;
     if (update.kind === 'removed' && update.space === liveSpace) liveRoom?.leave(tr('You left the space.'));
     if (update.kind === 'removed' || update.kind === 'space' || update.kind === 'members') {
@@ -121,6 +154,14 @@ function listen() {
       return;
     }
     if (update.kind === 'change' && S.app === 'chat' && update.room === S.rid) {
+      if (update.reaction) {
+        refreshReaction(update.id).catch(report);
+        return;
+      }
+      if (S.reply?.id === update.id) {
+        S.reply = { id: update.id, state: 'checking' };
+        showReply();
+      }
       loadMessages('refresh').catch(report);
       return;
     }
@@ -130,6 +171,7 @@ function listen() {
   };
 }
 function updateOtherSpaces() {
+  $('#switch-options')?.refresh?.();
   const unread = S.spaces.filter((sp) => sp.id !== S.sid).reduce((n, sp) => n + sp.unread, 0);
   const control = $('.switch');
   if (control) {
@@ -168,9 +210,14 @@ async function snapshot() {
 }
 async function refreshSpace() {
   if (!S.user || !S.sid || !S.space || S.app === 'home') return;
-  const view = turn;
+  const view = turn,
+    previousRoom = S.rid;
   await snapshot();
   if (view !== turn || !$('#panel') || !S.space) return;
+  if (S.app === 'chat' && previousRoom !== S.rid) {
+    await go('chat', S.sid, S.rid, true);
+    return;
+  }
   const pendingInvite = $('.delivery', modal);
   if (pendingInvite?.checkAcceptance) pendingInvite.checkAcceptance();
   const tab = $('[data-nav="chat"]');
@@ -178,13 +225,12 @@ async function refreshSpace() {
     $('.unread', tab)?.remove();
     tab.insertAdjacentHTML('beforeend', statusBadge(S.space.unread));
   }
-  if ($('.switch'))
-    $('.switch').innerHTML =
-      tag(S.space.color, S.space.name) + '<span>' + esc(S.space.name) + '</span>' + icon('down', 15);
+  if ($('.top-actions > .switch')) $('.top-actions > .switch').innerHTML = spaceCaption(S.space);
   if (S.app === 'chat') {
+    updateChatTitle();
     $('#room-list').innerHTML = S.rooms.map(channelLink).join('');
-    if ($('#channel-picker')) $('#channel-picker').innerHTML = S.rooms.map(channelLink).join('');
-    $('.chat-context').innerHTML = contextPanel();
+    const details = $('.chat-context', modal);
+    if (modal.open && details) replaceContent(details, contextPanel());
     applyPause();
     await loadMessages('refresh');
   } else if (S.app === 'drive') renderFiles();
@@ -193,7 +239,7 @@ async function refreshSpace() {
   else renderScreen();
   updateOtherSpaces();
   const shown = $('.event-detail', modal);
-  if (modal.open && shown) eventDetail(Number(shown.dataset.event));
+  if (modal.open && shown && turn === view) eventDetail(Number(shown.dataset.event), true);
 }
 let stopWatchingChat;
 function renderScreen() {
@@ -213,10 +259,11 @@ function renderScreen() {
     events: eventsScreen,
     calls: callsScreen,
   }[S.app]();
+  callStrip?.place();
   if (S.app === 'spaces') {
     if (prev && orbit) {
       $('.orbit', panel).replaceWith(prev);
-    } else mountRing({ scale: 0.65, fps: 24 });
+    } else mountRing({ scale: 0.65, fps: 24, compact: true });
   }
   if (S.app === 'calls') {
     drawWaves();
@@ -225,39 +272,64 @@ function renderScreen() {
   if (S.app === 'drive') renderFiles();
   if (S.app === 'events') renderEvents();
   if (S.app === 'chat') {
-    stopWatchingChat = watchConversation($('#log'));
+    const resetBar = fitChatHeader();
+    const stopReading = watchConversation($('#log'));
+    stopWatchingChat = () => {
+      resetBar();
+      stopReading();
+    };
+    showReply();
     resizeComposer();
     applyPause();
+    if (S.messages.length) {
+      showMessages();
+      restoreReading($('#log'), workspaceContext().reading?.get(S.rid));
+    }
   }
 }
 function moveSelection(previous) {
   const next = $('.tabs a[aria-current]');
-  if (!next || !previous || !next.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const target = next.getBoundingClientRect(),
+  const mark = next && $('.selection-cue', next);
+  if (!mark) return;
+  for (const animation of mark.getAnimations()) animation.cancel();
+  if (!previous || !sheetMotion.moves()) return;
+  const target = mark.getBoundingClientRect(),
     vertical = matchMedia('(min-width:1000px)').matches;
   const delta = vertical ? previous.top - target.top : previous.left - target.left;
   if (Math.abs(delta) < 3 || Math.abs(delta) > (vertical ? innerHeight : innerWidth)) return;
-  const mark = $('.selection-cue', next);
-  if (!mark) return;
   const key = vertical ? 'translateY' : 'translateX';
-  mark.animate([{ transform: key + '(' + delta + 'px)' }, { transform: key + '(0px)' }], {
-    duration: 195,
-    easing: 'cubic-bezier(.16,.76,.35,1)',
-  });
+  mark.animate(
+    [
+      { transform: key + '(' + delta + 'px)', opacity: 0.8 },
+      { transform: 'none', opacity: 1 },
+    ],
+    {
+      duration: 169,
+      easing: sheetMotion.ease,
+    }
+  );
 }
 async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
-  const seq = ++turn;
-  disconnectSound();
-  waveMotion?.stop();
-  ++historyTurn;
-  closeModal();
+  if (modal.matches('.voice-recorder[open]')) closeModal();
+  cancelNavigation();
+  const choice = navigationRevision;
   if (app === 'home' || !S.user) {
+    rememberWorkspace();
+    ++turn;
+    ++historyTurn;
+    ++snapshotTurn;
+    disconnectSound();
+    waveMotion?.stop();
+    closeModal();
     clearCallAlerts();
     stopWatchingChat?.();
     stopWatchingChat = null;
     orbit?.destroy();
     orbit = null;
     S.app = 'home';
+    recentConversation = null;
+    S.messages = [];
+    S.reply = null;
     window.history[replace ? 'replaceState' : 'pushState']({}, '', '/');
     landing();
     if (app !== 'home') account(S.info.needsSetup ? 'setup' : 'login');
@@ -286,32 +358,57 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
     performance.now() < freshUntil &&
     S.app !== 'home' &&
     $('#panel') !== null;
-  const data = reuse
-    ? S
-    : target
-      ? await api('/spaces/' + target)
-      : { space: null, members: [], rooms: [], events: [], responses: [], files: [] };
-  if (seq !== turn) return;
+  const switchRoom = app === 'chat' && rid && S.rid !== rid;
+  // Show a new timeline only after the history arrives. A live, cached
+  // conversation can still return immediately, at the same reading anchor.
+  const coldChat = app === 'chat' && S.app !== 'chat' && recentConversation?.room !== draftKey();
+  const destination =
+    target && (!reuse || switchRoom || coldChat)
+      ? await fetchWorkspace(target, rid, app, reuse)
+      : reuse
+        ? { data: S, room: preferredRoom(S, target, rid) }
+        : { data: { space: null, members: [], rooms: [], events: [], responses: [], files: [] }, room: 0 };
+  if (!destination || choice !== navigationRevision) return;
+  return presentWorkspace({ app, target, destination, rid, replace, detail, reuse, choice });
+}
+
+async function presentWorkspace({ app, target, destination, rid, replace, detail, reuse, choice }) {
+  const { data, first } = destination;
+  rememberWorkspace();
+  const seq = ++turn;
+  ++historyTurn;
   ++snapshotTurn;
+  disconnectSound();
+  waveMotion?.stop();
+  closeModal();
   orbit?.destroy();
   orbit = null;
   const from = S.app;
+  const changedSpace = S.sid && S.sid !== target && from !== 'home';
+  if (S.sid && S.sid !== target && S.spaces.some((space) => space.id === S.sid))
+    saved.set('previous:' + S.user.id, String(S.sid));
   S.sid = target;
   S.app = app;
   if (!reuse) activeCalls = [];
   document.documentElement.dataset.app = app;
-  const lastRoom = Number(saved.get('room:' + S.user.id + ':' + target));
-  S.rid = data.rooms.find((r) => r.id === (rid || lastRoom))?.id || data.rooms[0]?.id || 0;
+  S.rid = destination.room;
   if (S.sid && S.rid) saved.set('room:' + S.user.id + ':' + S.sid, String(S.rid));
   if (S.sid) saved.set('last-app:' + S.user.id, app);
   S.query = '';
   S.messages = [];
   S.more = false;
   S.reply = null;
-  S.filter = '';
-  S.fileKind = 'all';
-  S.selectedDate = 0;
-  S.past = false;
+  if (!reuse) recentConversation = null;
+  if (first) {
+    S.messages = first.messages;
+    S.more = first.more;
+  } else if (app === 'chat' && recentConversation?.room === draftKey()) {
+    S.messages = recentConversation.messages;
+    S.more = recentConversation.more;
+    recentConversation = null;
+  }
+  const scroll = restoreWorkspace();
+  if (app === 'calls' && rid && rid === S.rid) workspaceContext().callRoom = rid;
   if (!reuse) adoptSpace(data);
   if (S.sid) saved.set('current:' + S.user.id, String(S.sid));
   const url = new URL('/' + app, location.origin);
@@ -321,7 +418,7 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   history[replace ? 'replaceState' : 'pushState']({}, '', url);
   document.title = products[app] + (S.space ? ' · ' + S.space.name : '') + ' · Corona';
   $('link[rel=manifest]').href = '/' + app + '.webmanifest';
-  const previous = $('.tabs a[aria-current]')?.getBoundingClientRect();
+  const previous = $('.tabs .selection-cue')?.getBoundingClientRect();
   const keyboardNav = document.activeElement?.matches('.tabs a:focus-visible');
   if (reuse) {
     const current = $('.tabs a[aria-current]');
@@ -333,28 +430,24 @@ async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
     $('#panel').scrollTop = 0;
   } else root.innerHTML = shell();
   renderScreen();
+  if (scroll) $('#panel').scrollTop = scroll;
   moveSelection(previous);
-  if (reuse && app !== from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const keys = Object.keys(products);
-    const offset = Math.sign(keys.indexOf(app) - keys.indexOf(from)) * 9;
-    const axis = matchMedia('(min-width:1000px)').matches ? 'Y' : 'X';
-    $('#panel').firstElementChild?.animate?.(
-      [
-        { transform: 'translate' + axis + '(' + offset + 'px)', opacity: 0.72 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: 165, easing: 'cubic-bezier(.16,.76,.35,1)' }
-    );
-  }
+  if (changedSpace || (reuse && app !== from)) revealPanel(from, app, changedSpace);
   if (keyboardNav) $('.tabs a[aria-current]')?.focus({ preventScroll: true });
   updateOtherSpaces();
   listen();
   if (reuse) displayCalls();
   if (!reuse || app === 'calls') refreshCalls().catch(report);
-  if (app === 'chat' && S.space) await loadMessages();
-  if (seq !== turn) return;
+  const sheet = dialogRevision;
+  if (first) {
+    if (!first.messages.length) showMessages();
+    reconcileReply();
+    if ($('#log').scrollTop > -8) markRead();
+  } else if (app === 'chat' && S.space) await loadMessages('return');
+  if (seq !== turn || choice !== navigationRevision || sheet !== dialogRevision) return;
   if (detail?.type === 'file') fileDetail(detail.id);
   else if (detail?.type === 'event') eventDetail(detail.id);
+  return seq;
 }
 function report(err) {
   if (err?.name === 'AbortError') return;
@@ -527,13 +620,10 @@ async function start() {
   }
 }
 const actions = {
+  ...voiceActions,
   ...connectionActions,
   language: changeLanguage,
   lens: openLens,
-  'lens-upload': () => {
-    closeModal();
-    $('#upload').click();
-  },
   ...callActions,
   'open-product': async (app) => {
     if (S.user) {
@@ -561,9 +651,14 @@ const actions = {
   },
   alerts: toggleAlerts,
   'ring-sound': toggleRinging,
-  switch: switcher,
+  switch: (id, button) => switcher(button?.classList.contains('room-title')),
   'switch-server': () => window.coronaDesktop?.switchServer(),
-  'switch-to': (id) => go(S.spaces.find((space) => space.id === id)?.peer ? 'chat' : S.app, id),
+  'switch-to': switchTo,
+  'retry-switch': (id, el) => (el.dataset.room ? go('chat', id, Number(el.dataset.room)) : switchTo(id)),
+  'cancel-switch': () => {
+    cancelNavigation();
+    $('.space-filter input')?.focus({ preventScroll: true });
+  },
   settings,
   'server-usage': serverUsage,
   members: manage,
@@ -580,13 +675,11 @@ const actions = {
   'start-lan': startLocalNetwork,
   'show-pair': showPair,
   'copy-pair': (_, el) => copy(S.nearby, el),
-  direct: async (id) => {
-    const result = await post(base() + '/direct', { user: id });
-    await loadIdentity();
-    await go('chat', result.id);
-  },
+  direct: openDirect,
   'pause-direct': async () => {
+    const current = trackView();
     await post(base() + '/pause', { paused: !S.space.pausedByMe });
+    if (!current()) return;
     closeModal();
     await refreshSpace();
   },
@@ -599,7 +692,9 @@ const actions = {
       'confirm-revoke'
     ),
   'confirm-revoke': async () => {
+    const current = trackView();
     await api(base() + '/invites', 'DELETE');
+    if (!current()) return;
     closeModal();
     notify(tr('Invitations revoked'));
   },
@@ -620,15 +715,19 @@ const actions = {
       S.user.id
     ),
   'confirm-remove': async (id) => {
+    const current = trackView();
     await api(base() + '/members/' + id, 'DELETE');
-    closeModal();
     await loadIdentity();
+    if (!current()) return;
     await go('spaces', S.sid, 0, true);
   },
   accept: async () => {
-    const { id } = await post('/join', { invite: S.invite });
-    S.invite = '';
+    const current = trackView(),
+      invite = S.invite;
+    const { id } = await post('/join', { invite });
+    if (S.invite === invite) S.invite = '';
     await loadIdentity();
+    if (!current()) return;
     await go('spaces', id);
   },
   rename: () =>
@@ -647,18 +746,23 @@ const actions = {
         tr('Update password')
       )
     ),
-  logout: async () => {
+  logout: () => {
+    if (!hasDrafts(S.user.id)) return actions['confirm-logout']();
+    confirmAction(
+      tr('Sign out?'),
+      tr('Signing out clears your drafts on this device.'),
+      tr('Sign out'),
+      'confirm-logout'
+    );
+  },
+  'confirm-logout': async () => {
     await post('/logout');
     disconnect();
     saved.set(alertKey(), null);
     if (window.coronaDesktop) await window.coronaDesktop.alerts(false).catch(() => {});
     await forgetPush();
     saved.set('browser-account', null);
-    try {
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith('corona:draft.' + S.user.id + '.'))
-        .forEach((k) => localStorage.removeItem(k));
-    } catch {}
+    forgetDrafts(S.user.id);
     location.replace('/');
   },
 };
@@ -692,51 +796,60 @@ const forms = {
   },
   preview: routeInvite,
   rename: async (data) => {
+    const current = trackView();
     await api('/me', 'PATCH', data);
     await loadIdentity();
+    if (!current()) return;
     await go(S.app, S.sid, S.rid, true);
     notify(tr('Name saved'));
   },
   password: async (data) => {
+    const current = trackView();
     await post('/password', data);
+    if (!current()) return;
     closeModal();
     notify(tr('Password changed'));
   },
   'new-space': async (data) => {
+    const current = trackView();
     data.color = Number(data.color);
     const { id } = await post('/spaces', data);
     await loadIdentity();
+    if (!current()) return;
     await go('spaces', id);
   },
   'edit-space': async (data) => {
+    const current = trackView();
     data.color = Number(data.color);
     await api(base(), 'PATCH', data);
     await loadIdentity();
+    if (!current()) return;
     await go('spaces', S.sid, 0, true);
   },
   'new-room': async (data) => {
+    const current = trackView();
     const { id } = await post(base() + '/rooms', data);
+    if (!current()) return;
     await go('chat', S.sid, id);
   },
-  message: (_, f) => sendMessage(f),
-  'edit-message': async (data, f) => {
-    await api(base() + '/messages/' + f.dataset.id, 'PATCH', data);
-    closeModal();
-    await loadMessages('refresh');
-  },
+  message: (_, f) => (editingMessage(f) ? saveMessageEdit(f) : sendMessage(f)),
   'search-chat': async (data) => {
     S.query = data.query.trim();
     await loadMessages();
   },
   event: async (data, f) => {
+    const current = trackView();
     const id = Number(f.dataset.id);
     data.start = new Date(data.start).getTime();
     data.end = new Date(data.end).getTime();
     data.room = Number(data.room || 0);
     if (data.end <= data.start) throw Error(tr('Choose an end after the start.'));
     const result = await api(base() + '/events' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', data);
+    if (!current()) return;
     closeModal();
+    const here = trackView();
     await refreshSpace();
+    if (!here()) return;
     eventDetail(result.id);
     notify(id ? tr('Event updated') : tr('Event added to Chat and Events'));
   },
@@ -747,6 +860,7 @@ document.addEventListener('click', async (e) => {
     e.preventDefault();
     const app = nav.dataset.nav;
     if (nav.hasAttribute('aria-current') && S.app === app && !modal.open) {
+      cancelNavigation();
       if (app === 'chat') $('.composer textarea')?.focus({ preventScroll: true });
       else $('#panel')?.scrollTo({ top: 0 });
       return;
@@ -764,6 +878,7 @@ document.addEventListener('click', async (e) => {
   }
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
+  if (pendingNavigation?.panel?.contains(el)) return;
   const action = actions[el.dataset.action];
   if (!action) return;
   const value = el.dataset.id || '';
@@ -791,7 +906,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (!f.dataset.form) return;
   e.preventDefault();
-  if (f.dataset.busy) return;
+  if (f.dataset.busy || pendingNavigation?.panel?.contains(f)) return;
   const feedback = $('.feedback', f);
   if (feedback) feedback.textContent = '';
   const btn = $('button:not([type=button])', f);
@@ -810,17 +925,13 @@ document.addEventListener('submit', async (e) => {
     finish();
     btn?.removeAttribute('aria-busy');
     delete f.dataset.busy;
-    if (btn)
-      btn.disabled = f.classList.contains('join-form')
-        ? !f.elements.invite.value.trim()
-        : f.dataset.form === 'message'
-          ? !f.elements.text.value.trim()
-          : false;
+    if (f.dataset.form === 'message') updateSendButton();
+    else if (btn) btn.disabled = f.classList.contains('join-form') && !f.elements.invite.value.trim();
   }
 });
 document.addEventListener('input', (e) => {
   if (e.target.matches('.composer textarea')) {
-    saved.set(draftKey(), e.target.value);
+    rememberDraft();
     resizeComposer();
   }
   if (e.target.id === 'file-search') {
@@ -838,12 +949,41 @@ document.addEventListener('change', (e) => {
     renderFiles();
   }
   if (e.target.id === 'upload') {
-    uploadFiles([...e.target.files]).catch(report);
+    const destination = e.target.dataset.destination;
+    delete e.target.dataset.destination;
+    if (
+      destination &&
+      (pendingNavigation || liveWindow?.open || modal.open || destination !== uploadDestination())
+    )
+      notify(tr('The destination changed. Choose the file again.'));
+    else previewAttachments([...e.target.files]);
     e.target.value = '';
   }
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || liveWindow?.open) return;
+  const tab = e.target.closest?.('.tabs a[data-nav]');
+  if (tab && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    const tabs = $$('.tabs a[data-nav]');
+    const index = tabs.indexOf(tab);
+    const next = {
+      ArrowLeft: tabs.at(index - 1),
+      ArrowRight: tabs[(index + 1) % tabs.length],
+      Home: tabs[0],
+      End: tabs.at(-1),
+    };
+    if (Object.hasOwn(next, e.key)) {
+      e.preventDefault();
+      next[e.key].focus({ preventScroll: true });
+      if (!next[e.key].hasAttribute('aria-current')) next[e.key].click();
+      return;
+    }
+  }
+  if (e.key === 'Escape' && !modal.open && pendingNavigation?.panel) {
+    e.preventDefault();
+    cancelNavigation();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k' && S.user && !modal.open) {
     e.preventDefault();
     switcher();
@@ -862,6 +1002,31 @@ document.addEventListener('keydown', (e) => {
       link.click();
     }
     return;
+  }
+  if (!modal.open && e.target.matches('.composer textarea')) {
+    const form = e.target.form;
+    if (e.key === 'Escape' && editingMessage(form)) {
+      e.preventDefault();
+      finishMessageEdit(form);
+      return;
+    }
+    if (
+      e.key === 'ArrowUp' &&
+      !form.elements.text.value &&
+      !S.reply &&
+      !editingMessage(form) &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      const last = S.messages.findLast(mayEditMessage);
+      if (last) {
+        e.preventDefault();
+        startMessageEdit(last.id);
+      }
+      return;
+    }
   }
   if (
     e.key === 'Escape' &&
@@ -893,20 +1058,25 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('dragover', (e) => {
   if (e.dataTransfer?.types.includes('Files')) {
     e.preventDefault();
-    if (S.app === 'drive') root.classList.add('dropping');
+    if (!modal.open && !liveWindow?.open && !pendingNavigation && S.app === 'drive')
+      root.classList.add('dropping');
   }
 });
 document.addEventListener('dragleave', (e) => {
   if (!e.relatedTarget) root.classList.remove('dropping');
 });
 document.addEventListener('drop', async (e) => {
-  e.preventDefault();
   root.classList.remove('dropping');
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  if (pendingNavigation || liveWindow?.open || !e.dataTransfer?.files?.length) return;
   const file = e.dataTransfer?.files?.[0];
   if (file?.name?.toLowerCase().endsWith('.corona') && (!S.user || $('.join-form') || S.app === 'spaces')) {
     try {
       if (file.size > 8192) throw Error(incomplete);
+      const current = trackView();
       const value = cleanInvite(await file.text());
+      if (!current()) return;
       if (!value.startsWith('corona://')) throw Error(incomplete);
       if (!$('.join-form')) join();
       $('.join-form')?.receiveCode?.(value);
@@ -915,7 +1085,7 @@ document.addEventListener('drop', async (e) => {
     }
     return;
   }
-  if (!modal.open && ['drive', 'chat'].includes(S.app)) uploadFiles([...e.dataTransfer.files]).catch(report);
+  if (!modal.open && ['drive', 'chat'].includes(S.app)) previewAttachments([...e.dataTransfer.files]);
 });
 window.addEventListener('storage', (e) => {
   if (e.key === 'corona:browser-account' && S.user && e.newValue !== String(S.user.id)) {

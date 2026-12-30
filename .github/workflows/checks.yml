@@ -157,7 +157,7 @@ jobs:
           pactl set-default-sink corona_test
       - name: Build the release fixtures and last single-video client
         run: |
-          for tag in v0.9.0 v0.8.0 v0.6.0; do
+          for tag in v0.11.0 v0.9.0 v0.8.0 v0.6.0; do
             mkdir -p "$RUNNER_TEMP/$tag"
             git archive "$tag" | tar -xf - -C "$RUNNER_TEMP/$tag"
             (cd "$RUNNER_TEMP/$tag" && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/corona-$tag" .)
@@ -165,9 +165,14 @@ jobs:
       - name: Check server, API, upgrades, offline guide and media
         env:
           RACE: '1'
-          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.9.0
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.11.0
           LEGACY_CALLS_BINARY: ${{ runner.temp }}/corona-v0.6.0
         run: bash scripts/check.sh --browsers
+      - name: Verify the direct upgrade from 0.9
+        env:
+          PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.9.0
+          CORONA_BINARY: build/corona
+        run: node tests/upgrade.cjs
       - name: Verify the direct upgrade from 0.8
         env:
           PREVIOUS_CORONA_BINARY: ${{ runner.temp }}/corona-v0.8.0

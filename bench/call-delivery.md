@@ -40,7 +40,7 @@ go test -run '^$' -bench '^BenchmarkCallPoll$' -cpu=1 -count=5 -benchtime=750ms 
 
 ## Media checks
 
-Run from the repository root with the development dependencies installed. The browser test uses synthetic camera, microphone and screen tracks. Each stage checks both audio and decoded video counters every ten seconds. The extra three participants join midway through the test.
+Run from the repository root with the development dependencies installed. The browser test uses synthetic camera, microphone and screen tracks. With `SHARE_SECONDS` set, the default run measures two remote cameras and two screens on one viewer and checks inbound audio bytes on every connection to that viewer.
 
 ```sh
 mkdir -p build
@@ -58,10 +58,14 @@ FULL_CALL=1 ALL_CAMERAS=1 SHARE_SECONDS=180 node tests/calls.cjs
 ```
 
 1. Three browsers join and two of them share different moving documents. The test checks six incoming cameras and four incoming screen streams across the room.
-2. Three more browsers join. The same two people keep presenting. The test now checks 30 incoming cameras and ten incoming screen streams.
-3. Each stage lasts `SHARE_SECONDS` seconds. The test checks playback clocks and frame progress every ten seconds. It reports the lowest rates across viewers and the longest cumulative freeze time on any one stream. A missing counter produces `null`.
+2. The two presenters stop and restart both shares. Three more browsers join. The test now checks 30 incoming cameras and ten incoming screen streams.
+3. Each stage measures `SHARE_SECONDS` seconds in equal intervals of up to ten seconds. Every remote audio clock must advance. Each video needs increases in both `framesDecoded` and `presentedFrames` in every interval. Missing video counters or stalled video produce a `Video window failed` record. With tracks still attached, the test collects both stages before failing.
 
-Decoded frames can be dropped before display. Where available, `minimumPresentedFps` uses changes in the browser's `presentedFrames` counter. This measures frames sent to the compositor. Physical display timing and speaker output require device checks.
+`measuredStreams` counts streams with confirmed presentation progress throughout the stage. Incomplete coverage makes `minimumPresentedFps` null. The minimum uses each stream's average rate of frames sent to the compositor. `maximumFrozenMs` is the largest cumulative change in `totalFreezesDuration` on any one stream. An unavailable freeze counter stays null. Physical display timing and speaker output require device checks.
+
+Add `MOVING_SHARES=1` for a scrolling page and a moving graphic at 24 frames per second. During a pause, compare the presenter's `sourceGapMs` and `drawn` with the encoder, decoder and compositor counts in that interval. Compare `sourceUiGapMs` with the viewer’s `uiGapMs` to identify a slow page on either side.
+
+`Video diagnostics` identifies the interval with the most reported frozen time for each media type. Compare `received`, `decoded` and `presented` for the same viewer and source. The full grid also reports `encoded` and `sent` when the sender's RTP stream can be matched. `gapMs` spans the largest gap between sampled presentation timestamps. A `frameStep` above one means the compositor received multiple frames between callbacks. Compare this with the viewer's longest animation frame interval (`uiGapMs`), page visibility and tile size before attributing a pause to the network.
 
 For a heavier workload, set `MOVING_SHARES=1`. One person scrolls a page while the other shares moving shapes. Each source requests 24 frames per second. A run longer than four minutes per group can catch periodic interruptions that a short sample misses.
 
@@ -79,6 +83,12 @@ This short regression run used the command above with `SHARE_SECONDS=22`, Chrome
 | 6 | 30 | 10 | 11.71 | 21.59 | 20.74 | 870 ms |
 
 Every incoming video and audio track advanced between checks. No camera froze in this run. Screen freezes were recorded at both group sizes. A passing test confirms continued delivery and cleanup. Inspect the counters separately for smoothness. The fixture shares the browser's rendering budget with the call. Repeat on separate devices before estimating phone performance.
+
+### Recover from a busy screen encoder
+
+With two presentations and five or six participants, the grid normally requests up to 540p per screen. Two successive pressure readings on one outgoing screen reduce its grid target to 450p. Five cool samples restore the normal target. Smaller rooms keep their previous grid limits. Enlarging a document still requests the focused profile. The camera, network limits and source capture are independent.
+
+Two 35-second local runs on the same Mac used six simulated participants, all cameras, two moving presentations and a forced encoder-pressure signal. At 540p the largest cumulative freeze on one screen was 3,197 ms. At 450p it was 463 ms. The lowest average presentation rate fell from 10.96 to 9.57 fps. The smaller target trades detail and peak throughput for fewer long gaps under pressure. Load and encoder availability vary between runs. This test does not predict physical phone performance.
 
 ### Mix engines in one meeting
 

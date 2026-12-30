@@ -31,7 +31,8 @@ android {
     }
     androidResources.noCompress.add("wav")
     sourceSets.getByName("main") {
-        assets.srcDir("../../web/assets/tones")
+        assets.directories.add("../../web/assets/tones")
+        assets.directories.add("../../web/speech")
         kotlin.directories.add(if (withPush) "src/push/kotlin" else "src/local/kotlin")
         if (withPush) res.directories.add("src/push/res")
     }

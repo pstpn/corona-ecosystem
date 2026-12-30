@@ -1,0 +1,112 @@
+/* A short-lived preview sits at the same edge as the confirmed message.
+   The text remains a draft until the server responds. */
+.composer-wrap:has(#outbox:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'pending' 'reply' 'field';
+}
+.composer-wrap:has(#outbox:not([hidden])) #reply-bar {
+  grid-area: reply;
+}
+.composer-wrap:has(#outbox:not([hidden])) .composer {
+  grid-area: field;
+}
+#outbox {
+  grid-area: pending;
+  display: flex;
+  justify-content: flex-end;
+  padding-block-end: 8px;
+}
+.outbox-pill {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-height: 46px;
+  max-width: min(86%, 38rem);
+  padding: 11px 16px;
+  border-radius: 21px 21px 7px 21px;
+  color: var(--chat-ink);
+  background: var(--chat-out);
+  font-size: 16px;
+  font-weight: 520;
+  line-height: 1.48;
+}
+.outbox-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin-inline-end: auto;
+}
+.outbox-text:empty {
+  display: none;
+}
+.outbox-pill [role='status'] {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: #264657;
+  font-size: 13px;
+  font-weight: 590;
+}
+#outbox[data-compact] {
+  grid-area: field;
+  justify-self: center;
+  align-self: center;
+  padding: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#outbox[data-compact] .outbox-pill {
+  padding: 0;
+  background: none;
+  max-width: none;
+}
+#outbox[data-compact] [role='status'] {
+  color: var(--ui-quiet);
+}
+.composer-wrap:has(#outbox[data-compact]:not([hidden])) textarea::placeholder {
+  color: transparent;
+}
+#outbox[data-compact]:has(~ .composer textarea:not(:placeholder-shown)) {
+  visibility: hidden;
+}
+.composer-wrap:has(#outbox:not([hidden], [data-compact])) .send-btn:disabled {
+  color: var(--ui-quiet);
+  background: var(--ui-control);
+}
+.composer-wrap:has(#outbox:not([hidden], [data-compact])) .send-btn:disabled::after {
+  display: none;
+}
+#send-feedback span {
+  overflow-wrap: anywhere;
+}
+#send-feedback button {
+  min-height: var(--ui-target);
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #log .message[data-delivered][data-motion='send'] .body {
+    animation-delay: var(--send-offset, -232ms);
+  }
+  .outbox-pill {
+    transform-origin: bottom right;
+    animation: outbox-lift 232ms cubic-bezier(0.19, 0.85, 0.25, 1);
+  }
+  @keyframes outbox-lift {
+    from {
+      opacity: 0.13;
+      transform: translate(18px, 24px) scale(0.69);
+    }
+  }
+}
+@media (forced-colors: active) {
+  .outbox-pill {
+    border: 1px solid CanvasText;
+  }
+}

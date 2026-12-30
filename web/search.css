@@ -35,7 +35,7 @@
 .lens-info,
 .lens-hit,
 .lens-filters,
-.lens-info label {
+#lens-options label {
   display: flex;
   align-items: center;
 }
@@ -60,7 +60,8 @@
   overflow-x: auto;
 }
 .lens-filters button {
-  min-height: 40px;
+  min-height: var(--ui-target);
+  min-width: var(--ui-target);
   flex-shrink: 0;
   padding: 8px 14px;
   border-radius: 22px;
@@ -73,25 +74,37 @@
   background: color-mix(in srgb, var(--tone) 12%, transparent);
 }
 .lens-info {
-  justify-content: space-between;
+  justify-content: end;
+  min-height: var(--ui-target);
+  flex: none;
   gap: 8px;
   font-size: 0.8rem;
   color: var(--sub);
-  margin-bottom: 5px;
+  margin-bottom: var(--ui-compact);
 }
-.lens-info label {
+#lens-options label {
   gap: 9px;
-  min-height: 39px;
+  min-height: var(--ui-target);
   cursor: pointer;
   flex: none;
+  font: var(--ui-label);
+  color: var(--sub);
 }
-.lens-info input {
+#lens-options input {
   width: 17px;
   height: 17px;
   min-height: 0;
   margin: 0;
   accent-color: var(--tone);
   cursor: pointer;
+}
+.lens-toggle {
+  display: none;
+}
+.lens-count {
+  margin-inline-start: auto;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 .lens-results {
   max-height: 43vh;
@@ -130,6 +143,12 @@
   color: var(--hit, var(--tone));
   border-radius: 11px;
   background: color-mix(in srgb, var(--hit, var(--tone)) 9%, transparent);
+  overflow: hidden;
+}
+.lens-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .lens-hit[data-type='message'],
 .lens-hit[data-type='channel'] {
@@ -167,6 +186,13 @@
   color: var(--sub);
   font-size: 0.77rem;
 }
+.lens-extra.related {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 580;
+  color: color-mix(in srgb, var(--hit, var(--tone)) 65%, var(--ui-quiet));
+}
 .lens-meta {
   font-size: 0.8rem;
   color: var(--sub);
@@ -176,15 +202,23 @@
 }
 .lens-meta summary {
   padding: 14px 0 0;
+  min-height: var(--ui-target);
   cursor: pointer;
+}
+.lens .lens-meta {
+  max-height: 26%;
+  overflow: auto;
+  flex: none;
+}
+.lens .lens-query {
+  flex: none;
 }
 .lens-meta p {
   margin: 12px 0;
 }
 .message.found {
-  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
   border-radius: 12px;
-  outline: 6px solid color-mix(in srgb, var(--tone) 9%, transparent);
 }
 @media (max-width: 1375px) {
   .top .demo-label {
@@ -243,11 +277,23 @@
   .lens .lens-query input {
     font-size: 1rem;
   }
-  .lens-extra {
+  .lens-extra:not(.related) {
     display: none;
   }
   .lens-hit {
     padding-inline: 4px;
+  }
+  .lens-hit:has(.related) {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 3px 12px;
+  }
+  .lens-hit:has(.related) .lens-icon {
+    grid-row: span 2;
+  }
+  .lens-extra.related {
+    grid-column: 2;
+    justify-self: start;
   }
   .lens-results {
     max-height: 43dvh;
@@ -257,6 +303,23 @@
   }
   .lens-info {
     font-size: 0.76rem;
+  }
+}
+@media (max-height: 460px) {
+  .lens .lens-info,
+  .lens .lens-filters {
+    margin-bottom: 0;
+  }
+  .lens .lens-hit {
+    padding-block: 6px;
+    min-height: var(--ui-target);
+  }
+  .lens .lens-query input {
+    min-height: var(--ui-target);
+    padding-block: 6px;
+  }
+  .lens .lens-results {
+    padding-block: 0;
   }
 }
 @media (max-width: 359px) {

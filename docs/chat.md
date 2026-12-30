@@ -4,21 +4,25 @@ Each group has shared channels. For a conversation with one person, open their p
 
 ## Choose a channel
 
-Select a channel in the sidebar. On a narrow screen, tap the current channel name above the conversation.
+Select a channel in the sidebar, or open the space name at the top of any tab. In a phone chat, you can also tap the channel name.
 
-To create a channel, select the plus beside **Chat**, enter a name and choose **Create channel**. In the iPhone or iPad app, start with **New channel** in the channel menu. All group members can read it.
+To create a channel, select the space name and open **More actions**. Choose the new channel option and enter a name. All group members can read it.
 
 ## Send a message
 
 On a computer, press **Enter** to send. **Shift+Enter** starts a new line. On a phone, use the arrow beside the message.
 
-If the connection drops, choose **Retry** in the browser or tap the send arrow again in the app. Corona checks for duplicates.
+A pending message stays visible until the server confirms it. You can start typing the next one. If the connection drops, choose **Retry**. Corona reuses the message ID for that attempt.
 
-The iPhone and iPad app keeps a separate draft for each channel, including the message you’re replying to. Drafts clear when you quit or sign out.
+Each channel keeps your draft and the message you’re replying to together. The browser and Corona Desktop can restore drafts after a reload if site storage is available. The phone apps keep drafts in memory. Signing out clears drafts on that device.
+
+If the original message disappears, Corona holds the reply. Remove the quote to send the remaining text on its own.
 
 ## Reply or react
 
-On iPhone or iPad, swipe right to reply or hold a message to open its menu. In the browser, select the three dots beside the message. Choose **Reply** or an emoji. Select the same emoji again to remove your reaction.
+Swipe right to reply. Drag back before lifting your finger to cancel.
+
+To react, hold or right-click a message and choose a symbol. Choose it again to remove your reaction.
 
 Tap a quote to read the original. In the app, the down arrow or **New messages** takes you back to the latest message.
 
@@ -26,16 +30,40 @@ To remove a quote and keep your draft, tap the × beside it. In the browser you 
 
 ## Attach a file
 
-Select the paperclip in the browser or the plus in the mobile app. On a computer you can also drag a file into the conversation. Attachments appear in [Drive](drive.md).
+1. Tap the paperclip or **+** beside the message field. Choose **Photos and videos** or **Files**. To take a photo, choose **Camera** if available.
+2. Check the preview and the destination, then tap **Send**. Attachments also appear in [Drive](drive.md).
+
+In the browser you can also drop a file into the chat or paste a screenshot. Cancelling leaves your draft and quote intact.
+
+## Record a voice message
+
+1. Open the attachment menu in Chat and choose **Voice message**. Check the recipient, then tap **Start recording**. Allow microphone access if prompted.
+2. Tap **Stop recording** when you finish. Play the recording to check it. You can discard it before sending.
+3. Tap **Send** to share it with the channel. The voice message plays in one line in Chat. An audio file you add through **Files** keeps its name and a full-width timeline.
+
+Voice messages are attachments. Members can open the original recording in Drive. To remove the recording from the group, [delete its file](drive.md).
+
+## Read speech from a recording or video
+
+1. Tap the **Transcribe** bubble on an audio recording or at the bottom of a video. You can leave the sound off.
+2. The first time, **Voice to text** opens automatically. Tap **Download pack · 39 MB**. Corona returns to the recording and starts the transcript.
+3. Read the text under the message. Tap the bubble again to hide it, or select **Copy** to use the text in another app.
+4. If the language is wrong, open the message menu and choose **Transcript language**. The pack covers Russian, English and Ukrainian.
+
+Corona processes recordings up to 10 minutes long on this device. The text stays in the open conversation on your screen. Other people see it only if you share it. Manage the pack under [Account](account.md) → **Transcription**.
+
+Transcription needs a sound track. If a clip won’t open, try a different format. Playback and transcription depend on your device’s audio codec support.
 
 ## Turn a message into an event
 
 In the browser, open the message menu and choose **Turn into event**. Set the date and time, then choose the channel for the announcement.
 
-On iPhone or iPad, tap the calendar above the chat to create an event in the current channel. The meeting also appears in [Events](events.md).
+In the mobile app, tap the space name, then **More actions → Plan event**. The meeting appears in the channel and in [Events](events.md).
 
 ## Find or edit a message
 
-In the browser, the magnifying glass above the conversation searches the current channel. On iPhone and iPad, it opens [Search](search.md) for the whole group. Select a message to open it in its channel.
+Use the magnifying glass in the chat header to [search](search.md) the group. In a mobile browser, choose **Filters → Search this channel** for just the current conversation.
 
-Open the message menu to edit your own text. The author or group owner can delete a message. Removing a message leaves the file or event itself in place.
+1. Hold or right-click your message.
+2. Choose **Edit**. Change the text at the bottom of the chat and select the checkmark. Cancelling restores your previous draft.
+3. To remove a message, choose **Delete** from its menu and confirm. The author and the group owner can do this. The file or event stays available.

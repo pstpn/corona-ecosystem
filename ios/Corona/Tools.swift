@@ -11,8 +11,12 @@ struct NoSpaces: View {
     } actions: {
       VStack(spacing: CoronaStyle.compact) {
         Primary(localCopy("Create space"), system: "plus") { h.sheet = .space }
-        Button(localCopy("Join a space")) { h.sheet = .join }
-          .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+        Button {
+          h.sheet = .join
+        } label: {
+          Text(localCopy("Join a space")).frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+            .contentShape(Rectangle())
+        }
       }.frame(maxWidth: 420)
     }
   }
@@ -21,6 +25,8 @@ struct NoSpaces: View {
 struct Spaces: View {
   @EnvironmentObject private var h: Hub
   @Environment(\.dynamicTypeSize) private var type
+  @State private var recordings = RecordingPlayer()
+  let panels: Namespace.ID
 
   var body: some View {
     ScrollView {
@@ -73,18 +79,21 @@ struct Spaces: View {
       .frame(maxWidth: .infinity)
     }
     .foregroundStyle(Color.coronaPearl).background(Color.coal)
+    .recordingSession(recordings)
     .refreshable { do { try await h.reload() } catch { h.report(error) } }
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      ToolbarItem(placement: .topBarLeading) { SpaceButton(overview: true) }
+      ToolbarItem(placement: .principal) { SpaceButton(overview: true) }
       ToolbarItemGroup(placement: .topBarTrailing) {
         Button(localCopy("Search this space"), systemImage: "magnifyingglass") { h.find = true }
           .disabled(h.group == nil)
+          .panelSource(.spaceSearch, in: panels)
         Button {
           h.sheet = .account
         } label: {
           Avatar(name: h.person?.name ?? "", id: h.me, size: 32)
-        }.accessibilityLabel(localCopy("Account"))
+            .frame(width: CoronaStyle.minimumTarget, height: CoronaStyle.minimumTarget).contentShape(Rectangle())
+        }.accessibilityLabel(localCopy("Account")).panelSource(.account, in: panels)
       }
     }
   }
@@ -95,11 +104,11 @@ struct Spaces: View {
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: CoronaStyle.compact))
       : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
     return VStack(alignment: .leading, spacing: CoronaStyle.gap) {
-      Text(group.space.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
       if h.direct {
-        Text(localCopy("Direct conversation")).foregroundStyle(Color.quiet)
+        Text(localCopy("Direct conversation")).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
       } else if !group.space.about.isEmpty {
-        Text(group.space.about).foregroundStyle(Color.quiet)
+        Text(group.space.about).font(.title3.weight(.medium))
+          .fixedSize(horizontal: false, vertical: true)
       }
       membership {
         Button {
@@ -197,7 +206,8 @@ struct FileImage: View {
       if let image {
         Image(uiImage: image).resizable().scaledToFill()
       } else {
-        Image(systemName: file.image ? "photo" : "doc.text").font(.title2).foregroundStyle(Color.fern)
+        Image(systemName: file.image ? "photo" : file.video ? "video" : "doc.text")
+          .font(.title2).foregroundStyle(Color.fern)
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
@@ -213,10 +223,14 @@ struct FileImage: View {
 
 struct FileRow: View {
   @EnvironmentObject private var h: Hub
+  @Environment(RecordingPlayer.self) private var media
   @Environment(\.dynamicTypeSize) private var type
+  @Namespace private var origin
+  @State private var source = PhotoSource()
   let file: SharedFile
   var gallery = false
   var showAuthor = true
+  var remove: (() -> Void)? = nil
 
   private var details: String {
     guard showAuthor, let author = h.group?.members.first(where: { $0.id == file.user }) else { return file.bytes }
@@ -224,18 +238,43 @@ struct FileRow: View {
   }
 
   var body: some View {
+    if file.audio {
+      DriveRecording(file: file, details: details, remove: remove)
+    } else if file.video && media.film.source?.id == file.id {
+      VStack(spacing: 4) {
+        HStack {
+          Text(file.name).font(.headline).lineLimit(2).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Button(localCopy("Share"), systemImage: "square.and.arrow.up") { h.openFile(file, sharing: true) }
+            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+          Button(localCopy("Close"), systemImage: "xmark") { media.stop() }
+            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+        }
+        .buttonStyle(TouchFeedback(rays: false))
+        FilmAttachment(source: .shared(file), audio: media)
+      }
+    } else {
+      document
+    }
+  }
+
+  private var document: some View {
     Button {
-      h.openFile(file)
+      if file.video {
+        media.openVideo(.shared(file), in: h)
+      } else {
+        h.openFile(file, source: origin, frame: source.frame)
+      }
     } label: {
       if gallery {
         VStack(alignment: .leading, spacing: CoronaStyle.compact) {
-          FileImage(file: file).aspectRatio(1.25, contentMode: .fit)
+          FileImage(file: file).aspectRatio(1.25, contentMode: .fit).photoSource(origin, location: source)
           Text(file.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
         }
         .contentShape(Rectangle())
       } else {
         HStack(spacing: CoronaStyle.gap) {
-          FileImage(file: file).frame(width: 56, height: 56)
+          FileImage(file: file).frame(width: 56, height: 56).photoSource(origin, location: source)
           VStack(alignment: .leading, spacing: 4) {
             Text(file.name).font(.body.weight(.semibold))
               .lineLimit(type.isAccessibilitySize ? nil : 2).truncationMode(.middle)
@@ -244,7 +283,7 @@ struct FileRow: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           if !type.isAccessibilitySize {
-            Image(systemName: file.image ? "arrow.up.left.and.arrow.down.right" : "square.and.arrow.up")
+            Image(systemName: file.image || file.video ? "arrow.up.left.and.arrow.down.right" : "square.and.arrow.up")
               .foregroundStyle(Color.fern)
           }
         }
@@ -252,72 +291,182 @@ struct FileRow: View {
       }
     }
     .buttonStyle(TouchFeedback()).foregroundStyle(Color.coronaPearl)
-    .accessibilityLabel(localCopy(file.image ? "View photo" : "Share") + " " + file.name)
+    .accessibilityLabel(localCopy(file.image ? "View photo" : file.video ? "Open file" : "Share") + " " + file.name)
     .accessibilityValue(details)
   }
 }
 
+private struct DriveRecording: View {
+  @EnvironmentObject private var hub: Hub
+  @Environment(RecordingPlayer.self) private var audio
+  let file: SharedFile
+  let details: String
+  let remove: (() -> Void)?
+
+  var body: some View {
+    RecordingCard(name: file.name) {
+      RecordingControl(
+        audio: audio, id: file.id, name: file.name, details: details, action: { audio.play(file, in: hub) }
+      ) {
+        RecordingActions(audio: audio, file: file)
+        if let remove, hub.owner || file.user == hub.me {
+          Button(localCopy("Delete file"), systemImage: "trash", role: .destructive, action: remove)
+        }
+      } accessory: {
+        EmptyView()
+      }
+      .id(file.id)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+// The menu keeps the selected label visible at large text sizes. In the
+// horizontal layout the entire segment, including its padding, is tappable.
+struct FilterChoices<Value: Hashable>: View {
+  let title: String
+  let values: [Value]
+  @Binding var selection: Value
+  let tint: Color
+  let label: (Value) -> String
+  @Namespace private var highlight
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.dynamicTypeSize) private var type
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      if !type.isAccessibilitySize {
+        HStack(spacing: CoronaStyle.compact) {
+          ForEach(values, id: \.self) { value in
+            Button {
+              if value != selection { selection = value }
+            } label: {
+              Text(label(value)).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, CoronaStyle.compact)
+                .frame(minWidth: CoronaStyle.minimumTarget)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+                .foregroundStyle(value == selection ? tint : Color.quiet)
+                .background {
+                  if value == selection {
+                    RoundedRectangle(cornerRadius: CoronaStyle.radiusSmall, style: .continuous)
+                      .fill(tint.opacity(0.15)).padding(3)
+                      .matchedGeometryEffect(id: "selection", in: highlight)
+                  }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TouchFeedback())
+            .accessibilityAddTraits(value == selection ? .isSelected : [])
+          }
+        }
+        .animation(reduced ? nil : .smooth(duration: CoronaStyle.transition), value: selection)
+      }
+      Menu {
+        Picker(title, selection: $selection) {
+          ForEach(values, id: \.self) { value in Text(label(value)).tag(value) }
+        }
+      } label: {
+        HStack {
+          ViewThatFits(in: .horizontal) {
+            Text(label(selection)).font(.subheadline.weight(.semibold))
+              .fixedSize(horizontal: true, vertical: false)
+            Text(label(selection)).font(.caption.weight(.semibold))
+              .lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+          }
+          Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, CoronaStyle.gap)
+        .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+        .foregroundStyle(tint).contentShape(Rectangle())
+      }
+      .buttonStyle(TouchFeedback()).menuIndicator(.hidden)
+      .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+      .accessibilityLabel(title).accessibilityValue(label(selection))
+    }
+    .background(Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
+  }
+}
+
 struct Drive: View {
-  private enum Category { case all, photos, videos }
   @EnvironmentObject private var h: Hub
-  @Environment(\.uploadAction) private var upload
   @Environment(\.dynamicTypeSize) private var type
   @Environment(\.verticalSizeClass) private var height
   @FocusState private var searching: Bool
-  @State private var filter = ""
-  @State private var category = Category.all
+  @Bindable var context: SpaceContext
   @State private var target: SharedFile?
+  @State private var recordings = RecordingPlayer()
 
-  private var query: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var canUpload: Bool { h.group != nil && !h.busy && !h.paused }
+  private var query: String { context.fileFilter.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var canUpload: Bool { h.canSend && !h.busy }
 
   var body: some View {
-    let source = h.group?.files ?? []
-    let needle = query
-    let matches = source.filter { file in
-      guard needle.isEmpty || file.name.localizedStandardContains(needle) else { return false }
-      switch category {
-      case .all: return true
-      case .photos: return file.image
-      case .videos: return file.mime.hasPrefix("video/")
-      }
-    }
+    let matches = context.matchingFiles(in: h.group)
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-        Section {
-          if matches.isEmpty {
-            emptyState
-          } else if category == .photos && !type.isAccessibilitySize {
-            LazyVGrid(
-              columns: [GridItem(.adaptive(minimum: 132, maximum: 224), spacing: CoronaStyle.gap)],
-              spacing: CoronaStyle.inset
-            ) {
-              ForEach(matches) { file in
-                FileRow(file: file, gallery: true).contextMenu { actions(file) }
-              }
-            }
-          } else {
+      Group {
+        if matches.isEmpty {
+          emptyState
+        } else if context.files == .photos && !type.isAccessibilitySize {
+          LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 132, maximum: 224), spacing: CoronaStyle.gap)],
+            spacing: CoronaStyle.inset
+          ) {
             ForEach(matches) { file in
-              FileRow(file: file).padding(.vertical, CoronaStyle.gap)
-                .contextMenu { actions(file) }
-              if file.id != matches.last?.id { Divider() }
+              FileRow(file: file, gallery: true).contextMenu { actions(file) }.id(file.id)
             }
-          }
-        } header: {
-          if !source.isEmpty || category != .all || !filter.isEmpty { filters }
+          }.scrollTargetLayout()
+        } else {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(matches) { file in
+              FileRow(file: file, remove: { target = file }).padding(.vertical, CoronaStyle.gap)
+                .contextMenu { actions(file) }
+                .overlay(alignment: .bottom) {
+                  if file.id != matches.last?.id { Divider().padding(.leading, 56 + CoronaStyle.gap) }
+                }
+                .id(file.id)
+            }
+          }.scrollTargetLayout()
         }
       }
       .frame(maxWidth: 680, alignment: .leading)
       .padding(.horizontal, CoronaStyle.inset).padding(.bottom, CoronaStyle.inset)
       .frame(maxWidth: .infinity)
     }
-    .background(Color.coal).navigationTitle(localCopy("Drive"))
+    .scrollPosition(id: $context.firstFile, anchor: .top)
+    .recordingSession(recordings)
+    .onChange(of: context.fileFilter) { if context.openRecording == nil { context.firstFile = matches.first?.id } }
+    .onChange(of: context.files) { if context.openRecording == nil { context.firstFile = matches.first?.id } }
+    .task(id: context.openRecording) {
+      guard let request = context.openRecording else { return }
+      // Let the filter and scroll target update in the same layout pass.
+      await Task.yield()
+      guard !Task.isCancelled, context.openRecording == request else { return }
+      context.openRecording = nil
+      guard h.screenRevision == request.screen, h.tab == 2,
+        let file = matches.first(where: { $0.id == request.id && ($0.audio || $0.video) })
+      else { return }
+      context.firstFile = file.id
+      if file.video { recordings.openVideo(.shared(file), in: h) } else { recordings.play(file, in: h) }
+    }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if !(h.group?.files.isEmpty ?? true) || context.files != .all || !context.fileFilter.isEmpty {
+        VStack(alignment: .leading, spacing: CoronaStyle.compact) {
+          if height != .compact && !type.isAccessibilitySize {
+            Text(localCopy("Drive")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+          }
+          filters
+        }
+        .frame(maxWidth: 680).padding(.horizontal, CoronaStyle.inset)
+        .frame(maxWidth: .infinity).background(Color.coal)
+      }
+    }
+    .background(Color.coal).navigationTitle(localCopy("Drive")).navigationBarTitleDisplayMode(.inline)
     .scrollDismissesKeyboard(.interactively)
     .toolbar {
-      ToolbarItem(placement: .topBarLeading) { SpaceButton() }
+      ToolbarItem(placement: .principal) { SpaceButton() }
       ToolbarItem(placement: .topBarTrailing) {
-        Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload)
-          .disabled(!canUpload)
+        Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: h.chooseAttachment)
+          .tint(Color.fern).disabled(!canUpload)
       }
     }
     .refreshable { do { try await h.reload() } catch { h.report(error) } }
@@ -347,15 +496,15 @@ struct Drive: View {
       HStack(spacing: CoronaStyle.compact) {
         Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet).accessibilityHidden(true)
         TextField(
-          localCopy("Find a file"), text: $filter,
+          localCopy("Find a file"), text: $context.fileFilter,
           prompt: Text(localCopy("Find a file")).foregroundStyle(Color.quiet)
         )
         .focused($searching).submitLabel(.search).onSubmit { searching = false }
         .autocorrectionDisabled().textInputAutocapitalization(.never)
         .frame(minHeight: CoronaStyle.minimumTarget)
-        if !filter.isEmpty {
+        if !context.fileFilter.isEmpty {
           Button {
-            filter = ""
+            context.fileFilter = ""
           } label: {
             Image(systemName: "xmark.circle.fill").foregroundStyle(Color.quiet)
               .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
@@ -364,41 +513,39 @@ struct Drive: View {
           .accessibilityLabel(localCopy("Clear"))
         }
       }
-      .padding(.leading, CoronaStyle.gap).padding(.trailing, filter.isEmpty ? CoronaStyle.gap : 0)
+      .padding(.leading, CoronaStyle.gap).padding(.trailing, context.fileFilter.isEmpty ? CoronaStyle.gap : 0)
       .background(Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radius, style: .continuous))
-      if type.isAccessibilitySize {
-        categories.pickerStyle(.menu).frame(minHeight: CoronaStyle.minimumTarget)
-      } else {
-        categories.pickerStyle(.segmented).frame(minHeight: CoronaStyle.minimumTarget)
+      FilterChoices(
+        title: localCopy("Show"), values: [.all, .photos, .videos], selection: $context.files, tint: .fern
+      ) { value in
+        switch value {
+        case .all: return localCopy("All files")
+        case .photos: return localCopy("Photos")
+        case .videos: return localCopy("Videos")
+        }
       }
     }
     .padding(.vertical, CoronaStyle.compact).background(Color.coal)
   }
 
-  private var categories: some View {
-    Picker(localCopy("Show"), selection: $category) {
-      Text(localCopy("All files")).tag(Category.all)
-      Text(localCopy("Photos")).tag(Category.photos)
-      Text(localCopy("Videos")).tag(Category.videos)
-    }
-  }
-
   @ViewBuilder private var emptyState: some View {
     if h.group == nil {
       NoSpaces()
-    } else if !query.isEmpty || category != .all {
+    } else if !query.isEmpty || context.files != .all {
       VStack(spacing: CoronaStyle.compact) {
         Label(
-          localCopy(query.isEmpty ? (category == .videos ? "No videos yet" : "No photos yet") : "No matches"),
-          systemImage: query.isEmpty ? (category == .videos ? "video" : "photo") : "magnifyingglass"
+          localCopy(query.isEmpty ? (context.files == .videos ? "No videos yet" : "No photos yet") : "No matches"),
+          systemImage: query.isEmpty ? (context.files == .videos ? "video" : "photo") : "magnifyingglass"
         )
         .font(.headline).foregroundStyle(Color.quiet)
-        Button(localCopy("Reset filters")) {
-          filter = ""
-          category = .all
+        Button {
+          context.fileFilter = ""
+          context.files = .all
           searching = false
+        } label: {
+          Text(localCopy("Reset filters")).frame(minHeight: CoronaStyle.minimumTarget).contentShape(Rectangle())
         }
-        .frame(minHeight: CoronaStyle.minimumTarget)
+        .buttonStyle(TouchFeedback(rays: false))
       }
       .frame(maxWidth: .infinity).padding(.top, height == .compact ? CoronaStyle.compact : CoronaStyle.section)
     } else {
@@ -408,7 +555,7 @@ struct Drive: View {
         Text(localCopy(h.paused ? "Conversation paused" : "Share files up to 64 MB each."))
       } actions: {
         if !h.paused {
-          Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: upload)
+          Button(localCopy("Upload"), systemImage: "arrow.up.doc", action: h.chooseAttachment)
             .disabled(!canUpload)
         }
       }
@@ -416,7 +563,9 @@ struct Drive: View {
   }
 
   @ViewBuilder private func actions(_ file: SharedFile) -> some View {
-    if file.image {
+    if file.audio {
+      RecordingActions(audio: recordings, file: file)
+    } else if file.image || file.video {
       Button(localCopy("Share"), systemImage: "square.and.arrow.up") { h.openFile(file, sharing: true) }
     }
     if h.owner || file.user == h.me {
@@ -431,13 +580,16 @@ struct EventRow: View {
   @EnvironmentObject private var h: Hub
   @Environment(\.dynamicTypeSize) private var type
   let item: Gathering
+  var embedded = false
+
+  private var inlineDate: Bool { type.isAccessibilitySize || (embedded && type > .large) }
 
   var body: some View {
     Button {
       h.sheet = .event(item)
     } label: {
       HStack(spacing: CoronaStyle.gap) {
-        if !type.isAccessibilitySize {
+        if !inlineDate {
           VStack(spacing: 2) {
             Text(item.date, format: .dateTime.month(.abbreviated)).font(.footnote.weight(.bold))
               .textCase(.uppercase).foregroundStyle(Color.bloom)
@@ -448,8 +600,9 @@ struct EventRow: View {
           .background(Color.bloom.opacity(0.12), in: RoundedRectangle(cornerRadius: CoronaStyle.radius))
         }
         VStack(alignment: .leading, spacing: 4) {
-          Text(item.title).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
-          if type.isAccessibilitySize {
+          Text(item.title).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 3)
+            .fixedSize(horizontal: false, vertical: true)
+          if inlineDate {
             Text(item.date, format: .dateTime.month().day().hour().minute())
               .font(.subheadline).foregroundStyle(Color.bloom)
           } else {
@@ -457,78 +610,242 @@ struct EventRow: View {
               .font(.subheadline).foregroundStyle(Color.quiet)
           }
           if !item.location.isEmpty {
-            Text(item.location).lineLimit(type.isAccessibilitySize ? nil : 1)
+            Text(item.location).lineLimit(type > .xLarge ? nil : 2)
               .font(.subheadline).foregroundStyle(Color.quiet)
+              .fixedSize(horizontal: false, vertical: true)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.quiet)
+          .accessibilityHidden(true)
       }
       .foregroundStyle(Color.coronaPearl).contentShape(Rectangle())
     }
     .buttonStyle(TouchFeedback())
   }
 }
+private struct AttendanceMark: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: rect.width * 4.5 / 24, y: rect.midY))
+    path.addLine(to: CGPoint(x: rect.width * 10 / 24, y: rect.height * 17 / 24))
+    path.addLine(to: CGPoint(x: rect.width * 20 / 24, y: rect.height * 6.5 / 24))
+    return path
+  }
+}
+
 struct Votes: View {
   @EnvironmentObject var h: Hub
+  @Environment(\.accessibilityReduceMotion) private var reduced
   let item: Gathering
+  @State private var saving = false
   private var answer: String? {
     h.group?.responses.first(where: { $0.event == item.id && $0.user == h.me })?.status
   }
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 7) { choices }
-      VStack(alignment: .leading) { choices }
+      HStack(spacing: CoronaStyle.compact) { choices }
+      VStack(alignment: .leading, spacing: CoronaStyle.compact) { choices }
     }
+    .disabled(saving || h.changingSpace)
   }
   var choices: some View {
     ForEach(["going", "maybe", "declined"], id: \.self) { value in
-      let tint = value == "going" ? Color.fern : value == "maybe" ? Color(red: 1, green: 0.82, blue: 0.55) : Color.bloom
+      let selected = answer == value
+      let label = localCopy(value == "going" ? "Going" : value == "maybe" ? "Maybe" : "Can’t go")
       Button {
+        guard !saving, value != answer else { return }
+        saving = true
+        let client = h.api
+        let space = h.base
         h.run {
-          try await h.api.send(h.base + "/events/\(item.id)/rsvp", ["status": value])
-          try await h.reload()
+          defer { saving = false }
+          try await client.send(space + "/events/\(item.id)/rsvp", ["status": value])
+          if h.base == space && h.session?.token == client.token { try await h.reload() }
         }
       } label: {
-        Text(value == "going" ? localCopy("Going") : value == "maybe" ? localCopy("Maybe") : localCopy("Can’t go"))
-          .font(.subheadline.bold()).fixedSize().padding(.horizontal, 15).frame(minHeight: 44)
-          .foregroundStyle(answer == value ? Color.coal : tint)
-          .background(answer == value ? tint : Color.raised, in: Capsule())
-      }.buttonStyle(.plain).accessibilityAddTraits(answer == value ? .isSelected : [])
+        HStack(spacing: 5) {
+          AttendanceMark()
+            .trim(from: 0, to: selected ? 1 : 0)
+            .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+            .frame(width: 16, height: 16)
+            .opacity(selected ? 1 : 0)
+            .animation(
+              selected && !reduced ? .timingCurve(CoronaStyle.recordingCurve, duration: 0.234) : nil, value: selected
+            )
+            .accessibilityHidden(true)
+          Text(label).font(.subheadline.weight(selected ? .bold : .medium))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 3).padding(.vertical, 4)
+        .frame(minWidth: CoronaStyle.minimumTarget, minHeight: 46)
+        .foregroundStyle(selected ? Color.fern : Color.quiet)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).accessibilityLabel(label)
+      .accessibilityAddTraits(selected ? .isSelected : [])
     }
   }
 }
 struct Events: View {
-  @EnvironmentObject var h: Hub
-  @State private var past = false
+  @EnvironmentObject private var h: Hub
+  @Environment(\.dynamicTypeSize) private var type
+  @Bindable var context: SpaceContext
+  @State private var choosingDay = false
+  @State private var candidate = Date()
+
   var body: some View {
-    let events = (h.group?.events ?? []).filter { ($0.finish < Date()) == past }
+    let events = context.matchingEvents(in: h.group)
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: 17) {
-        Picker(localCopy("Show"), selection: $past) {
-          Text(localCopy("Upcoming")).tag(false)
-          Text(localCopy("Past")).tag(true)
-        }.pickerStyle(.segmented)
-        if events.isEmpty { ContentUnavailableView(localCopy("No events"), systemImage: "calendar") }
-        ForEach(past ? Array(events.reversed()) : events) { event in
-          EventRow(item: event)
-          if !past { Votes(item: event) }
-          Divider()
-        }
-        if h.group != nil {
-          Button(localCopy("Export calendar"), systemImage: "calendar.badge.plus") {
-            h.run { try await h.download(h.base + "/calendar.ics", name: "Events.ics") }
+      VStack(alignment: .leading, spacing: CoronaStyle.inset) {
+        if h.group == nil {
+          NoSpaces()
+        } else {
+          if events.isEmpty {
+            empty
+          } else {
+            LazyVStack(alignment: .leading, spacing: CoronaStyle.inset) {
+              ForEach(events) { event in
+                VStack(alignment: .leading, spacing: CoronaStyle.gap) {
+                  EventRow(item: event)
+                  if event.finish > Date() { Votes(item: event) }
+                  Divider()
+                }.id(event.id)
+              }
+            }.scrollTargetLayout()
           }
-          .frame(minHeight: 48)
-        }
-      }.frame(maxWidth: 680).padding(22).frame(maxWidth: .infinity)
-    }.background(Color.coal).navigationTitle(localCopy("Events"))
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) { SpaceButton() }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button(localCopy("Plan event"), systemImage: "plus") { h.sheet = .plan }.disabled(h.group == nil)
+          Button {
+            h.run { try await h.download(h.base + "/calendar.ics", name: "Events.ics") }
+          } label: {
+            Label(localCopy("Export calendar"), systemImage: "square.and.arrow.up")
+              .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget, alignment: .leading)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(TouchFeedback())
         }
       }
-      .refreshable { try? await h.reload() }
+      .frame(maxWidth: 680, alignment: .leading)
+      .padding(.horizontal, CoronaStyle.inset).padding(.bottom, CoronaStyle.inset)
+      .frame(maxWidth: .infinity)
+    }
+    .scrollPosition(id: $context.firstEvent, anchor: .top)
+    .onChange(of: context.day) { context.firstEvent = events.first?.id }
+    .onChange(of: context.past) { context.firstEvent = events.first?.id }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if h.group != nil { filters }
+    }
+    .background(Color.coal).navigationTitle(localCopy("Events")).navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .principal) { SpaceButton() }
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        if type.isAccessibilitySize && h.group != nil {
+          Button(localCopy("Choose a date"), systemImage: "calendar", action: selectDay)
+            .popover(isPresented: $choosingDay) { calendar }
+        }
+        Button(localCopy("Plan event"), systemImage: "plus") { h.sheet = .plan }
+          .tint(Color.bloom).disabled(h.group == nil)
+      }
+    }
+    .refreshable { do { try await h.reload() } catch { h.report(error) } }
+  }
+
+  private var empty: some View {
+    let title =
+      context.day != nil
+      ? localCopy("No events on this day.")
+      : context.past ? localCopy("No past events") : localCopy("No upcoming events")
+    return ContentUnavailableView {
+      Label(title, systemImage: "calendar")
+    } actions: {
+      if context.day != nil || !context.past {
+        Button {
+          h.sheet = .plan
+        } label: {
+          Text(localCopy("Plan event")).frame(minHeight: CoronaStyle.minimumTarget).contentShape(Rectangle())
+        }
+        .buttonStyle(TouchFeedback())
+      }
+    }
+  }
+
+  private func selectDay() {
+    candidate = context.day ?? Date()
+    choosingDay = true
+  }
+
+  private var filters: some View {
+    HStack(spacing: CoronaStyle.compact) {
+      if context.day == nil {
+        FilterChoices(
+          title: localCopy("Show"), values: [false, true], selection: $context.past, tint: .bloom
+        ) { past in
+          past ? localCopy("Past") : localCopy("Upcoming")
+        }
+      }
+      if type.isAccessibilitySize {
+        if let day = context.day {
+          Text(day.formatted(date: .numeric, time: .omitted)).font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(day.formatted(date: .long, time: .omitted))
+        }
+      } else {
+        Button(action: selectDay) {
+          HStack(spacing: CoronaStyle.compact) {
+            Image(systemName: "calendar")
+            if let day = context.day {
+              Text(day, format: .dateTime.day().month(.wide).year())
+                .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+            }
+          }
+          .padding(.horizontal, context.day == nil ? 0 : CoronaStyle.gap)
+          .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
+          .background(Color.raised, in: RoundedRectangle(cornerRadius: CoronaStyle.radius))
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(TouchFeedback())
+        .accessibilityLabel(localCopy("Choose a date"))
+        .accessibilityValue(context.day?.formatted(date: .long, time: .omitted) ?? "")
+        .popover(isPresented: $choosingDay) { calendar }
+      }
+      if context.day != nil {
+        Button {
+          context.day = nil
+        } label: {
+          Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Color.quiet)
+            .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TouchFeedback(rays: false)).accessibilityLabel(localCopy("Clear date"))
+      }
+    }
+    .frame(maxWidth: 680).padding(.horizontal, CoronaStyle.inset)
+    .padding(.top, CoronaStyle.compact).padding(.bottom, CoronaStyle.inset)
+    .frame(maxWidth: .infinity).background(Color.coal)
+  }
+
+  private var calendar: some View {
+    NavigationStack {
+      ScrollView {
+        DatePicker(localCopy("Choose a date"), selection: $candidate, displayedComponents: .date)
+          .datePickerStyle(.graphical)
+          .padding(.horizontal, CoronaStyle.compact)
+      }
+      .background(Color.coal)
+      .navigationTitle(localCopy("Choose a date")).toolbarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(localCopy("Cancel")) { choosingDay = false }.keyboardShortcut(.cancelAction)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(localCopy("Done")) {
+            context.day = Calendar.current.startOfDay(for: candidate)
+            choosingDay = false
+          }.keyboardShortcut(.defaultAction)
+        }
+      }
+    }
+    .frame(idealWidth: 360, idealHeight: 450)
+    .presentationDetents([.height(450), .large])
+    .presentationDragIndicator(.visible)
   }
 }

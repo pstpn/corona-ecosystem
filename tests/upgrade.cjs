@@ -96,6 +96,10 @@ async function inspect(owner, member) {
     fs.cpSync(live, backup, { recursive: true });
     const to = await start(current, live);
     await inspect(owner, member);
+    const audio = Buffer.from('RIFF....WAVEfmt ');
+    const upload = '/spaces/1/files?room=1&name=voice.wav';
+    await api(upload, member, audio);
+    await api(upload + '&voice=1', member, audio);
     assert.equal((await api('/me', owner)).nearby.split('/').at(-1), ca);
     const newMember = (await signup('sun', ticket)).token;
     await api('/preview', '', { invite: ticket }, 404);
@@ -114,6 +118,11 @@ async function inspect(owner, member) {
     await start(current, live);
     assert.deepEqual((await api('/calls', member)).calls, []);
     await inspect(owner, newMember);
+    const { files } = await api('/spaces/1', newMember);
+    assert.equal(files.length, 3);
+    assert.equal(files[0].voice, true);
+    assert.equal(files[1].voice, undefined);
+    assert.equal(files[2].voice, undefined);
     await stop();
     await start(previous, backup);
     await inspect(owner, member);
@@ -122,7 +131,7 @@ async function inspect(owner, member) {
       from,
       'to',
       to,
-      'passed. Original sessions, messages, file, RSVP, CA, one-use invitation, search, calls, restart and original backup checked.'
+      'passed. Original sessions, messages, file, RSVP, CA, one-use invitation, voice markers, search, calls, restart and original backup checked.'
     );
   } finally {
     await stop();

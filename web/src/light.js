@@ -156,9 +156,10 @@ function makeLight(canvas, target = canvas, options = {}) {
     // projection in the original coordinates when the viewport changes.
     const viewHeight = target.clientHeight;
     if (!width || !height || !viewHeight) return;
+    const compact = options.compact && Math.min(width, viewHeight) < 210;
     const d = Math.min(
-      devicePixelRatio || 1,
-      options.pixelRatio || 1.25,
+      compact ? 2 : devicePixelRatio || 1,
+      compact ? 2 : options.pixelRatio || 1.25,
       Math.sqrt(1150000 / (width * height))
     );
     const W = Math.round(width * d),
@@ -185,7 +186,11 @@ function makeLight(canvas, target = canvas, options = {}) {
       ? options.scale * Math.min(viewHeight, width)
       : Math.min(viewHeight * 0.992, width * 0.84);
     gl.uniform1f(locations.scale, scale / height);
-    const lines = Math.max(210, Math.min(665, Math.round(Math.min(width, viewHeight) * d * 1.01)));
+    // At thumbnail size the full ring concentrates too much additive light
+    // in the same pixels. Use fewer, sharper strands only in the workspace.
+    const lines = compact
+      ? Math.max(56, Math.round(Math.min(width, viewHeight) * d * 0.68))
+      : Math.max(210, Math.min(665, Math.round(Math.min(width, viewHeight) * d * 1.01)));
     gl.uniform1f(locations.lines, lines);
     gl.uniform1i(locations.sparks, 0);
     gl.drawArraysInstanced(gl.LINE_STRIP, 0, 481, lines);

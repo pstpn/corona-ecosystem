@@ -25,6 +25,11 @@
 		9CB11BDC5EDD0AAD7012C694 /* PhoneInviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */; };
 		A4EC76ED61B37C7BB92E0359 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 2712021803AF58101466A33E /* Localizable.strings */; };
 		B482945A77B34607D393DF29 /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9615FD05954D762CD3087A03 /* Chat.swift */; };
+		AC45A383B7161928D65E629D /* SpeechEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 634A245E11939E10D5CFBDD0 /* SpeechEngine.swift */; };
+		778DC5464274CB21E48A1126 /* SpeechPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FF42107A9FCF9450C234AC /* SpeechPreferences.swift */; };
+		66B901ED8B739BA1ACF3DEEF /* InlineAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DA81C5B997A5FA285A7950 /* InlineAudio.swift */; };
+		E31A837548D70F7A40FC60A5 /* VoiceNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27DA886BFE6264BDAFBA65BC /* VoiceNote.swift */; };
+		F136B25BCA4C4EAFF894F120 /* speech in Resources */ = {isa = PBXBuildFile; fileRef = 18DC005BE763FDFE09BA19B4 /* speech */; };
 		C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */; };
 		C89CBFFAED8A7523666B59D7 /* ScreenSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D48DF719A7D8C4144923E0F3 /* ScreenSharing.swift */; };
 		CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04C852D8E95C3C102D4869 /* Glow.swift */; };
@@ -58,7 +63,7 @@
 		6CD282C31C6BAF296E03973C /* PhoneInviteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneInviteTests.swift; sourceTree = "<group>"; };
 		6D26B0D39827A950BE561E24 /* CoronaUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoronaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		776D365B039621F6BF81717C /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
-		793CE47C6EB982DFC4298994 /* Corona.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Corona.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		793CE47C6EB982DFC4298994 /* Corona.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Corona.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7BF545E9A2D9993B2CEE670B /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
 		7DAEFB15F6309FDE219C083A /* push.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = push.entitlements; sourceTree = "<group>"; };
 		7DEAF3F0AE67D26B771D99C1 /* PhoneAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAlerts.swift; sourceTree = "<group>"; };
@@ -67,6 +72,11 @@
 		8880B990E27A13296E7A1F5C /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		92518471BFADF5EAB6D0F2C9 /* push.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = push.xcconfig; sourceTree = "<group>"; };
 		9615FD05954D762CD3087A03 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
+		634A245E11939E10D5CFBDD0 /* SpeechEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechEngine.swift; sourceTree = "<group>"; };
+		C3FF42107A9FCF9450C234AC /* SpeechPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPreferences.swift; sourceTree = "<group>"; };
+		B5DA81C5B997A5FA285A7950 /* InlineAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineAudio.swift; sourceTree = "<group>"; };
+		27DA886BFE6264BDAFBA65BC /* VoiceNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNote.swift; sourceTree = "<group>"; };
+		18DC005BE763FDFE09BA19B4 /* speech */ = {isa = PBXFileReference; lastKnownFileType = folder; path = speech; sourceTree = "<group>"; };
 		996A61CB370CFDC34DFFA2C6 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		9B4C38210CA26BC1AA7D8C66 /* MediaPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPreview.swift; sourceTree = "<group>"; };
 		E17ADEB0040F399E873AABB6 /* NearbyCinema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyCinema.swift; sourceTree = "<group>"; };
@@ -89,6 +99,7 @@
 				36BA24BFD40B24D76B3DA435 /* CoronaApp.swift */,
 				2E04C852D8E95C3C102D4869 /* Glow.swift */,
 				3A8AFA1C77009BE1665D75C0 /* Hub.swift */,
+				B5DA81C5B997A5FA285A7950 /* InlineAudio.swift */,
 				2712021803AF58101466A33E /* Localizable.strings */,
 				9B4C38210CA26BC1AA7D8C66 /* MediaPreview.swift */,
 				E17ADEB0040F399E873AABB6 /* NearbyCinema.swift */,
@@ -101,7 +112,10 @@
 				B092BBCFBB8EB51446966AE0 /* Service.swift */,
 				776D365B039621F6BF81717C /* SignIn.swift */,
 				EF6173A175796ED6170EDB2F /* SpacePicker.swift */,
+				634A245E11939E10D5CFBDD0 /* SpeechEngine.swift */,
+				C3FF42107A9FCF9450C234AC /* SpeechPreferences.swift */,
 				1351CC2F197233B0273647E2 /* Tools.swift */,
+				27DA886BFE6264BDAFBA65BC /* VoiceNote.swift */,
 			);
 			path = Corona;
 			sourceTree = "<group>";
@@ -145,6 +159,7 @@
 			isa = PBXGroup;
 			children = (
 				5A0941BD8488D8CB5885054D /* assets */,
+				18DC005BE763FDFE09BA19B4 /* speech */,
 			);
 			path = web;
 			sourceTree = "<group>";
@@ -267,6 +282,7 @@
 				A4EC76ED61B37C7BB92E0359 /* Localizable.strings in Resources */,
 				36A3D3556F83972B930FA109 /* call.html in Resources */,
 				E3CE9A20C3BE01E9FB5E6468 /* dialogue.wav in Resources */,
+				F136B25BCA4C4EAFF894F120 /* speech in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -288,6 +304,10 @@
 			files = (
 				23F109DD971F870F9C903CE9 /* CallInbox.swift in Sources */,
 				B482945A77B34607D393DF29 /* Chat.swift in Sources */,
+				AC45A383B7161928D65E629D /* SpeechEngine.swift in Sources */,
+				778DC5464274CB21E48A1126 /* SpeechPreferences.swift in Sources */,
+				66B901ED8B739BA1ACF3DEEF /* InlineAudio.swift in Sources */,
+				E31A837548D70F7A40FC60A5 /* VoiceNote.swift in Sources */,
 				063F6D41797C25BE7B4A3757 /* Conversations.swift in Sources */,
 				C155873DF8DECAC7A5313371 /* CoronaApp.swift in Sources */,
 				CDFAA4C6357E415016FA4CD9 /* Glow.swift in Sources */,
@@ -342,9 +362,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = config/audio.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan an invitation or turn on video during a call.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to share, scan an invitation, or turn on video during a call.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your group’s Corona server on the local network.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice during a Corona call you choose to join.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages and speak in calls you join.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -368,9 +388,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = config/audio.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan an invitation or turn on video during a call.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a photo to share, scan an invitation, or turn on video during a call.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your group’s Corona server on the local network.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice during a Corona call you choose to join.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages and speak in calls you join.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -14,7 +14,7 @@ function watchTogether(
     releaseMovie,
     reshape,
     videoRelay,
-    setSheet,
+    sheet,
     tell,
     events,
     glyph,
@@ -22,15 +22,15 @@ function watchTogether(
   }
 ) {
   const find = (selector) => host.querySelector(selector);
-  const panel = find('.rtc-watch');
-  const body = panel.querySelector('.ballot-body');
-  const heading = panel.querySelector('header b');
-  const close = panel.querySelector('[data-watch=dismiss]');
-  const back = panel.querySelector('[data-watch=back]');
-  const notice = panel.querySelector('.rtc-feedback');
+  const { panel, body, title: heading, back, close, note: notice, showing } = sheet;
+  const history = [];
+  let page,
+    returnToMenu,
+    visit = 0;
   const prompt = find('[data-watch=prompt]');
   const theater = find('.rtc-theater');
   const faces = find('[data-watch=faces]');
+  const stopButton = theater.querySelector('[data-watch=stop]');
   const surface = theater.querySelector('.movie-screen');
   const progress = theater.querySelector('.movie-time');
   const status = theater.querySelector('.movie-status');
@@ -115,19 +115,36 @@ function watchTogether(
     searchId++;
     clearTimeout(searchTimer);
   }
-  function hide(focus = true) {
-    if (panel.hidden) return;
+  function clearForm() {
+    visit++;
     cancelSearch();
     closePreview?.();
     closePreview = null;
-    panel.hidden = true;
-    setSheet(null);
-    if (focus) openButton.focus({ preventScroll: true });
+  }
+  function hide(focus = true) {
+    if (!showing()) return;
+    sheet.hide(
+      focus,
+      () => {
+        if (page === 'stream' || page === 'drive' || snapshot) form(page, null, true);
+      },
+      () => {
+        history.length = 0;
+        returnToMenu = null;
+      }
+    );
+    clearForm();
   }
   function previous() {
-    if (panel.hidden) return false;
-    if (!back.hidden) form();
-    else hide();
+    if (!showing()) return false;
+    const prior = history.pop();
+    if (prior) form(prior.page, prior);
+    else if (returnToMenu) {
+      clearForm();
+      const resume = returnToMenu;
+      returnToMenu = null;
+      resume();
+    } else hide();
     return true;
   }
   function filePicker(localSession) {
@@ -139,7 +156,7 @@ function watchTogether(
     function select(file) {
       if (
         !input.isConnected ||
-        panel.hidden ||
+        !showing() ||
         aborted() ||
         (localSession ? snapshot?.id !== localSession : !!snapshot)
       ) {
@@ -167,14 +184,14 @@ function watchTogether(
         input.value = '';
         input.click();
       } catch (error) {
-        if (input.isConnected && !panel.hidden) hint(errorText(error));
+        if (input.isConnected && showing()) hint(errorText(error));
       } finally {
         choose.disabled = false;
       }
     };
     input.onchange = () => {
       const file = input.files?.[0];
-      if (!input.isConnected || panel.hidden || !file) return;
+      if (!input.isConnected || !showing() || !file) return;
       if (
         !file.size ||
         !(file.type.startsWith('video/') || (!file.type && /\.(mp4|mov|webm|m4v)$/i.test(file.name)))
@@ -218,6 +235,7 @@ function watchTogether(
       try {
         const reply = await request({ op: 'files', filter: input.value.trim(), before });
         if (id !== searchId) return;
+        if (showing()) reshape(panel);
         loading.remove();
         for (const file of reply.files) {
           const item = menuItem('file', file.name, file.mime === 'video/mp4' ? 'MP4' : 'WebM', 'movie');
@@ -252,15 +270,15 @@ function watchTogether(
     };
     files();
   }
-  function form(key = 'main') {
-    if (!panel.hidden) reshape(panel);
-    cancelSearch();
-    closePreview?.();
-    closePreview = null;
+  function form(key = 'main', restore, opening = false) {
+    if (!opening && showing()) reshape(panel);
+    clearForm();
+    if (snapshot) history.length = 0;
+    page = key;
     body.replaceChildren();
     hint();
     panel.scrollTop = 0;
-    back.hidden = key === 'main';
+    back.hidden = !history.length && !returnToMenu;
     heading.textContent = tr('Watch together');
     if (snapshot) {
       const local = snapshot.kind === 'local';
@@ -287,6 +305,7 @@ function watchTogether(
       }
       if (snapshot.own) body.append(action('stop', tr('End for everyone'), 'ballot-secondary'));
     } else if (key === 'link') {
+      heading.textContent = tr('Video link');
       const input = node('input');
       input.type = 'url';
       input.inputMode = 'url';
@@ -304,6 +323,10 @@ function watchTogether(
           ? tr('Start watching') + ' · ' + videoServices[source.kind]
           : tr('Start watching');
       };
+      if (restore?.link) {
+        input.value = restore.link;
+        input.oninput();
+      }
       go.onclick = () => {
         const source = watchSource(input.value);
         if (!source) {
@@ -331,7 +354,17 @@ function watchTogether(
       filePicker();
     } else if (key === 'stream' && canStream) {
       heading.textContent = tr('From my device');
-      closePreview = sharedMoviePicker({ body, bridge, release: releaseMovie, node, action, hint, start });
+      closePreview = sharedMoviePicker({
+        body,
+        bridge,
+        release: releaseMovie,
+        node,
+        action,
+        hint,
+        start,
+        pickNow: !opening && !restore,
+        resize: () => reshape(panel),
+      });
     } else if (key === 'timer' && canTime) {
       heading.textContent = tr('Shared timer');
       const create = action('begin-timer', tr('Open shared timer'));
@@ -366,6 +399,7 @@ function watchTogether(
         mark.setAttribute('aria-hidden', 'true');
         mark.innerHTML = glyph('plus');
         summary.append(mark);
+        tools.open = !!restore?.expanded;
         summary.onclick = () => reshape(panel);
         tools.append(
           summary,
@@ -375,7 +409,11 @@ function watchTogether(
         body.append(tools);
       } else body.append(local);
     }
-    if (!panel.hidden) (back.hidden ? close : back).focus({ preventScroll: true });
+    if (!opening && showing()) {
+      if (restore) panel.scrollTop = restore.top;
+      const previous = restore && body.querySelector('[data-watch="' + restore.action + '"]');
+      (previous || (back.hidden ? close : back)).focus({ preventScroll: true });
+    }
   }
   function timerHint() {
     return node(
@@ -386,18 +424,18 @@ function watchTogether(
       )
     );
   }
-  function open() {
+  function open(resume) {
     if (!enabled || aborted()) return;
     if (snapshot) seen = snapshot.id;
     prompt.hidden = true;
-    form();
-    panel.hidden = false;
-    setSheet(panel);
-    close.focus({ preventScroll: true });
+    history.length = 0;
+    returnToMenu = resume;
+    sheet.open(() => form('main', null, true));
   }
   async function start(source, file) {
     if (pending || snapshot || aborted()) return;
     const preview = closePreview;
+    const origin = visit;
     pending = true;
     body.inert = true;
     body.setAttribute('aria-busy', 'true');
@@ -411,7 +449,7 @@ function watchTogether(
         if (
           preview !== closePreview ||
           !preview ||
-          panel.hidden ||
+          !showing() ||
           snapshot.kind !== source.kind ||
           snapshot.size !== source.size ||
           snapshot.mime !== source.mime
@@ -434,9 +472,10 @@ function watchTogether(
         });
       }
       if (file) chosenFile = file;
-      if (!panel.hidden) enter();
+      if (showing() && visit === origin) enter();
+      else if (showing()) form();
     } catch (error) {
-      if (!panel.hidden) hint(errorText(error));
+      if (showing() && visit === origin) hint(errorText(error));
     } finally {
       if (typeof file === 'string' && chosenFile !== file && !closePreview) releaseMovie?.();
       pending = false;
@@ -763,7 +802,7 @@ function watchTogether(
     const change = (info) => {
       if (!signal.aborted) playerChange(info);
     };
-    find('[data-watch=stop]').hidden = !current.own;
+    stopButton.hidden = !current.own;
     find('[data-watch=sync]').hidden = current.own || current.kind === 'timer';
     find('[data-watch=sync]').textContent = tr('Catch up');
     find('[data-watch=fold]').focus({ preventScroll: true });
@@ -829,6 +868,7 @@ function watchTogether(
       host.classList.remove('rtc-movie-focus');
       faces.setAttribute('aria-pressed', 'true');
       faces.title = tr('Hide participants');
+      faces.setAttribute('aria-label', faces.title);
       clearTimeout(syncTimer);
       clearTimeout(retryTimer);
       queued = null;
@@ -845,17 +885,17 @@ function watchTogether(
             finished.hidden = true;
           }, 2600);
         }
-      } else if (!panel.hidden && !pending) form();
+      } else if (showing() && !pending) form();
       revision = snapshot?.revision || 0;
       update();
     }
     if (!snapshot || wrongCopy()) return;
     revision = Math.max(revision, snapshot.revision);
     const tookOver = snapshot.own && before?.own === false && !replaced;
-    if (tookOver && !panel.hidden) form();
+    if (tookOver && showing()) form();
     if (!theater.hidden) {
       clock();
-      find('[data-watch=stop]').hidden = !snapshot.own;
+      stopButton.hidden = !snapshot.own;
       if (!ready || !player?.position || snapshot.own)
         find('[data-watch=sync]').hidden = !!timerFace || (snapshot.own && !failed);
       if (
@@ -865,7 +905,7 @@ function watchTogether(
         following = true;
         align(tookOver);
       }
-    } else if (panel.hidden && (tookOver || (seen !== snapshot.id && (!snapshot.own || !pending)))) {
+    } else if (!showing() && (tookOver || (seen !== snapshot.id && (!snapshot.own || !pending)))) {
       if (tookOver) seen = null;
       prompt.querySelector('b').textContent =
         (snapshot.own ? tr('You control playback') : snapshot.owner) + ' · ' + sourceTitle(snapshot);
@@ -876,10 +916,24 @@ function watchTogether(
   panel.addEventListener(
     'click',
     (e) => {
+      if (!showing()) return;
       const key = e.target.closest('button[data-watch]')?.dataset.watch;
       if (key === 'dismiss') hide();
-      if (key === 'back') previous();
-      if (!pending && ['link', 'drive', 'device', 'stream', 'timer'].includes(key)) form(key);
+      if (key === 'back') {
+        // The header can already belong to the parent by the end of this event.
+        e.stopImmediatePropagation();
+        return previous();
+      }
+      if (!pending && ['link', 'drive', 'device', 'stream', 'timer'].includes(key)) {
+        history.push({
+          page,
+          action: key,
+          top: panel.scrollTop,
+          expanded: body.querySelector('.movie-tools')?.open,
+          link: body.querySelector('input[type=url]')?.value,
+        });
+        form(key);
+      }
       if (key === 'stop') stop();
       if (key === 'enter') enter();
     },
@@ -887,12 +941,13 @@ function watchTogether(
   );
   // Return in one tap only after this viewer explicitly joined this session.
   prompt.onclick = () => (snapshot && seen === snapshot.id ? enter() : open());
-  find('[data-watch=stop]').onclick = stop;
+  stopButton.onclick = stop;
   find('[data-watch=fold]').onclick = fold;
   faces.onclick = () => {
     const focus = host.classList.toggle('rtc-movie-focus');
     faces.setAttribute('aria-pressed', String(!focus));
     faces.title = focus ? tr('Show participants') : tr('Hide participants');
+    faces.setAttribute('aria-label', faces.title);
   };
   find('[data-watch=sync]').onclick = catchUp;
   document.addEventListener(
@@ -919,7 +974,7 @@ function watchTogether(
     { once: true }
   );
   return {
-    panel,
+    showing,
     open,
     hide,
     fold,

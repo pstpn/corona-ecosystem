@@ -5,6 +5,7 @@ import hashlib
 import json
 import plistlib
 import stat
+import tarfile
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -75,6 +76,47 @@ def verify_archive(path, version, build):
     print(f"{path.name} passed")
 
 
+def verify_desktop(path, system, cpu, version, build):
+    """Check the launcher, web shell, embedded server and notices without extracting."""
+    windows = system == "windows"
+    mac = system == "darwin"
+    platform = "win32" if windows else system
+    folder = f"Corona Desktop-{platform}-{cpu}/"
+    resources = "resources/"
+    launcher = "Corona Desktop.exe" if windows else "corona-desktop"
+    if mac:
+        folder = "Corona Desktop.app/Contents/"
+        resources = "Resources/"
+        launcher = "MacOS/Corona Desktop"
+    server = resources + ("corona-server.exe" if windows else "corona-server")
+    required = {
+        launcher,
+        server,
+        *(resources + name for name in ("app.asar", "LICENSE", "notice.txt")),
+    }
+    if system == "linux":
+        required.update({"corona.desktop", "corona.png"})
+        with tarfile.open(path, "r:gz") as archive:
+            for name in required:
+                member = archive.getmember(folder + name)
+                require(member.isfile() and member.size, f"Missing {name} in {path.name}")
+                if name in {launcher, server}:
+                    require(member.mode & 0o111, f"Not executable: {name}")
+    else:
+        with ZipFile(path) as archive:
+            require(archive.testzip() is None, f"Corrupt archive: {path.name}")
+            for name in required:
+                member = archive.getinfo(folder + name)
+                require(member.file_size, f"Empty {name} in {path.name}")
+                if mac and name in {launcher, server}:
+                    require((member.external_attr >> 16) & 0o111, f"Not executable: {name}")
+            if mac:
+                bundle = plistlib.loads(archive.read(folder + "Info.plist"))
+                require(bundle["CFBundleShortVersionString"] == version, "Wrong Desktop version")
+                require(bundle["CFBundleVersion"] == build, "Wrong Desktop build number")
+    print(f"{path.name} passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -82,6 +124,7 @@ def main():
         "--mac", action="store_true", help="Also require the universal Mac app archive"
     )
     parser.add_argument("--android", action="store_true", help="Include the verified Android APK")
+    parser.add_argument("--desktop", action="store_true", help="Check all six desktop clients")
     args = parser.parse_args()
     fields = dict(
         line.split(" = ", 1)
@@ -91,15 +134,24 @@ def main():
     files = {GUIDE, SPEC}
     if args.android:
         files.add("corona-android.apk")
+    clients = {}
     for system in ("darwin", "linux", "windows"):
-        files.update(f"corona-{system}-{arch}.zip" for arch in ("amd64", "arm64"))
+        for arch in ("amd64", "arm64"):
+            files.add(f"corona-{system}-{arch}.zip")
+            if args.desktop:
+                ext = "tar.gz" if system == "linux" else "zip"
+                name = f"corona-desktop-{system}-{arch}.{ext}"
+                clients[name] = (system, "x64" if arch == "amd64" else arch)
+                files.add(name)
     if args.mac:
         files.add(MAC)
     # Never include unrelated files from a previous build in the checksum list.
     for name in sorted(files):
         path = args.folder / name
         require(path.is_file() and not path.is_symlink(), f"Missing or linked package: {name}")
-        if name.endswith(".zip"):
+        if name in clients:
+            verify_desktop(path, *clients[name], version, fields["CORONA_BUILD"])
+        elif name.endswith(".zip"):
             verify_archive(path, version, fields["CORONA_BUILD"])
     require(
         json.loads((args.folder / SPEC).read_text())["info"]["version"] == version,

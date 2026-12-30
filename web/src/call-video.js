@@ -168,8 +168,8 @@ function coronaLoss(stats) {
   return measurements.length ? Math.max(...measurements) : undefined;
 }
 
-// Prefer dropping camera detail before reducing the screen. A CPU-only
-// signal can lower the frame rate but should keep document text sharp.
+// Prefer dropping camera detail before reducing the screen. CPU pressure
+// and congestion are tracked independently for each outgoing stream.
 function coronaQualityStep(state, metrics, budget, currentBudget = budget) {
   const { rtt, available, limited, cpu } = metrics;
   const loss = Math.max(0, metrics.loss || 0, metrics.audioLoss || 0);
@@ -212,9 +212,16 @@ function coronaGridScreenHeight(height, links, networkTier) {
   return height;
 }
 
-function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded, saver }) {
+function adaptPresentationLink(plan, links, networkTier, { grid, cameraExpanded, saver, encoderLimited }) {
   const { video, display } = plan;
-  if (grid) display.height = coronaGridScreenHeight(display.height, links, networkTier);
+  if (grid) {
+    display.height = coronaGridScreenHeight(display.height, links, networkTier);
+    // When a large room shows two or more presentations, a busy
+    // encoder can spend more time on old frames than on the latest one.
+    // Scale only this recipient's thumbnail. An expanded view and the
+    // original capture keep their detail, even during recovery.
+    if (encoderLimited && links >= 4) display.height = Math.min(display.height, 450);
+  }
   if (!networkTier || cameraExpanded) return;
   if (networkTier === 1) {
     // Restore a congested path one step at a time.
@@ -361,6 +368,13 @@ function coronaMetrics(report, roles = new Map()) {
   for (const r of report.values()) {
     if (r.type === 'media-source' && r.kind === 'audio' && Number.isFinite(r.audioLevel))
       stats.inputLevel = r.audioLevel;
+    if (
+      r.type === 'inbound-rtp' &&
+      !r.isRemote &&
+      (r.kind || r.mediaType) === 'audio' &&
+      Number.isFinite(r.audioLevel)
+    )
+      stats.outputLevel = Math.max(stats.outputLevel || 0, r.audioLevel);
     if (r.type === 'inbound-rtp' && Number.isFinite(r.jitter))
       stats.jitter = Math.max(stats.jitter || 0, r.jitter);
     if (

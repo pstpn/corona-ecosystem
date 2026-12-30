@@ -1,14 +1,20 @@
 package org.pstpn.corona
 
+import android.app.DatePickerDialog
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.text.format.Formatter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,21 +23,28 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.*
 import kotlinx.coroutines.*
 
@@ -82,8 +95,7 @@ fun Channel(hub: Hub, r: Obj, selected: Boolean = r.id == hub.rid) {
         unread = hub.unread(r),
         accent = Sky,
         onPick = {
-            if (selected && hub.tab == Destination.Chat) hub.close()
-            else hub.openRoom(r.id)
+            if (selected && hub.tab == Destination.Chat) hub.close() else hub.openRoom(r.id)
         },
     ) {
         if (hub.direct) AppSymbol(Destination.Chat)
@@ -92,25 +104,36 @@ fun Channel(hub: Hub, r: Obj, selected: Boolean = r.id == hub.rid) {
 }
 
 @Composable
-private fun SpaceDetails(hub: Hub) {
-    val space = hub.space
+private fun SpaceDetails(hub: Hub, active: Boolean) {
+    val about = if (hub.direct) localCopy("Direct conversation") else hub.space.text("about")
     val members = hub.members
-    Text(
-        space.name,
-        Modifier.semantics { heading() },
-        style = MaterialTheme.typography.headlineLarge,
-        fontWeight = FontWeight.SemiBold,
-    )
-    if (space.text("about").isNotBlank())
-        Text(space.text("about"), Modifier.padding(top = CoronaStyle.compact), color = Quiet)
+    if (about.isNotBlank() && LocalDensity.current.fontScale >= 1.3f) {
+        Glow(88, active)
+        Text(about, style = MaterialTheme.typography.bodyLarge, color = Snow)
+    } else if (about.isNotBlank()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
+        ) {
+            Text(
+                about,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Snow,
+            )
+            Box(Modifier.fillMaxWidth(.39f)) { Glow(120, active) }
+        }
+    } else Glow(108, active)
     FlowRow(
-        Modifier.fillMaxWidth().padding(top = CoronaStyle.inset),
+        Modifier.fillMaxWidth().padding(top = CoronaStyle.gap),
         horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
     ) {
         if (hub.room != null)
             Button(
                 onClick = { hub.openTab(Destination.Chat) },
+                contentPadding = PaddingValues(horizontal = CoronaStyle.gap),
                 shape = RoundedCornerShape(CoronaStyle.radius),
                 modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
             ) {
@@ -121,6 +144,7 @@ private fun SpaceDetails(hub: Hub) {
         if (hub.owner)
             OutlinedButton(
                 onClick = { hub.panel("invite") },
+                contentPadding = PaddingValues(horizontal = CoronaStyle.gap),
                 shape = RoundedCornerShape(CoronaStyle.radius),
                 modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
             ) {
@@ -153,30 +177,20 @@ private fun SpaceDetails(hub: Hub) {
 }
 
 @Composable
-fun Spaces(hub: Hub) {
+internal fun Spaces(hub: Hub, place: WorkspacePlace) {
+    val compact = compactList()
     val rooms = hub.rooms
     val recent = hub.files.take(3)
+    val audio = LocalVoiceNotes.current.audio
     val events = hub.events.filter { it.end > System.currentTimeMillis() }.take(2)
-    LazyColumn(contentPadding = outer, modifier = Modifier.fillMaxSize()) {
-        item {
+    LazyColumn(state = place.overview, contentPadding = outer, modifier = Modifier.fillMaxSize()) {
+        item(key = "overview", contentType = "overview") {
             val active =
                 hub.tab == Destination.Spaces &&
                     hub.screen.isEmpty() &&
                     !hub.searching &&
                     hub.callTarget == null
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 520.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { SpaceDetails(hub) }
-                        Box(Modifier.fillMaxWidth(.33f)) { Glow(178, active) }
-                    }
-                } else {
-                    Column {
-                        Glow(128, active)
-                        SpaceDetails(hub)
-                    }
-                }
-            }
+            SpaceDetails(hub, active)
             HorizontalDivider(Modifier.padding(top = CoronaStyle.gap, bottom = CoronaStyle.compact))
             if (hub.direct)
                 Text(
@@ -189,23 +203,29 @@ fun Spaces(hub: Hub) {
                     hub.panel("channel")
                 }
         }
-        items(rooms, key = { it.id }) { Channel(hub, it) }
-        item {
-            HorizontalDivider(Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact))
+        items(rooms, key = { it.id }, contentType = { "channel" }) { Channel(hub, it) }
+        item(key = "upcoming", contentType = "heading") {
+            HorizontalDivider(
+                Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact)
+            )
             Section(localCopy("Coming up"), localCopy("Plan event"), Rose) { hub.panel("plan") }
         }
         if (events.isEmpty())
-            item {
+            item(key = "emptyEvents", contentType = "notice") {
                 Text(
                     localCopy("No upcoming events"),
                     Modifier.padding(vertical = CoronaStyle.compact),
                     color = Quiet,
                 )
             }
-        items(events) { EventRow(hub, it) }
+        items(events, key = { "event-${it.id}" }, contentType = { "event" }) {
+            EventRow(hub, it, compact)
+        }
         if (recent.isNotEmpty()) {
-            item {
-                HorizontalDivider(Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact))
+            item(key = "recent", contentType = "heading") {
+                HorizontalDivider(
+                    Modifier.padding(top = CoronaStyle.inset, bottom = CoronaStyle.compact)
+                )
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(role = Role.Button) { hub.openTab(Destination.Drive) }
@@ -219,13 +239,19 @@ fun Spaces(hub: Hub) {
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(localCopy("Drive"), color = Jade, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        localCopy("Drive"),
+                        color = Jade,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = Jade)
                 }
             }
-            items(recent) { FileRow(hub, it) }
+            items(recent, key = { "file-${it.id}" }, contentType = { it.fileRowType() }) {
+                FileRow(hub, it, audio)
+            }
         }
-        item {
+        item(key = "members", contentType = "members") {
             TextButton(onClick = { hub.panel("members") }) {
                 Text(localCopy("Members and settings"))
             }
@@ -237,45 +263,75 @@ fun Spaces(hub: Hub) {
 // and decode each bitmap close to its display size.
 private val previews = Dispatchers.IO.limitedParallelism(3)
 
+internal const val maxPhotoBytes = 16_777_216L
+
+internal suspend fun Service.loadPhoto(path: String, edge: Int): ImageBitmap? =
+    withContext(previews) {
+        try {
+            val bytes = request(path).execute().use { response -> body(response).bytes() }
+            ensureActive()
+            if (Build.VERSION.SDK_INT >= 28) {
+                val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val width = info.size.width
+                        val height = info.size.height
+                        val longest = maxOf(width, height)
+                        if (longest > edge)
+                            decoder.setTargetSize(
+                                (width.toLong() * edge / longest).toInt().coerceAtLeast(1),
+                                (height.toLong() * edge / longest).toInt().coerceAtLeast(1),
+                            )
+                    }
+                    .asImageBitmap()
+            } else {
+                val settings = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, settings)
+                settings.inJustDecodeBounds = false
+                settings.inSampleSize = 1
+                while (
+                    maxOf(settings.outHeight, settings.outWidth) / settings.inSampleSize > edge
+                ) settings.inSampleSize *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, settings)?.asImageBitmap()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
 @Composable
-fun Thumb(
+internal fun Thumb(
     hub: Hub,
     file: Obj,
     modifier: Modifier,
     maxEdge: Int = 1400,
     scale: ContentScale = ContentScale.Crop,
+    anchor: PhotoAnchor? = null,
 ) {
     val client = hub.service
     val url = hub.path + "/files/" + file.id + "?preview=1"
+    val cache = LocalPhotos.current.cache
+    val sample = remember(cache, url) { cache[url] }
     val picture =
-        produceState<ImageBitmap?>(null, url, client, maxEdge) {
-                value = null
-                if (!file.picture || client == null || file.optLong("size") > 16_777_216L)
-                    return@produceState
-                value =
-                    withContext(previews) {
-                        runCatching {
-                            client.request(url).execute().use { r ->
-                                val bytes = client.body(r).bytes()
-                                val settings =
-                                    BitmapFactory.Options().also { it.inJustDecodeBounds = true }
-                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, settings)
-                                settings.inJustDecodeBounds = false
-                                settings.inSampleSize = 1
-                                while (
-                                    maxOf(settings.outHeight, settings.outWidth) /
-                                        settings.inSampleSize > maxEdge
-                                ) settings.inSampleSize *= 2
-                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, settings)
-                                    ?.asImageBitmap()
-                            }
-                        }
-                            .getOrNull()
-                    }
-            }
-            .value
+        key(url, client) {
+            produceState(sample?.bitmap, maxEdge) {
+                    if (!file.picture || client == null || file.optLong("size") > maxPhotoBytes)
+                        return@produceState
+                    if (sample != null && sample.edge >= maxEdge) return@produceState
+                    val bitmap = client.loadPhoto(url, maxEdge) ?: return@produceState
+                    if ((cache[url]?.edge ?: 0) < maxEdge)
+                        cache.put(url, PhotoPresentation.Sample(bitmap, maxEdge))
+                    value = bitmap
+                }
+                .value
+        }
+    if (anchor != null) SideEffect(anchor, picture) { anchor.preview = picture }
     Box(
-        modifier.clip(RoundedCornerShape(CoronaStyle.radiusSmall)).background(Panel),
+        modifier
+            .then(if (anchor != null) Modifier.onPlaced { anchor.coordinates = it } else Modifier)
+            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+            .background(Panel),
         contentAlignment = Alignment.Center,
     ) {
         if (picture != null)
@@ -290,7 +346,7 @@ fun Thumb(
 }
 
 @Composable
-private fun FileSymbol(photo: Boolean) {
+internal fun FileSymbol(photo: Boolean) {
     Canvas(Modifier.size(24.dp)) {
         val unit = size.width / 24
         val stroke = Stroke(width = 1.8f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -331,19 +387,24 @@ private fun FileSymbol(photo: Boolean) {
 }
 
 @Composable
-fun FileRow(hub: Hub, f: Obj, gallery: Boolean = false) {
+private fun FileRow(hub: Hub, f: Obj, audio: RecordingPlayer, gallery: Boolean = false) {
+    if (audioAttachment(f.text("mime"), f.name)) {
+        RecordingFileRow(hub, f, audio)
+        return
+    }
     val save = LocalSave.current
     val focus = LocalFocusManager.current
+    val photos = LocalPhotos.current
+    val anchor = if (f.picture) remember(f.id) { PhotoAnchor() } else null
     val open =
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
-            .clickable(
-                role = Role.Button,
-                onClickLabel = if (f.picture) localCopy("View photo") else null,
-            ) {
-                focus.clearFocus()
-                hub.panel("file", f)
-            }
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(CoronaStyle.radiusSmall)).clickable(
+            role = Role.Button,
+            onClickLabel = if (f.picture) localCopy("View photo") else null,
+        ) {
+            focus.clearFocus()
+            photos.source = anchor
+            hub.panel("file", f)
+        }
     if (gallery) {
         Column(open, verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact)) {
             Thumb(
@@ -351,6 +412,7 @@ fun FileRow(hub: Hub, f: Obj, gallery: Boolean = false) {
                 f,
                 Modifier.fillMaxWidth().aspectRatio(1.25f).clearAndSetSemantics {},
                 maxEdge = 640,
+                anchor = anchor,
             )
             Text(
                 f.name,
@@ -366,7 +428,7 @@ fun FileRow(hub: Hub, f: Obj, gallery: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(hub, f, Modifier.size(52.dp).clearAndSetSemantics {}, maxEdge = 224)
+        Thumb(hub, f, Modifier.size(52.dp).clearAndSetSemantics {}, maxEdge = 224, anchor = anchor)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 f.name,
@@ -388,38 +450,86 @@ fun FileRow(hub: Hub, f: Obj, gallery: Boolean = false) {
                 save(hub.path + "/files/" + f.id, f.name)
             },
             enabled = !hub.busy,
-            modifier = Modifier.semantics { contentDescription = localCopy("Save") + " " + f.name },
+            modifier = Modifier.pressRays(Jade, !hub.busy)
+                .semantics { contentDescription = localCopy("Save") + " " + f.name },
         ) {
-            val tint = if (hub.busy) Quiet else Jade
-            Canvas(Modifier.size(24.dp)) {
-                val unit = size.width / 24
-                fun line(x: Int, y: Int, u: Int, v: Int) =
-                    drawLine(
-                        tint,
-                        Offset(x * unit, y * unit),
-                        Offset(u * unit, v * unit),
-                        1.8f * unit,
-                        StrokeCap.Round,
-                    )
-                line(12, 3, 12, 15)
-                line(7, 10, 12, 15)
-                line(12, 15, 17, 10)
-                line(4, 17, 4, 20)
-                line(4, 20, 20, 20)
-                line(20, 20, 20, 17)
+            SaveFileSymbol(if (hub.busy) Quiet else Jade)
+        }
+    }
+}
+
+private fun Obj.fileRowType() = if (audioAttachment(text("mime"), name)) "recording" else "file"
+
+@Composable
+internal fun SaveFileSymbol(tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val unit = size.width / 24
+        fun line(x: Int, y: Int, u: Int, v: Int) =
+            drawLine(
+                tint,
+                Offset(x * unit, y * unit),
+                Offset(u * unit, v * unit),
+                1.8f * unit,
+                StrokeCap.Round,
+            )
+        line(12, 3, 12, 15)
+        line(7, 10, 12, 15)
+        line(12, 15, 17, 10)
+        line(4, 17, 4, 20)
+        line(4, 20, 20, 20)
+        line(20, 20, 20, 17)
+    }
+}
+
+@Composable
+internal fun compactList(): Boolean {
+    val density = LocalDensity.current
+    val width = LocalWindowInfo.current.containerSize.width
+    return with(density) { width.toDp() / fontScale < 360.dp }
+}
+
+@Composable
+private fun FilterMenu(options: List<String>, index: Int, choose: (Int) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { menu = true },
+            modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+        ) {
+            Text(options[index], Modifier.weight(1f, fill = false))
+            Icon(Icons.Outlined.ArrowDropDown, null)
+        }
+        DropdownMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(CoronaStyle.radius),
+        ) {
+            options.forEachIndexed { id, title ->
+                DropdownMenuItem(
+                    text = { Text(title) },
+                    trailingIcon = {
+                        if (id == index) Icon(Icons.Outlined.Check, localCopy("Current"))
+                    },
+                    modifier = Modifier.semantics { selected = id == index },
+                    onClick = {
+                        menu = false
+                        choose(id)
+                    },
+                )
             }
         }
     }
 }
 
-private enum class FileFilter(val label: String) {
-    All("All files"),
-    Photos("Photos"),
-    Videos("Videos"),
-}
-
 @Composable
 private fun FileFilters(selected: FileFilter, choose: (FileFilter) -> Unit) {
+    if (compactList()) {
+        FilterMenu(FileFilter.entries.map { localCopy(it.label) }, selected.ordinal) {
+            choose(FileFilter.entries[it])
+        }
+        return
+    }
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
@@ -429,6 +539,7 @@ private fun FileFilters(selected: FileFilter, choose: (FileFilter) -> Unit) {
             FilterChip(
                 selected = active,
                 onClick = { choose(filter) },
+                modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
                 label = { Text(localCopy(filter.label)) },
                 leadingIcon =
                     if (active) {
@@ -446,9 +557,9 @@ private fun FileFilters(selected: FileFilter, choose: (FileFilter) -> Unit) {
 }
 
 @Composable
-fun Drive(hub: Hub) {
-    var term by rememberSaveable(hub.space.id) { mutableStateOf("") }
-    var category by rememberSaveable(hub.space.id) { mutableStateOf(FileFilter.All) }
+internal fun Drive(hub: Hub, place: WorkspacePlace) {
+    val term = place.fileQuery
+    val category = place.fileFilter
     val query = term.trim()
     val files =
         remember(hub.snapshot, query, category) {
@@ -457,20 +568,22 @@ fun Drive(hub: Hub) {
                     when (category) {
                         FileFilter.All -> true
                         FileFilter.Photos -> it.picture
-                        FileFilter.Videos -> it.text("mime").startsWith("video/")
+                        FileFilter.Videos -> videoInLibrary(it.text("mime"), it.name)
                     }
             }
         }
-    val grid = rememberLazyGridState()
+    val grid = place.files
+    val audio = LocalVoiceNotes.current.audio
     val focus = LocalFocusManager.current
     val gallery = category == FileFilter.Photos && LocalDensity.current.fontScale <= 1.3f
     fun choose(next: FileFilter) {
         focus.clearFocus()
-        category = next
+        place.fileFilter = next
         grid.requestScrollToItem(0)
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = CoronaStyle.inset)) {
-        val inline = maxWidth >= 600.dp && maxHeight < 260.dp && LocalDensity.current.fontScale <= 1.3f
+        val inline =
+            maxWidth >= 600.dp && maxHeight < 260.dp && LocalDensity.current.fontScale <= 1.3f
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = CoronaStyle.compact),
@@ -481,7 +594,7 @@ fun Drive(hub: Hub) {
                     hint = localCopy("Find a file"),
                     query = term,
                     onChange = {
-                        term = it
+                        place.fileQuery = it
                         grid.requestScrollToItem(0)
                     },
                     modifier = Modifier.weight(1f),
@@ -491,7 +604,8 @@ fun Drive(hub: Hub) {
             if (!inline) FileFilters(category, ::choose)
             if (files.isEmpty()) {
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    Modifier.fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(vertical = CoronaStyle.inset),
                     verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -507,10 +621,13 @@ fun Drive(hub: Hub) {
                         color = Quiet,
                     )
                     if (category != FileFilter.All || term.isNotEmpty())
-                        TextButton(onClick = {
-                            term = ""
-                            choose(FileFilter.All)
-                        }) {
+                        TextButton(
+                            onClick = {
+                                focus.clearFocus()
+                                place.resetFiles()
+                                place.returnToTop(Destination.Drive)
+                            }
+                        ) {
                             Text(localCopy("Reset filters"))
                         }
                 }
@@ -525,9 +642,13 @@ fun Drive(hub: Hub) {
                     verticalArrangement =
                         Arrangement.spacedBy(if (gallery) CoronaStyle.inset else 0.dp),
                 ) {
-                    items(files, key = { it.id }) { file ->
+                    items(
+                        files,
+                        key = { it.id },
+                        contentType = { if (gallery) "photo" else it.fileRowType() },
+                    ) { file ->
                         Column {
-                            FileRow(hub, file, gallery)
+                            FileRow(hub, file, audio, gallery)
                             if (!gallery && file.id != files.last().id)
                                 HorizontalDivider(Modifier.padding(start = 52.dp + CoronaStyle.gap))
                         }
@@ -539,39 +660,57 @@ fun Drive(hub: Hub) {
 }
 
 @Composable
-fun EventRow(hub: Hub, item: Obj) {
+internal fun EventRow(hub: Hub, item: Obj, compact: Boolean) {
+    val start = item.start
+    val dateLabel =
+        remember(start, compact) {
+            date(start, if (compact) "EEE, d MMM · HH:mm" else "EEE · HH:mm")
+        }
     Row(
-        Modifier.fillMaxWidth().clickable { hub.panel("event", item) }.padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button) { hub.panel("event", item) }
+            .heightIn(min = CoronaStyle.minimumTarget)
+            .padding(vertical = CoronaStyle.gap),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            Modifier.size(55.dp, 62.dp).background(Color(0xFF323B49), RoundedCornerShape(14.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                date(item.start, "MMM").uppercase(),
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = Rose,
-            )
-            Text(date(item.start, "d"), fontSize = 22.sp)
-        }
+        if (!compact)
+            Column(
+                Modifier.sizeIn(minWidth = 56.dp, minHeight = 62.dp)
+                    .background(Panel, RoundedCornerShape(CoronaStyle.radius))
+                    .padding(horizontal = CoronaStyle.compact, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    remember(item.start) { date(item.start, "MMM").uppercase() },
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Rose,
+                )
+                Text(
+                    remember(item.start) { date(item.start, "d") },
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                )
+            }
         Column(Modifier.weight(1f)) {
             Text(
                 item.title,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = if (compact) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(date(item.start, "EEE · HH:mm"), fontSize = 14.sp, color = Quiet)
+            Text(
+                dateLabel,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (compact) Rose else Quiet,
+            )
             if (item.text("location").isNotBlank())
                 Text(
                     item.text("location"),
-                    maxLines = 1,
+                    maxLines = if (compact) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Quiet,
                 )
         }
@@ -581,77 +720,200 @@ fun EventRow(hub: Hub, item: Obj) {
 
 @Composable
 fun Vote(hub: Hub, event: Obj) {
-    val own =
-        hub.responses
-            .firstOrNull { it.optLong("event") == event.id && it.optLong("user") == hub.me.id }
-            ?.text("status")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        listOf(
-                "going" to localCopy("Going"),
-                "maybe" to localCopy("Maybe"),
-                "declined" to localCopy("Can’t go"),
-            )
-            .forEach { (status, title) ->
-                val tint =
-                    when (status) {
-                        "going" -> Jade
-                        "maybe" -> Color(0xFFFFD18B)
-                        else -> Rose
-                    }
-                FilterChip(
-                    selected = own == status,
-                    border = null,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            containerColor = Panel,
-                            labelColor = tint,
-                            selectedContainerColor = tint,
-                            selectedLabelColor = Coal,
-                        ),
-                    onClick = {
-                        hub.run {
-                            hub.client.api(
-                                hub.path + "/events/" + event.id + "/rsvp",
-                                "POST",
-                                json("status" to status),
-                            )
-                            hub.reload()
-                        }
-                    },
-                    label = { Text(title) },
-                    shape = RoundedCornerShape(25.dp),
-                    modifier = Modifier.heightIn(min = 44.dp),
+    val space = hub.space.id
+    val pending = hub.votes.pending(space, event.id)
+    val own = hub.responses
+        .firstOrNull { it.optLong("event") == event.id && it.optLong("user") == hub.me.id }
+        ?.text("status")
+    val enabled = hub.online && !hub.paused && hub.navigation.pending == null
+    val motion = hub.foreground && interactionMotion()
+    // Animate the confirmed change only. A reload, a pending write and
+    // opening the event sheet must not replay a mark that is already there.
+    var previous by remember(space, event.id) { mutableStateOf(own) }
+    val progress = remember(space, event.id, own) {
+        Animatable(if (motion && own != null && previous != own) 0f else 1f)
+    }
+    SideEffect(own) { previous = own }
+    LaunchedEffect(progress, motion) {
+        if (!motion) progress.snapTo(1f)
+        else if (progress.value < 1f) progress.animateTo(1f, tween(234, easing = chatEase))
+    }
+    val choices = listOf(
+        "going" to localCopy("Going"),
+        "maybe" to localCopy("Maybe"),
+        "declined" to localCopy("Can’t go"),
+    )
+    FlowRow(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for ((status, title) in choices) {
+            val chosen = own == status
+            val color = when {
+                !enabled -> Quiet.copy(alpha = .65f)
+                chosen -> Color(0xFFB6F1D8)
+                else -> Color(0xFFCAD2DF)
+            }
+            Row(
+                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
+                    .selectable(
+                        selected = chosen, enabled = enabled, role = Role.RadioButton,
+                        onClick = { if (!chosen || pending != null) hub.vote(space, event, status) },
+                    )
+                    .semantics { if (pending == status) stateDescription = localCopy("Loading…") }
+                    .padding(horizontal = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(16.dp)) {
+                    if (chosen) VoteMark(color) { progress.value }
+                    else if (pending == status)
+                        CircularProgressIndicator(Modifier.size(16.dp), color = color, strokeWidth = 1.5.dp)
+                }
+                Text(
+                    title, color = color, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
                 )
             }
+        }
     }
 }
 
 @Composable
-fun Events(hub: Hub) {
-    var past by rememberSaveable { mutableStateOf(false) }
-    val filtered = hub.events.filter { (it.end < System.currentTimeMillis()) == past }
-    val save = LocalSave.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = outer) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!past, { past = false }, label = { Text(localCopy("Upcoming")) })
-                FilterChip(past, { past = true }, label = { Text(localCopy("Past")) })
+private fun VoteMark(color: Color, progress: () -> Float) {
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val unit = size.width / 24f
+            val mark = Path().apply {
+                moveTo(4.5f * unit, 12f * unit)
+                lineTo(9.5f * unit, 17f * unit)
+                lineTo(19.5f * unit, 6.5f * unit)
+            }
+            val measure = PathMeasure().apply { setPath(mark, false) }
+            val drawn = Path()
+            val stroke = Stroke(width = 2.1f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            onDrawBehind {
+                drawn.reset()
+                measure.getSegment(0f, measure.length * progress(), drawn, true)
+                drawPath(drawn, color, style = stroke)
+            }
+        },
+    )
+}
+
+@Composable
+private fun EventFilters(place: WorkspacePlace, compact: Boolean) {
+    val context = LocalContext.current
+    val day = place.day
+    fun selectDay() {
+        val current = day ?: LocalDate.now()
+        DatePickerDialog(
+                context,
+                { _, year, month, date ->
+                    place.day = LocalDate.of(year, month + 1, date)
+                    place.events.requestScrollToItem(0)
+                },
+                current.year,
+                current.monthValue - 1,
+                current.dayOfMonth,
+            )
+            .show()
+    }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+        verticalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+    ) {
+        if (day == null && compact) {
+            FilterMenu(
+                listOf(localCopy("Upcoming"), localCopy("Past"), localCopy("Filter by date")),
+                if (place.past) 1 else 0,
+            ) { selected ->
+                if (selected == 2) selectDay()
+                else {
+                    place.past = selected == 1
+                    place.events.requestScrollToItem(0)
+                }
+            }
+        } else if (day == null) {
+            for (past in listOf(false, true)) {
+                FilterChip(
+                    selected = place.past == past,
+                    onClick = {
+                        place.past = past
+                        place.events.requestScrollToItem(0)
+                    },
+                    label = { Text(if (past) localCopy("Past") else localCopy("Upcoming")) },
+                    shape = RoundedCornerShape(CoronaStyle.radiusSmall),
+                    modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+                )
+            }
+            IconButton(onClick = ::selectDay, modifier = Modifier.size(CoronaStyle.minimumTarget)) {
+                Icon(Icons.Outlined.DateRange, localCopy("Filter by date"), tint = Rose)
+            }
+        } else {
+            TextButton(
+                onClick = ::selectDay,
+                modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
+            ) {
+                Icon(Icons.Outlined.DateRange, localCopy("Filter by date"))
+                Spacer(Modifier.width(CoronaStyle.compact))
+                Text(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
+            }
+            IconButton(
+                onClick = {
+                    place.day = null
+                    place.events.requestScrollToItem(0)
+                },
+                modifier = Modifier.size(CoronaStyle.minimumTarget),
+            ) {
+                Icon(Icons.Outlined.Close, localCopy("Clear date"))
             }
         }
+    }
+}
+
+@Composable
+internal fun Events(hub: Hub, place: WorkspacePlace) {
+    val compact = compactList()
+    val day = place.day
+    val past = place.past
+    val now = System.currentTimeMillis()
+    val filtered =
+        if (day != null) {
+            val zone = ZoneId.systemDefault()
+            val first = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val next = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            hub.events.filter { onEventDay(it.start, it.end, first, next) }
+        } else {
+            val list = hub.events.filter { (it.end <= now) == past }
+            if (past) list.asReversed() else list
+        }
+    val save = LocalSave.current
+    LazyColumn(Modifier.fillMaxSize(), state = place.events, contentPadding = outer) {
+        item(key = "filters", contentType = "filters") { EventFilters(place, compact) }
         if (filtered.isEmpty())
-            item {
+            item(key = "empty", contentType = "notice") {
                 Text(
-                    localCopy("Nothing planned here yet."),
-                    Modifier.padding(vertical = 24.dp),
+                    when {
+                        day != null -> localCopy("No events on this day.")
+                        past -> localCopy("No events")
+                        else -> localCopy("Nothing planned here yet.")
+                    },
+                    Modifier.padding(vertical = CoronaStyle.inset).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
                     color = Quiet,
                 )
             }
-        items(if (past) filtered.reversed() else filtered, key = { it.id }) { e ->
-            EventRow(hub, e)
-            if (!past) Vote(hub, e)
-            HorizontalDivider(Modifier.padding(vertical = 15.dp))
+        items(filtered, key = { it.id }, contentType = { "event" }) { event ->
+            EventRow(hub, event, compact)
+            if (event.end > now) Vote(hub, event)
+            HorizontalDivider(Modifier.padding(vertical = CoronaStyle.gap))
         }
-        item {
+        item(key = "export", contentType = "export") {
             TextButton(onClick = { save(hub.path + "/calendar.ics", "Events.ics") }) {
                 Text(localCopy("Export calendar"))
             }

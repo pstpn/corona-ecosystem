@@ -4,6 +4,284 @@ const assert = require('node:assert/strict');
 const { chromium, webkit, firefox } = require('playwright');
 const { once } = require('node:events');
 const { spawn } = require('node:child_process');
+const path = require('node:path');
+
+// Sample the rendered frame just before and after each navigation. Stepping
+// the clock makes reversals deterministic on both fast and slow runners.
+async function checkPages(page) {
+  const traces = await page.evaluate(async () => {
+    const room = document.querySelector('.rtc');
+    const panel = room.querySelector('.rtc-ballot');
+    const heading = panel.querySelector('header');
+    const stage = room.querySelector('.rtc-stage');
+    const shade = room.querySelector('.rtc-shade');
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const read = () => {
+      const r = panel.getBoundingClientRect();
+      const h = heading.getBoundingClientRect();
+      const y = panel.querySelector('.ballot-body').getBoundingClientRect().y;
+      return {
+        top: r.top,
+        visible: Math.min(r.bottom, innerHeight) - Math.max(r.top, 0),
+        opacity: Number(getComputedStyle(panel).opacity),
+        transform: getComputedStyle(panel).transform,
+        shade: Number(getComputedStyle(shade).opacity),
+        gap: y - h.bottom,
+        grip: h.top - r.top,
+        stage: stage.getBoundingClientRect().height,
+        panels: room.querySelectorAll('.rtc-dialog:not([hidden])').length,
+        same: room.querySelector('.rtc-dialog:not([hidden])') === panel,
+      };
+    };
+    const traces = [];
+    for (const fraction of [0.3, 0.7, 1]) {
+      for (const key of ['movie', 'back', 'movie', 'stream', 'back', 'back']) {
+        const samples = [read()];
+        panel.querySelector('[data-watch="' + key + '"]').click();
+        samples.push(read());
+        await frame();
+        const all = panel.getAnimations({ subtree: true });
+        for (const animation of all) animation.pause();
+        for (let i = 0; i <= 8; i++) {
+          for (const animation of all)
+            animation.currentTime = (i / 8) * fraction * animation.effect.getTiming().duration;
+          samples.push(read());
+        }
+        traces.push({ key, fraction, samples });
+      }
+      for (const animation of panel.getAnimations({ subtree: true })) animation.finish();
+      await frame();
+    }
+    return traces;
+  });
+  const first = traces[0].samples[0];
+  for (const { key, fraction, samples } of traces) {
+    const where = key + ' @ ' + fraction;
+    const start = samples[0].top;
+    const delta = samples.at(-1).top - start;
+    assert(Math.abs(start - samples[1].top) < 1, 'no target flash on ' + where);
+    assert(Math.abs(delta) > 1, 'the sheet must resize on ' + where);
+    for (const [i, sample] of samples.entries()) {
+      assert(sample.same && sample.panels === 1 && sample.visible > 100, 'single visible sheet on ' + where);
+      assert.equal(sample.stage, first.stage, 'the call scene stays mounted on ' + where);
+      assert.equal(sample.shade, 1, 'the backdrop stays steady on ' + where);
+      assert.equal(sample.opacity, 1);
+      assert.equal(sample.transform, first.transform);
+      assert(
+        Math.abs(sample.gap - first.gap) < 1 && Math.abs(sample.grip) < 1,
+        'attached header on ' + where
+      );
+      if (i) assert(Math.sign(delta) * (sample.top - samples[i - 1].top) >= -0.5, 'no jump on ' + where);
+    }
+  }
+  await page.waitForSelector('[data-watch=movie]:focus');
+  assert.equal(await page.locator('[data-ballot=open]').getAttribute('aria-expanded'), 'true');
+}
+
+async function checkExit(page) {
+  await page.evaluate(async () => {
+    const sheet = document.querySelector('.rtc-details');
+    const shade = document.querySelector('.rtc-shade');
+    const opener = document.querySelector('[data-rtc=settings]');
+    const close = sheet.querySelector('[data-rtc=dismiss]');
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const box = () => sheet.getBoundingClientRect();
+    const shadeAlpha = () => Number(getComputedStyle(shade).opacity);
+    const step = (fraction) => {
+      for (const element of [sheet, shade]) {
+        const [animation] = element.getAnimations();
+        if (!animation) throw Error('A moving sheet and backdrop are required');
+        animation.pause();
+        animation.currentTime = animation.effect.getTiming().duration * fraction;
+      }
+    };
+    const continuous = (run) => {
+      const top = box().top;
+      const opacity = shadeAlpha();
+      run();
+      if (Math.abs(box().top - top) > 1 || Math.abs(shadeAlpha() - opacity) > 0.02)
+        throw Error('The rendered sheet or shade jumped on reversal');
+    };
+    opener.click();
+    for (const fraction of [0.3, 0.7]) {
+      step(fraction);
+      continuous(() => close.click());
+      step(fraction);
+      const at = opener.getBoundingClientRect();
+      const exposed = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+      if (!opener.contains(exposed)) throw Error('The closing shade blocks the trigger');
+      continuous(() => opener.click());
+    }
+    for (const element of [sheet, shade]) for (const animation of element.getAnimations()) animation.finish();
+    await frame();
+    // Interrupt a dismiss from a nested page, without activating anything
+    // under the moving header or dropping its navigation history.
+    sheet.querySelector('[data-pane=processing]').click();
+    await frame();
+    for (const animation of sheet.getAnimations({ subtree: true })) animation.finish();
+    await frame();
+    const header = sheet.querySelector('header');
+    close.click();
+    step(0.12);
+    const x = box().x + box().width / 2;
+    const y = box().top + 10;
+    const target = document.elementFromPoint(x, y);
+    if (target !== shade) throw Error('The departing sheet must guard the call controls');
+    const capture = header.setPointerCapture;
+    header.setPointerCapture = () => {};
+    const send = (to, type, dy) =>
+      to.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 31,
+          isPrimary: true,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y + dy,
+        })
+      );
+    try {
+      continuous(() => send(target, 'pointerdown', 0));
+      await frame();
+      await frame();
+      if (sheet.hidden || Math.abs(box().top + 10 - y) > 1) throw Error('Could not catch the sheet');
+      send(header, 'pointermove', -16);
+      if (Math.abs(box().top + 10 - y + 16) > 1) throw Error('Lost 1:1 motion on regrab');
+      send(header, 'pointerup', -16);
+    } finally {
+      header.setPointerCapture = capture;
+    }
+  });
+  await page.waitForSelector('[data-section=processing]:visible');
+  await page.tap('[data-pane=audio]');
+  await page.waitForSelector('[data-pane=processing]:focus');
+  await page.tap('[data-rtc=dismiss]');
+}
+
+// Emulate hot-plug without requesting microphone or camera permissions.
+// Use a fixed set of descriptive names, including two with the same prefix.
+async function checkDevices(page) {
+  const shot = async (id) => {
+    if (process.env.QA) await page.screenshot({ path: path.join(process.env.QA, 'devices-' + id + '.png') });
+  };
+  await page.evaluate(() => {
+    const devices = [
+      ['audioinput', 'studio', 'Студийный микрофон'],
+      ['audioinput', 'headset', 'Гарнитура'],
+      ['audiooutput', 'headset', 'Наушники с пространственным звуком'],
+      ['videoinput', 'left', 'Видеокамера конференц-зала на втором этаже — слева'],
+      ['videoinput', 'right', 'Видеокамера конференц-зала на втором этаже — справа'],
+    ].map(([kind, deviceId, label]) => ({ kind, deviceId, label }));
+    const media = navigator.mediaDevices;
+    window.panelDevices = devices;
+    window.captureAttempts = [];
+    media.enumerateDevices = async () => window.panelDevices;
+    media.getUserMedia = async (constraints) => {
+      window.captureAttempts.push(constraints);
+      throw new DOMException('Denied', 'NotAllowedError');
+    };
+    if (!HTMLMediaElement.prototype.setSinkId) HTMLMediaElement.prototype.setSinkId = async () => {};
+  });
+  const panel = page.locator('.rtc-details');
+  const device = (name) => panel.locator('[data-device="' + name + '"]');
+  const tip = panel.locator('.rtc-output-note');
+  const choose = async (key, text) => {
+    await device(key).tap();
+    const item = panel.locator('.rtc-option').filter({ hasText: text });
+    await item.tap();
+    await page.waitForSelector('[data-device="' + key + '"]:focus');
+    assert((await device(key).textContent()).includes(text));
+  };
+  await page.tap('[data-rtc=settings]');
+  await page.waitForSelector('[data-device=video]:enabled');
+  assert(await tip.isHidden(), 'no unplug warning until there is an affected route');
+  await choose('video', 'справа');
+  await choose('audio', 'Студийный');
+  await choose('output', 'Наушники');
+  assert(await tip.isVisible());
+  await shot('selected');
+  assert.equal(await page.locator('[data-rtc=mic]').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('[data-rtc=camera]').getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(await page.evaluate(() => window.captureAttempts), []);
+  for (const [width, height, size] of [
+    [320, 568, 16],
+    [320, 568, 32],
+    [852, 393, 24],
+    [768, 1024, 16],
+    [1440, 900, 16],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size + 'px';
+    }, size);
+    await page.waitForFunction(() => {
+      const room = document.querySelector('.rtc');
+      return (
+        room.classList.contains('rtc-sheet-phone') === (room.clientWidth <= 620 && room.clientHeight > 485)
+      );
+    });
+    await panel.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await shot(width + '-' + size);
+    const check = await panel.evaluate((sheet) => {
+      const list = [...sheet.querySelectorAll('[data-section=audio] .rtc-row')];
+      const header = sheet.querySelector('header');
+      const violations = [];
+      for (const row of list) {
+        row.scrollIntoView({ block: 'center' });
+        const r = row.getBoundingClientRect();
+        const y = Math.max(header.getBoundingClientRect().bottom + 1, r.y + r.height / 2);
+        if (
+          row.scrollWidth > row.clientWidth + 1 ||
+          r.width < 48 ||
+          r.height < 48 ||
+          !row.contains(document.elementFromPoint(r.left + r.width / 2, y))
+        )
+          violations.push(row.innerText);
+      }
+      return { overflow: sheet.scrollWidth - sheet.clientWidth, violations };
+    });
+    assert.deepEqual(check, { overflow: 0, violations: [] }, width + '×' + height + ' at ' + size);
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+  await device('video').tap();
+  await panel.locator('.rtc-option[aria-pressed=true]:focus').waitFor();
+  await page.evaluate(() => {
+    window.panelDevices.reverse();
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+  });
+  await panel.locator('.rtc-option:nth-child(2):focus').filter({ hasText: 'справа' }).waitFor();
+  await page.evaluate(() => {
+    window.panelDevices = window.panelDevices.filter((d) => !['right', 'headset'].includes(d.deviceId));
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+  });
+  const offline = panel.locator('.rtc-option[aria-pressed=true]:disabled');
+  await offline.waitFor();
+  assert((await offline.textContent()).includes('справа'));
+  assert.equal(await offline.locator('svg').count(), 0, 'disconnected devices must not appear active');
+  await page.waitForSelector('.rtc-back:focus');
+  await shot('disconnected');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-device=video][data-disconnected]:focus');
+  assert.equal(await panel.locator('.rtc-device[data-disconnected]').count(), 2);
+  await shot('replace');
+  await choose('video', 'слева');
+  await device('output').tap();
+  await panel.locator('.rtc-option:enabled').tap();
+  await page.waitForSelector('[data-device=output]:disabled');
+  assert(await tip.isHidden());
+  assert.deepEqual(await page.evaluate(() => window.captureAttempts), []);
+  await page.tap('[data-rtc=dismiss]');
+  await page.tap('[data-rtc=camera]');
+  await page.waitForSelector('.rtc-notice:visible');
+  const attempts = await page.evaluate(() => window.captureAttempts);
+  assert.equal(attempts.length, 1, 'never retry a declined permission');
+  assert.equal(attempts[0].video.deviceId.exact, 'left');
+  assert.equal(await page.locator('[data-rtc=camera]').getAttribute('aria-pressed'), 'false');
+}
 
 async function inspect(engine) {
   const server = spawn(process.env.CORONA_BINARY || 'build/corona', ['-demo', '-listen', '127.0.0.1:0'], {
@@ -37,8 +315,8 @@ async function inspect(engine) {
     const idle = async () =>
       p.waitForFunction(
         () =>
-          ![...document.querySelectorAll('.rtc aside,.rtc-shade')].some((s) =>
-            s.getAnimations().some((a) => a.playState === 'running')
+          ![...document.querySelectorAll('.rtc .rtc-dialog,.rtc-shade')].some(
+            (s) => s.style.height || s.getAnimations().some((a) => a.playState === 'running')
           )
       );
     const open = async () => {
@@ -57,6 +335,15 @@ async function inspect(engine) {
     // A renderer may cancel an exit during a viewport change. Its backdrop
     // must release the conversation even if no finish event is delivered.
     await open();
+    const portrait = await p.evaluate(async () => {
+      const avatar = document.querySelector('.rtc-stage .rtc-portrait span');
+      await Promise.allSettled(avatar.getAnimations().map((a) => a.finished));
+      const face = avatar.getBoundingClientRect();
+      const sheet = document.querySelector('.rtc-details').getBoundingClientRect();
+      const scene = document.querySelector('.rtc-stage').getBoundingClientRect();
+      return { width: face.width, top: face.top - scene.top, bottom: sheet.top - face.bottom };
+    });
+    assert(portrait.width >= 44 && portrait.top >= 0 && portrait.bottom >= 0, JSON.stringify(portrait));
     await sheet.evaluate((panel) => {
       panel.querySelector('[data-rtc=dismiss]').click();
       for (const animation of panel.getAnimations()) animation.cancel();
@@ -126,7 +413,7 @@ async function inspect(engine) {
               send('pointercancel', 0);
             }
             if (during === 'resize') {
-              panel.querySelector('[data-pane=more]').click();
+              panel.querySelector('[data-pane=processing]').click();
               await frame();
             }
             const motion = panel.getAnimations()[0];
@@ -138,6 +425,11 @@ async function inspect(engine) {
             point = grip();
             const opacity = () => Number(getComputedStyle(shade).opacity);
             const start = opacity();
+            if (during === 'return') {
+              const r = panel.getBoundingClientRect();
+              const expected = (innerHeight - r.top) / r.height;
+              if (Math.abs(start - expected) > 0.02) throw Error('Shade lost the return spring');
+            }
             send('pointerdown', 0);
             if (during) {
               await frame();
@@ -165,10 +457,16 @@ async function inspect(engine) {
       await idle();
       assert(Math.abs((await sheet.boundingBox()).y - geometry.y) < 1);
     }
+    const stretch = await simulate(-100, 'pointercancel');
+    assert(stretch < 0 && stretch >= -12, 'upward drag meets resistance');
+    await idle();
+    assert(Math.abs((await sheet.boundingBox()).y - geometry.y) < 1);
     await simulate(12);
     await idle();
     assert(await sheet.isVisible());
     await simulate(175);
+    await expectClosed();
+    await checkExit(p);
     await expectClosed();
     await simulate(0, 'pointerup', '.rtc-details', 'open');
     await idle();
@@ -202,7 +500,7 @@ async function inspect(engine) {
         for (const a of animations) a.finish();
         return positions;
       }, name);
-    const shorter = await step('more');
+    const shorter = await step('processing');
     await idle();
     const taller = await step('audio');
     await idle();
@@ -222,9 +520,12 @@ async function inspect(engine) {
         'page motion never reverses before settling'
       );
     }
-    await p.tap('[data-pane=more]');
+    assert.equal(await sheet.locator('[data-pane=more]').count(), 0);
+    assert.equal(await sheet.locator('.rtc-device:visible').count(), 3);
     await p.tap('[data-pane=network]');
     await sheet.locator('.rtc-network-more').waitFor();
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('[data-pane=network]:focus');
     await p.keyboard.press('Escape');
     await expectClosed();
     assert(await control('settings').evaluate((el) => el === document.activeElement));
@@ -241,6 +542,57 @@ async function inspect(engine) {
     await idle();
     await simulate(225, 'pointerup', '.rtc-people');
     await expectClosed();
+    await p.tap('[data-ballot=open]');
+    await idle();
+    await checkPages(p);
+    await p.tap('[data-watch=movie]');
+    await p.tap('[data-watch=link]');
+    await idle();
+    const keyboard = await p.evaluate(() => {
+      const field = document.querySelector('.rtc-watch input[type=url]');
+      const panel = field.closest('.rtc-dialog');
+      const stage = document.querySelector('.rtc-stage');
+      const height = stage.getBoundingClientRect().height;
+      const viewport = window.visualViewport;
+      field.focus();
+      try {
+        Object.defineProperty(viewport, 'height', { configurable: true, value: 286 });
+        Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: 42 });
+        viewport.dispatchEvent(new Event('resize'));
+        const box = panel.getBoundingClientRect();
+        const header = panel.querySelector('header').getBoundingClientRect();
+        const input = field.getBoundingClientRect();
+        return {
+          visible: box.top >= 42 && box.bottom <= 329,
+          typing: input.top >= header.bottom && input.bottom <= 328,
+          stable: stage.getBoundingClientRect().height === height,
+        };
+      } finally {
+        delete viewport.height;
+        delete viewport.offsetTop;
+        viewport.dispatchEvent(new Event('resize'));
+      }
+    });
+    assert.deepEqual(keyboard, { visible: true, typing: true, stable: true });
+    await p.tap('[data-watch=back]');
+    await p.tap('[data-watch=stream]');
+    await p.tap('[data-watch=dismiss]');
+    await expectClosed();
+    await p.waitForSelector('[data-ballot=open]:focus');
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('Shift+Tab');
+    await p.waitForSelector('[data-watch=decide]:focus');
+    await p.keyboard.press('Tab');
+    await p.waitForSelector('[data-ballot=dismiss]:focus');
+    await p.keyboard.press('Tab');
+    await p.waitForSelector('[data-watch=movie]:focus');
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('[data-watch=back]:focus');
+    assert.equal(await p.locator('.rtc-watch').evaluate((el) => el.getAnimations().length), 0);
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('[data-watch=movie]:focus');
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('[data-ballot=open]:focus');
     await p.emulateMedia({ reducedMotion: 'reduce' });
     await open();
     assert(Math.abs((await simulate(84, 'pointercancel')) - 84) < 1);
@@ -251,12 +603,13 @@ async function inspect(engine) {
     await p.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
     if (await sheet.isVisible()) await control('dismiss').tap();
     await expectClosed();
+    await checkDevices(p);
     await control('leave').tap();
     await p.locator('#rtc-window').waitFor({ state: 'detached' });
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),
-      'grip, hold, regrab, reversal, lost capture, dismiss, rotate, focus and reduced motion passed'
+      'sheet handoff, regrab, reversal, focus, rotation, reduced motion and device changes passed'
     );
   } finally {
     await browser?.close();

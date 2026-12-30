@@ -1,1 +1,4 @@
-<resources><color name="coal">#101116</color></resources>
+<resources>
+    <color name="ink">#09090e</color>
+    <color name="coal">#101116</color>
+</resources>

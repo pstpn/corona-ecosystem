@@ -2,6 +2,7 @@
 // as a draft. The Pages workflow publishes the site from verified main.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,8 +33,18 @@ const { version, buildNumber } = parseRelease(git('show', head + ':release/versi
 const tag = 'v' + version;
 const android = 'corona-android.apk';
 const packages = [android, 'corona-mac.zip', 'corona-guide.html', 'openapi.json', 'sha256sums.txt'];
+const desktop = [];
 for (const name of ['darwin', 'linux', 'windows']) {
-  for (const arch of ['amd64', 'arm64']) packages.push('corona-' + name + '-' + arch + '.zip');
+  for (const arch of ['amd64', 'arm64']) {
+    packages.push('corona-' + name + '-' + arch + '.zip');
+    const file = 'corona-desktop-' + name + '-' + arch + (name === 'linux' ? '.tar.gz' : '.zip');
+    desktop.push({
+      platform: name === 'windows' ? 'win32' : name,
+      arch: arch === 'amd64' ? 'x64' : arch,
+      file,
+    });
+    packages.push(file);
+  }
 }
 
 function checkSource() {
@@ -51,7 +62,7 @@ function build(command, ...args) {
   run(command, args, {
     cwd: source,
     stdio: 'inherit',
-    env: { ...process.env, COPYFILE_DISABLE: '1' },
+    env: { ...process.env, COPYFILE_DISABLE: '1', CORONA_DESKTOP_OUT: path.join(temp, 'desktop') },
   });
 }
 
@@ -112,7 +123,14 @@ function draft() {
     );
     assert(!manifest.includes('application-debuggable'));
   }
-  build('python3', 'release/packages.py', out, '--mac', ...(apk ? ['--android'] : []));
+  // Build each desktop archive from the same commit as the embedded server.
+  // Only the six named downloads can enter the draft.
+  build('npm', 'ci', '--prefix', 'desktop', '--ignore-scripts', '--no-audit', '--no-fund');
+  for (const { platform, arch, file } of desktop) {
+    build('node', 'desktop/package.mjs', platform, arch);
+    fs.renameSync(path.join(temp, 'desktop', file), path.join(out, file));
+  }
+  build('python3', 'release/packages.py', out, '--mac', '--desktop', ...(apk ? ['--android'] : []));
   const notes = path.join(temp, 'notes.md');
   const sections = ['', 'ru/'].map((dir) => {
     const md = read(path.join(source, 'docs', dir, 'release.md'));
@@ -151,7 +169,19 @@ function draft() {
     notes,
     ...files
   );
-  console.log('Review the downloads and notes at ' + result);
+  // Verify GitHub's stored bytes before asking a maintainer to publish.
+  // Comparing the API digests also keeps verification out of download counts.
+  const uploaded = api('releases?per_page=100').find((entry) => entry.tag_name === tag);
+  assert(uploaded?.draft && uploaded.target_commitish === head, 'Check the draft target.');
+  assert.equal(uploaded.assets.length, files.length, 'Incomplete release draft.');
+  for (const file of files) {
+    const name = path.basename(file);
+    const asset = uploaded.assets.find((entry) => entry.name === name);
+    assert(asset?.state === 'uploaded' && asset.size === fs.statSync(file).size, 'Check upload: ' + name);
+    const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    assert.equal(asset.digest, 'sha256:' + hash, 'Unexpected GitHub digest: ' + name);
+  }
+  console.log('Verified ' + files.length + ' uploads. Review the downloads and notes at ' + result);
 }
 
 function pages() {

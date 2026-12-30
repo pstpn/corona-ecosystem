@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -10,32 +11,88 @@ import UniformTypeIdentifiers
 }
 private struct ActionStyle: ButtonStyle {
   var primary = false
+  var compact = false
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduced
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(
-      0.82
-    )
-    .foregroundStyle(enabled ? (primary ? Color.black : Color.white) : Color.quiet)
-    .frame(maxWidth: .infinity, minHeight: 48)
-    .background(
-      primary && enabled
-        ? Color.coronaPearl : Color.white.opacity(configuration.isPressed ? 0.12 : 0.065),
-      in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(
-        .white.opacity(primary ? 0 : 0.13))
-    )
-    .opacity(configuration.isPressed && primary ? 0.84 : 1)
-    .animation(configuration.isPressed ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
-    .contentShape(Rectangle())
+    let shape = RoundedRectangle(
+      cornerRadius: compact ? CoronaStyle.radiusSmall : CoronaStyle.radius, style: .continuous)
+    configuration.label.font((compact ? Font.body : .title3).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.82)
+      .foregroundStyle(enabled ? (primary ? Color.black : Color.white) : Color.quiet)
+      .padding(.horizontal, compact ? CoronaStyle.gap : 0)
+      .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 30 : 48)
+      .background(
+        primary && enabled
+          ? Color.coronaPearl : Color.white.opacity(configuration.isPressed ? 0.12 : 0.065),
+        in: shape
+      )
+      .overlay(shape.strokeBorder(Color.coronaBeam.opacity(primary ? 0 : 0.7)))
+      .frame(minHeight: CoronaStyle.minimumTarget)
+      .opacity(configuration.isPressed && primary ? 0.84 : 1)
+      .animation(
+        reduced || configuration.isPressed ? nil : .easeOut(duration: CoronaStyle.response),
+        value: configuration.isPressed
+      )
+      .contentShape(Rectangle())
   }
 }
+
+private struct LaunchStatus: View {
+  @ObservedObject var host: Host
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  var body: some View {
+    let status = host.launch?.status ?? localCopy(host.message)
+    HStack(spacing: CoronaStyle.compact) {
+      if host.launch != nil {
+        if reduced {
+          Image(systemName: "hourglass").accessibilityHidden(true)
+        } else {
+          ProgressView().controlSize(.small).accessibilityHidden(true)
+        }
+      } else if host.failure {
+        Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+      }
+      Text(status)
+        .lineLimit(host.launch == nil ? nil : 2)
+        .truncationMode(.middle)
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(host.retryServer == nil && host.launch == nil ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: host.retryServer == nil && host.launch == nil ? .center : .leading)
+        .accessibilityHidden(status.isEmpty)
+        .contentTransition(reduced ? .identity : .opacity)
+        .animation(reduced ? nil : .easeOut(duration: CoronaStyle.response), value: status)
+      if let launch = host.launch {
+        Button(localCopy("Cancel")) {
+          host.cancelLaunch()
+          if case .connection = launch { host.say("Connection cancelled.") }
+        }
+        .keyboardShortcut(.cancelAction)
+        .accessibilityValue(launch.status)
+        .fixedSize()
+      } else if let server = host.retryServer {
+        Button(localCopy("Try again")) { host.join(saved: server) }
+          .accessibilityValue(server.name)
+          .help(server.name)
+          .fixedSize()
+      }
+    }
+    .font(.body.weight(.medium))
+    .buttonStyle(ActionStyle(compact: true))
+    .foregroundStyle(host.failure ? Color(red: 1, green: 0.69, blue: 0.6) : Color.quiet)
+    .frame(maxWidth: .infinity, minHeight: 60)
+    .padding(.top, 4)
+    .onChange(of: status) { _, value in
+      if !value.isEmpty && !host.verification { AccessibilityNotification.Announcement(value).post() }
+    }
+  }
+}
+
 struct HostView: View {
   @ObservedObject var host: Host
-  @Environment(\.accessibilityReduceMotion) var reduced
-  @Environment(\.scenePhase) var phase
-  @FocusState var focus: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.scenePhase) private var phase
+  @FocusState private var focus: Bool
   var home: Bool { host.pane == .home }
   var joining: Bool { host.pane == .join }
   var body: some View {
@@ -45,7 +102,7 @@ struct HostView: View {
           Button(action: { host.show(.home) }) {
             Label(localCopy("Back"), systemImage: "chevron.left").font(.system(size: 13, weight: .medium))
           }.buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(host.launch == nil ? .cancelAction : nil)
         } else {
           HStack(spacing: 7) {
             CoronaMark().frame(width: 19, height: 19)
@@ -75,7 +132,7 @@ struct HostView: View {
             if host.wifiActive { Button(localCopy("Stop Wi-Fi sharing")) { host.stopSharing() } }
             Button(localCopy("Stop Corona")) { host.stop() }
           }
-          Button(localCopy("Try the demo")) { host.start(demo: true) }
+          Button(localCopy("Try the demo")) { host.start(demo: true) }.disabled(host.launch == .demo)
           Divider()
           Button(localCopy("Back up…")) { host.backup() }.disabled(
             host.starting
@@ -91,29 +148,26 @@ struct HostView: View {
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(
           localCopy("More options"))
       }.foregroundStyle(Color.quiet).font(.system(size: 17, weight: .medium)).frame(height: 38)
-      Spacer(minLength: 0)
-      Glow().frame(height: home ? (host.wifiActive ? 140 : 165) : 164).accessibilityHidden(true)
+      Spacer(minLength: 0).layoutPriority(-1)
+      Glow().frame(minHeight: 72, maxHeight: home && host.wifiActive ? 140 : 165).accessibilityHidden(true)
         .allowsHitTesting(false)
         .hueRotation(.degrees(home ? 0 : joining ? -65 : -112))
-        .animation(reduced ? nil : .easeInOut(duration: 0.45), value: host.pane)
+        .animation(reduced ? nil : .easeInOut(duration: CoronaStyle.settle), value: host.pane)
       Text(home ? "Corona" : joining ? localCopy("Join a space") : localCopy("Share the app"))
-        .font(.system(size: home ? 40 : 32, weight: .medium)).tracking(-1.6).padding(
+        .accessibilityAddTraits(.isHeader)
+        .font(.system(size: home ? 40 : 32, weight: .medium)).tracking(home ? -1.6 : -1.2).padding(
           .top, home ? 0 : 10)
       Spacer().frame(height: home ? 17 : 24)
-      Group {
-        if home { opening }
-        if joining { invitation }
-        if host.pane == .share { sharing }
-      }.id(host.pane).transition(reduced ? .identity : .opacity)
-        .animation(reduced ? nil : .easeOut(duration: 0.18), value: host.pane)
-      if !host.message.isEmpty && host.pane != .share {
-        Text(localCopy(host.message)).font(.system(size: 13, weight: .medium)).foregroundStyle(
-          host.failure ? Color(red: 1, green: 0.69, blue: 0.6) : Color.quiet
-        )
-        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).lineLimit(3)
-        .padding(.top, 13).accessibilityLabel(localCopy(host.message))
+      ZStack {
+        switch host.pane {
+        case .home: opening
+        case .join: invitation
+        case .share: sharing
+        }
       }
-      Spacer(minLength: 10)
+      .animation(reduced ? nil : .easeOut(duration: CoronaStyle.transition), value: host.pane)
+      LaunchStatus(host: host)
+      Spacer(minLength: 0).layoutPriority(-1)
     }
     .padding(.horizontal, 38).padding(.top, 14).padding(.bottom, 19)
     .frame(width: 448, height: 566)
@@ -121,6 +175,7 @@ struct HostView: View {
       .dark
     )
     .onChange(of: host.pane) { _, next in focus = next == .join }
+    .onDisappear { host.cancelLaunch() }
     .onChange(of: phase) { _, new in
       if new == .active {
         host.refreshRecents()
@@ -148,7 +203,6 @@ struct HostView: View {
       if host.verification { await host.verify() }
     }
   }
-  var latest: RecentMac? { host.hasAccount ? nil : host.recent.first }
   @ViewBuilder var opening: some View {
     VStack(spacing: 10) {
       if host.wifiActive {
@@ -167,24 +221,24 @@ struct HostView: View {
         if host.lastServer.isEmpty { host.start() } else { host.openSavedServer() }
       }) {
         Label(
-          host.starting
-            ? localCopy("Opening…")
-            : (host.lastServer.isEmpty
-              ? localCopy("Open Corona") : (URL(string: host.lastServer)?.host ?? localCopy("Open last server"))),
+          host.lastServer.isEmpty
+            ? localCopy("Open Corona") : (URL(string: host.lastServer)?.host ?? localCopy("Open last server")),
           systemImage: host.lastServer.isEmpty ? "arrow.up.right" : "globe")
-      }.buttonStyle(ActionStyle(primary: true)).disabled(host.changingNetwork || host.starting || host.connecting)
+      }.buttonStyle(ActionStyle(primary: true))
+        .disabled(host.lastServer.isEmpty && host.launch == .workspace(""))
       Button(action: { host.show(.join) }) {
         Label(localCopy("Join or sign in"), systemImage: "link")
-      }.buttonStyle(ActionStyle()).disabled(host.changingNetwork || host.starting || host.connecting)
+      }.buttonStyle(ActionStyle())
       if !host.lastServer.isEmpty {
         Button(action: { host.start() }) {
           Label(localCopy("Open on this Mac"), systemImage: "desktopcomputer")
         }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).frame(minHeight: 30)
+          .disabled(host.launch == .workspace(""))
       }
       Button(action: { host.startNetwork() }) {
         if host.changingNetwork {
           HStack {
-            ProgressView().controlSize(.small)
+            if !reduced { ProgressView().controlSize(.small).accessibilityHidden(true) }
             Text(host.wifiActive ? localCopy("Stopping…") : localCopy("Starting…"))
           }
         } else if host.wifiActive {
@@ -194,22 +248,20 @@ struct HostView: View {
         }
       }.buttonStyle(.plain).font(.system(size: 14, weight: .medium))
         .frame(minHeight: 34).foregroundStyle(host.wifiActive ? Color.mint : Color.quiet)
-        .disabled(host.changingNetwork || host.starting || host.connecting)
+        .disabled(host.changingNetwork)
       if !host.recent.isEmpty {
         Menu {
           ForEach(host.recent) { item in
             Button(item.name) { host.join(saved: item) }
+              .disabled(host.launch == .connection(item))
           }
           Divider()
           Menu(localCopy("Forget")) {
             ForEach(host.recent) { item in Button(item.name) { host.forget(item) } }
           }
         } label: {
-          Label(host.connecting ? localCopy("Connecting…") : localCopy("Recent spaces"), systemImage: "clock")
-            .font(.system(size: 13, weight: .medium))
-        }.menuStyle(.borderlessButton).fixedSize().foregroundStyle(Color.quiet).disabled(
-          host.connecting
-        ).padding(.top, 5)
+          Label(localCopy("Recent spaces"), systemImage: "clock").font(.body.weight(.medium))
+        }.menuStyle(.borderlessButton).fixedSize().foregroundStyle(Color.quiet).padding(.top, 5)
       }
     }
   }
@@ -217,10 +269,18 @@ struct HostView: View {
     VStack(spacing: 11) {
       HStack(spacing: 10) {
         Image(systemName: "link").foregroundStyle(host.input.isEmpty ? Color.quiet : Color.mint)
+          .accessibilityHidden(true)
         if !host.showLabel {
-          TextField(
-            localCopy("HTTPS address or invite"), text: Binding(get: { host.code }, set: { host.changeCode($0) })
-          ).textFieldStyle(.plain).focused($focus).onSubmit { host.join() }
+          let hint = localCopy("HTTPS address or invite")
+          TextField("", text: Binding(get: { host.code }, set: { host.changeCode($0) }))
+            .textFieldStyle(.plain).focused($focus).onSubmit { host.join() }
+            .accessibilityLabel(hint)
+            .overlay(alignment: .leading) {
+              if host.code.isEmpty {
+                Text(hint).foregroundStyle(Color.quiet).lineLimit(1).padding(.leading, 2)
+                  .allowsHitTesting(false).accessibilityHidden(true)
+              }
+            }
             .font(.system(size: 14))
           Button(localCopy("Paste")) { host.paste() }.buttonStyle(.plain).fontWeight(.semibold)
             .foregroundStyle(Color.coronaPearl)
@@ -237,10 +297,10 @@ struct HostView: View {
           .buttonStyle(.plain).accessibilityLabel(localCopy("Clear invitation"))
         }
       }.padding(.horizontal, 16).frame(height: 50)
-        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
+        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: CoronaStyle.radius))
         .overlay(
-          RoundedRectangle(cornerRadius: 15).strokeBorder(
-            focus ? Color.coronaPearl.opacity(0.65) : Color.white.opacity(0.19)))
+          RoundedRectangle(cornerRadius: CoronaStyle.radius).strokeBorder(
+            focus ? Color.coronaPearl : Color.coronaBeam.opacity(0.7), lineWidth: focus ? 2 : 1))
       Button(action: {
         if host.replaceInvite {
           host.changeCode("")
@@ -251,17 +311,11 @@ struct HostView: View {
       }) {
         HStack {
           Text(
-            host.connecting
-              ? localCopy("Connecting…")
-              : host.replaceInvite
-                ? localCopy("Change invite") : host.failure ? localCopy("Try again") : localCopy("Continue"))
-          if host.connecting {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: "arrow.right")
-          }
+            host.replaceInvite
+              ? localCopy("Change invite") : host.failure ? localCopy("Try again") : localCopy("Continue"))
+          Image(systemName: "arrow.right").accessibilityHidden(true)
         }
-      }.buttonStyle(ActionStyle(primary: true)).disabled(host.connecting || host.input.isEmpty)
+      }.buttonStyle(ActionStyle(primary: true)).disabled(host.launch == .connection(nil) || host.input.isEmpty)
         .keyboardShortcut(.defaultAction)
       Button {
         host.chooseFile()
@@ -269,7 +323,7 @@ struct HostView: View {
         Label(localCopy("Open invite file"), systemImage: "doc").font(.system(size: 13, weight: .medium))
           .frame(height: 27)
       }
-      .buttonStyle(.plain).foregroundStyle(Color.quiet).disabled(host.connecting)
+      .buttonStyle(.plain).foregroundStyle(Color.quiet)
     }
   }
   @ViewBuilder var sharing: some View {

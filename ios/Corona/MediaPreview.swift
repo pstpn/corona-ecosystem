@@ -1,3 +1,4 @@
+import AVFoundation
 import ImageIO
 import SwiftUI
 import UIKit
@@ -50,6 +51,10 @@ func removeDownload(_ file: URL) {
     pending.removeAll()
   }
 
+  func cached(_ id: Int, in base: String) -> UIImage? {
+    images.object(forKey: (base + "/files/\(id)?preview=1") as NSString)
+  }
+
   func load(_ id: Int, in base: String, from service: Service) async -> UIImage? {
     let path = base + "/files/\(id)?preview=1"
     if let image = images.object(forKey: path as NSString) { return image }
@@ -83,7 +88,47 @@ func removeDownload(_ file: URL) {
 
 struct OpenPhoto: Identifiable {
   let url: URL
+  let origin: Namespace.ID?
+  let thumbnail: UIImage?
+  let sourceFrame: CGRect
   var id: URL { url }
+}
+
+// On iOS 17 the viewer needs a snapshot of the source rect at touch-up.
+// Scrolling updates only the rect, never the state of the enclosing row.
+final class PhotoSource {
+  var frame = CGRect.zero
+}
+
+extension View {
+  @ViewBuilder func photoSource(_ namespace: Namespace.ID, location: PhotoSource) -> some View {
+    if #available(iOS 18, *) {
+      matchedTransitionSource(id: "photo", in: namespace) {
+        $0.clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      }
+    } else {
+      onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .global)
+      } action: {
+        location.frame = $0
+      }
+    }
+  }
+}
+
+struct PhotoPull: Equatable {
+  var distance: CGFloat = 0
+  var blocked = false
+
+  mutating func track(_ travel: CGSize, zoomed: Bool) {
+    if zoomed || (distance == 0 && travel.height <= abs(travel.width)) { blocked = true }
+    distance = blocked ? 0 : max(travel.height, 0)
+  }
+
+  func dismisses(height: CGFloat, velocity: CGFloat) -> Bool {
+    !blocked && distance > 16 && velocity > -180
+      && (distance > min(170, height * 0.32) || velocity > 630)
+  }
 }
 
 struct PhotoViewer: View {
@@ -94,55 +139,100 @@ struct PhotoViewer: View {
   @State private var failed = false
   @State private var sharing = false
   @State private var zoomed = false
-  @GestureState private var drag: CGFloat = 0
+  @State private var zoomCommand = 0
+  @State private var expanded = false
+  @State private var releaseDistance: CGFloat = 0
+  @GestureState private var pull = PhotoPull()
+  private var travel: CGFloat { max(releaseDistance, pull.distance) }
 
-  var body: some View {
+  @ViewBuilder var body: some View {
+    if #available(iOS 18, *), let origin = photo.origin, !reduced {
+      // The system transition owns the interactive return to the tapped
+      // thumbnail. Never run the fallback pan at the same time.
+      viewer
+        .navigationTransition(.zoom(sourceID: "photo", in: origin))
+        .interactiveDismissDisabled(zoomed)
+    } else {
+      viewer
+        .presentationBackground(.clear)
+        .interactiveDismissDisabled(zoomed)
+    }
+  }
+
+  private var systemTransition: Bool {
+    if #available(iOS 18, *) { return photo.origin != nil && !reduced }
+    return false
+  }
+
+  private var viewer: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 8) {
+      HStack(spacing: CoronaStyle.compact) {
         Button {
           dismiss()
         } label: {
-          Image(systemName: "xmark").frame(width: 48, height: 48)
+          Image(systemName: "xmark").frame(width: 48, height: 48).contentShape(Rectangle())
         }
+        .keyboardShortcut(.cancelAction)
+        .buttonStyle(TouchFeedback(rays: false))
         .accessibilityLabel(localCopy("Close")).accessibilityIdentifier("closePhoto")
         Text(photo.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-          .frame(maxWidth: .infinity)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Button {
+          zoomCommand += 1
+        } label: {
+          Image(systemName: zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass")
+            .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .disabled(image == nil)
+        .accessibilityLabel(zoomed ? localCopy("Zoom out") : localCopy("Zoom in"))
+        .buttonStyle(TouchFeedback(rays: !zoomed))
+        .accessibilityIdentifier("zoomPhoto")
         Button {
           sharing = true
         } label: {
-          Image(systemName: "square.and.arrow.up").frame(width: 48, height: 48)
+          Image(systemName: "square.and.arrow.up").frame(width: 48, height: 48).contentShape(Rectangle())
         }
         .accessibilityLabel(localCopy("Share")).accessibilityIdentifier("sharePhoto")
-      }.buttonStyle(TouchFeedback()).padding(.horizontal, 8)
-      ZStack {
-        if let image {
-          ZoomPhoto(image: image, name: photo.url.lastPathComponent, zoomed: $zoomed)
-            .transition(.opacity)
-        } else if failed {
-          ContentUnavailableView(localCopy("Could not display this photo."), systemImage: "photo")
+      }.buttonStyle(TouchFeedback()).padding(.horizontal, CoronaStyle.compact)
+      GeometryReader { area in
+        let photo =
+          picture
+          .frame(width: area.size.width, height: area.size.height)
+          .clipped()
+        if systemTransition {
+          photo
         } else {
-          ProgressView().tint(.white)
+          let target = area.frame(in: .global)
+          let source = photoOrigin(in: target)
+          photo
+            .clipShape(RoundedRectangle(cornerRadius: expanded || reduced ? 0 : 18))
+            .scaleEffect(x: source.width / max(1, target.width), y: source.height / max(1, target.height))
+            .offset(x: source.midX - target.midX, y: source.midY - target.midY + travel)
+            .animation(reduced ? nil : .timingCurve(CoronaStyle.recordingCurve, duration: 0.248), value: expanded)
+            .onAppear { expanded = true }
+            .simultaneousGesture(
+              DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($pull) { value, state, transaction in
+                  transaction.animation = nil
+                  state.track(value.translation, zoomed: zoomed)
+                }
+                .onEnded { value in
+                  var end = pull
+                  end.track(value.translation, zoomed: zoomed)
+                  if end.dismisses(height: area.size.height, velocity: value.velocity.height) {
+                    // GestureState resets on release. Hold the last position
+                    // until the cover takes over so the photo never jumps up.
+                    releaseDistance = end.distance
+                    dismiss()
+                  }
+                })
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .offset(y: reduced ? 0 : drag)
-      .simultaneousGesture(
-        DragGesture(minimumDistance: 14)
-          .updating($drag) { value, offset, _ in
-            if !zoomed && value.translation.height > abs(value.translation.width) {
-              offset = value.translation.height
-            }
-          }
-          .onEnded { value in
-            if !zoomed && value.translation.height > 64 && value.predictedEndTranslation.height > 155
-              && value.translation.height > abs(value.translation.width)
-            {
-              dismiss()
-            }
-          }
-      )
     }
-    .foregroundStyle(.white).background(Color.black.ignoresSafeArea())
+    .foregroundStyle(.white)
+    .background(Color.black.opacity(1 - min(0.65, travel / 380)).ignoresSafeArea())
+    .animation(travel == 0 && !reduced ? .smooth(duration: CoronaStyle.transition) : nil, value: travel)
+    .accessibilityAction(.escape) { dismiss() }
     .sheet(isPresented: $sharing) { Share(url: photo.url, cleanup: false) }
     .task(id: photo.id) {
       let url = photo.url
@@ -163,12 +253,33 @@ struct PhotoViewer: View {
       withAnimation(reduced ? nil : .easeOut(duration: 0.13)) { image = picture }
     }
   }
+
+  private func photoOrigin(in target: CGRect) -> CGRect {
+    let frame = photo.sourceFrame
+    guard !reduced, !expanded, !frame.isEmpty, frame.intersects(target), photo.thumbnail != nil else { return target }
+    return frame
+  }
+
+  @ViewBuilder private var picture: some View {
+    if let image {
+      ZoomPhoto(image: image, name: photo.url.lastPathComponent, command: zoomCommand, zoomed: $zoomed)
+        .transition(.opacity)
+    } else if failed {
+      ContentUnavailableView(localCopy("Could not display this photo."), systemImage: "photo")
+    } else if let thumbnail = photo.thumbnail {
+      Image(uiImage: thumbnail).resizable().scaledToFit().accessibilityHidden(true)
+    } else {
+      ProgressView().tint(.white)
+    }
+  }
 }
 
 private struct ZoomPhoto: UIViewRepresentable {
   let image: UIImage
   let name: String
+  let command: Int
   @Binding var zoomed: Bool
+
   func makeUIView(context: Context) -> PhotoScroll {
     let scroll = PhotoScroll(frame: .zero)
     scroll.picture.image = image
@@ -176,18 +287,45 @@ private struct ZoomPhoto: UIViewRepresentable {
     scroll.picture.accessibilityLabel = name
     scroll.picture.accessibilityIdentifier = "openedPhoto"
     scroll.picture.accessibilityTraits = .image
-    scroll.scaleChanged = { zoomed = $0 }
+    scroll.command = command
+    scroll.scaleChanged = { value in Task { @MainActor in zoomed = value } }
     return scroll
   }
-  func updateUIView(_ scroll: PhotoScroll, context: Context) {}
+  func updateUIView(_ scroll: PhotoScroll, context: Context) {
+    if scroll.command != command {
+      scroll.command = command
+      scroll.toggleZoom(at: scroll.convert(CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: scroll.picture))
+    }
+  }
 }
 
-// UIScrollView handles inertial movement and simultaneous pinch and pan on
-// the display's own refresh cycle. SwiftUI only needs to know if a drag can dismiss.
+// Store the point under the center as a fraction of the original picture,
+// independent of the fit scale and the view's current safe area.
+struct PhotoFraming {
+  let fit: CGFloat
+  let zoom: CGFloat
+  let offset: CGPoint
+
+  init(image: CGSize, area: CGSize, relativeZoom: CGFloat, focus: CGPoint) {
+    fit = min(area.width / image.width, area.height / image.height)
+    zoom = fit * min(max(relativeZoom, 1), 6)
+    func shift(_ fraction: CGFloat, _ length: CGFloat, _ visible: CGFloat) -> CGFloat {
+      if length <= visible { return (length - visible) / 2 }
+      return min(max(0, fraction * length - visible / 2), length - visible)
+    }
+    offset = CGPoint(
+      x: shift(focus.x, image.width * zoom, area.width),
+      y: shift(focus.y, image.height * zoom, area.height))
+  }
+}
+
 private final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
   let picture = UIImageView()
   var scaleChanged: ((Bool) -> Void)?
+  var command = 0
   private var previousSize = CGSize.zero
+  private var focus = CGPoint(x: 0.5, y: 0.5)
+  private var framing = false
   private var enlarged = false
 
   override init(frame: CGRect) {
@@ -196,9 +334,8 @@ private final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
     showsVerticalScrollIndicator = false
     showsHorizontalScrollIndicator = false
     contentInsetAdjustmentBehavior = .never
-    maximumZoomScale = 6
     addSubview(picture)
-    let tap = UITapGestureRecognizer(target: self, action: #selector(toggleZoom(_:)))
+    let tap = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
     tap.numberOfTapsRequired = 2
     addGestureRecognizer(tap)
   }
@@ -207,15 +344,25 @@ private final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard bounds.size != previousSize, bounds.width > 0, bounds.height > 0,
+    guard !framing, bounds.size != previousSize, bounds.width > 0, bounds.height > 0,
       let size = picture.image?.size, size.width > 0, size.height > 0
     else { return }
+    framing = true
+    let frame = PhotoFraming(
+      image: size, area: bounds.size, relativeZoom: zoomScale / minimumZoomScale, focus: focus)
+    if previousSize == .zero {
+      picture.frame = CGRect(origin: .zero, size: size)
+      contentSize = size
+    }
     previousSize = bounds.size
-    zoomScale = 1
-    let fit = min(bounds.width / size.width, bounds.height / size.height)
-    picture.frame = CGRect(x: 0, y: 0, width: size.width * fit, height: size.height * fit)
-    contentSize = picture.frame.size
+    minimumZoomScale = min(minimumZoomScale, frame.fit)
+    maximumZoomScale = frame.fit * 6
+    minimumZoomScale = frame.fit
+    setZoomScale(frame.zoom, animated: false)
     centerPicture()
+    contentOffset = frame.offset
+    framing = false
+    publishZoom(frame.zoom > frame.fit * 1.01)
   }
 
   private func centerPicture() {
@@ -226,25 +373,576 @@ private final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
 
   func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
 
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    guard !framing, previousSize == bounds.size, contentSize.width > 0, contentSize.height > 0 else { return }
+    focus = CGPoint(x: bounds.midX / contentSize.width, y: bounds.midY / contentSize.height)
+  }
+
+  private func publishZoom(_ value: Bool) {
+    guard enlarged != value else { return }
+    enlarged = value
+    scaleChanged?(value)
+  }
+
+  func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+    if !framing { publishZoom(true) }
+  }
+
   func scrollViewDidZoom(_ scrollView: UIScrollView) {
+    guard !framing else { return }
     centerPicture()
-    let large = zoomScale > 1.01
-    if large != enlarged {
-      enlarged = large
-      scaleChanged?(large)
+    publishZoom(isZooming || zoomScale > minimumZoomScale * 1.01)
+  }
+
+  func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+    if !framing { publishZoom(scale > minimumZoomScale * 1.01) }
+  }
+
+  @objc private func doubleTap(_ tap: UITapGestureRecognizer) {
+    toggleZoom(at: tap.location(in: picture))
+  }
+
+  func toggleZoom(at point: CGPoint) {
+    let animated = !UIAccessibility.isReduceMotionEnabled
+    if enlarged {
+      setZoomScale(minimumZoomScale, animated: animated)
+      if !animated { publishZoom(false) }
+      return
+    }
+    let scale = minimumZoomScale * 2.5
+    let w = bounds.width / scale
+    let h = bounds.height / scale
+    zoom(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), animated: animated)
+    if !animated { publishZoom(zoomScale > minimumZoomScale * 1.01) }
+  }
+}
+
+// MARK: - Local video attachments
+
+enum FilmSource {
+  case shared(SharedFile)
+  case selection(AttachmentFile)
+
+  var id: Int {
+    if case .shared(let file) = self { return file.id }
+    return 0
+  }
+
+  var name: String {
+    switch self {
+    case .shared(let file): return file.name
+    case .selection(let file): return file.name
     }
   }
 
-  @objc private func toggleZoom(_ tap: UITapGestureRecognizer) {
-    let animated = !UIAccessibility.isReduceMotionEnabled
-    if enlarged {
-      setZoomScale(1, animated: animated)
-      return
+  @MainActor func available(in hub: Hub) -> Bool {
+    switch self {
+    case .shared(let file): return hub.group?.files.contains(file) == true
+    case .selection: return hub.attachment?.target == hub.uploadTarget && hub.attachment != nil
     }
-    let point = tap.location(in: picture)
-    let w = bounds.width / 2.5
-    let h = bounds.height / 2.5
-    zoom(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), animated: animated)
+  }
+}
+
+// Playback and transcription can share a private snapshot. Neither receives
+// the authenticated request, and the last reader releases the temporary file.
+private final class FilmCopy {
+  let url: URL
+  private let selection: AttachmentFile?
+
+  init(_ source: FilmSource, space: Int, service: Service) async throws {
+    try Task.checkCancellation()
+    switch source {
+    case .selection(let file):
+      selection = file
+      url = file.url
+    case .shared(let file):
+      guard !service.token.isEmpty, space > 0, file.id > 0, file.video, (1...AttachmentFile.limit).contains(file.size)
+      else { throw URLError(.badServerResponse) }
+      let request = try service.request("/spaces/\(space)/files/\(file.id)")
+      let (download, response) = try await service.network.download(for: request)
+      defer { try? FileManager.default.removeItem(at: download) }
+      try Task.checkCancellation()
+      guard let http = response as? HTTPURLResponse, http.url == request.url else { throw URLError(.badServerResponse) }
+      if http.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
+      guard http.statusCode == 200, try download.resourceValues(forKeys: [.fileSizeKey]).fileSize == file.size
+      else { throw URLError(.badServerResponse) }
+      selection = nil
+      url = try prepareDownload(download, name: file.name)
+    }
+  }
+
+  deinit {
+    if selection == nil { removeDownload(url) }
+  }
+}
+
+struct FilmClip {
+  private let copy: FilmCopy
+  let asset: AVURLAsset
+  let audio: AVAssetTrack?
+  let duration: Double
+  let aspect: CGFloat
+
+  static func open(_ source: FilmSource, space: Int, service: Service) async throws -> Self {
+    let copy = try await FilmCopy(source, space: space, service: service)
+    let url = copy.url
+    try Task.checkCancellation()
+    guard url.isFileURL, let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+      (12...AttachmentFile.limit).contains(size)
+    else { throw URLError(.badURL) }
+    let input = try FileHandle(forReadingFrom: url)
+    defer { try? input.close() }
+    // A filename alone must never turn a playlist or reference into a media request.
+    guard let header = try input.read(upToCount: 12), header.count == 12,
+      ["ftyp", "moov", "mdat", "wide"].contains(String(decoding: header[4..<8], as: UTF8.self))
+        || header.starts(with: [0x1a, 0x45, 0xdf, 0xa3])
+    else { throw URLError(.cannotDecodeContentData) }
+    let asset = AVURLAsset(
+      url: url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
+    let (playable, length) = try await asset.load(.isPlayable, .duration)
+    guard playable, length.seconds.isFinite, length.seconds > 0,
+      let video = try await asset.loadTracks(withMediaType: .video).first
+    else { throw URLError(.cannotDecodeContentData) }
+    let (natural, transform) = try await video.load(.naturalSize, .preferredTransform)
+    let dimensions = natural.applying(transform)
+    let aspect = abs(dimensions.width / dimensions.height)
+    let audio = try await asset.loadTracks(withMediaType: .audio).first
+    try Task.checkCancellation()
+    let ratio = aspect.isFinite && aspect > 0 ? aspect : 1
+    return Self(copy: copy, asset: asset, audio: audio, duration: length.seconds, aspect: ratio)
+  }
+
+  // Convert just the selected audio track into bounded, mono 16 kHz PCM.
+  // The speech engine requests it only after it has verified the local pack.
+  func speech() async throws -> Data {
+    try Task.checkCancellation()
+    guard duration <= 600 else { throw SpeechEngine.ReaderError.long }
+    guard let audio else { throw SpeechEngine.ReaderError.noTrack }
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+      track: audio,
+      outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+      ])
+    guard reader.canAdd(output) else { throw SpeechEngine.ReaderError.format }
+    defer { if reader.status == .reading { reader.cancelReading() } }
+    var wave = Data(count: 44)
+    wave.reserveCapacity(44 + Int(duration * 32_000))
+    func append(_ sample: CMSampleBuffer) throws {
+      try Task.checkCancellation()
+      guard let block = sample.dataBuffer, sample.numSamples > 0 else { return }
+      let count = CMBlockBufferGetDataLength(block)
+      guard count == sample.numSamples * 2 else { throw SpeechEngine.ReaderError.format }
+      let offset = wave.count
+      guard count <= 44 + 600 * 32_000 - offset else { throw SpeechEngine.ReaderError.long }
+      wave.count += count
+      let code = wave.withUnsafeMutableBytes { bytes in
+        CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count, destination: bytes.baseAddress! + offset)
+      }
+      guard code == noErr else { throw SpeechEngine.ReaderError.format }
+    }
+    if #available(iOS 26, macOS 26, *) {
+      let provider = reader.outputProvider(for: output)
+      try reader.start()
+      while let buffer = try await provider.next() {
+        try buffer.withUnsafeSampleBuffer { try append($0) }
+      }
+    } else {
+      output.alwaysCopiesSampleData = false
+      reader.add(output)
+      guard reader.startReading() else { throw SpeechEngine.ReaderError.format }
+      while let buffer = output.copyNextSampleBuffer() { try append(buffer) }
+    }
+    try Task.checkCancellation()
+    guard reader.status == .completed else { throw SpeechEngine.ReaderError.format }
+    guard wave.count > 44 else { throw SpeechEngine.ReaderError.silent }
+    var header = Data("RIFF".utf8)
+    func put<T: FixedWidthInteger>(_ n: T) {
+      withUnsafeBytes(of: n.littleEndian) { header.append(contentsOf: $0) }
+    }
+    put(UInt32(wave.count - 8))
+    header.append(contentsOf: "WAVEfmt ".utf8)
+    put(UInt32(16))
+    put(UInt16(1))
+    put(UInt16(1))
+    put(UInt32(16_000))
+    put(UInt32(32_000))
+    put(UInt16(2))
+    put(UInt16(16))
+    header.append(contentsOf: "data".utf8)
+    put(UInt32(wave.count - 44))
+    wave.replaceSubrange(0..<44, with: header)
+    return wave
+  }
+}
+
+// A screen owns one decoder. Moving to full screen reuses that same player.
+@MainActor @Observable final class FilmPlayback {
+  private(set) var source: FilmSource?
+  private(set) var player: AVPlayer?
+  private(set) var loading = false
+  private(set) var failed = false
+  private(set) var running = false
+  private(set) var target: Double?
+  var expanded = false
+  var awaitingPack = false
+  var presenting: Bool { expanded || awaitingPack }
+  private var clip: FilmClip?
+  private var work: Task<Void, Never>?
+  private var playback: NSKeyValueObservation?
+  private var status: NSKeyValueObservation?
+
+  func clip(for id: Int) -> FilmClip? { source?.id == id ? clip : nil }
+
+  func open(_ source: FilmSource, in hub: Hub, autoplay: Bool, ready: (() -> Void)?) {
+    let service = hub.api
+    let screen = hub.screenRevision
+    let space = hub.group?.space.id ?? 0
+    self.source = source
+    loading = true
+    work = Task { [weak self, weak hub] in
+      do {
+        let clip = try await FilmClip.open(source, space: space, service: service)
+        try Task.checkCancellation()
+        guard let self, let hub, hub.screenRevision == screen, hub.session?.token == service.token,
+          hub.group?.space.id == space, source.available(in: hub), hub.call == nil, hub.incoming == nil
+        else {
+          self?.close()
+          return
+        }
+        install(clip)
+        if autoplay { toggle() }
+        ready?()
+      } catch {
+        guard !Task.isCancelled, let self else { return }
+        loading = false
+        failed = true
+        if (error as? URLError)?.code == .userAuthenticationRequired, hub?.session?.token == service.token {
+          hub?.report(error)
+        }
+      }
+    }
+  }
+
+  private func install(_ clip: FilmClip) {
+    self.clip = clip
+    loading = false
+    let item = AVPlayerItem(asset: clip.asset)
+    let player = AVPlayer(playerItem: item)
+    self.player = player
+    playback = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
+      Task { @MainActor in
+        guard let self, self.player === player else { return }
+        self.running = player.timeControlStatus == .playing
+      }
+    }
+    status = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+      Task { @MainActor in
+        guard let self, self.player?.currentItem === item, item.status == .failed else { return }
+        self.releasePlayer()
+        self.failed = true
+        self.expanded = false
+      }
+    }
+  }
+
+  func toggle() {
+    guard let player, let clip else { return }
+    if player.timeControlStatus != .paused || player.rate != 0 {
+      player.pause()
+    } else {
+      if player.currentTime().seconds >= clip.duration - 0.001 { seek(0) }
+      player.play()
+    }
+  }
+
+  func seek(_ seconds: Double) {
+    guard let player, let clip, seconds.isFinite else { return }
+    let position = max(0, min(seconds, clip.duration))
+    target = position
+    player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+      [weak self, weak player] _ in
+      Task { @MainActor in
+        guard let self, self.player === player, self.target == position else { return }
+        self.target = nil
+      }
+    }
+  }
+
+  private func releasePlayer() {
+    status = nil
+    playback = nil
+    player?.pause()
+    player?.currentItem?.cancelPendingSeeks()
+    player?.replaceCurrentItem(with: nil)
+    player = nil
+    clip = nil
+    running = false
+    target = nil
+  }
+
+  func close() {
+    work?.cancel()
+    work = nil
+    releasePlayer()
+    expanded = false
+    awaitingPack = false
+    failed = false
+    loading = false
+    source = nil
+  }
+}
+
+private struct FilmPicture: UIViewRepresentable {
+  final class Surface: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var display: AVPlayerLayer { layer as! AVPlayerLayer }
+  }
+
+  let player: AVPlayer
+
+  func makeUIView(context: Context) -> Surface {
+    let view = Surface()
+    view.display.videoGravity = .resizeAspect
+    return view
+  }
+
+  func updateUIView(_ view: Surface, context: Context) {
+    if view.display.player !== player { view.display.player = player }
+  }
+
+  static func dismantleUIView(_ view: Surface, coordinator: ()) { view.display.player = nil }
+}
+
+private struct FilmTimeline: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.scenePhase) private var phase
+  @State private var scrub: RecordingScrub?
+  let film: FilmPlayback
+  let duration: Double
+  private let tint = Color(red: 215 / 255, green: 233 / 255, blue: 1)
+
+  private var position: Double {
+    let seconds = film.target ?? film.player?.currentTime().seconds ?? 0
+    return seconds.isFinite ? min(duration, max(0, seconds)) : 0
+  }
+
+  private func step(forward: Bool) {
+    guard scrub == nil else { return }
+    let distance = min(5, duration / 10)
+    film.seek(position + (forward ? distance : -distance))
+  }
+
+  private func slider(_ fraction: CGFloat, timing: String) -> some View {
+    GeometryReader { area in
+      let width = max(0, area.size.width - 11)
+      let x = width * fraction
+      ZStack(alignment: .leading) {
+        Capsule().fill(.white.opacity(0.33)).frame(height: 4)
+        Capsule().fill(tint).frame(width: x + 5.5, height: 4)
+        Circle().fill(tint).frame(width: 11, height: 11).offset(x: x)
+      }
+      .frame(maxHeight: .infinity).contentShape(Rectangle())
+      .overlay {
+        RecordingSeek(preview: $scrub) { film.seek($0 * duration) }
+          .accessibilityHidden(true)
+      }
+      .preference(key: RecordingSeekBounds.self, value: area.frame(in: .named("recordingRow")))
+    }
+    .frame(minWidth: 44, minHeight: 44)
+    .focusable()
+    .onKeyPress(keys: [.leftArrow, .downArrow, .rightArrow, .upArrow, .home, .end]) { key in
+      guard scrub == nil else { return .ignored }
+      switch key.key {
+      case .home: film.seek(0)
+      case .end: film.seek(duration)
+      default: step(forward: key.key == .rightArrow || key.key == .upArrow)
+      }
+      return .handled
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(localCopy("Video position")).accessibilityValue(timing)
+    .accessibilityAdjustableAction { step(forward: $0 == .increment) }
+    .accessibilityIdentifier("video.position")
+  }
+
+  var body: some View {
+    GeometryReader { area in
+      let clock = min(104, max(38, area.size.width - 49))
+      let rate = reduced ? 15 : min(60, max(15, ceil(Double(area.size.width - clock) / duration)))
+      let paused = !film.running || scrub != nil || phase != .active
+      TimelineView(.animation(minimumInterval: 1 / rate, paused: paused)) { _ in
+        let fraction = scrub?.fraction ?? position / duration
+        let total = max(1, duration.rounded())
+        let elapsed = recordingTime(fraction == 1 ? total : fraction * duration)
+        let timing = elapsed + " / " + recordingTime(total)
+        HStack(spacing: 5) {
+          slider(fraction, timing: timing)
+          ViewThatFits(in: .horizontal) {
+            Text(timing).fixedSize()
+            Text(elapsed).lineLimit(1).minimumScaleFactor(0.5)
+          }
+          .font(.footnote.weight(.semibold).monospacedDigit())
+          .frame(maxWidth: clock).accessibilityHidden(true)
+        }
+      }
+    }
+    .frame(height: 46).onDisappear { scrub = nil }
+  }
+}
+
+struct FilmAttachment: View {
+  @EnvironmentObject private var hub: Hub
+  @Environment(\.scenePhase) private var phase
+  @State private var width: CGFloat = 340
+  @State private var requestSpeech = false
+  let source: FilmSource
+  let audio: RecordingPlayer
+  var transcript: TranscriptState?
+  var speech: (() -> Void)?
+
+  private var film: FilmPlayback { audio.film }
+  private var current: Bool { film.source?.id == source.id }
+  private var loading: Bool { current && film.loading }
+  private var running: Bool { current && film.running }
+  private var clip: FilmClip? { film.clip(for: source.id) }
+  private var fullScreen: Binding<Bool> {
+    Binding(get: { current && film.expanded }, set: { if current { film.expanded = $0 } })
+  }
+
+  private func toggle() {
+    if loading {
+      film.close()
+    } else if clip != nil {
+      film.toggle()
+    } else {
+      audio.openVideo(source, in: hub, autoplay: true)
+    }
+  }
+
+  private func enlarge() {
+    if clip != nil {
+      film.expanded.toggle()
+    } else {
+      audio.openVideo(source, in: hub) { [weak film] in film?.expanded = true }
+    }
+  }
+
+  private var speechLabel: String {
+    localCopy(transcript == nil ? "Transcribe" : transcript?.working == true ? "Cancel" : "Hide transcript")
+  }
+
+  private func controls(full: Bool) -> some View {
+    HStack(spacing: 4) {
+      Button(action: toggle) {
+        PlaybackGlyph(running: running, loading: loading, ink: .white)
+      }
+      .buttonStyle(PlaybackFeedback())
+      .accessibilityLabel(localCopy(loading ? "Cancel" : running ? "Pause video" : "Play video"))
+      .accessibilityValue(source.name).accessibilityIdentifier("video.play")
+      if let clip {
+        FilmTimeline(film: film, duration: clip.duration)
+      } else {
+        Capsule().fill(.white.opacity(0.33)).frame(height: 4).accessibilityHidden(true)
+      }
+      if let speech {
+        Button {
+          if full {
+            requestSpeech = true
+            film.expanded = false
+          } else {
+            speech()
+          }
+        } label: {
+          ZStack {
+            if transcript?.working == true {
+              ProgressView().tint(Color.white)
+            } else {
+              TranscriptBubble(expanded: transcript != nil)
+            }
+          }
+          .frame(width: 46, height: 46)
+        }
+        .buttonStyle(TouchFeedback(rays: transcript == nil)).disabled(loading)
+        .accessibilityLabel(speechLabel).accessibilityValue(source.name).accessibilityIdentifier("video.transcribe")
+      }
+      Button(action: enlarge) {
+        Image(systemName: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+          .font(.body.weight(.medium)).frame(width: 46, height: 46)
+      }
+      .buttonStyle(TouchFeedback(rays: !full)).disabled(loading)
+      .accessibilityLabel(localCopy(full ? "Exit full screen" : "Full screen"))
+      .accessibilityValue(source.name)
+      .accessibilityIdentifier("video.fullscreen")
+    }
+    .foregroundStyle(.white)
+    .padding(.horizontal, 6).padding(.bottom, 6).padding(.top, 26)
+    .background(
+      LinearGradient(
+        colors: [.clear, .black.opacity(0.8), .black.opacity(0.95)], startPoint: .top, endPoint: .bottom)
+    )
+    .disabled(hub.call != nil || hub.incoming != nil)
+  }
+
+  private func stage(full: Bool) -> some View {
+    ZStack {
+      Color(red: 5 / 255, green: 6 / 255, blue: 9 / 255)
+      if current, let player = film.player {
+        if full || !film.expanded {
+          FilmPicture(player: player).allowsHitTesting(false).accessibilityHidden(true)
+        }
+      } else {
+        Button {
+          audio.openVideo(source, in: hub)
+        } label: {
+          VStack(spacing: 6) {
+            Image(systemName: "video").font(.title2)
+            Text(current && film.failed ? localCopy("Preview unavailable") : source.name)
+              .font(.subheadline.weight(.medium)).lineLimit(2).truncationMode(.middle)
+          }
+          .padding(.horizontal, 14).frame(minWidth: 48, minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localCopy(current && film.failed ? "Retry" : "Open file"))
+        .accessibilityValue(source.name).accessibilityIdentifier("video.open")
+        .disabled(loading || hub.call != nil || hub.incoming != nil)
+        .padding(.bottom, 42).foregroundStyle(Color.coronaPearl)
+      }
+    }
+    .overlay(alignment: .bottom) { controls(full: full) }
+  }
+
+  var body: some View {
+    stage(full: false)
+      .frame(height: min(460, max(174, width / (clip?.aspect ?? (16 / 9)))))
+      .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        width = $0
+      }
+      .fullScreenCover(
+        isPresented: fullScreen,
+        onDismiss: {
+          defer { requestSpeech = false }
+          if requestSpeech && current && hub.chatVisible && source.available(in: hub) { speech?() }
+        }
+      ) {
+        stage(full: true)
+          .background(Color.black.ignoresSafeArea()).statusBarHidden()
+          .accessibilityAction(.escape) { film.expanded = false }
+          .onKeyPress(.escape) {
+            film.expanded = false
+            return .handled
+          }
+          .onChange(of: !source.available(in: hub) || hub.incoming != nil || hub.call != nil) { _, stop in
+            if stop { film.close() }
+          }
+      }
+      .onChange(of: phase) { _, phase in if phase != .active && current { film.close() } }
+      .onDisappear { if current && !film.presenting { film.close() } }
   }
 }
 

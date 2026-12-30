@@ -24,6 +24,8 @@ go build -trimpath -o build/corona .
 | Mac | [Окно и меню](../../mac/HostView.swift) · [Локальный сервер](../../mac/Host.swift) · [Проверки приложения](../../mac/HostVerification.swift) |
 | Corona Desktop | [Запуск и сборка](../../desktop/readme.ru.md) · [Разрешения](../../desktop/main.cjs) |
 | Уведомления | [Приглашения в звонок](../../ring.go) · [Доставка](../../notifications.go) · [Настройка](notifications.md) |
+| Голос в текст | [Плеер](../../web/src/audio-player.js) · [Распознавание](../../web/speech/worker.js) · [iOS](../../ios/Corona/VoiceNote.swift) · [Android](../../android/app/src/main/java/org/pstpn/corona/VoiceNotes.kt) |
+| Видео в сообщениях | [Браузер и Desktop](../../web/src/video-player.js) · [iOS](../../ios/Corona/MediaPreview.swift) · [Android](../../android/app/src/main/java/org/pstpn/corona/InlineVideo.kt) · [Предпросмотр на сервере](../../drive.go) |
 | Звонки | [Установка соединения](../../calls.go) · [Звук и видео](../../web/src/rtc.js) · [Связь с мобильным приложением](../../mobile/entry.js) · [TURN](../../relay.go) |
 | Поиск и интеграции | [Индекс на Rust](../../search/lib.rs) · [Ранжирование](../../search.go) · [Векторный поиск](../../vectors.go) · [MCP](../../mcp.go) |
 | Сайт и справка | [Главная страница](../../site/index.html) · [Демонстрация](../../site/product.js) · [Список глав](../../internal/guide/render.go) · [Ссылки на разделы](../../manual/tools.js) |
@@ -64,6 +66,8 @@ RACE=1 npm run test:browsers
 ```
 
 Чтобы [проверить обновление](../../tests/upgrade.cjs), укажите в `PREVIOUS_CORONA_BINARY` путь к программе предыдущей версии. Остальные проверки описаны в [правилах работы с кодом](../../CONTRIBUTING.md).
+
+Тесты [аудиозаписей](../../tests/transcription.cjs) и [мобильных клиентов](../../tests/speech-bridge.cjs) не скачивают модели из интернета. Для проверки распознавания укажите в `CORONA_SPEECH_MODELS` папку с тремя сжатыми файлами из [списка моделей](../../web/speech/worker.js) и двумя синтетическими записями. В `sample-ru.wav` должны звучать слова «северного входа», в `sample-en.wav` — «train leaves tomorrow». Храните записи и пакет за пределами репозитория.
 
 Для [проверки совместного просмотра](../../tests/shared-movie.cjs) втроём и вшестером подготовьте тестовый ролик без звука длиннее 24 секунд. Два показа экрана, камеры и микрофоны имитируются. Проверка идёт на одном компьютере.
 

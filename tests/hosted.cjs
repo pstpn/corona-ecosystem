@@ -325,6 +325,7 @@ async function main() {
     mimeType: 'text/plain',
     buffer: Buffer.from('Silver spruce near the cabin.'),
   });
+  await b.click('[data-accept-upload]');
   await a.waitForSelector('.message .file-row');
   const start = Date.now() + 3600000;
   await post(a, '/spaces/1/events', { room: 1, title: 'Weekend trip', start, end: start + 3600000 });

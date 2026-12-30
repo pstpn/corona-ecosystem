@@ -21,6 +21,16 @@ module.exports = function movingShares(presenter) {
     const start = performance.now();
     const rate = 24;
     let last = -1;
+    let drawn = 0,
+      lastDraw = start,
+      gap = 0;
+    // Keep source stalls distinct from encoder and receiver stalls.
+    window.readShareSource = () => {
+      if (!stream.active) return null;
+      const state = { drawn, gapMs: Math.round(Math.max(gap, performance.now() - lastDraw)) };
+      gap = 0;
+      return state;
+    };
     function draw() {
       if (!stream.active) return;
       const elapsed = (performance.now() - start) / 1000;
@@ -43,6 +53,10 @@ module.exports = function movingShares(presenter) {
         surface.font = 'bold 22px sans-serif';
         surface.fillText(String(index), 1160, 690);
         track.requestFrame();
+        const now = performance.now();
+        gap = Math.max(gap, now - lastDraw);
+        lastDraw = now;
+        drawn++;
         last = index;
       }
       const next = start + (1000 * (index + 1)) / rate;
