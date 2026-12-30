@@ -4,6 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const schema = require('../manual/schema.json');
 (async () => {
   const task = spawn(
     path.resolve(process.env.CORONA_BINARY || 'build/corona'),
@@ -78,7 +79,11 @@ const { once } = require('node:events');
     ]);
     await visit.goto(origin + '/docs/#ru/structure/database');
     await visit.waitForSelector('article:visible .schema select');
-    assert.equal(await visit.locator('article:visible .schema option').count(), 17);
+    const tables = visit.locator('article:visible .schema');
+    assert.deepEqual(await tables.locator('option').allTextContents(), Object.keys(schema.tables));
+    await tables.locator('select').selectOption('voice_notes');
+    await tables.locator('.schema-ref[data-table=files]').click();
+    assert.equal(await tables.locator('select').inputValue(), 'files');
     // The guide itself has a no-network CSP and reads its specification inline.
     assert.equal(
       await visit.evaluate(() => JSON.parse(document.getElementById('spec').textContent).openapi),
