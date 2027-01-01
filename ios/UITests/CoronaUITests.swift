@@ -15,7 +15,8 @@ import XCTest
   init(_ host: Host) { origin = "http://127.0.0.1:\(host.rawValue)" }
 
   func request(
-    _ path: String, _ body: [String: Any]? = nil, token: String = "", method: String = "GET", upload: Data? = nil
+    _ path: String, _ body: [String: Any]? = nil, token: String = "", method: String = "GET", upload: Data? = nil,
+    recording: (milliseconds: Int, waveform: Data)? = nil
   ) async throws -> [String: Any] {
     var request = URLRequest(url: URL(string: origin + "/api/v1/" + path)!)
     request.httpMethod = method
@@ -24,6 +25,10 @@ import XCTest
     if let upload {
       request.httpMethod = "POST"
       request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+      if let recording {
+        request.setValue(String(recording.milliseconds), forHTTPHeaderField: "X-Corona-Audio-Duration-Ms")
+        request.setValue(recording.waveform.base64EncodedString(), forHTTPHeaderField: "X-Corona-Audio-Waveform")
+      }
       request.httpBody = upload
     } else if let body {
       request.httpMethod = "POST"
@@ -375,6 +380,31 @@ final class CoronaUITests: XCTestCase {
     capture("Drive-voice-original-files")
   }
 
+  @MainActor func testVoiceTimelineBeforeFirstPlay() async throws {
+    let app = openRussianDemo()
+    let server = TestServer(.demo)
+    let session = try await server.request("demo", [:])
+    let key = try XCTUnwrap(session["token"] as? String)
+    addTeardownBlock { _ = try await server.request("logout", [:], token: key) }
+    // The local audio fixture contains one short pulse per quarter second.
+    let bytes = try syntheticRecording()
+    let levels = Data((0..<64).map { UInt8($0.isMultiple(of: 2) ? 255 : 0) })
+    let response = try await server.request(
+      "spaces/1/files?room=1&name=take.m4a&voice=1", token: key, upload: bytes,
+      recording: (8000, levels))
+    let id = try XCTUnwrap(response["id"] as? Int)
+    addTeardownBlock { _ = try await server.request("spaces/1/files/\(id)", token: key, method: "DELETE") }
+    tapReady(app.spaceTitle("Afterglow"))
+    tapReady(app.buttons["# general"].firstMatch)
+    let button = app.buttons.matching(
+      NSPredicate(format: "identifier == 'audio.options' AND value ENDSWITH 'take.m4a'")
+    ).firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 8))
+    XCTAssertEqual(button.value as? String, "0:08 · take.m4a")
+    XCTAssertFalse(app.descendants(matching: .any)["audio.position"].exists)
+    capture("Voice-incoming-ru")
+  }
+
   // Two synthetic portrait frames. The fixture has no microphone or audio track.
   private func silentMovie() async throws -> Data {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
@@ -714,7 +744,7 @@ final class CoronaUITests: XCTestCase {
     let post = app.chatPost(note)
     try await assertAbove(post, field)
     tapReady(post)
-    tapReady(app.buttons["React"].firstMatch)
+    XCTAssertFalse(app.buttons["React"].firstMatch.exists)
     for (name, title) in [
       ("heart", "Heart"), ("like", "Like"), ("laugh", "Laughter"),
       ("fire", "Fire"), ("cheer", "Applause"), ("done", "Done"),
@@ -735,6 +765,33 @@ final class CoronaUITests: XCTestCase {
     tapReady(selected)
     XCTAssertTrue(selected.waitForNonExistence(timeout: 5))
     XCTAssertTrue(post.exists)
+  }
+
+  @MainActor func testFastReactionAndLeftSwipeKeepDraft() async throws {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let line = "Meet me at the pier " + String(UUID().uuidString.prefix(5))
+    tapReady(field)
+    dismissTypingTip(in: app)
+    field.typeText(line)
+    tapReady(app.buttons["Send message"])
+    let row = app.chatPost(line)
+    try await assertAbove(row, field)
+    let marker = app.buttons["active-reaction_heart-" + row.identifier]
+    row.doubleTap()
+    XCTAssertTrue(marker.waitForExistence(timeout: 5))
+    XCTAssertTrue(marker.isSelected)
+    tapReady(marker)
+    XCTAssertTrue(marker.waitForNonExistence(timeout: 5))
+    let next = "Bring a jacket"
+    field.typeText(next)
+    row.swipeLeft()
+    let cancel = app.buttons["Cancel reply"]
+    XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, next)
+    tapReady(cancel)
+    XCTAssertEqual(field.value as? String, next)
+    XCTAssertFalse(app.buttons["pick-reaction_heart"].exists)
   }
 
   @MainActor func testEditAndDeleteKeepUnsentText() async throws {
@@ -758,6 +815,10 @@ final class CoronaUITests: XCTestCase {
     XCTAssertFalse(app.buttons["Save"].isEnabled)
     XCTAssertTrue(app.navigationBars.buttons["Switch space"].isHittable)
     edit.typeText("?")
+    let unsaved = edit.value as? String
+    post.swipeLeft()
+    XCTAssertEqual(edit.value as? String, unsaved)
+    XCTAssertFalse(app.buttons["Cancel reply"].exists)
     tapReady(app.buttons["Cancel edit"])
     XCTAssertEqual(field.value as? String, draft)
     post.press(forDuration: 0.8)
@@ -1234,8 +1295,9 @@ final class CoronaUITests: XCTestCase {
     #endif
     XCTAssertTrue(control("Пригласить в звонок").exists)
     control("Свернуть звонок").tap()
-    let resume = app.buttons["К звонку"].firstMatch
+    let resume = app.buttons["call.return"]
     XCTAssertTrue(resume.waitForExistence(timeout: 6))
+    XCTAssertEqual(resume.label, "К звонку")
     app.tabBars.buttons["Чат"].tap()
     XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))
     capture("Minimized")
@@ -1243,6 +1305,8 @@ final class CoronaUITests: XCTestCase {
     resume.tap()
     XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
     XCTAssertTrue(leave.waitForExistence(timeout: 6))
+    assertTarget(leave)
+    capture("Restored-room")
     XCTAssertTrue(control("Микрофон").exists)
     leave.tap()
     XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 6))

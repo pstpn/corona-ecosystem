@@ -252,82 +252,82 @@ private struct CallReturnBounds: PreferenceKey {
 private struct ReturnToCall: View {
   let label: String
   let sameChat: Bool
+  let visible: Bool
   let restore: () -> Void
   @Environment(\.dynamicTypeSize) private var type
 
-  var body: some View {
-    Button(action: restore) {
-      HStack(spacing: CoronaStyle.gap) {
-        if sameChat || !type.isAccessibilitySize {
-          Image(systemName: "phone.fill").font(.body.weight(.medium)).imageScale(.small)
-        }
-        let layout =
-          type.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-          : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
-        layout {
-          if !sameChat {
-            Text(label).font(type.isAccessibilitySize ? .footnote.weight(.medium) : .headline)
-              .lineLimit(type.isAccessibilitySize ? nil : 2).truncationMode(.middle)
-              .fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          Text(localCopy("Return to call")).font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.fern).layoutPriority(1)
-        }
+  private var strip: some View {
+    HStack(spacing: CoronaStyle.gap) {
+      if sameChat || !type.isAccessibilitySize {
+        Image(systemName: "phone.fill").font(.body.weight(.medium)).imageScale(.small)
       }
-      .foregroundStyle(Color.fern)
-      .padding(.horizontal, CoronaStyle.inset).padding(.vertical, 4)
-      .frame(maxWidth: sameChat ? nil : 720, minHeight: 48)
-      .anchorPreference(key: CallReturnBounds.self, value: .bounds) { $0 }
-      .frame(maxWidth: .infinity).contentShape(Rectangle())
+      let layout =
+        type.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
+      layout {
+        if !sameChat {
+          Text(label).font(type.isAccessibilitySize ? .footnote.weight(.medium) : .headline)
+            .lineLimit(type.isAccessibilitySize ? nil : 2).truncationMode(.middle)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text(localCopy("Return to call")).font(.subheadline.weight(.semibold))
+          .foregroundStyle(Color.fern).layoutPriority(1)
+      }
     }
-    .buttonStyle(TouchFeedback())
-    .background(Color.fern.opacity(0.08), ignoresSafeAreaEdges: [])
-    .accessibilityLabel(localCopy("Return to call")).accessibilityValue(label)
+    .foregroundStyle(Color.fern)
+    .padding(.horizontal, CoronaStyle.inset).padding(.vertical, 4)
+    .frame(maxWidth: sameChat ? nil : 720, minHeight: 48)
+    .anchorPreference(key: CallReturnBounds.self, value: .bounds) { $0 }
+    .frame(maxWidth: .infinity).contentShape(Rectangle())
+  }
+
+  var body: some View {
+    if visible {
+      Button(action: restore) { strip }
+        .buttonStyle(TouchFeedback(rays: false))
+        .background(Color.fern.opacity(0.08), ignoresSafeAreaEdges: [])
+        .accessibilityLabel(localCopy("Return to call")).accessibilityValue(label)
+        .accessibilityIdentifier("call.return")
+    } else {
+      // Keep the fold destination measurable, with no control or accessible
+      // label underneath an expanded room.
+      strip.hidden().accessibilityHidden(true).allowsHitTesting(false)
+    }
   }
 }
 
-// Uniform scaling keeps the picture undistorted. Clip the remaining height
-// to the control instead of laying out WebKit at a new size on every frame.
+// Move the viewport edge, not the WebKit layer. A transformed WebKit view
+// can continue reporting its folded hit coordinates after it is restored.
 struct CallFold {
-  let scale: CGFloat
-  let offset: CGSize
-  let crop: CGSize
+  let area: CGSize
+  let target: CGRect
 
   static func opacity(at progress: Double) -> Double {
-    let value = min(1, max(0, progress))
-    return 1 - value
+    1 - min(1, max(0, progress))
   }
 
-  init(area: CGSize, target: CGRect) {
-    guard area.width > 0, area.height > 0, !target.isEmpty else {
-      scale = 1
-      offset = .zero
-      crop = .zero
-      return
-    }
-    scale = min(1, max(target.width / area.width, target.height / area.height))
-    offset = CGSize(width: target.midX - area.width / 2, height: target.minY)
-    crop = CGSize(
-      width: max(0, (area.width - target.width / scale) / 2),
-      height: max(0, area.height - target.height / scale))
+  func window(at fraction: CGFloat) -> CGRect {
+    let full = CGRect(origin: .zero, size: area)
+    guard !full.isEmpty, !target.isEmpty else { return full }
+    let progress = min(1, max(0, fraction))
+    return CGRect(
+      x: target.minX * progress, y: target.minY * progress,
+      width: area.width + (target.width - area.width) * progress,
+      height: area.height + (target.height - area.height) * progress)
   }
 }
 
 private struct CallCrop: Shape {
-  let inset: CGSize
+  let fold: CallFold
   var progress: CGFloat
   var animatableData: CGFloat {
     get { progress }
     set { progress = newValue }
   }
   func path(in rect: CGRect) -> Path {
-    Path(
-      roundedRect: CGRect(
-        x: rect.minX + inset.width * progress, y: rect.minY, width: rect.width - 2 * inset.width * progress,
-        height: rect.height - inset.height * progress),
-      cornerRadius: 17 * progress, style: .continuous)
+    Path(roundedRect: fold.window(at: progress), cornerRadius: 19 * progress, style: .continuous)
   }
 }
 
@@ -345,27 +345,29 @@ private struct ActiveRoom: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   let route: CallDestination
   let fold: CallFold
+  @State private var collapsed = false
 
   var body: some View {
-    let folded = h.minimized && !reduced
+    let folded = collapsed && !reduced
     RoomPage(route: route, minimized: $h.minimized, exit: { h.call = nil })
       .id(route.endpoint)
       .background(Color.coal)
       .allowsHitTesting(!h.minimized)
       .accessibilityHidden(h.minimized)
-      .clipShape(CallCrop(inset: fold.crop, progress: folded ? 1 : 0))
-      .scaleEffect(folded ? fold.scale : 1, anchor: .top)
-      .offset(folded ? fold.offset : .zero)
-      .modifier(FoldVisibility(animatableData: h.minimized ? 1 : 0))
-      .animation(
-        reduced
-          ? nil
-          : .timingCurve(CoronaStyle.recordingCurve, duration: 0.225), value: h.minimized
-      )
+      .clipShape(CallCrop(fold: fold, progress: folded ? 1 : 0))
+      .modifier(FoldVisibility(animatableData: collapsed ? 1 : 0))
       .sensoryFeedback(.selection, trigger: h.minimized) { wasMinimized, minimized in
         wasMinimized && !minimized
       }
-      .onChange(of: h.minimized, initial: true) { _, minimized in
+      .onChange(of: h.minimized, initial: true) { previous, minimized in
+        let animation: Animation? =
+          reduced || minimized == previous ? nil : .timingCurve(CoronaStyle.recordingCurve, duration: 0.225)
+        withAnimation(animation, completionCriteria: .removed) {
+          collapsed = minimized
+        } completion: {
+          guard previous != minimized, h.call?.endpoint == route.endpoint, h.minimized == minimized else { return }
+          UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
         guard !minimized else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
       }
@@ -422,14 +424,10 @@ struct Products: View {
       if let call = h.call {
         let visibleRoom = h.tab == 1 && !h.context.chatTitleHidden ? h.current : h.tab == 4 ? h.selectedCallRoom : nil
         let sameRoom = visibleRoom.map { h.callEntry(for: $0) == .restore } ?? false
-        ReturnToCall(label: call.returnLabel, sameChat: sameRoom) {
+        ReturnToCall(label: call.returnLabel, sameChat: sameRoom, visible: h.minimized) {
           h.minimized = false
         }
-        // Keep the measured destination for the fold, without exposing a
-        // second live call control underneath the full-screen web view.
-        .allowsHitTesting(h.minimized)
-        .accessibilityHidden(!h.minimized)
-        .opacity(h.minimized ? 1 : 0)
+        .zIndex(1)
       }
       TabView(selection: Binding(get: { h.tab }, set: h.selectTab)) {
         NavigationStack { Spaces(panels: panels).id(h.group?.space.id) }
@@ -447,7 +445,9 @@ struct Products: View {
           .tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
         NavigationStack { PhoneCalls() }
           .tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
-            h.calls.count
+            h.calls.filter { live in
+              live.path != h.call?.endpoint && live.peers.contains { $0.user != h.me }
+            }.count
           ).tag(4)
       }
       .tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in

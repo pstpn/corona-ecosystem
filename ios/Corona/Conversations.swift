@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 import WebKit
 
 struct LiveRoom: Decodable, Identifiable {
-  struct Person: Decodable { let name: String }
+  struct Person: Decodable {
+    let name: String
+    var user: Int?
+  }
   let id: String
   let room, space: Int
   let label: String
@@ -341,7 +344,9 @@ struct PhoneCalls: View {
   }
 
   var body: some View {
-    let otherCalls = h.calls.filter { $0.path != h.call?.endpoint }
+    let otherCalls = h.calls.filter {
+      $0.path != h.call?.endpoint && ($0.space != h.group?.space.id || $0.room != h.selectedCallRoom?.id)
+    }
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         if let group = h.group, let room = h.selectedCallRoom {

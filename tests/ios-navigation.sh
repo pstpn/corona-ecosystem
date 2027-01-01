@@ -544,8 +544,8 @@ struct Service {
     draft.text = "A second answer"
     server.release()
     await until { !draft.sending }
-    precondition(sent == 2 && draft.text == "A second answer" && draft.reply?.id == 12)
-    print("A late acknowledgement kept the updated text and quote together")
+    precondition(sent == 2 && draft.text == "A second answer" && draft.reply == nil)
+    print("A late acknowledgement kept the next line without inheriting the submitted quote")
 
     server.blocked = target
     hub.switching = true
@@ -586,6 +586,7 @@ struct Service {
     try await checkHistoryRaces()
     try await checkWatchHistory()
     try await checkDeliveryOrder()
+    try await checkBursts()
     try await checkInlineEdit()
     try await checkReactions()
     try await checkFilms()
@@ -916,6 +917,56 @@ struct Service {
     let complete = await hub.readThrough(122, on: hub.screenRevision)
     precondition(complete)
     print("Immediate pending state, own echoes, legacy POST IDs, independent retries and backfill passed")
+  }
+
+  static func checkBursts() async throws {
+    let server = Server.shared
+    let hub = Hub()
+    hub.session = Session(origin: "fixture", token: "burst", user: server.user)
+    try await hub.reload(1)
+    hub.selectTab(1)
+    try await hub.refreshChat()
+    let draft = hub.draft
+    let route = hub.channel + "/messages"
+    let attempts = server.attempts.count
+    let first = hub.messages.first!
+    var receipts = 0
+    draft.selectReply(first, in: hub)
+    draft.composerOrigin = CGPoint(x: 350, y: 420)
+    server.blocked = route
+    draft.text = "First"
+    draft.send(in: hub) { receipts += 1 }
+    precondition(draft.outbox.first?.target == first.id && draft.reply == nil && !draft.checking)
+    precondition(draft.departure(for: draft.outbox.first?.id)?.origin == CGPoint(x: 350, y: 420))
+    for text in ["Second", "Third"] {
+      draft.text = text
+      draft.send(in: hub) { receipts += 1 }
+      precondition(draft.text.isEmpty && draft.reply == nil)
+    }
+    draft.text = "Still typing"
+    await until { server.waiting != nil }
+    precondition(draft.outbox.map(\.body) == ["First", "Second", "Third"])
+    precondition(server.attempts.count == attempts + 1)
+    server.failing = route
+    server.release()
+    await until { !draft.sending && receipts == 2 }
+    let burst = server.attempts.suffix(3)
+    precondition(burst.map(\.reply) == [first.id, 0, 0] && burst.map(\.text) == ["First", "Second", "Third"])
+    precondition(Set(burst.map(\.client)).count == 3 && draft.text == "Still typing")
+    precondition(draft.outbox.count == 1 && draft.outbox[0].failure != nil)
+    draft.dismissFailure(draft.outbox[0])
+    server.blocked = route
+    draft.send(in: hub)
+    await until { server.waiting != nil }
+    let next = server.attempts.count
+    draft.text = "Stay in this room"
+    draft.send(in: hub)
+    hub.room = 8
+    server.release()
+    await until { !draft.sending }
+    precondition(draft.text == "Stay in this room" && hub.draft.text.isEmpty && next == server.attempts.count)
+    hub.forget()
+    print("Fast replies, ordering, delivery failure, independent draft and room isolation passed")
   }
 
   static func checkInlineEdit() async throws {
@@ -1505,11 +1556,13 @@ struct Service {
         precondition(CallFold.opacity(at: 0) == 1 && CallFold.opacity(at: 1) == 0)
         precondition(CallFold.opacity(at: 0.5) == 0.5 && CallFold.opacity(at: 0.75) == 0.25)
         precondition(CallFold.opacity(at: -1) == 1 && CallFold.opacity(at: 2) == 0)
-        precondition(abs(area.width / 2 + fold.offset.width - bar.midX) < 0.0001)
-        precondition(abs(fold.offset.height - bar.minY) < 0.0001)
-        precondition(abs((area.width - 2 * fold.crop.width) * fold.scale - bar.width) < 0.0001)
-        precondition(abs((area.height - fold.crop.height) * fold.scale - bar.height) < 0.0001)
-        precondition(abs(fold.offset.height + (area.height - fold.crop.height) * fold.scale - bar.maxY) < 0.0001)
+        precondition(fold.window(at: 0) == CGRect(origin: .zero, size: area))
+        precondition(fold.window(at: 1) == bar)
+        precondition(fold.window(at: -1) == fold.window(at: 0))
+        precondition(fold.window(at: 2) == bar)
+        let half = fold.window(at: 0.5)
+        precondition(half.height == (area.height + bar.height) / 2)
+        precondition(half.width == (area.width + bar.width) / 2 && half.origin.y == bar.minY / 2)
       }
     }
     print("Swipe intent, reversal, photo framing and measured call destinations passed")

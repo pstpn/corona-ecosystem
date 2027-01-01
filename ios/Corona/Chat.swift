@@ -71,6 +71,7 @@ private struct MessageHistory: View {
   @State private var copyCount = 0
   @State private var deletePost: Post?
   @State private var reactionPost: Int?
+  @State private var selection: MessageSelection?
   @State private var highlighted: Int?
   @State private var followingLatest = true
   @State private var scrollingHistory = false
@@ -130,7 +131,7 @@ private struct MessageHistory: View {
         let complete = h.historyCaughtUp
         let active =
           phase == .active && h.chatVisible && recordings.setup == nil && !recordings.audio.film.expanded
-          && reactionPost == nil
+          && reactionPost == nil && selection == nil
           && h.locate == nil && h.historyEnd == nil && h.online
         // The composer owns a separate row. Compare both edges in the clipped
         // viewport, including while search and the keyboard are dismissing.
@@ -174,6 +175,18 @@ private struct MessageHistory: View {
           }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: CoronaStyle.response), value: followingLatest)
+        .overlayPreferenceValue(SelectedBubble.self) { target in
+          GeometryReader { proxy in
+            if let target, let id = selection?.id, let message = h.messages.first(where: { $0.id == id }) {
+              MessageOptions(selection: $selection, item: message, frame: proxy[target]) {
+                actions(message, inline: true)
+              }
+              .transition(.opacity)
+            }
+          }
+          .allowsHitTesting(selection != nil && target != nil)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: selection?.id)
+        }
         .task(id: h.locate) {
           guard let target = h.locate else { return }
           await locate(target, scroll: scroll)
@@ -191,6 +204,7 @@ private struct MessageHistory: View {
         MessageComposer(draft: h.draft, focus: $focus)
       }
     }
+    .coordinateSpace(name: "conversation")
     .toolbar(height == .compact && focus ? .hidden : .automatic, for: .navigationBar)
     .onGeometryChange(for: CGSize.self) { proxy in
       let edges = proxy.safeAreaInsets
@@ -242,12 +256,14 @@ private struct MessageHistory: View {
         highlighted = nil
         copiedPost = nil
         reactionPost = nil
+        selection = nil
         displayedArrival = h.latestArrival ?? 0
       }
     }
     .onChange(of: h.latestRemoval) {
       recordings.removeMissing(in: h)
       if h.latestRemoval == reactionPost { reactionPost = nil }
+      if h.latestRemoval == selection?.id { selection = nil }
       if let id = recordings.audio.current ?? recordings.audio.loading, !h.messages.contains(where: { $0.file == id }) {
         recordings.remove(id)
       }
@@ -406,7 +422,7 @@ private struct MessageHistory: View {
       .animation(active && !reduceMotion ? .smooth(duration: CoronaStyle.response) : nil, value: h.latestRemoval)
       ForEach(h.draft.outbox) { item in
         PendingMessage(item: item)
-          .padding(.top, CoronaStyle.compact)
+          .padding(.top, item.id == h.draft.outbox.first?.id && messages.last?.user != h.me ? CoronaStyle.gap : 4)
           .modifier(MessageFlight(start: active && !reduceMotion ? h.draft.departure(for: item.id) : nil))
           .transition(.identity)
       }
@@ -417,39 +433,62 @@ private struct MessageHistory: View {
   }
 
   private func post(_ message: Post, run: MessageRun, area: CGSize) -> some View {
-    PostRow(post: message, run: run, imageArea: area) { actions(message) }
-      .popover(
-        isPresented: Binding(
-          get: { reactionPost == message.id },
-          set: { if !$0 && reactionPost == message.id { reactionPost = nil } })
+    PostRow(post: message, run: run, imageArea: area, selected: selection?.id == message.id) { quickReaction in
+      guard h.chatVisible, h.draft.editing == nil, phase == .active else { return }
+      if quickReaction && !h.paused {
+        let symbol = ReactionSymbol.heart
+        let mine = h.reactions(for: message).contains { $0.user == h.me && $0.emoji == symbol.id }
+        h.react(to: message.id, with: symbol.id, selected: !mine)
+        // The simultaneous button activation and the recognition of its
+        // second tap can arrive in either order in the same event.
+        Task { @MainActor in if selection?.id == message.id { selection = nil } }
+        return
+      }
+      guard selection == nil else { return }
+      if height == .compact || type.isAccessibilitySize { focus = false }
+      selection = MessageSelection(id: message.id)
+    } actions: {
+      actions(message)
+    }
+    .popover(
+      isPresented: Binding(
+        get: { reactionPost == message.id },
+        set: { if !$0 && reactionPost == message.id { reactionPost = nil } })
+    ) {
+      ReactionPicker(postID: message.id) { symbol, selected in
+        guard reactionPost == message.id else { return }
+        reactionPost = nil
+        h.react(to: message.id, with: symbol.rawValue, selected: selected)
+      }
+      .presentationCompactAdaptation(.popover)
+    }
+    .background {
+      if highlighted == message.id {
+        RoundedRectangle(cornerRadius: CoronaStyle.radius).fill(Color.lagoon.opacity(0.09))
+          .padding(-CoronaStyle.compact)
+      }
+    }
+    .overlay(alignment: message.user == h.me ? .topLeading : .topTrailing) {
+      if copiedPost == message.id {
+        Label(localCopy("Copied"), systemImage: "checkmark")
+          .font(.caption.weight(.medium)).padding(.horizontal, CoronaStyle.gap).padding(.vertical, 6)
+          .background(Color.raised, in: Capsule())
+          .allowsHitTesting(false)
+      }
+    }
+    // Keep each action's accessibility frame on the bubble. The wider
+    // swipe surface and its moving arrow are not a second reply button.
+    .accessibilityElement(children: .contain)
+    .contentShape(Rectangle())
+    .modifier(
+      ReplySwipe(
+        enabled: canReply && selection == nil, outgoing: message.user == h.me,
+        fullWidth: message.file != nil || message.event != nil || type.isAccessibilitySize
       ) {
-        ReactionPicker(postID: message.id) { symbol, selected in
-          guard reactionPost == message.id else { return }
-          reactionPost = nil
-          h.react(to: message.id, with: symbol.rawValue, selected: selected)
-        }
-        .presentationCompactAdaptation(.popover)
+        reply(to: message)
       }
-      .background {
-        if highlighted == message.id {
-          RoundedRectangle(cornerRadius: CoronaStyle.radius).fill(Color.lagoon.opacity(0.09))
-            .padding(-CoronaStyle.compact)
-        }
-      }
-      .overlay(alignment: message.user == h.me ? .topLeading : .topTrailing) {
-        if copiedPost == message.id {
-          Label(localCopy("Copied"), systemImage: "checkmark")
-            .font(.caption.weight(.medium)).padding(.horizontal, CoronaStyle.gap).padding(.vertical, 6)
-            .background(Color.raised, in: Capsule())
-            .allowsHitTesting(false)
-        }
-      }
-      // Keep each action's accessibility frame on the bubble. The wider
-      // swipe surface and its moving arrow are not a second reply button.
-      .accessibilityElement(children: .contain)
-      .frame(maxWidth: .infinity, alignment: message.user == h.me ? .trailing : .leading)
-      .contentShape(Rectangle())
-      .modifier(ReplySwipe(enabled: canReply) { reply(to: message) })
+    )
+    .frame(maxWidth: .infinity, alignment: message.user == h.me ? .trailing : .leading)
   }
 
   private var canReply: Bool {
@@ -459,7 +498,7 @@ private struct MessageHistory: View {
   private func reply(to message: Post) {
     guard phase == .active, canReply, let current = h.messages.first(where: { $0.id == message.id })
     else { return }
-    h.draft.reply = current
+    h.draft.selectReply(current, in: h)
     focus = true
   }
 
@@ -470,12 +509,18 @@ private struct MessageHistory: View {
     AccessibilityNotification.Announcement(localCopy("Copied")).post()
   }
 
-  @ViewBuilder private func actions(_ msg: Post) -> some View {
+  @ViewBuilder private func actions(_ msg: Post, inline: Bool = false) -> some View {
     if canReply {
-      Button(localCopy("Reply"), systemImage: "arrowshape.turn.up.left") { reply(to: msg) }
+      Button(localCopy("Reply"), systemImage: "arrowshape.turn.up.left") {
+        selection = nil
+        reply(to: msg)
+      }
     }
     if !msg.text.isEmpty {
-      Button(localCopy("Copy"), systemImage: "doc.on.doc") { copy(msg.text, from: msg.id) }
+      Button(localCopy("Copy"), systemImage: "doc.on.doc") {
+        selection = nil
+        copy(msg.text, from: msg.id)
+      }
     }
     if let id = msg.file, let file = h.group?.files.first(where: { $0.id == id }), file.audio || file.video {
       TranscriptActions(file: file, post: msg.id) { copy($0, from: msg.id) }
@@ -485,20 +530,162 @@ private struct MessageHistory: View {
         RecordingActions(audio: recordings.audio, file: file)
       }
     }
-    if !h.paused {
+    if !h.paused && !inline {
       Button(localCopy("React"), systemImage: "face.smiling") {
         if h.chatVisible && !h.paused { reactionPost = msg.id }
       }
     }
     if msg.editable(by: h.me, paused: h.paused) && h.draft.editing == nil && !h.draft.checking {
       Button(localCopy("Edit"), systemImage: "pencil") {
+        selection = nil
         h.draft.beginEdit(msg, in: h)
         if h.draft.editing?.post.id == msg.id { focus = true }
       }
     }
     if msg.removable(by: h.me, owner: h.owner) {
-      Button(localCopy("Delete"), systemImage: "trash", role: .destructive) { deletePost = msg }
+      Button(localCopy("Delete"), systemImage: "trash", role: .destructive) {
+        selection = nil
+        deletePost = msg
+      }
     }
+  }
+}
+
+// An open action list belongs to a message, never to its position in the array.
+// Only that row publishes its anchor. Scrolling the rest of the history stays cheap.
+private struct MessageSelection {
+  let id: Int
+}
+
+private struct SelectedBubble: PreferenceKey {
+  static let defaultValue: Anchor<CGRect>? = nil
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    value = nextValue() ?? value
+  }
+}
+
+private struct MessageCommandStyle: ButtonStyle {
+  let compact: Bool
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.body.weight(.medium))
+      .foregroundStyle(configuration.role == .destructive ? Color.bloom : Color.coronaPearl)
+      .padding(.horizontal, compact ? 0 : 14)
+      .frame(maxWidth: .infinity, minHeight: 46, alignment: compact ? .center : .leading)
+      .contentShape(Rectangle())
+      .background(configuration.isPressed ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 12))
+  }
+}
+
+// The open menu never intercepts the second tap on the same bubble. Both
+// taps stay on the original control with its normal focus and hit bounds.
+private struct MessageBackdrop: Shape {
+  let target: CGRect
+  let sent: Bool
+  func path(in rect: CGRect) -> Path {
+    var mask = Path(rect)
+    mask.addPath(BubbleShape(outgoing: sent).path(in: target))
+    return mask
+  }
+}
+
+private struct MessageOptions<Commands: View>: View {
+  @EnvironmentObject private var hub: Hub
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @Environment(\.dynamicTypeSize) private var type
+  @Binding var selection: MessageSelection?
+  let item: Post
+  let frame: CGRect
+  @ViewBuilder let commands: Commands
+
+  private var sent: Bool { item.user == hub.me }
+
+  private func select(_ symbol: ReactionSymbol, _ selected: Bool) {
+    guard selection?.id == item.id else { return }
+    selection = nil
+    hub.react(to: item.id, with: symbol.id, selected: selected)
+  }
+
+  var body: some View {
+    GeometryReader { proxy in
+      let above = frame.midY >= proxy.size.height / 2
+      let gap = max(0, (above ? frame.minY : proxy.size.height - frame.maxY) - 8)
+      let available = max(116, min(proxy.size.height, gap - 4))
+      let edge = above ? VerticalAlignment.bottom : VerticalAlignment.top
+      let anchor = Alignment(horizontal: sent ? .trailing : .leading, vertical: edge)
+      ZStack(alignment: anchor) {
+        let backdrop = MessageBackdrop(target: frame, sent: sent)
+        backdrop.fill(.black.opacity(0.4), style: .init(eoFill: true))
+          .contentShape(backdrop, eoFill: true)
+          .onTapGesture { selection = nil }
+          .gesture(DragGesture(minimumDistance: 12).onChanged { _ in selection = nil })
+          .accessibilityHidden(true)
+
+        VStack(spacing: 0) {
+          if !hub.paused {
+            ReactionPicker(postID: item.id, choose: select)
+            Divider().padding(.horizontal, 12)
+          }
+          if available < 264 && !type.isAccessibilitySize {
+            HStack(spacing: 0) { commands }
+              .labelStyle(.iconOnly)
+              .buttonStyle(MessageCommandStyle(compact: true)).padding(.horizontal, 4)
+          } else {
+            ViewThatFits(in: .vertical) {
+              menu.fixedSize(horizontal: false, vertical: true)
+              ScrollView { menu }.scrollBounceBehavior(.basedOnSize)
+            }
+          }
+        }
+        .frame(width: min(304, max(1, proxy.size.width - 20)))
+        .background(Color.raised, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+        .frame(maxHeight: available, alignment: anchor)
+        .padding(.horizontal, 10)
+        .padding(above ? .bottom : .top, max(0, proxy.size.height - available - 4))
+        .transition(reduced ? .identity : .offset(y: above ? 6 : -6).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { selection = nil }
+      }
+    }
+    .onChange(of: hub.draft.input) { selection = nil }
+  }
+
+  private var menu: some View {
+    VStack(spacing: 0) { commands }
+      .buttonStyle(MessageCommandStyle(compact: false))
+      .padding(4)
+  }
+}
+
+// A regular button can fire when the bubble follows a horizontal swipe
+// under the finger. Recognize taps in the stationary viewport instead.
+private struct BubblePress: PrimitiveButtonStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @GestureState private var pressed = false
+  let quickReaction: () -> Void
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(pressed ? 0.9 : 1)
+      .scaleEffect(pressed && !reduced ? 0.985 : 1)
+      .animation(reduced ? nil : .easeOut(duration: pressed ? 0.07 : 0.15), value: pressed)
+      .contentShape(Rectangle())
+      .simultaneousGesture(
+        LongPressGesture(minimumDuration: 0.32)
+          .updating($pressed) { value, state, _ in state = value }
+          .onEnded { _ in configuration.trigger() }
+      )
+      .simultaneousGesture(
+        SpatialTapGesture(coordinateSpace: .named("chatViewport"))
+          .onEnded { _ in configuration.trigger() }
+      )
+      .simultaneousGesture(
+        SpatialTapGesture(count: 2, coordinateSpace: .named("chatViewport"))
+          .onEnded { _ in quickReaction() }
+      )
+      .accessibilityAction { configuration.trigger() }
   }
 }
 
@@ -523,24 +710,33 @@ private struct ChatLoading: View {
 // MARK: - Gestures and scroll behavior
 
 private struct MessageFlight: ViewModifier {
-  // Capture the departure once per row. Replacing the timeline with a new
-  // subtree when the keyboard moves would dismiss the open message menu.
-  @State private var start: Date?
+  // The pending and acknowledged rows use one clock. Only the bubble needs
+  // these frames. Animating its enclosing layout also delays the keyboard.
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @State private var start: MessageDraft.Flight?
 
-  init(start: Date?) {
+  init(start: MessageDraft.Flight?) {
     _start = State(initialValue: start)
   }
 
   @ViewBuilder func body(content: Content) -> some View {
-    if let start {
+    if let start, !reduced {
       let duration = MessageDraft.flightDuration
-      let curve = UnitCurve.bezier(startControlPoint: .init(x: 0.19, y: 0.85), endControlPoint: .init(x: 0.25, y: 1))
-      TimelineView(.explicit((0...14).map { start.addingTimeInterval(duration * Double($0) / 14) })) { tick in
-        let remaining = 1 - curve.value(at: min(1, max(0, tick.date.timeIntervalSince(start) / duration)))
-        content
-          .scaleEffect(1 - 0.31 * remaining, anchor: .bottomTrailing)
-          .offset(x: 18 * remaining, y: 24 * remaining)
-          .opacity(1 - 0.87 * remaining)
+      let curve = UnitCurve.bezier(startControlPoint: .init(x: 0.22, y: 0.64), endControlPoint: .init(x: 0.28, y: 1))
+      let frames = (0...14).map { start.start.addingTimeInterval(duration * Double($0) / 14) }
+      TimelineView(.explicit(frames)) { tick in
+        let remaining = 1 - curve.value(at: min(1, max(0, tick.date.timeIntervalSince(start.start) / duration)))
+        content.visualEffect { row, proxy in
+          // Both ends use the same coordinate system as the moving keyboard.
+          // Never apply this displacement to the scroll container itself.
+          let rect = proxy.frame(in: .named("conversation"))
+          let x = min(32, max(-32, (start.origin?.x ?? rect.maxX) - rect.maxX + 16))
+          let y = min(48, max(0, (start.origin?.y ?? rect.maxY) - rect.maxY))
+          return row
+            .scaleEffect(1 - 0.3 * remaining, anchor: .bottomTrailing)
+            .offset(x: x * remaining, y: y * remaining)
+            .opacity(1 - 0.58 * remaining)
+        }
       }
     } else {
       content
@@ -611,6 +807,8 @@ private struct ReactionHitArea: PreferenceKey {
 
 private struct ReplySwipe: ViewModifier {
   let enabled: Bool
+  let outgoing: Bool
+  let fullWidth: Bool
   let reply: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.layoutDirection) private var direction
@@ -646,21 +844,21 @@ private struct ReplySwipe: ViewModifier {
     let sign = pull.side
     let progress = enabled && phase == .active ? pull.progress : 0
     let distance = enabled && phase == .active ? pull.offset : 0
-    let leading = (sign > 0) == (direction == .leftToRight)
+    let inward = (sign > 0) == ((direction == .leftToRight) != outgoing)
+    let leading = inward != outgoing
+    // The 16pt gutter is the only space available when pulling toward
+    // the outer edge. Rotate the affordance, keeping the words readable.
+    let travel = reduceMotion ? 0 : min(distance, inward && !fullWidth ? 36 : 10)
     content
-      .rotationEffect(
-        .degrees(reduceMotion ? 0 : Double(sign * 2.4 * progress)),
-        anchor: UnitPoint(x: sign > 0 ? 0.8 : 0.2, y: 0.5)
-      )
-      .offset(x: sign * (reduceMotion ? min(10, distance) : distance))
+      .offset(x: sign * travel)
       .overlay(alignment: leading ? .leading : .trailing) {
         if progress > 0 {
           Image(systemName: "arrowshape.turn.up.left.fill")
             .font(.subheadline).foregroundStyle(Color.lagoon)
+            .rotationEffect(.degrees(reduceMotion ? 0 : (1 - progress) * -60 * sign))
             .frame(width: 34, height: 34)
             .background(Color.raised, in: Circle())
             .scaleEffect(reduceMotion ? 1 : 0.75 + 0.25 * progress)
-            .offset(x: reduceMotion ? 0 : sign * min(0, distance - 40))
             .opacity(progress)
             .accessibilityHidden(true).allowsHitTesting(false)
         }
@@ -719,20 +917,80 @@ private struct BubbleShape: Shape {
   }
 }
 
+private struct MessageText: View {
+  let text: String
+  let ink: Color
+
+  var body: some View {
+    Text(text).font(.body).foregroundStyle(ink)
+      .multilineTextAlignment(.leading).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 15).padding(.vertical, 11)
+      .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget, alignment: .leading)
+      .contentShape(Rectangle())
+  }
+}
+
+private struct QuotedText: View {
+  @EnvironmentObject private var h: Hub
+  @Environment(\.dynamicTypeSize) private var type
+  let name: String
+  let preview: String
+  let outgoing: Bool
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: CoronaStyle.compact) {
+      Image(systemName: "arrowshape.turn.up.left.fill").imageScale(.small)
+      VStack(alignment: .leading, spacing: 2) {
+        if !h.direct { Text(name).fontWeight(.semibold).lineLimit(1) }
+        Text(preview).lineLimit(type.isAccessibilitySize ? 3 : 1)
+      }
+    }
+    .font(.subheadline).foregroundStyle(outgoing ? ChatPalette.ink : Color.lagoon)
+    .padding(.horizontal, CoronaStyle.gap).padding(.vertical, 6)
+    .frame(minHeight: CoronaStyle.minimumTarget, alignment: .leading)
+    .background(Color.coal.opacity(outgoing ? 0.08 : 0.24), in: RoundedRectangle(cornerRadius: 14))
+    .contentShape(Rectangle())
+  }
+}
+
 private struct PendingMessage: View {
   @EnvironmentObject private var h: Hub
   @Environment(\.dynamicTypeSize) private var type
   let item: MessageDraft.Delivery
+  @State private var waiting = false
   @State private var confirmDiscard = false
 
   var body: some View {
     VStack(alignment: .trailing, spacing: 4) {
-      Text(item.body).font(.body).foregroundStyle(ChatPalette.ink)
-        .padding(.horizontal, 15).padding(.vertical, 11)
-        .background(ChatPalette.sent.opacity(0.82), in: BubbleShape(outgoing: true))
-        .contextMenu {
-          Button(localCopy("Copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = item.body }
+      // Keep exactly the same line breaks and reply height after the echo.
+      // A slow delivery has a status in the margin, outside the text flow.
+      VStack(alignment: .leading, spacing: 0) {
+        if let quote = item.quote, !item.missingQuote {
+          QuotedText(
+            name: quote.name, preview: quote.text.isEmpty ? localCopy("Attachment") : quote.text, outgoing: true
+          )
+          .padding(.horizontal, 6).padding(.top, 6)
         }
+        MessageText(text: item.body, ink: ChatPalette.ink)
+      }
+      .background(ChatPalette.sent, in: BubbleShape(outgoing: true))
+      .overlay(alignment: .leading) {
+        if waiting && item.failure == nil && !type.isAccessibilitySize {
+          Image(systemName: "clock").font(.caption).foregroundStyle(Color.quiet)
+            .offset(x: -22).accessibilityHidden(true)
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityValue(item.failure == nil ? localCopy("Sending…") : "")
+      .contextMenu {
+        Button(localCopy("Copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = item.body }
+      }
+      .task(id: item.failure) {
+        waiting = false
+        guard item.failure == nil else { return }
+        do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+        waiting = true
+      }
       if let failure = item.failure {
         let layout =
           type.isAccessibilitySize
@@ -754,10 +1012,6 @@ private struct PendingMessage: View {
           }.accessibilityLabel(localCopy("Remove message"))
         }
         .font(.subheadline).buttonStyle(TouchFeedback())
-      } else {
-        Label(localCopy("Sending…"), systemImage: "clock")
-          .font(.caption).foregroundStyle(Color.quiet)
-          .padding(.trailing, CoronaStyle.compact)
       }
     }
     .padding(.leading, type.isAccessibilitySize ? 0 : 32)
@@ -781,6 +1035,8 @@ private struct PostRow<Actions: View>: View {
   let post: Post
   let run: MessageRun
   let imageArea: CGSize
+  let selected: Bool
+  let presentActions: (Bool) -> Void
   @ViewBuilder let actions: Actions
 
   private var outgoing: Bool { post.user == h.me }
@@ -839,28 +1095,26 @@ private struct PostRow<Actions: View>: View {
       }
       if !reactions.isEmpty {
         ReactionStrip(post: post, items: reactions)
-          .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: outgoing ? .trailing : .leading)))
+          .transition(.opacity)
       }
     }
     .animation(reduced ? nil : .easeOut(duration: CoronaStyle.response), value: reactions.isEmpty)
     .padding(outgoing ? .leading : .trailing, inset)
     .contentShape(.contextMenuPreview, BubbleShape(outgoing: outgoing))
-    .contextMenu { commands }
+    .contextMenu {
+      if post.text.isEmpty || post.file != nil || post.event != nil { commands }
+    }
   }
 
   private var textBubble: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let reply = post.reply, let name = post.replyName { quote(reply, by: name) }
-      Menu {
-        commands
+      Button {
+        presentActions(false)
       } label: {
-        Text(post.text).font(.body).foregroundStyle(ink)
-          .multilineTextAlignment(.leading).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 15).padding(.vertical, 11)
-          .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget, alignment: .leading)
-          .contentShape(Rectangle())
+        MessageText(text: post.text, ink: ink)
       }
-      .menuIndicator(.hidden).buttonStyle(.plain)
+      .buttonStyle(BubblePress { presentActions(true) })
       .accessibilityLabel(post.text)
       .accessibilityIdentifier("message-\(post.id)")
       .accessibilityValue(stamp)
@@ -868,6 +1122,7 @@ private struct PostRow<Actions: View>: View {
       .accessibilityActions { actions }
     }
     .background(outgoing ? ChatPalette.sent : ChatPalette.received, in: BubbleShape(outgoing: outgoing))
+    .anchorPreference(key: SelectedBubble.self, value: .bounds) { selected ? $0 : nil }
     .modifier(EditBounce(trigger: post.edited, enabled: outgoing && !reduced && h.chatVisible))
   }
 
@@ -876,18 +1131,7 @@ private struct PostRow<Actions: View>: View {
     return Button {
       h.locate = .quote(reply)
     } label: {
-      HStack(alignment: .firstTextBaseline, spacing: CoronaStyle.compact) {
-        Image(systemName: "arrowshape.turn.up.left.fill").imageScale(.small)
-        VStack(alignment: .leading, spacing: 2) {
-          if !h.direct { Text(name).fontWeight(.semibold).lineLimit(1) }
-          Text(preview).lineLimit(type.isAccessibilitySize ? 3 : 1)
-        }
-      }
-      .font(.subheadline).foregroundStyle(outgoing ? ChatPalette.ink : Color.lagoon)
-      .padding(.horizontal, CoronaStyle.gap).padding(.vertical, 6)
-      .frame(minHeight: CoronaStyle.minimumTarget, alignment: .leading)
-      .background(Color.coal.opacity(outgoing ? 0.08 : 0.24), in: RoundedRectangle(cornerRadius: 14))
-      .contentShape(Rectangle())
+      QuotedText(name: name, preview: preview, outgoing: outgoing)
     }
     .buttonStyle(TouchFeedback()).accessibilityLabel(localCopy("Show original message"))
     .accessibilityValue(name + " " + preview)
@@ -1122,11 +1366,11 @@ private struct ReactionStrip: View {
 
   var body: some View {
     let motion = !reduced && phase == .active && h.chatVisible
-    let reveal = AnyTransition.scale(scale: 0.82, anchor: .leading).combined(with: .opacity)
+    let reveal = AnyTransition.offset(y: -5).combined(with: .opacity)
     VStack(spacing: 0) {
       if !items.isEmpty {
         ScrollView(.horizontal) {
-          HStack(spacing: CoronaStyle.compact) {
+          HStack(spacing: 2) {
             ForEach(items) { item in
               Button {
                 h.react(to: post.id, with: item.id, selected: !item.selected)
@@ -1194,8 +1438,11 @@ private struct ReactionLabel: View {
           }
       }
     }
-    .font(.footnote.weight(.medium)).foregroundStyle(item.selected ? item.symbol.tone : Color.quiet)
-    .frame(minWidth: 46, minHeight: 46)
+    .font(.footnote.weight(.semibold)).foregroundStyle(item.selected ? item.symbol.tone : Color.quiet)
+    .padding(.horizontal, 10)
+    .frame(minWidth: 38, minHeight: 30)
+    .background((item.selected ? item.symbol.tone : Color.quiet).opacity(item.selected ? 0.18 : 0.09), in: Capsule())
+    .frame(minWidth: 44, minHeight: 44)
     .contentShape(Rectangle())
     .onChange(of: item.selected, initial: true) {
       if motion && local { taps &+= 1 }

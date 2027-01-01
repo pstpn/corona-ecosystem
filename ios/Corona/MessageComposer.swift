@@ -797,12 +797,20 @@ private struct AttachmentPreview: View {
   }
 
   @ObservationIgnored private var edits = 0
-  @ObservationIgnored private var departures: [String: Date] = [:]
+  struct Flight: Equatable {
+    let start: Date
+    let origin: CGPoint?
+  }
+  @ObservationIgnored var composerOrigin: CGPoint?
+  @ObservationIgnored private var departures: [String: Flight] = [:]
+  @ObservationIgnored private var replyScreen: Int?
+  @ObservationIgnored private var sendingID: String?
+  @ObservationIgnored private var queued: [String: () -> Void] = [:]
   static let flightDuration: TimeInterval = 0.232
 
   // The pending row and its confirmed replacement share a single flight.
-  func departure(for client: String?) -> Date? {
-    guard let client, let start = departures[client], Date.now.timeIntervalSince(start) < Self.flightDuration
+  func departure(for client: String?) -> Flight? {
+    guard let client, let start = departures[client], Date.now.timeIntervalSince(start.start) < Self.flightDuration
     else { return nil }
     return start
   }
@@ -813,6 +821,7 @@ private struct AttachmentPreview: View {
     didSet {
       if reply?.id != oldValue?.id {
         changed()
+        replyScreen = nil
         replyUnavailable = false
       }
     }
@@ -826,6 +835,14 @@ private struct AttachmentPreview: View {
   var checking: Bool { validation != nil }
   var sending: Bool { checking || outbox.contains { $0.failure == nil } }
   var hasContent: Bool { !text.isEmpty || reply != nil || editing != nil || !outbox.isEmpty || checking }
+
+  func selectReply(_ post: Post, in hub: Hub) {
+    guard hub.chatVisible, hub.canSend, hub.draft === self, editing == nil, !checking,
+      let current = hub.messages.first(where: { $0.id == post.id })
+    else { return }
+    reply = current
+    replyScreen = hub.screenRevision
+  }
 
   // The text field stays mounted. An edit uses its own buffer, so cancelling
   // or saving cannot overwrite an unsent message or detach its quote.
@@ -955,8 +972,8 @@ private struct AttachmentPreview: View {
       }
     }
     guard let index = outbox.firstIndex(where: { $0.id == key }) else { return }
-    let item = outbox.remove(at: index)
-    if edits == item.version { reply = nil }
+    outbox.remove(at: index)
+    finishTransmission(key)
   }
 
   func send(in hub: Hub, didSend: @escaping () -> Void = {}) {
@@ -965,7 +982,11 @@ private struct AttachmentPreview: View {
       hub.chatVisible, hub.canSend, hub.draft === self
     else { return }
     let item = Delivery(id: restored?.id ?? UUID().uuidString, original: text, quote: reply, version: edits)
-    guard item.target > 0 else {
+    // A reply selected in the live history is already resolved. The server
+    // validates it atomically at insertion. A restored draft still needs its
+    // missing or changed original checked before we remove the input.
+    let visibleReply = replyScreen == hub.screenRevision && hub.messages.contains { $0.id == item.target }
+    guard item.target > 0 && !visibleReply else {
       enqueue(item, in: hub, didSend: didSend)
       return
     }
@@ -996,14 +1017,15 @@ private struct AttachmentPreview: View {
 
   private func enqueue(_ item: Delivery, in hub: Hub, didSend: @escaping () -> Void) {
     text = ""
+    reply = nil
     let start = Date.now
-    departures = departures.filter { start.timeIntervalSince($0.value) < Self.flightDuration }
-    departures[item.id] = start
-    var queued = item
-    queued.version = edits
-    outbox.append(queued)
+    departures = departures.filter { start.timeIntervalSince($0.value.start) < Self.flightDuration }
+    departures[item.id] = Flight(start: start, origin: composerOrigin)
+    var pending = item
+    pending.version = edits
+    outbox.append(pending)
     submissions += 1
-    transmit(queued, in: hub, didSend: didSend)
+    transmit(pending, in: hub, didSend: didSend)
   }
 
   func retry(_ item: Delivery, in hub: Hub, didSend: @escaping () -> Void = {}) {
@@ -1023,6 +1045,7 @@ private struct AttachmentPreview: View {
     if edits == item.version && text.isEmpty {
       var original = outbox.remove(at: index)
       text = item.original
+      reply = item.quote
       original.version = edits
       if missingQuote { markRemoved(item.target) } else { restored = original }
     } else {
@@ -1036,35 +1059,57 @@ private struct AttachmentPreview: View {
     let channel = hub.channel
     let client = hub.api
     let member = hub.me
-    hub.run { [self] in
-      guard hub.screenRevision == screen, hub.chatVisible, hub.canSend, hub.channel == channel, hub.draft === self,
-        hub.session?.token == client.token
-      else { return failed(item) }
-      guard outbox.contains(where: { $0.id == item.id }) else { return }
-      let post: Post
-      do {
-        post = try await client.fetch(
-          channel + "/messages", "POST", ["text": item.body, "reply": item.target, "client": item.id])
-        guard post.id > 0, post.user == member, post.client == nil || post.client == item.id else {
-          throw URLError(.badServerResponse)
+    queued[item.id] = { [weak self, weak hub] in
+      guard let self, let hub else { return }
+      hub.run {
+        defer { self.finishTransmission(item.id) }
+        guard hub.screenRevision == screen, hub.chatVisible, hub.canSend, hub.channel == channel, hub.draft === self,
+          hub.session?.token == client.token
+        else { return self.failed(item) }
+        guard self.outbox.contains(where: { $0.id == item.id }) else { return }
+        let post: Post
+        do {
+          post = try await client.fetch(
+            channel + "/messages", "POST", ["text": item.body, "reply": item.target, "client": item.id])
+          guard post.id > 0, post.user == member, post.client == nil || post.client == item.id else {
+            throw URLError(.badServerResponse)
+          }
+        } catch {
+          if (error as? URLError)?.code == .userAuthenticationRequired { throw error }
+          let removed =
+            item.target > 0 && (error as? AppIssue)?.errorDescription == localCopy("That reply is no longer available.")
+          self.failed(item, missingQuote: removed)
+          return
         }
-      } catch {
-        if (error as? URLError)?.code == .userAuthenticationRequired { throw error }
-        let removed =
-          item.target > 0 && (error as? AppIssue)?.errorDescription == localCopy("That reply is no longer available.")
-        failed(item, missingQuote: removed)
-        return
-      }
-      // A watch event may have settled this request before the HTTP reply.
-      let waiting = outbox.contains { $0.id == item.id }
-      confirm(item.id)
-      guard hub.draft === self, hub.channel == channel, hub.session?.token == client.token else { return }
-      if waiting { hub.acceptSent(post) }
-      if hub.chatVisible && hub.screenRevision == screen {
-        didSend()
-        if waiting && hub.historyEnd == nil { try await hub.refreshChat(.newer) }
+        // A watch event may have settled this request before the HTTP reply.
+        let waiting = self.outbox.contains { $0.id == item.id }
+        self.confirm(item.id)
+        guard hub.draft === self, hub.channel == channel, hub.session?.token == client.token else { return }
+        if waiting { hub.acceptSent(post) }
+        if hub.chatVisible && hub.screenRevision == screen {
+          didSend()
+          if waiting && hub.historyEnd == nil { try await hub.refreshChat(.newer) }
+        }
       }
     }
+    transmitNext()
+  }
+
+  // Only the current request or its own watch echo can release the next
+  // delivery. An older response cannot unlock a later one or reorder a burst.
+  private func finishTransmission(_ key: String) {
+    queued[key] = nil
+    guard key == sendingID else { return }
+    sendingID = nil
+    transmitNext()
+  }
+
+  private func transmitNext() {
+    guard sendingID == nil, let next = outbox.first(where: { queued[$0.id] != nil }),
+      let start = queued.removeValue(forKey: next.id)
+    else { return }
+    sendingID = next.id
+    start()
   }
 }
 
@@ -1307,17 +1352,24 @@ struct MessageComposer: View {
       }
     } label: {
       ZStack {
-        Circle().fill(submit && !blocked ? ChatPalette.sent : ChatPalette.input)
-        if busy {
-          ProgressView().tint(Color.recordingInk)
-        } else if submit {
-          Image(systemName: editing ? "checkmark" : retrying ? "arrow.clockwise" : "arrow.up")
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(blocked ? Color.quiet : ChatPalette.ink)
-            .transition(ArrowReveal())
-        } else {
-          Image(systemName: "mic").font(.title3.weight(.medium)).foregroundStyle(ChatPalette.sent)
-            .transition(.opacity.combined(with: .scale(scale: 0.88)))
+        // Change each glyph and its backing together. When an acknowledgement
+        // lands during the transition the microphone still has contrast.
+        Circle().fill(ChatPalette.input)
+        Image(systemName: "mic").font(.title3.weight(.medium)).foregroundStyle(ChatPalette.sent)
+          .scaleEffect(motion && submit ? 0.76 : 1)
+          .opacity(submit || busy ? 0 : 1)
+        if submit || busy {
+          ZStack {
+            Circle().fill(blocked ? ChatPalette.input : ChatPalette.sent)
+            if busy {
+              ProgressView().tint(blocked ? Color.quiet : ChatPalette.ink)
+            } else {
+              Image(systemName: editing ? "checkmark" : retrying ? "arrow.clockwise" : "arrow.up")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(blocked ? Color.quiet : ChatPalette.ink)
+            }
+          }
+          .transition(ArrowReveal())
         }
       }
       .frame(width: 48, height: 48).contentShape(Circle())
@@ -1326,6 +1378,12 @@ struct MessageComposer: View {
     .buttonStyle(TouchFeedback(rays: false))
     .accessibilityLabel(localCopy(title))
     .accessibilityIdentifier(submit ? "composer.submit" : "voice.start")
+    .onGeometryChange(for: CGPoint.self) { proxy in
+      let rect = proxy.frame(in: .named("conversation"))
+      return CGPoint(x: rect.midX, y: rect.midY)
+    } action: {
+      draft.composerOrigin = $0
+    }
     .disabled(submit ? blocked : h.busy || !h.canSend)
   }
 
