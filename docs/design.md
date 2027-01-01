@@ -14,7 +14,7 @@ On desktop, the sidebar groups the space switcher, search, navigation and accoun
 | Events | Rose · `#FF9DAF` | Create an event |
 | Calls | Iris · `#A4AFFF` | Join by voice and turn on the camera when ready |
 
-![Chat with a shared photo, an event and a voice message with its transcript](screens/chat.jpg)
+![Chat with a shared photo, an event and a voice reply](screens/chat.jpg)
 
 The [Pearl design system](../DESIGN.md) defines colors, typography, spacing and interaction across the web, desktop and mobile clients. Open the [interactive catalog](../kit/index.html) locally to try the controls without a server.
 

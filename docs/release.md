@@ -1,30 +1,26 @@
 # Corona
 
-**0.12.0** lets you record a voice message, listen before sending and read speech from audio or video right in chat. Your device runs the transcription.
+**0.13.0** lets you send several messages in a row, answer with a recording or file, and pick up a draft after a call.
 
-## Read a recording
+## Try it in chat
 
-1. In [Chat](chat.md), select the speech bubble on a recording or next to the full-screen button on a video.
-2. On first use, download the 39 MB speech pack. Corona takes you back to the recording.
-3. The text appears below the message. Select the bubble again to hide it. If the language is wrong, choose **Transcript language** in the message menu.
+1. **Reply by voice.** Swipe a message left or right. Tap the microphone to the right of the empty field, stop recording and listen back. Tap **Send**. If you cancel the recording, the quote stays in place.
+2. **Reply with a file.** Select the original message and tap **+**. If you have already typed text, the quote stays with your draft.
+3. **React with a heart.** Double-tap text on a phone. Repeat to remove the heart. Hold the message for other reactions, editing and deletion.
+4. **Send a few messages.** Corona sends them in order within each channel. If one fails, select **Retry** beside it.
 
-The pack supports Russian, English and Ukrainian for clips up to 10 minutes long. Download it ahead of time or remove it under [Account → Transcription](account.md).
+New recordings can show their duration and waveform before playback. Tap the **Transcribe** bubble to read what was said. [More about voice messages](chat.md).
 
-## Chat and calls
+## Calls and navigation
 
-- **Chat**. Swipe right to reply. Hold your text to edit or delete it. If another device has already changed it, Corona prompts you to reopen the latest version.
-- **Voice messages**. Tap the microphone to the right of the empty message field. Stop, listen and select **Send** when ready. Uploaded audio files keep their title and full-width timeline.
-- **[Calls](calls.md)**. Tap Space to toggle your microphone. While muted, hold Space to speak and release to mute again. Move your camera preview to a different corner or minimize the call to the header.
+- Minimize a call to the header, open your conversation and tap **Return to call**. Your draft stays in chat.
+- Tap the space name to switch channels or find someone. Phone tabs keep unread counts without an extra dot below the active tab.
 
-## Watch nearby on two iPhones
+## Upgrade
 
-If only the host has the movie, turn on Wi-Fi on both phones. In **Watch nearby**, the host picks a file and the viewer scans the code. After confirmation, the viewer receives the movie in chunks. Update both apps first. If you both have the movie, you can [sync playback over Bluetooth](calls.md).
-
-## Upgrade an existing server
-
-1. Wait until calls finish. Stop Corona and [back up the entire data directory](sharing.md).
-2. Replace the server executable for the same operating system and processor. Keep the data path and service settings. Follow the [Linux service guide](linux.md) for systemd. The first launch adds a table of voice message markers and leaves existing files in place.
-3. Restart the server. Check `/readyz` and open existing messages and attachments. Update the phone apps. Browsers and Corona Desktop load the interface from the server you connect to.
+1. Wait for calls and transfers to finish. Stop the server and [back up the entire data directory](sharing.md).
+2. Replace the server executable for your platform and restart with the existing settings. On first launch Corona adds a table for audio durations and waveforms. [Linux service guide](linux.md).
+3. Check `/readyz`, message history and attachments. Update the mobile apps. File replies require server 0.13.0. Browsers and Corona Desktop load the interface from the server.
 
 ## Downloads
 

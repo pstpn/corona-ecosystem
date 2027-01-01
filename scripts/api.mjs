@@ -818,6 +818,18 @@ del(
 );
 category('Files', 'Файлы');
 const binary = { type: 'string', format: 'binary' };
+const uploadBody = (reply) => ({
+  kind: bytes,
+  body: binary,
+  params: [
+    prop('name', text(200), 'route.txt', 'query', true),
+    prop('room', id, 2, 'query', reply),
+    prop('voice', opts('0', '1'), '0'),
+    prop('X-Corona-Audio-Duration-Ms', durationMs, 2500, 'header'),
+    prop('X-Corona-Audio-Waveform', waveform, Buffer.alloc(64).toString('base64'), 'header'),
+  ],
+  errors: [413],
+});
 post(
   s + '/files',
   'upload',
@@ -827,18 +839,18 @@ post(
   'Передайте до 64 МиБ в теле запроса. По умолчанию используется первый канал. Для голосового сообщения укажите voice=1. Для любого аудиофайла можно передать в заголовках измеренные длительность и форму волны. Сервер игнорирует некорректные значения.',
   drive,
   created,
-  {
-    kind: bytes,
-    body: binary,
-    params: [
-      prop('name', text(200), 'route.txt', 'query', true),
-      prop('room', id, 2),
-      prop('voice', opts('0', '1'), '0'),
-      prop('X-Corona-Audio-Duration-Ms', durationMs, 2500, 'header'),
-      prop('X-Corona-Audio-Waveform', waveform, Buffer.alloc(64).toString('base64'), 'header'),
-    ],
-    errors: [413],
-  }
+  uploadBody(false)
+);
+post(
+  msg + '/files',
+  'uploadReply',
+  'Reply with a file',
+  'Ответить файлом',
+  'Upload a file or voice message in reply to a message in the specified channel. A missing original or mismatched channel returns 400 and stores no file.',
+  'Отправьте файл или голосовое в ответ на сообщение в указанном канале. Если оригинал удалён или канал не совпадает, сервер вернёт 400 и не сохранит файл.',
+  drive,
+  created,
+  uploadBody(true)
 );
 get(
   s + '/files/{file}',
