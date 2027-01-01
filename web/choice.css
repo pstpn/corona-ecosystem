@@ -472,10 +472,15 @@
   width: 100%;
   max-width: none;
   height: auto;
+  max-height: none;
+  aspect-ratio: auto;
 }
 /* A whole thumbnail is one target. Show the separate window action
    only once the person has room for both controls. */
-.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) :is(.rtc-move, .rtc-pip) {
+.rtc.rtc-watching
+  .rtc-stage[data-shares='0']
+  .rtc-tile:not(.rtc-featured)
+  :is(.rtc-move, .rtc-pip, [data-rtc='flip']) {
   display: none;
 }
 .rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) .rtc-portrait span {
@@ -811,7 +816,7 @@
     background: var(--ui-touch);
   }
 }
-@media (min-width: 360px) and (max-width: 740px) {
+@media (min-width: 481px) and (max-width: 740px) {
   .rtc .rtc-top .rtc-tools [data-ballot='open'] {
     color: var(--ui-pearl);
     background: #a4afff15;
@@ -821,8 +826,9 @@
     display: none;
   }
 }
-@media (max-width: 359px), (max-height: 485px) and (min-width: 741px) {
+@media (max-width: 480px), (max-height: 485px) and (min-width: 741px) {
   .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    width: var(--call-target);
     padding: 0;
   }
   .rtc [data-ballot='open'] span {

@@ -530,7 +530,7 @@ body > #return-call {
 .calls-body > section {
   min-width: 0;
 }
-.live-row {
+.calls-present .live-row {
   display: flex;
   gap: 16px;
   align-items: center;
@@ -557,7 +557,7 @@ body > #return-call {
 .live-row:disabled {
   cursor: default;
 }
-.live-row:enabled:hover {
+.calls-present .live-row:enabled:hover {
   color: var(--iris);
 }
 @media (max-width: 1180px) {

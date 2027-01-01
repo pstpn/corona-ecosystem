@@ -111,6 +111,7 @@ body {
 /* A call view shared by the browser and the local native WebRTC surfaces. */
 .rtc {
   box-sizing: border-box;
+  --call-target: 44px;
   --ice: var(--ui-pearl);
   --dim: var(--ui-quiet);
   --canvas: var(--ui-canvas);
@@ -130,6 +131,9 @@ body {
     system-ui,
     sans-serif;
   isolation: isolate;
+}
+.rtc.rtc-android {
+  --call-target: 48px;
 }
 .rtc * {
   box-sizing: border-box;
@@ -240,10 +244,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .rtc-state {
-  gap: 7px;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rtc-state:before {
   content: '';
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: 0.1em;
   width: 6px;
   height: 6px;
   flex-shrink: 0;
@@ -258,8 +268,8 @@ body {
   flex-shrink: 0;
 }
 .rtc-tools button {
-  width: 46px;
-  height: 46px;
+  width: max(46px, var(--call-target));
+  height: max(46px, var(--call-target));
   border-radius: 50%;
 }
 .rtc-tools time:empty {
@@ -318,9 +328,9 @@ body {
 .rtc button.rtc-focus {
   position: absolute;
   inset: 10px 10px auto auto;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
+  width: var(--call-target);
+  height: var(--call-target);
+  min-height: var(--call-target);
   border-radius: 50%;
   background: #100e18bd;
 }
@@ -387,6 +397,7 @@ body {
 }
 .rtc-label {
   position: absolute;
+  pointer-events: none;
   left: 15px;
   bottom: 15px;
   max-width: calc(100% - 24px);
@@ -593,10 +604,10 @@ body {
     padding: 0 2px 12px;
   }
   .rtc-tools button {
-    min-width: 44px;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
+    min-width: var(--call-target);
+    width: var(--call-target);
+    height: var(--call-target);
+    min-height: var(--call-target);
   }
   .rtc-bottom button {
     width: 50px;
@@ -783,7 +794,7 @@ body {
   display: block;
   width: max-content;
   text-align: left;
-  max-width: 100%;
+  max-width: calc(100% + 12px);
   border-radius: 8px;
   padding: 2px 6px;
   margin: -2px -6px;
@@ -809,11 +820,6 @@ body {
   content: '·';
   color: var(--dim);
   margin-right: 6px;
-}
-@media (max-width: 389px) {
-  .rtc-path {
-    display: none;
-  }
 }
 @media (max-width: 620px) {
   .rtc-summary {
@@ -1110,8 +1116,10 @@ body {
 }
 .rtc .rtc-raised {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  pointer-events: none;
+  top: 10px;
+  left: 50%;
+  translate: -50% 0;
   display: grid;
   place-items: center;
   color: #241908;
@@ -1119,6 +1127,9 @@ body {
   width: 36px;
   height: 36px;
   border-radius: 50%;
+}
+.rtc .rtc-stage:not([data-total='1']) .rtc-tile[data-local='true'] .rtc-raised {
+  display: none;
 }
 .rtc [data-rtc='invite'][aria-expanded='true'] {
   background: var(--ice);
@@ -1568,12 +1579,20 @@ body {
 .rtc .rtc-top .rtc-tools:not(:has(button:not([hidden]))) {
   display: none;
 }
-.rtc .rtc-summary:has(.rtc-path:not([hidden])) .rtc-state.is-online {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+/* Keep the connection state and timer together on a narrow phone. Route
+   diagnostics are also available from the title's connection details. */
+@media (min-width: 621px) {
+  .rtc .rtc-summary:has(.rtc-path:not([hidden])) .rtc-state.is-online {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.rtc .rtc-summary time {
+  white-space: nowrap;
+  flex: none;
 }
 .rtc .rtc-summary time:not(:empty)::before {
   content: '·';
@@ -1584,7 +1603,6 @@ body {
 }
 .rtc .rtc-summary .rtc-path,
 .rtc .rtc-summary time {
-  display: inline;
   color: #b9e3da;
   font-size: 14px;
 }
@@ -1630,6 +1648,20 @@ body {
   cursor: grab;
   touch-action: none;
 }
+/* The floating preview is a single drag/tap target with a separate lens
+   switch. The grid and fullscreen views keep their own expand controls. */
+.rtc:not(.rtc-watching)
+  .rtc-stage[data-total='2'][data-shares='0']
+  .rtc-tile[data-local='true']:not(.rtc-featured)
+  .rtc-focus {
+  display: none;
+}
+.rtc-stage[data-total='2'][data-shares='0']
+  .rtc-visible:not(.rtc-featured):has([data-rtc='flip']:not([hidden]))
+  .rtc-move {
+  height: auto;
+  bottom: calc(var(--call-target) + 5px);
+}
 .rtc .rtc-move:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -3px;
@@ -1660,6 +1692,13 @@ body {
   left: auto;
   right: 15px;
 }
+.rtc-stage[data-total='2'][data-shares='0']:has(.rtc-upper.rtc-visible:not(.rtc-featured))
+  .rtc-tile[data-local='false'].rtc-muted
+  .rtc-label {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+}
 .rtc-stage[data-total='2'][data-shares='0'] .rtc-tile[data-local='false'],
 .rtc-stage[data-total='1'] .rtc-tile {
   background: #121821;
@@ -1679,8 +1718,8 @@ body {
   z-index: 1;
   top: 10px;
   left: 10px;
-  width: 44px;
-  min-height: 44px;
+  width: var(--call-target);
+  min-height: var(--call-target);
   border-radius: 50%;
   background: #090c17aa;
   color: white;
@@ -1688,6 +1727,26 @@ body {
 .rtc .rtc-tile:not(.rtc-visible) .rtc-pip,
 .rtc .rtc-tile:not(.rtc-featured) .rtc-pip:where(.rtc-stage[data-total='6'] *) {
   display: none;
+}
+.rtc-faces .rtc-tile {
+  container-type: size;
+  container-name: camera;
+}
+@container camera (max-width: 164px) {
+  .rtc .rtc-tile:not(.rtc-featured) .rtc-pip {
+    display: none;
+  }
+  .rtc .rtc-raised {
+    left: 6px;
+    top: 6px;
+    translate: none;
+    width: 28px;
+    height: 28px;
+  }
+  .rtc .rtc-raised svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 .rtc-system-pip.rtc {
   padding: 0;
@@ -1697,7 +1756,8 @@ body {
   --rail: 0px;
 }
 .rtc-system-pip.rtc .rtc-reading-screen::before,
-.rtc-system-pip.rtc > :not(.rtc-stage),
+.rtc-system-pip.rtc > :not(.rtc-stage, .rtc-scene),
+.rtc-system-pip.rtc .rtc-scene > :not(.rtc-stage),
 .rtc-system-pip.rtc .rtc-tile > :not(video, .rtc-display-frame) {
   display: none;
 }
@@ -1831,7 +1891,7 @@ body {
     padding: 0 0 12px;
   }
   .rtc .rtc-bottom {
-    --size: clamp(44px, calc((100vw - 90px) / 6), 56px);
+    --size: clamp(var(--call-target), calc((100vw - 90px) / 6), 56px);
     gap: clamp(2px, calc(4vw - 10px), 12px);
     justify-content: space-between;
     padding: 18px 0 8px;
@@ -1872,6 +1932,12 @@ body {
   .rtc .rtc-summary {
     font-size: 14px;
   }
+  .rtc .rtc-summary .rtc-path {
+    display: none;
+  }
+  .rtc .rtc-top:has([data-rtc='recover']:not([hidden])) time {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rtc
@@ -1896,8 +1962,8 @@ body {
   left: 50%;
   transform: translateX(-50%);
   bottom: 5px;
-  width: 44px;
-  min-height: 44px;
+  width: var(--call-target);
+  min-height: var(--call-target);
   border-radius: 50%;
   background: #090c17aa;
   color: white;
@@ -1965,6 +2031,21 @@ body {
   font-size: 14px;
   color: #bfccff;
   padding: 0 12px;
+}
+@media (max-width: 620px) {
+  .rtc .rtc-tools button[data-rtc='recover'] {
+    width: var(--call-target);
+    padding: 0;
+    border-radius: 50%;
+  }
+  .rtc .rtc-tools [data-rtc='recover'] span {
+    display: none;
+  }
+}
+@media (min-width: 621px) {
+  .rtc .rtc-tools [data-rtc='recover'] svg {
+    display: none;
+  }
 }
 .rtc button.rtc-playback {
   color: var(--ice);
@@ -2034,6 +2115,14 @@ body {
   min-height: 58px;
 }
 @media (max-width: 349px) {
+  .rtc .rtc-summary:has(.rtc-path:not([hidden])) .rtc-state.is-online {
+    width: 6px;
+    flex-shrink: 0;
+    text-overflow: clip;
+  }
+  .rtc .rtc-summary:has(.rtc-path:not([hidden])) time::before {
+    display: none;
+  }
   .rtc .rtc-bottom button[data-rtc='mic']::before {
     inset: -1px;
   }
@@ -2200,9 +2289,9 @@ body {
   height: 19px;
 }
 .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
-  inset: auto 44px 0 auto;
+  inset: auto var(--call-target) 0 auto;
   background: transparent;
-  padding: calc(44px - var(--rail)) 0 0;
+  padding: calc(var(--call-target) - var(--rail)) 0 0;
 }
 .rtc .rtc-screens .rtc-pip svg {
   width: 20px;
@@ -2377,6 +2466,35 @@ body {
     color: #b3e8da;
   }
 }
+/* A camera in the touch grid opens as a single button. Keep the keyboard
+   affordance and the explicit return control in the enlarged view. */
+.rtc .rtc-tap-grid .rtc-faces .rtc-visible:not(.rtc-featured, .rtc-casting) .rtc-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+.rtc .rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured, .rtc-casting) .rtc-focus:not(:focus-visible) svg,
+.rtc .rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-pip {
+  display: none;
+}
+.rtc .rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] {
+  left: 0;
+  top: 0;
+  bottom: auto;
+  z-index: 1;
+  transform: none;
+  background: none;
+}
+.rtc .rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] svg {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  background: #0b0c19a8;
+  border-radius: 50%;
+}
 @media (max-width: 620px), (max-height: 485px) and (orientation: landscape) {
   .rtc .rtc-stage {
     gap: 8px;
@@ -2384,15 +2502,9 @@ body {
   /* The local camera has two separate actions. Keep a full touch target
      for each even when a short window uses a single row of six faces. */
   .rtc .rtc-stage:not(.rtc-stack, [data-shares='0'], [data-total='1']) .rtc-faces {
-    grid-template-columns: minmax(88px, 1fr) repeat(calc(var(--people, 2) - 1), minmax(0, 1fr));
-  }
-  .rtc
-    .rtc-stage:not([data-shares='0'])
-    .rtc-faces
-    .rtc-tile[data-local='true']:not(.rtc-featured):has([data-rtc='flip']:not([hidden]))
-    .rtc-focus {
-    left: 44px;
-    width: calc(100% - 44px);
+    grid-template-columns:
+      minmax(calc(2 * var(--call-target)), 1fr)
+      repeat(calc(var(--people, 2) - 1), minmax(0, 1fr));
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) {
     --rail: clamp(32px, 4.3dvh, 38px);
@@ -2407,9 +2519,6 @@ body {
   }
   .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-focus {
     padding-right: 12px;
-  }
-  .rtc .rtc-screens .rtc-tile:not(.rtc-featured) .rtc-pip {
-    right: 42px;
   }
   .rtc .rtc-stage.rtc-stack[data-shares='2']:is([data-total='4'], [data-total='5'], [data-total='6']) {
     grid-template-rows: minmax(0, 1fr) clamp(138px, 28%, 206px);
@@ -2430,26 +2539,6 @@ body {
     .rtc-local-name {
     display: inline;
     font-size: 13px;
-  }
-  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] {
-    left: 0;
-    top: 0;
-    bottom: auto;
-    transform: none;
-    background: none;
-  }
-  .rtc .rtc-faces .rtc-tile [data-rtc='flip'] {
-    z-index: 1;
-  }
-  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) [data-rtc='flip'] svg {
-    width: 28px;
-    height: 28px;
-    padding: 5px;
-    background: #0b0c19a8;
-    border-radius: 50%;
-  }
-  .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-pip {
-    display: none;
   }
   .rtc .rtc-stage:not([data-shares='0']) .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-label {
     bottom: 4px;
@@ -2500,10 +2589,10 @@ body {
     justify-content: center;
   }
   .rtc .rtc-bottom button {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: var(--call-target);
+    min-width: var(--call-target);
+    height: var(--call-target);
+    min-height: var(--call-target);
   }
   .rtc .rtc-bottom button[data-rtc='leave'] {
     width: 55px;
@@ -2725,6 +2814,12 @@ body {
   }
 }
 @media (max-width: 370px) and (orientation: portrait) {
+  .rtc.rtc-android {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  .rtc.rtc-android .rtc-bottom {
+    gap: 2px;
+  }
   .rtc .rtc-bottom button[data-rtc='leave'] {
     width: 48px;
     margin-left: 0;
@@ -3280,10 +3375,15 @@ body {
   width: 100%;
   max-width: none;
   height: auto;
+  max-height: none;
+  aspect-ratio: auto;
 }
 /* A whole thumbnail is one target. Show the separate window action
    only once the person has room for both controls. */
-.rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) :is(.rtc-move, .rtc-pip) {
+.rtc.rtc-watching
+  .rtc-stage[data-shares='0']
+  .rtc-tile:not(.rtc-featured)
+  :is(.rtc-move, .rtc-pip, [data-rtc='flip']) {
   display: none;
 }
 .rtc.rtc-watching .rtc-stage[data-shares='0'] .rtc-tile:not(.rtc-featured) .rtc-portrait span {
@@ -3619,7 +3719,7 @@ body {
     background: var(--ui-touch);
   }
 }
-@media (min-width: 360px) and (max-width: 740px) {
+@media (min-width: 481px) and (max-width: 740px) {
   .rtc .rtc-top .rtc-tools [data-ballot='open'] {
     color: var(--ui-pearl);
     background: #a4afff15;
@@ -3629,8 +3729,9 @@ body {
     display: none;
   }
 }
-@media (max-width: 359px), (max-height: 485px) and (min-width: 741px) {
+@media (max-width: 480px), (max-height: 485px) and (min-width: 741px) {
   .rtc .rtc-top .rtc-tools [data-ballot='open'] {
+    width: var(--call-target);
     padding: 0;
   }
   .rtc [data-ballot='open'] span {
@@ -9744,7 +9845,7 @@ function callSheetMotion(host, shade, events) {
 
 // Keep the room under the finger until the user lets go. All motion
 // stays on the existing surface so video and audio stay attached.
-function callMinimizeGesture(host, shrink, allowed, events) {
+function callMinimizeGesture(host, shrink, allowed, events, native = false) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let touch,
     settling,
@@ -9779,11 +9880,14 @@ function callMinimizeGesture(host, shrink, allowed, events) {
     // Let the container measure the release position before clearing it.
     if (complete) shrink.click();
     reset();
-    if (!complete && offset > 0 && !reduced.matches && !document.hidden && host.animate) {
+    // The browser's return strip takes over the release geometry synchronously.
+    // Native shells transform the WebView on the next frame, so unwind the
+    // inner offset along with that fold instead of snapping back first.
+    if ((!complete || native) && offset > 0 && !reduced.matches && !document.hidden && host.animate) {
       released = offset;
       settling = host.animate([pose(offset), pose(0)], {
-        duration: 212,
-        easing: 'cubic-bezier(.16,.76,.26,1)',
+        duration: complete ? 225 : 212,
+        easing: complete ? 'cubic-bezier(.36,.06,.24,1)' : 'cubic-bezier(.16,.76,.26,1)',
       });
       const current = settling;
       current.onfinish = () => {
@@ -9800,7 +9904,9 @@ function callMinimizeGesture(host, shrink, allowed, events) {
         e.pointerType !== 'touch' ||
         !allowed() ||
         !e.target.closest('.rtc-stage,.rtc-top') ||
-        e.target.closest('button,input,select,.rtc-dialog,.rtc-shade,.rtc-casting,.rtc-screens')
+        e.target.closest('input,select,.rtc-dialog,.rtc-shade,.rtc-casting,.rtc-screens') ||
+        (e.target.closest('button') &&
+          !e.target.closest('.rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus'))
       )
         return;
       const inherited = settling ? released * (1 - (settling.effect?.getComputedTiming()?.progress ?? 1)) : 0;
@@ -9855,7 +9961,9 @@ function callMinimizeGesture(host, shrink, allowed, events) {
   window.addEventListener('resize', reset, events);
   document.addEventListener('visibilitychange', reset, events);
   events.signal.addEventListener('abort', reset, { once: true });
-  return reset;
+  return () => {
+    if (!native || !settling) reset();
+  };
 }
 
 'use strict';
@@ -11138,7 +11246,7 @@ async function coronaReplaceTracks(peer, updates) {
 
 // The self view floats only in a two-person call. Re-grabbing a moving
 // preview continues at its painted position, not at the last destination.
-function movablePreview(view, stage) {
+function movablePreview(view, stage, events) {
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.className = 'rtc-move';
@@ -11151,6 +11259,16 @@ function movablePreview(view, stage) {
   function stopFlight() {
     flight?.cancel();
     flight = null;
+  }
+  function reset() {
+    const held = drag;
+    drag = null;
+    stopFlight();
+    view.style.removeProperty('translate');
+    if (held) {
+      skipClick = true;
+      if (grip.hasPointerCapture(held.id)) grip.releasePointerCapture(held.id);
+    }
   }
   function dock(left, top, animate = true) {
     const start = view.getBoundingClientRect();
@@ -11178,6 +11296,11 @@ function movablePreview(view, stage) {
   }
   grip.onpointerdown = (event) => {
     if (drag || !event.isPrimary || event.button !== 0) return;
+    try {
+      grip.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
     skipClick = false;
     const start = view.getBoundingClientRect();
     stopFlight();
@@ -11196,7 +11319,6 @@ function movablePreview(view, stage) {
       minY: area.top + 12 - rect.top,
       maxY: area.bottom - 12 - rect.bottom,
     };
-    grip.setPointerCapture(event.pointerId);
     view.style.translate = dx + 'px ' + dy + 'px';
   };
   grip.onpointermove = (event) => {
@@ -11209,17 +11331,17 @@ function movablePreview(view, stage) {
     drag.dy = Math.min(drag.maxY, Math.max(drag.minY, dy));
     view.style.translate = drag.dx + 'px ' + drag.dy + 'px';
   };
-  grip.onpointerup = (event) => {
+  function finish(event) {
     if (drag?.id !== event.pointerId) return;
-    if (skipClick) dock(drag.dx < (drag.minX + drag.maxX) / 2, drag.dy < (drag.minY + drag.maxY) / 2);
-    else dock(view.classList.contains('rtc-left'), view.classList.contains('rtc-upper'));
+    const last = drag;
     drag = null;
-  };
-  grip.onlostpointercapture = (event) => {
-    if (drag?.id !== event.pointerId) return;
-    drag = null;
-    view.style.removeProperty('translate');
-  };
+    if (event.type !== 'pointerup') {
+      skipClick = true;
+      dock(view.classList.contains('rtc-left'), view.classList.contains('rtc-upper'));
+    } else if (skipClick) dock(last.dx < (last.minX + last.maxX) / 2, last.dy < (last.minY + last.maxY) / 2);
+  }
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    grip.addEventListener(name, finish, events);
   grip.onclick = (event) => {
     if (!skipClick || !event.detail) {
       const left = view.classList.contains('rtc-left'),
@@ -11228,6 +11350,12 @@ function movablePreview(view, stage) {
     }
     skipClick = false;
   };
+  window.addEventListener('resize', reset, events);
+  window.addEventListener('blur', reset, events);
+  document.addEventListener('visibilitychange', reset, events);
+  reduced.addEventListener('change', reset, events);
+  events.signal.addEventListener('abort', reset, { once: true });
+  return reset;
 }
 
 // A short platform label disambiguates two devices on the same account.
@@ -11275,6 +11403,7 @@ function coronaRoom(host, options) {
     sound: '<path d="M2 10h4l5-5v14l-5-5H2Zm13-1q3 3 0 6m4-9q5 6 0 12"/>',
     close: '<path d="M5 5l14 14m0-14L5 19"/>',
     shrink: '<path d="M5 12h14"/>',
+    recover: '<path d="M4 4v6h6M4 10a8.6 8.6 0 1 1 1.5 7"/>',
     pip: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
     expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
     restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
@@ -11291,7 +11420,7 @@ function coronaRoom(host, options) {
   const deviceRow = (kind) =>
     `<button type="button" class="rtc-device rtc-row" data-device="${kind}" disabled><b>${deviceLabels[kind]}</b><span>${tr('Loading…')}</span></button>`;
   host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-description="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
-      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>
+      <div class="rtc-tools"><button type="button" data-rtc="recover" aria-label="${tr('Retry')}" title="${tr('Retry')}" hidden>${glyph('recover')}<span>${tr('Retry')}</span></button>
         <button type="button" data-ballot="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${tr('Together')}" title="${tr('Together')}" hidden>${glyph('together')}<span>${tr('Together')}</span></button>
         ${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
     </div>
@@ -11372,7 +11501,6 @@ function coronaRoom(host, options) {
       ${control('leave', tr('End call'))}
     </div><div class="rtc-people rtc-dialog" role="dialog" aria-modal="true" aria-label="${tr('Invite to call')}" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-guests" hidden></div><div class="rtc-contacts"></div><p class="rtc-feedback" role="status" hidden></p></div>`;
   const button = (id) => $('[data-rtc="' + id + '"]');
-  if (native && button('display')) button('display').hidden = true;
   button('shrink').hidden = true;
   function pulse(element) {
     if (host.dataset.modality === 'keyboard' || matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -11542,20 +11670,18 @@ function coronaRoom(host, options) {
   const inputMeter = $('.rtc-meter'),
     inputReading = $('.rtc-reading b');
   const mirrorChoice = $('.rtc-mirror-choice');
-  const mirrorPreference = new Map();
+  let mirrorFront = native || matchMedia('(pointer:coarse)').matches;
   function syncMirror(track) {
     const actual = track?.getSettings?.().facingMode || facing;
-    mirrorChoice.checked =
-      mirrorPreference.get(actual) ??
-      (actual === 'user' && (native || matchMedia('(pointer:coarse)').matches));
+    mirrorChoice.disabled = actual !== 'user';
+    mirrorChoice.checked = !mirrorChoice.disabled && mirrorFront;
     host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
     tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
   }
   syncMirror();
   mirrorChoice.onchange = () => {
-    mirrorPreference.set(camera?.getSettings?.().facingMode || facing, mirrorChoice.checked);
-    host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
-    tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
+    if (!mirrorChoice.disabled) mirrorFront = mirrorChoice.checked;
+    syncMirror(camera);
   };
   function showLevel(rms) {
     const level = Math.round(coronaMeterScale(rms) * 100);
@@ -12088,11 +12214,22 @@ function coronaRoom(host, options) {
     host,
     button('shrink'),
     () => active && !activeSheet && !minimized && !button('shrink').hidden,
-    events
+    events,
+    native
   );
   const stage = $('.rtc-stage'),
     screens = $('.rtc-screens'),
     faces = $('.rtc-faces');
+  const touchGrid = matchMedia(
+    '(pointer: coarse), (max-width: 620px), (max-height: 485px) and (orientation: landscape)'
+  );
+  function tapGrid() {
+    stage.classList.toggle(
+      'rtc-tap-grid',
+      (native || touchGrid.matches) && (faces.childElementCount > 2 || screens.childElementCount > 0)
+    );
+  }
+  touchGrid.addEventListener('change', tapGrid, events);
   // Embedded browser windows can report a different aspect ratio from the
   // actual video area, especially after rotation or a permission dialog.
   let stageCovered = false;
@@ -12111,6 +12248,7 @@ function coronaRoom(host, options) {
   else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
   const movement = callLayoutMotion(stage);
   const screensView = presentationViewer(stage, glyph, showTile, movement);
+  let resetPreview;
   let featured = null;
   function updateDetail(view) {
     if (!view || !active) return;
@@ -12131,6 +12269,7 @@ function coronaRoom(host, options) {
     featured = selected;
     if (previous !== selected) {
       movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
+      resetPreview?.();
       silk.refresh();
       updateDetail(previous);
       updateDetail(selected);
@@ -12570,6 +12709,8 @@ function coronaRoom(host, options) {
     }
     tilesChanged = false;
     stage.dataset.shares = screens.childElementCount;
+    tapGrid();
+    if (stage.dataset.total !== '2' || screens.childElementCount) resetPreview?.();
     faces.style.setProperty('--people', String(Math.max(1, faces.childElementCount)));
     showTile(featured);
   }
@@ -12726,7 +12867,7 @@ function coronaRoom(host, options) {
     }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));
-    else if (!display) movablePreview(view, stage);
+    else if (!display) resetPreview = movablePreview(view, stage, events);
     const letters = info.name
       .trim()
       .split(/\s+/)
@@ -12776,6 +12917,7 @@ function coronaRoom(host, options) {
     const hadFocus = closing && view.contains(document.activeElement);
     const wasVisible = view.classList.contains('rtc-visible');
     showCallVideo(view, video);
+    if (local && !enabled && view.parentElement === faces) resetPreview?.();
     if (wasVisible && !view.classList.contains('rtc-visible') && !local) resetSpeaker(view);
     if (!enabled) exitPicture(view);
     if (closing) {
@@ -13973,6 +14115,7 @@ function coronaRoom(host, options) {
       if (value) meeting.stopTalking();
       if (value) movie.fold();
       cancelMinimize();
+      resetPreview?.();
       minimized = value;
       if (active && camera && screen) updateCameraDelivery();
       movement.collapse(value);
@@ -14185,48 +14328,41 @@ function bridge(body, signal) {
     }
   });
 }
-let requested = false,
-  roomTitle = '',
-  serverOrigin = '',
-  useCamera = false;
-function ready(name, mode = '', invite = '', canShare = false, origin = '', cameraSupport = false) {
-  useCamera = cameraSupport;
-  roomTitle = name;
-  serverOrigin = origin;
-  if (instance) {
-    const display = document.querySelector('[data-rtc="display"]');
-    if (display) display.hidden = !canShare;
-    const label = document.querySelector('.rtc-top strong');
-    if (label) label.textContent = name;
-    if (!requested && mode === 'check') {
-      requested = true;
-      document.querySelector('[data-rtc="preview"]').click();
-    } else if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
-      requested = true;
-      instance.join(mode, invite);
-    }
-    return;
-  }
-  instance = coronaRoom(document.querySelector('.rtc'), {
+// Wait for the route before making the room interactive. The invitation also
+// belongs to a private device check, including a later audio or listen retry.
+window.ready = function ready(
+  name,
+  mode = '',
+  invite = '',
+  canShare = false,
+  origin = '',
+  cameraSupport = false
+) {
+  if (instance) return;
+  const host = document.querySelector('.rtc');
+  host.classList.toggle('rtc-android', !!window.CoronaAndroid);
+  instance = coronaRoom(host, {
     name,
+    invite,
     native: true,
     systemEcho: !!window.webkit?.messageHandlers?.corona,
     activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
-    screenSource: nativeDisplay(),
+    screenSource: canShare ? nativeDisplay() : null,
     movieBridge: bridge,
     watchPick: window.CoronaAndroid ? () => bridge({ action: 'watchPick' }) : null,
     releaseMovie: (url) => bridge({ action: 'watchRelease', url }).catch(() => {}),
-    cameraSource: () => (useCamera ? nativeCamera : null),
-    title: () => roomTitle,
-    origin: () => serverOrigin,
+    cameraSource: () => (cameraSupport ? nativeCamera : null),
+    origin: () => origin,
     copy: (link) => bridge({ action: 'copyLink', link }),
     androidPip: window.CoronaAndroid ? (picture) => bridge({ action: 'picture', ...picture }) : null,
     audioDevices: (selected, gain, output) => bridge({ action: 'audioDevices', selected, gain, output }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });
-}
+  if (mode === 'check') host.querySelector('[data-rtc="preview"]').click();
+  else if (['audio', 'video', 'listen'].includes(mode)) instance.join(mode);
+};
 window.pictureMode = (active) => {
   document.querySelector('.rtc')?.classList.toggle('rtc-system-pip', active);
   if (!active) instance?.endPip();
@@ -14255,8 +14391,7 @@ function attachCoronaPort(event) {
       port.postMessage(JSON.stringify({ body: { action: 'displayResult', token, ok } })),
   });
   port.postMessage('corona:ready');
-  ready('Corona Calls');
 }
-if (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) ready('Corona Calls');
-else window.addEventListener('message', attachCoronaPort);
+if (!window.webkit?.messageHandlers?.corona && !window.CoronaAndroid)
+  window.addEventListener('message', attachCoronaPort);
 </script></body></html>

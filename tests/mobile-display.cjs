@@ -10,17 +10,27 @@ const { once } = require('node:events');
 function checkNativeResume() {
   const calls = [];
   const window = { addEventListener() {}, CoronaAndroid: {} };
-  const room = { classList: { toggle() {} } };
+  const room = {
+    classList: { toggle() {} },
+    querySelector: (selector) => ({ click: () => calls.push(selector) }),
+  };
   vm.runInNewContext(fs.readFileSync('mobile/entry.js', 'utf8'), {
     window,
     document: { querySelector: () => room },
     nativeDisplay: () => ({}),
-    coronaRoom: () => ({
-      collapse: (value) => calls.push(value),
-      resume: () => calls.push('resume'),
-      endPip: () => calls.push('endPip'),
-    }),
+    coronaRoom: (_, options) => {
+      calls.push(options.invite);
+      return {
+        collapse: (value) => calls.push(value),
+        resume: () => calls.push('resume'),
+        endPip: () => calls.push('endPip'),
+      };
+    },
   });
+  assert.deepEqual(calls, [], 'no placeholder lobby while waiting for the native route');
+  window.ready('Room', 'check', 'incoming');
+  window.ready('Room', 'audio', 'different');
+  assert.deepEqual(calls.splice(0), ['incoming', '[data-rtc="preview"]']);
   window.collapseCall();
   window.resumeCall();
   window.pictureMode(true);
@@ -157,9 +167,72 @@ async function checkPresenterUpdates(page) {
   await page.locator('[data-rtc=leave]').focus();
   await poll(['a']);
   assert.equal(await page.evaluate(() => window.displayTest.refreshes), 2);
+  const picture = await page.evaluate(() => {
+    const active = document.querySelector('.rtc-featured video');
+    window.pictureMode(true);
+    const box = active.getBoundingClientRect();
+    const controls = document.querySelector('.rtc-bottom').offsetHeight;
+    window.pictureMode(false);
+    return {
+      visible: box.width > 0 && box.height > 0,
+      full: box.width >= innerWidth - 1 && box.height >= innerHeight - 1,
+      controls,
+      restored: !document.querySelector('.rtc-featured') && active.isConnected,
+    };
+  });
+  assert.deepEqual(picture, { visible: true, full: true, controls: 0, restored: true });
+  await page.locator('[data-rtc=leave]').focus();
   await poll([]);
   assert.equal(await page.locator('.rtc-screens video').count(), 0);
   assert(await page.locator('[data-rtc=leave]').evaluate((el) => el === document.activeElement));
+}
+
+async function checkNativeFold(page) {
+  const exercise = async (reduced) => {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await page.waitForFunction(
+      (value) => matchMedia('(prefers-reduced-motion: reduce)').matches === value,
+      reduced
+    );
+    const result = await page.evaluate(() => {
+      const room = document.querySelector('.rtc');
+      const stage = room.querySelector('.rtc-stage');
+      const send = (type, clientY) =>
+        stage.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            isPrimary: true,
+            pointerId: 7,
+            pointerType: 'touch',
+            clientY,
+          })
+        );
+      send('pointerdown', 130);
+      send('pointermove', 268);
+      const from = room.getBoundingClientRect().top;
+      send('pointerup', 268);
+      window.collapseCall(true);
+      const anim = room.getAnimations().find((item) => Math.abs(item.effect.getTiming().duration - 225) < 1);
+      if (anim) {
+        anim.pause();
+        anim.currentTime = 0;
+      }
+      const folded = room.getBoundingClientRect().top;
+      if (anim) anim.currentTime = 80;
+      const middle = room.getBoundingClientRect().top;
+      window.collapseCall(false);
+      const resumed = room.getBoundingClientRect().top;
+      anim?.finish();
+      return { from, folded, middle, resumed, animated: !!anim };
+    });
+    assert.equal(result.animated, !reduced, JSON.stringify(result));
+    assert(Math.abs(result.from - result.folded) < 1, 'release position survives the native handoff');
+    assert(Math.abs(result.middle - result.resumed) < 1, 'restore during the fold keeps the current pose');
+    if (reduced) assert.equal(result.from, 0);
+    else assert(result.from > result.middle && result.middle > 0);
+  };
+  await exercise(false);
+  await exercise(true);
 }
 
 // During a rotation a WebView can report the previous visual height for
@@ -469,7 +542,15 @@ async function exercise(engine, origin) {
           const { id, body } = JSON.parse(raw);
           let data = true;
           switch (body.action) {
+            case 'close':
+              stats.closed = true;
+              break;
             case 'join':
+              stats.joins = (stats.joins || []).concat(body);
+              if (body.invite === 'expired') {
+                queueMicrotask(() => window.complete(id, { code: 410, error: 'Call ended' }));
+                return;
+              }
               data = {
                 id: 'fixture',
                 peer: 'one',
@@ -565,6 +646,27 @@ async function exercise(engine, origin) {
       });
     }, engine === chromium);
     await page.goto(origin);
+    // A native check may be opened from the same channel as a ringing call.
+    // A declined permission and a late retry must not turn it into a new call.
+    assert.equal(await page.locator('.rtc-lobby').count(), 0);
+    await page.evaluate(() => {
+      window.ready('Private check', 'check', 'expired', true);
+      window.ready('Duplicate route', 'listen', '', true);
+    });
+    await page.waitForSelector('[data-rtc=preview]:enabled');
+    assert.equal(await page.locator('.rtc-top strong').textContent(), 'Private check');
+    assert.equal(await page.evaluate(() => window.displayTest.joins), undefined);
+    await page.click('[data-rtc=audio]');
+    await page.waitForSelector('[data-rtc=audio]:enabled');
+    await page.click('[data-rtc=listen]');
+    await page.waitForFunction(() => window.displayTest.closed);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.displayTest.joins.map(({ invite, mic, camera }) => ({ invite, mic, camera }))
+      ),
+      [{ invite: 'expired', mic: false, camera: false }]
+    );
+    await page.reload();
     await page.evaluate(
       (native) => window.ready('Screen test', 'listen', '', true, '', native),
       engine === webkit
@@ -594,6 +696,7 @@ async function exercise(engine, origin) {
       }
     }
     await checkPresenterUpdates(page);
+    await checkNativeFold(page);
     await checkRotation(page);
     await checkDeviceChoices(page);
     await checkNativePicker(page);
@@ -617,22 +720,34 @@ async function exercise(engine, origin) {
       const buttons = await page.locator('.rtc-bottom button:visible').evaluateAll((nodes) =>
         nodes.map((el) => {
           const r = el.getBoundingClientRect();
-          return { id: el.dataset.rtc, x: r.x, y: r.y + r.height / 2, w: r.width };
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return {
+            id: el.dataset.rtc,
+            x: r.x,
+            y: r.y + r.height / 2,
+            w: r.width,
+            h: r.height,
+            hit: el.contains(hit),
+          };
         })
       );
       assert.deepEqual(
         buttons.map((b) => b.id),
         ['mic', 'camera', 'display', 'hand', 'invite', 'leave']
       );
+      const minimum = engine === chromium ? 48 : 44;
       assert(
         buttons.every(
           (b, i) =>
-            b.w >= 44 &&
+            b.hit &&
+            b.w >= minimum &&
+            b.h >= minimum &&
             b.x >= 0 &&
             b.x + b.w <= width &&
             Math.abs(b.y - buttons[0].y) < 1 &&
             (!i || b.x >= buttons[i - 1].x + buttons[i - 1].w - 0.1)
-        )
+        ),
+        JSON.stringify({ width, height, buttons })
       );
     }
     await page.click('[data-rtc=settings]');
@@ -784,8 +899,10 @@ async function exercise(engine, origin) {
     await page.waitForSelector('.rtc-mirror[data-local=true]');
     await page.click('[data-rtc=flip]');
     await page.waitForSelector('.rtc-mirror', { state: 'detached' });
+    assert(await page.locator('.rtc-mirror-choice').isDisabled(), 'the rear lens cannot be mirrored');
     await page.click('[data-rtc=flip]');
     await page.waitForSelector('.rtc-mirror[data-local=true]');
+    assert(await page.locator('.rtc-mirror-choice').isEnabled());
     await page.click('[data-rtc=settings]');
     assert.equal(
       await page.locator('[data-processing=echoCancellation]').count(),

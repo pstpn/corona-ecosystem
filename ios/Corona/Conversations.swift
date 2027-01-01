@@ -101,10 +101,13 @@ extension Hub {
       return
     }
     let title = direct ? group?.space.name ?? room.name : "#" + room.name
+    // The title, chat button and call list must answer the same invitation.
+    // A withdrawn invitation must not turn a late tap into a new outgoing call.
+    let invite = calls.first(where: { $0.path == endpoint })?.incoming?.id
     incoming = nil
     alerts?.silence()
     call = CallDestination(
-      id: room.id, name: title, endpoint: endpoint, transport: api, mode: mode,
+      id: room.id, name: title, endpoint: endpoint, transport: api, mode: mode, invite: invite,
       sourceSpace: direct ? nil : group?.space.name)
   }
 }

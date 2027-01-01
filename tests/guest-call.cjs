@@ -80,6 +80,10 @@ async function run() {
     const small = await phone.locator('[data-local=true].rtc-visible').boundingBox();
     const big = await phone.locator('[data-local=false]').boundingBox();
     assert(small.width < big.width / 3 && small.x > big.x + big.width / 2);
+    const self = phone.locator('.rtc-faces [data-local=true]');
+    const focus = self.locator('.rtc-focus');
+    assert(await focus.isHidden());
+    assert(await self.locator('.rtc-move').isVisible());
     await phone.click('[data-rtc=settings]');
 
     await phone.click('[data-rtc=saver]');
@@ -97,6 +101,30 @@ async function run() {
       .evaluateAll((nodes) => nodes.map((el) => el.offsetWidth));
     assert.equal(widths.length, 3);
     assert(Math.max(...widths) - Math.min(...widths) < 2);
+    // The full tile opens the camera, with one accessible button and a
+    // separate switch for the lens. Rotating must not remount the video.
+    const source = await self.locator('video').elementHandle();
+    for (const [width, height] of [
+      [320, 640],
+      [568, 320],
+      [393, 820],
+    ]) {
+      await phone.setViewportSize({ width, height });
+      await phone.waitForFunction(
+        () =>
+          document.querySelector('.rtc-stage').classList.contains('rtc-stack') === innerHeight > innerWidth
+      );
+      const tile = await self.boundingBox();
+      const action = await focus.boundingBox();
+      assert(Math.abs(action.width - tile.width) < 1 && Math.abs(action.height - tile.height) < 1);
+      assert(await focus.getAttribute('aria-label'));
+      assert(await focus.locator('svg').isHidden());
+      await focus.tap({ position: { x: action.width * 0.75, y: action.height * 0.6 } });
+      await self.locator('.rtc-focus[aria-pressed=true] svg').waitFor();
+      await focus.tap();
+      assert.equal(await focus.getAttribute('aria-pressed'), 'false');
+      assert(await source.evaluate((el) => el.isConnected && !!el.srcObject));
+    }
     await mac.waitForFunction(() =>
       document.querySelector('.rtc-state').textContent.includes('Connected · 3')
     );

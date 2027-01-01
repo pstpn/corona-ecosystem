@@ -349,12 +349,13 @@ async function run() {
     await nav('calls');
     const current = phone.locator('#call-list [data-id="1"]');
     const busy = phone.locator('#call-list [data-id="2"]');
-    await current.waitFor();
-    assert.equal(await current.locator('strong').textContent(), 'Return');
+    await busy.waitFor();
+    assert.equal(await current.count(), 0, 'only the persistent strip returns to the current call');
+    assert(await phone.locator('.call-primary').isHidden());
     assert(await busy.isDisabled());
     assert(await phone.locator('[data-action=call-back]').isDisabled());
     assert(await phone.locator('[data-action=missed-dismiss]').isEnabled());
-    await current.tap();
+    await strip.tap();
     await dialog.waitFor();
     assert.equal(new URL(phone.url()).searchParams.get('space'), '2');
     assert.equal(await phone.evaluate(() => window.captures.length), 1);

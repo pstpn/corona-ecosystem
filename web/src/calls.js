@@ -209,13 +209,12 @@ function updateCallPrimary() {
   const room = Number(picker.value),
     current = activeCalls.find((call) => call.space === S.sid && call.room === room);
   picker.hidden = !!liveRoom;
-  const text = liveRoom
-    ? tr('Return to call')
-    : current
-      ? tr('Join call')
-      : S.space.peer
-        ? tr('Call')
-        : tr('Start call');
+  // The return strip owns the live session. The selected room already has
+  // a primary join button, so only list other rooms below it.
+  const primary = label.closest('button');
+  primary.hidden = !!liveRoom;
+  primary.classList.toggle('live-row', !liveRoom && !!current);
+  const text = current ? tr('Join call') : S.space.peer ? tr('Call') : tr('Start call');
   if (label.textContent !== text) label.textContent = text;
   const listen = $('[data-action=listen] span');
   if (listen) listen.textContent = S.space.peer && !current ? tr('Call with mic off') : tr('Listen only');
@@ -224,7 +223,7 @@ function updateCallPrimary() {
     if (liveRoom)
       hint.textContent = [...activeCalls, ...missedCalls].some((item) => !currentCall(item))
         ? tr('End this call before joining another.')
-        : liveWindow.querySelector('.rtc-top strong').textContent || text;
+        : '';
     else
       hint.textContent = S.space.peer
         ? ''
@@ -241,10 +240,14 @@ function displayCalls() {
     bar = $('#callbar');
   const show = activeCalls;
   if (list) {
-    list.closest('section').hidden = !show.length && !missedCalls.length;
+    const selected = Number($('#target-room')?.value);
+    const others = show.filter((item) =>
+      liveRoom ? !currentCall(item) : item.space !== S.sid || item.room !== selected
+    );
+    list.closest('section').hidden = !others.length && !missedCalls.length;
     renderCallRows(
       list,
-      show.length ? rowTitle(tr('Live now')) + show.map((call) => callRow(call)).join('') : ''
+      others.length ? rowTitle(tr('Live now')) + others.map((call) => callRow(call)).join('') : ''
     );
     renderCallRows(
       $('#missed-list'),
@@ -413,7 +416,7 @@ const callActions = {
       workspaceContext().callRoom = id;
       picker.value = String(id);
       picker.querySelector('span').textContent = channel.name;
-      updateCallPrimary();
+      displayCalls();
     }
     closeModal();
     picker?.focus({ preventScroll: true });
@@ -429,7 +432,7 @@ const callActions = {
     await refreshCalls();
   },
   'call-back': (index) => joinListedCall(missedCalls[index]),
-  'event-call': (id) => openCall(id),
+  'event-call': (id) => openCall(id, 'audio'),
   audio: () => openCall(S.app === 'calls' ? 0 : S.rid, 'audio'),
   listen: () => openCall(0, 'listen'),
   'call-join': (id) => joinListedCall(activeCalls.find((a) => a.room === id)),

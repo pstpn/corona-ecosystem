@@ -135,7 +135,8 @@ function createCallStrip(name) {
     const previous = capture();
     const surface = $('.rtc', dialog);
     // A downward release starts at the last position under the finger.
-    const dragged = surface.style.translate && !previous ? surface.getBoundingClientRect() : null;
+    const dragged =
+      !previous && getComputedStyle(surface).translate !== 'none' ? surface.getBoundingClientRect() : null;
     liveRoom.collapse(true);
     dialog.inert = true;
     dialog.close();
