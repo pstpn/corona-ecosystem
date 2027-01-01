@@ -50,7 +50,8 @@ function openVoiceRecorder(destination) {
     !S.space?.paused &&
     room() &&
     uploadDestination() === destination;
-  if (!here() || uploading) return;
+  const quote = attachmentReply();
+  if (!here() || uploading || quote?.state) return;
   if (inCall()) return notify(tr('Finish the call before recording.'));
   const recipient = S.space.peer ? S.space.name : S.space.name + ' · #' + room().name;
   show(
@@ -92,14 +93,18 @@ function openVoiceRecorder(destination) {
     pen.clearRect(0, 0, plot.width, plot.height);
     pen.fillStyle = '#addcf3';
     const end = job.peaks.length;
-    const stride = 4;
-    for (let i = 0; i < 42 && i * stride < end; i++) {
-      const index = end - 1 - i * stride;
+    // Even the first syllable spans the available rail. Grow the window
+    // gradually, then let earlier samples scroll out of it.
+    const samples = Math.min(end, 168);
+    const columns = Math.min(samples, 42);
+    for (let i = 0; i < columns; i++) {
+      const first = end - samples + Math.floor((i * samples) / columns);
+      const last = end - samples + Math.floor(((i + 1) * samples) / columns);
       let height = 0;
-      for (let j = 0; j < stride && j <= index; j++) height = Math.max(height, job.peaks[index - j]);
+      for (let j = first; j < last; j++) height = Math.max(height, job.peaks[j]);
       height = Math.round(Math.max(6, Math.min(60, (height * 60) / Math.max(100, job.peak))));
       pen.beginPath();
-      pen.roundRect(411 - i * 10, (66 - height) / 2, 6, height, 3);
+      pen.roundRect(1 + (i * 410) / Math.max(1, columns - 1), (66 - height) / 2, 6, height, 3);
       pen.fill();
     }
   }
@@ -264,13 +269,14 @@ function openVoiceRecorder(destination) {
     transfer = uploading = controller;
     try {
       const query = new URLSearchParams({ name: file.name, room: S.rid, voice: '1' });
-      const { id } = await api(base() + '/files?' + query, 'POST', file, {
+      const { id } = await api(attachmentEndpoint(base(), quote) + '?' + query, 'POST', file, {
         signal: controller.signal,
         headers: recordingHeaders(recording),
       });
       if (!controller.signal.aborted && here()) {
         transfer = null;
         if (Number.isSafeInteger(id)) rememberVoicePeaks(id, recording);
+        finishAttachmentReply(quote);
         closeModal();
         refreshSpace().catch(report);
       }

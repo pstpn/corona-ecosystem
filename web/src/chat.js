@@ -305,7 +305,7 @@ function pulseReactions(body, changed, selected) {
 }
 
 // Keep the text node (and any selection in it) if only a reaction, quote
-// or attachment changed. Tools live outside the body and keep their focus.
+// or attachment changed.
 function syncMessageBody(body, next) {
   if (body.isEqualNode(next)) return;
   const parts = [...next.children];
@@ -400,8 +400,26 @@ function syncMessages(list, markup, mode) {
     row.classList.toggle('consecutive', incoming.classList.contains('consecutive'));
     for (const kind of ['photo-post', 'card-post'])
       row.classList.toggle(kind, incoming.classList.contains(kind));
+    // History and file metadata can arrive in either order. The audio
+    // player owns the time button. Hand its place and any existing focus
+    // back and forth without recreating the player on ordinary refreshes.
+    const tools = $('.message-tools', row);
+    const replacement = $('.message-tools', incoming);
+    const moveTools = !!tools !== !!replacement;
+    const previous = moveTools && (tools || $('.voice-note', row));
+    const focus = previous && previous.contains(document.activeElement);
+    const owner = previous && popoverOwner && previous.contains(popoverOwner);
     const reactions = live && !edit && syncReactions(body, next);
     syncMessageBody(body, next);
+    if (moveTools) {
+      if (tools) tools.remove();
+      else row.append(replacement);
+      if (owner || focus) {
+        const target = $('[data-action=message-options]', row) || list.closest('#log');
+        if (owner) popoverOwner = target;
+        if (focus) target.focus({ preventScroll: true });
+      }
+    }
     if (reactions) pulseReactions(body, reactions);
     if (edit) moveMessage(row, 'edit', height);
   }
@@ -881,7 +899,7 @@ const chatActions = {
       !form.hasAttribute('data-mic') ||
       form.dataset.busy ||
       editingMessage(form) ||
-      S.reply ||
+      S.reply?.state ||
       modal.open ||
       performance.now() < form.voiceAfter
     )

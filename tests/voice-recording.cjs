@@ -1,4 +1,4 @@
-/* global go, sentVoicePeaks */
+/* global go, sentVoicePeaks, S, showMessages */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -364,6 +364,69 @@ async function checkVoiceRecording(page, full = false) {
   assert.equal(await page.locator('[data-source=voice]').count(), 0);
 }
 
+async function checkVoiceReply(page, base) {
+  await page.goto(base + '/chat?space=1&room=1');
+  await page.evaluate(fakeMicrophone);
+  const post = page
+    .locator('#log .message')
+    .filter({ has: page.locator('.words') })
+    .first();
+  const id = Number(await post.getAttribute('data-msg'));
+  assert(id > 0);
+  await post.locator('[data-action=message-options]').dispatchEvent('click');
+  await page.locator('#modal [data-action=reply]').click();
+  const cancel = page.locator('#reply-bar [data-action=cancel-reply]');
+  await cancel.waitFor();
+  await openRecorder(page);
+  await action(page, 'stop').waitFor();
+  await action(page, 'cancel').click();
+  await stopped(page);
+  assert(await cancel.isVisible(), 'discarding the recording lost the quote');
+  await openRecorder(page);
+  await page.locator('.record-clock span').filter({ hasText: '0:01' }).waitFor();
+  await action(page, 'stop').click();
+  await action(page, 'send').waitFor();
+  const upload = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && new URL(response.url()).searchParams.get('voice') === '1'
+  );
+  await action(page, 'send').click();
+  const result = await upload;
+  assert.equal(new URL(result.url()).pathname, '/api/v1/spaces/1/messages/' + id + '/files');
+  assert.equal(result.status(), 200);
+  const receipt = await result.json();
+  const answer = page
+    .locator('#log .message')
+    .filter({ has: page.locator('[data-voice="' + receipt.id + '"]') });
+  await answer.locator('.quote[data-id="' + id + '"]').waitFor();
+  await cancel.waitFor({ state: 'detached' });
+  assert.equal(await answer.count(), 1);
+  // History may precede the file list. When audio arrives, a stale timestamp
+  // must not cover the transcript button or strand keyboard focus.
+  const owned = await answer.evaluate((row, file) => {
+    const files = S.files;
+    let placeholder;
+    try {
+      S.files = files.filter((f) => f.id !== file);
+      showMessages(false, 'refresh');
+      placeholder = row.querySelector('.message-tools [data-action=message-options]');
+      placeholder?.focus({ preventScroll: true });
+    } finally {
+      S.files = files;
+      showMessages(false, 'refresh');
+    }
+    return [
+      !!placeholder,
+      row.contains(document.activeElement),
+      document.activeElement.matches('.voice-time'),
+    ];
+  }, receipt.id);
+  assert.deepEqual(owned, [true, true, true]);
+  assert.equal(await answer.locator('.message-tools').count(), 0);
+  await answer.locator('.voice-text').click({ trial: true });
+  await cleanup(page);
+}
+
 async function run() {
   const engine = process.env.BROWSER || 'chromium';
   const server = spawn(
@@ -395,6 +458,7 @@ async function run() {
     assert.equal((await page.request.post(base + '/api/v1/demo', { data: {} })).status(), 200);
     await page.goto(base + '/chat?space=1&room=1');
     await checkVoiceRecording(page, true);
+    await checkVoiceReply(page, base);
     assert.deepEqual(errors, []);
     console.log(engine + ' voice capture, privacy, cancellation, WAV, upload and playback passed.');
   } finally {

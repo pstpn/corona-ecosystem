@@ -72,7 +72,10 @@ function updateSendButton() {
     form.dataset.room !== draftKey();
   const text = form.elements.text.value.trim();
   $('.send-btn', form).disabled = !!blocked || !text || alreadySending(form, text);
-  form.toggleAttribute('data-mic', !blocked && !form.elements.text.value && !S.reply);
+  form.toggleAttribute(
+    'data-mic',
+    !blocked && !form.elements.text.value && !(S.reply && form.hasAttribute('data-sending'))
+  );
 }
 
 function showReply() {
