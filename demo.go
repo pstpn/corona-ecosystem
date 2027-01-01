@@ -98,7 +98,7 @@ func (s *server) seedIn(lang string) error {
 		if err = os.WriteFile(s.object(object), data, 0600); err != nil {
 			return err
 		}
-		if _, err = newFile(tx, sid, int64(sample.who), int64(sample.room), sample.name, object, http.DetectContentType(data), int64(len(data)), ago(sample.mins)); err != nil {
+		if _, err = newFile(tx, sid, int64(sample.who), int64(sample.room), 0, sample.name, object, http.DetectContentType(data), int64(len(data)), ago(sample.mins)); err != nil {
 			return err
 		}
 	}

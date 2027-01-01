@@ -38,6 +38,8 @@ For `PATCH /spaces/{space}/messages/{message}`, send `previousEdit` with the las
 
 Send the original filename and bytes to `POST /spaces/{space}/files`. Add `voice=1` for a voice message. Its file entry carries `voice: true`. A regular attachment with the same name has no marker.
 
+To reply with a file or voice message, use `POST /spaces/{space}/messages/{message}/files?room={room}&name={name}` with the same body and options. Provide the original channel explicitly. The server verifies the parent when saving. A missing parent or a different channel returns `400` without storing a file. Never retry as an unquoted upload automatically.
+
 The sender can measure either kind of audio locally and include these optional request headers. Keep the measurements out of the URL.
 
 | Header | File field | Value |

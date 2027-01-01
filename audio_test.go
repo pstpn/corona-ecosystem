@@ -82,6 +82,48 @@ func TestAudioAttachmentHints(t *testing.T) {
 	}
 }
 
+func TestVoiceReplyStaysInItsRoom(t *testing.T) {
+	_, h := fixture(t)
+	user := setup(t, h)
+	peer := addMember(t, h, user)
+	const messages = "/spaces/1/rooms/1/messages"
+	const reply = "/spaces/1/messages/1/files?name=voice.mp3&voice=1"
+	audio := []byte("\xff\xfb\x90\x64abcdefgh")
+	api(t, h, "POST", messages, user, obj{"text": "Which platform?"}, 200)
+	api(t, h, "POST", "/spaces/1/rooms", user, obj{"name": "studio"}, 200)
+	// Choosing a different channel or losing the target never falls back
+	// to an unquoted message in the default channel.
+	for _, path := range []string{
+		reply,
+		reply + "&room=2",
+		strings.Replace(reply, "/1/files", "/0/files", 1) + "&room=1",
+		strings.Replace(reply, "/1/files", "/999/files", 1) + "&room=1",
+	} {
+		api(t, h, "POST", path, peer, audio, 400)
+	}
+	files := func() []any {
+		return api(t, h, "GET", "/spaces/1", user, nil, 200)["files"].([]any)
+	}
+	if len(files()) != 0 {
+		t.Fatal("invalid reply left a file")
+	}
+	created := api(t, h, "POST", reply+"&room=1", peer, audio, 200)
+	history := api(t, h, "GET", messages, user, nil, 200)["messages"].([]any)
+	if len(history) != 2 || len(files()) != 1 || files()[0].(obj)["voice"] != true {
+		t.Fatal(history, files())
+	}
+	note := history[1].(obj)
+	if note["file"] != created["id"] || note["reply"] != history[0].(obj)["id"] || note["replyText"] != "Which platform?" {
+		t.Fatal(note)
+	}
+	api(t, h, "DELETE", "/spaces/1/messages/1", user, nil, 200)
+	api(t, h, "POST", reply+"&room=1", peer, audio, 400)
+	history = api(t, h, "GET", messages, user, nil, 200)["messages"].([]any)
+	if len(history) != 1 || history[0].(obj)["reply"] != nil || len(files()) != 1 {
+		t.Fatal(history, files())
+	}
+}
+
 func TestPCMWaveUpload(t *testing.T) {
 	_, h := fixture(t)
 	user := setup(t, h)
