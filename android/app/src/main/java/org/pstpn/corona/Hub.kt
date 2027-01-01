@@ -171,13 +171,15 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         get() = if (!online || busy || attachment != null) null else fileTarget
 
     internal fun chooseAttachment(target: UploadTarget) {
-        if (foreground && target == uploadDestination) attachment = AttachmentChoice(target)
+        if (!foreground || target != uploadDestination) return
+        val quote = if (target.source == Destination.Chat) history.draft.mediaReply else null
+        if (quote?.unavailable != true) attachment = AttachmentChoice(target, replyId = quote?.id)
     }
 
     internal fun recordVoice(target: UploadTarget) {
         if (chatActive && callTarget == null && target.source == Destination.Chat &&
             target == uploadDestination && history.draft.canRecord
-        ) attachment = AttachmentChoice(target, voice = true)
+        ) attachment = AttachmentChoice(target, voice = true, replyId = history.draft.mediaReply?.id)
     }
 
     internal fun matchesAttachment(choice: AttachmentChoice) =

@@ -1399,6 +1399,17 @@ struct Service {
     precondition(hub.draft.text == "Keep this draft" && hub.draft.reply?.id == server.post.id)
     pending = nil
     precondition(!files.fileExists(atPath: copy.path))
+    hub.draft.text = ""
+    hub.chooseMicrophone()
+    precondition(hub.attachment?.reply == server.post.id)
+    hub.attachment = nil
+    precondition(hub.draft.reply?.id == server.post.id)
+    hub.chooseMicrophone()
+    let audioReply = hub.attachment!
+    let sample = try AttachmentFile(source: source, voice: true)
+    try await hub.upload(sample, for: audioReply)
+    precondition(server.uploads.last?.path == "/spaces/1/messages/\(server.post.id)/files?room=8&name=voice.m4a&voice=1")
+    precondition(hub.attachment == nil && hub.draft.reply == nil)
     hub.selectTab(2)
     hub.chooseMicrophone()
     precondition(hub.attachment == nil)
@@ -1414,7 +1425,7 @@ struct Service {
       try await abort.value
       fatalError("Cancelled upload completed")
     } catch is CancellationError {}
-    precondition(server.uploads.count == 1 && !hub.busy)
+    precondition(server.uploads.count == 2 && !hub.busy)
     hub.forget()
     precondition(hub.attachment == nil)
     print("Attachment snapshots, size boundaries, cancellation, retry, target identity and cleanup passed")

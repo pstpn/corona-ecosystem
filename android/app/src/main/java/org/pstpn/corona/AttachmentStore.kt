@@ -278,15 +278,21 @@ private fun videoPreview(file: File) =
         }
     } else ThumbnailUtils.createVideoThumbnail(file.path, MediaStore.Video.Thumbnails.MINI_KIND)
 
-internal fun UploadTarget.attachmentPath(encodedName: String, voice: Boolean): String {
+internal fun UploadTarget.attachmentPath(encodedName: String, voice: Boolean, replyId: Long? = null): String {
     require(!voice || source == Destination.Chat && encodedName == voiceFileName)
-    return path + "&name=" + encodedName + if (voice) "&voice=1" else ""
+    val endpoint =
+        if (replyId == null) path
+        else {
+            require(source == Destination.Chat && replyId > 0 && "/files?room=" in path)
+            path.replaceFirst("/files?room=", "/messages/$replyId/files?room=")
+        }
+    return endpoint + "&name=" + encodedName + if (voice) "&voice=1" else ""
 }
 
-internal suspend fun UploadTarget.send(file: PreparedFile) =
+internal suspend fun UploadTarget.send(file: PreparedFile, replyId: Long? = null) =
     suspendCancellableCoroutine<Unit> { continuation ->
         val body = file.file.asRequestBody("application/octet-stream".toMediaType())
-        val call = service.uploadRequest(attachmentPath(Uri.encode(file.name), file.voice), body, file.audio)
+        val call = service.uploadRequest(attachmentPath(Uri.encode(file.name), file.voice, replyId), body, file.audio)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(
             object : Callback {

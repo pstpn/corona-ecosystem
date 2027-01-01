@@ -16,6 +16,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -77,16 +78,15 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
     val sid = hub.space.id
     val place = remember(places, sid) { places[sid] }
     val photos = remember(session, sid) { PhotoPresentation() }
+    val messageAnchor = remember(session, sid) { MessageAnchor() }
     fun choose(tab: Destination) {
         if (tab == hub.tab) place.returnToTop(tab)
         hub.openTab(tab)
     }
     val visible = hub.callTarget == null || hub.minimized
-    BackHandler(enabled = visible && hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching) {
-        hub.openTab(Destination.Spaces)
-    }
     CompositionLocalProvider(
         LocalPhotos provides photos,
+        LocalMessageAnchor provides messageAnchor,
         LocalAttachmentAnchor provides remember(session, sid) { AttachmentAnchor() },
         LocalVoiceNotes provides rememberVoiceNotes(hub),
         LocalSave provides
@@ -95,7 +95,9 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
                 save.launch(name)
             },
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding().onPlaced { messageAnchor.root = it }
+        ) {
             // A side cutout can take a landscape phone just below 600 dp.
             // Keep the navigation on the side in either orientation.
             val wide = maxWidth >= 600.dp || (maxHeight < 420.dp && maxWidth >= 480.dp)
@@ -104,6 +106,10 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
             val iconsOnly = maxWidth / density.fontScale < 350.dp
             val ime = WindowInsets.ime
             val keyboard by remember(density, ime) { derivedStateOf { ime.getBottom(density) > 0 } }
+            // Let the IME handle the first Back. The next one leaves the tab.
+            BackHandler(
+                enabled = visible && !keyboard && hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching
+            ) { hub.openTab(Destination.Spaces) }
             val compactInput =
                 keyboard &&
                     maxHeight < 210.dp &&

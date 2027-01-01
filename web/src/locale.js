@@ -9,6 +9,7 @@ const lang = (() => {
 document.documentElement.lang = lang;
 // Generated from locales/ru.json by scripts/locales.mjs.
 const translations = {
+  Settings: 'Настройки',
   'Play recording': 'Воспроизвести запись',
   'Pause recording': 'Пауза',
   'Recording position': 'Позиция в записи',
@@ -30,6 +31,8 @@ const translations = {
   'Recording…': 'Идёт запись…',
   'No sound recorded. Try again.': 'Не слышно звука. Попробуйте ещё раз.',
   'Finish the call before recording.': 'Сначала завершите звонок.',
+  'Allow microphone access for Corona in Settings.':
+    'Разрешите Corona доступ к микрофону в настройках устройства.',
   'Microphone unavailable. Check access and try again.':
     'Микрофон недоступен. Проверьте разрешения и попробуйте ещё раз.',
   'Recording failed. Try again.': 'Не удалось записать. Попробуйте ещё раз.',
@@ -1020,7 +1023,6 @@ const translations = {
   On: 'Вкл',
   'Save data': 'Экономия',
   'Devices and audio': 'Камера и звук',
-  Settings: 'Настройки',
   'Call limit reached. Try again shortly.': 'Слишком частые звонки. Попробуйте чуть позже.',
   'Video quality reduced': 'Видео в пониженном качестве',
   'Find a person': 'Найти участника',

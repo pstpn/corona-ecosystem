@@ -1,4 +1,71 @@
 import SwiftUI
+import UIKit
+
+// The editable view itself fills the row. Padding a short text field leaves
+// a much smaller VoiceOver target and makes the top and bottom miss taps.
+struct SearchEntry: UIViewRepresentable {
+  let label: String
+  @Binding var text: String
+  @Binding var active: Bool
+
+  final class Field: UITextField {
+    var wantsFocus = false
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil && wantsFocus { becomeFirstResponder() }
+    }
+  }
+
+  final class Coordinator: NSObject, UITextFieldDelegate {
+    var input: SearchEntry
+    init(_ input: SearchEntry) { self.input = input }
+
+    @objc func changed(_ field: UITextField) {
+      if field.markedTextRange == nil { input.text = field.text ?? "" }
+    }
+    func textFieldDidBeginEditing(_ field: UITextField) { input.active = true }
+    func textFieldDidEndEditing(_ field: UITextField) { input.active = false }
+    func textFieldShouldReturn(_ field: UITextField) -> Bool {
+      field.resignFirstResponder()
+    }
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  func makeUIView(context: Context) -> Field {
+    let field = Field()
+    field.delegate = context.coordinator
+    field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+    field.returnKeyType = .search
+    field.autocorrectionType = .no
+    field.autocapitalizationType = .none
+    field.adjustsFontForContentSizeCategory = true
+    field.font = .preferredFont(forTextStyle: .body)
+    field.textColor = UIColor(Color.coronaPearl)
+    field.tintColor = UIColor(Color.lagoon)
+    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return field
+  }
+
+  func updateUIView(_ field: Field, context: Context) {
+    context.coordinator.input = self
+    if field.accessibilityLabel != label {
+      field.accessibilityLabel = label
+      field.attributedPlaceholder = NSAttributedString(
+        string: label, attributes: [.foregroundColor: UIColor(Color.quiet)])
+    }
+    if field.markedTextRange == nil && field.text != text { field.text = text }
+    field.wantsFocus = active
+    if active && !field.isFirstResponder && field.window != nil { field.becomeFirstResponder() }
+    if !active && field.isFirstResponder { field.resignFirstResponder() }
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: Field, context: Context) -> CGSize? {
+    CGSize(
+      width: proposal.width ?? uiView.intrinsicContentSize.width,
+      height: max(CoronaStyle.minimumTarget, (uiView.font?.lineHeight ?? 22) + 10))
+  }
+}
 
 struct SearchAnswer: Decodable {
   struct Match: Decodable, Identifiable {
@@ -57,7 +124,7 @@ struct FindInSpace: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var type
   @Environment(\.verticalSizeClass) private var height
-  @FocusState private var searching: Bool
+  @State private var searching = true
   @Bindable var context: SpaceContext
   let select: (SearchAnswer.Match) -> Void
   @State private var hits: [SearchAnswer.Match] = []
@@ -106,7 +173,6 @@ struct FindInSpace: View {
           Button(localCopy("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
         }
       }
-      .defaultFocus($searching, true)
     }
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
@@ -123,14 +189,8 @@ struct FindInSpace: View {
           }
         }.frame(width: 24)
       }
-      TextField(
-        localCopy("Search this space"), text: $context.query,
-        prompt: Text(localCopy("Search this space")).foregroundStyle(Color.quiet)
-      )
-      .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
-      .accessibilityLabel(localCopy("Search this space"))
-      .frame(minHeight: CoronaStyle.minimumTarget)
-      .focused($searching).onSubmit { searching = false }
+      SearchEntry(label: localCopy("Search this space"), text: $context.query, active: $searching)
+        .frame(maxWidth: .infinity)
       if !context.query.isEmpty {
         Button {
           context.query = ""

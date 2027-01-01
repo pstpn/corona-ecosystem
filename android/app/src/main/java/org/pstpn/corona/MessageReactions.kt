@@ -3,7 +3,9 @@ package org.pstpn.corona
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Face
@@ -195,7 +197,11 @@ internal fun ReactionButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.clearAndSetSemantics {},
+            Modifier.clearAndSetSemantics {}.then(
+                if (picker) Modifier
+                else Modifier.background(tint.copy(alpha = if (mark.mine) .18f else .09f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

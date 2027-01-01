@@ -253,7 +253,8 @@ final class CoronaUITests: XCTestCase {
     for index in names.indices {
       assertTarget(controls[index])
       assertTarget(options[index])
-      XCTAssertEqual(options[index].value as? String, names[index])
+      let expected = index == 0 ? "0:10" : "1:04"
+      XCTAssertEqual(options[index].value as? String, expected + " · " + names[index])
       XCTAssertEqual(controls[index].frame.midY, options[index].frame.midY, accuracy: 1)
       XCTAssertLessThan(options[index].frame.maxX, controls[index].frame.minX)
     }
@@ -567,7 +568,10 @@ final class CoronaUITests: XCTestCase {
     tapReady(picker)
     tapReady(app.buttons["Weekend club"])
     XCTAssertTrue(app.spaceTitle("Weekend club").waitForExistence(timeout: 8))
-    XCTAssertNotEqual(search.value as? String, "moon")
+    // The second space has an empty Drive. It must not inherit either
+    // the previous filter or the filtered space's search controls.
+    XCTAssertTrue(app.staticTexts["Пока нет файлов"].waitForExistence(timeout: 5))
+    XCTAssertFalse(search.exists)
     tapReady(events)
     XCTAssertFalse(reset.exists)
     tapReady(picker)
@@ -1528,7 +1532,14 @@ final class CoronaUITests: XCTestCase {
     message.swipeRight()
     let cancel = app.buttons["Cancel reply"]
     XCTAssertTrue(cancel.waitForExistence(timeout: 4))
+    let microphone = app.buttons["voice.start"]
+    assertTarget(microphone)
+    XCTAssertTrue(microphone.isEnabled)
+    XCTAssertGreaterThan(microphone.frame.midX, field.frame.maxX)
+    let center = microphone.frame.midX
     field.typeText(answer)
+    XCTAssertFalse(microphone.exists)
+    XCTAssertEqual(app.buttons["composer.submit"].frame.midX, center, accuracy: 1)
     try await assertAbove(message, cancel)
     capture("SwipeReply")
     app.spaceTitle("Afterglow", room: "general").tap()

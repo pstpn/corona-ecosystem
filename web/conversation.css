@@ -399,9 +399,15 @@ body:has(#modal.message-menu[open]) #modal-shade {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#log .outgoing .quote {
+#log .outgoing:not(.card-post, .photo-post) .quote {
   font-weight: 600;
   color: var(--chat-ink);
+}
+#log .message:is(.card-post, .photo-post) .body > .quote {
+  margin: 8px 10px 0;
+  max-width: calc(100% - 20px);
+  border-radius: 16px;
+  text-align: start;
 }
 .conversation .composer[data-mic] .send-btn,
 .conversation .composer:not([data-mic]) .voice-shortcut {

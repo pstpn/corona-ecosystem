@@ -86,13 +86,32 @@ class VoiceCaptureTest {
     }
 
     @Test
-    fun microphoneDoesNotReplaceAnEditQuoteOrPendingTextMessage() {
+    fun onlyAConfirmedReplyToTheCurrentMessageClearsItsQuote() {
+        val draft = MessageDraft()
+        draft.reply = Reply(12, "Mara", "When?")
+        val endpoint = target().attachmentPath(voiceFileName, true, draft.mediaReply?.id)
+        assertTrue(endpoint.contains("/messages/12/files?room="))
+        assertTrue(endpoint.endsWith("&voice=1"))
+        draft.confirmReply(12, null)
+        assertFalse(draft.canRecord)
+        draft.confirmAttachment(12)
+        assertNull(draft.reply)
+        assertTrue(draft.canRecord)
+    }
+
+    @Test
+    fun microphoneCanAnswerAQuoteWithoutReplacingAnEditOrPendingTextMessage() {
         val draft = MessageDraft()
         assertTrue(draft.canRecord)
         draft.reply = Reply(12, "Mara", "When?")
-        assertFalse(draft.canRecord)
+        assertTrue(draft.canRecord)
+        assertEquals(12L, draft.mediaReply?.id)
+        draft.confirmAttachment(11)
+        assertEquals(12L, draft.reply?.id)
         draft.text = "After dark"
         assertFalse(draft.canRecord)
+        draft.confirmAttachment(12)
+        assertNull(draft.mediaReply)
         assertTrue(draft.beginEdit(7, "Old text"))
         assertFalse(draft.canRecord)
         draft.finishEdit(checkNotNull(draft.edit))

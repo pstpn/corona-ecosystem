@@ -1154,6 +1154,7 @@ import SwiftUI
     let destination: String
     let fromChat: Bool
     let recording: Bool
+    let reply: Int?
   }
 
   var uploadTarget: UploadTarget? {
@@ -1168,7 +1169,7 @@ import SwiftUI
   }
 
   func chooseMicrophone() {
-    guard tab == 1, chatVisible, draft.input.isEmpty, draft.reply == nil, draft.editing == nil,
+    guard tab == 1, chatVisible, draft.input.isEmpty, !draft.replyUnavailable, draft.editing == nil,
       !draft.checking, !draft.sending, incoming == nil, call == nil
     else { return }
     beginUpload(recording: true)
@@ -1178,10 +1179,16 @@ import SwiftUI
     guard !busy, attachment == nil, canSend, tab == 1 || tab == 2, let group,
       let destination = tab == 1 ? current : group.rooms.first
     else { return }
+    // A quote with text belongs to the draft. Capture an empty reply once
+    // so the picker can never acquire a different parent while it is open.
+    let quoted = tab == 1 && draft.editing == nil && draft.input.isEmpty
+    if quoted && draft.replyUnavailable { return }
+    let reply = quoted ? draft.reply?.id : nil
     screenRevision += 1
     guard let target = uploadTarget else { return }
     let label = direct ? group.space.name : group.space.name + " · # " + destination.name
-    attachment = UploadRequest(target: target, destination: label, fromChat: tab == 1, recording: recording)
+    attachment = UploadRequest(
+      target: target, destination: label, fromChat: tab == 1, recording: recording, reply: reply)
   }
 
   func upload(_ file: AttachmentFile, for request: UploadRequest, preview: AudioPreview? = nil) async throws {
@@ -1200,21 +1207,28 @@ import SwiftUI
       withExtendedLifetime(file) {}
       if client.token == session?.token { busy = false }
     }
+    let parent = request.reply.map { "/messages/\($0)" } ?? ""
+    let files = "/spaces/\(target.space)\(parent)/files"
     let path: String
     if file.voice {
       guard request.fromChat && request.recording else {
         throw AppIssue("The destination changed. Choose the file again.")
       }
       guard call == nil, incoming == nil else { throw AppIssue("Finish the call before recording.") }
-      path = "/spaces/\(target.space)/files?room=\(target.room)&name=voice.m4a&voice=1"
+      path = "\(files)?room=\(target.room)&name=voice.m4a&voice=1"
     } else {
       let name = file.name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file"
-      path = "/spaces/\(target.space)/files?name=\(name)&room=\(target.room)"
+      path = "\(files)?name=\(name)&room=\(target.room)"
     }
     try await client.upload(path, from: file.url, preview: preview ?? file.preview)
     guard client.token == session?.token else { return }
     // A failed refresh must not offer to send a delivered file again.
-    if attachment?.id == request.id { attachment = nil }
+    if attachment?.id == request.id {
+      if let reply = request.reply, target == uploadTarget, draft.input.isEmpty, draft.reply?.id == reply {
+        draft.reply = nil
+      }
+      attachment = nil
+    }
     run { try await self.reload() }
   }
   func openFile(_ file: SharedFile, sharing: Bool = false, source: Namespace.ID? = nil, frame: CGRect = .zero) {

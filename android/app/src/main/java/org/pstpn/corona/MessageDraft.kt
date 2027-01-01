@@ -195,10 +195,17 @@ class MessageDraft {
     private fun alreadyQueued(body: String, replyId: Long) =
         queue.any { it.message.text == body && it.message.replyId == replyId }
 
-    // An uploaded voice file has no message-reply field. Keep the quote
-    // attached to the text draft until its author explicitly cancels it.
+    // Typing a caption keeps its quote in the draft. An empty reply can
+    // be completed with a recording or a file in the same conversation.
+    internal val mediaReply
+        get() = if (edit == null && text.isBlank()) reply else null
+
     internal val canRecord
-        get() = edit == null && !sending && reply == null && text.isBlank()
+        get() = edit == null && !sending && reply?.unavailable != true && text.isBlank()
+
+    fun confirmAttachment(replyId: Long?) {
+        if (replyId != null && mediaReply?.id == replyId) reply = null
+    }
 
     internal val failure get() = failures.lastOrNull()
 

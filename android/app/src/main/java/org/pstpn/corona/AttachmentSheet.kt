@@ -66,7 +66,11 @@ internal enum class AttachmentStep {
 
 // Each sheet owns its launchers. A result from a cancelled picker cannot
 // advance another choice, even if the user reopens the same room.
-internal class AttachmentChoice(val target: UploadTarget, val voice: Boolean = false) {
+internal class AttachmentChoice(
+    val target: UploadTarget,
+    val voice: Boolean = false,
+    val replyId: Long? = null,
+) {
     init {
         require(!voice || target.source == Destination.Chat)
     }
@@ -286,7 +290,8 @@ internal fun AttachmentEditor(hub: Hub, choice: AttachmentChoice, guard: Compose
         error = null
         upload = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                target.send(file)
+                target.send(file, choice.replyId)
+                if (hub.matchesAttachment(choice)) hub.history.draft.confirmAttachment(choice.replyId)
                 hub.dismissAttachment(choice)
                 if (hub.service === target.service) hub.run { hub.reload() }
             } catch (cancelled: CancellationException) {

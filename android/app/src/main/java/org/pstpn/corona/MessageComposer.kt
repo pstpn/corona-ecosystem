@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -279,7 +278,7 @@ internal fun MessageComposer(
                         voice -> VoiceMicrophone(tint)
                         retry -> Icon(Icons.Outlined.Refresh, null, tint = tint)
                         editing -> Icon(Icons.Outlined.Check, null, tint = tint)
-                        else -> Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(21.dp), tint)
+                        else -> Icon(painterResource(R.drawable.message_send), null, Modifier.size(23.dp), tint)
                     }
                 }
             }
@@ -343,7 +342,7 @@ private fun QuoteEdge(
             }
             .then(if (reply == null) Modifier.clearAndSetSemantics {} else Modifier)
             .background(InputSurface, RoundedCornerShape(CoronaStyle.radiusLarge))
-            .padding(start = if (inline) 0.dp else CoronaStyle.gap)
+            .padding(start = if (inline || !compact) 0.dp else CoronaStyle.gap)
     ReplyPreview(
         shown,
         edge,
@@ -364,9 +363,12 @@ private fun ReplyPreview(
     editing: Boolean,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (editing && !compact) {
-            Icon(painterResource(R.drawable.message_edit), null, Modifier.size(18.dp), tint = Quiet)
-            Spacer(Modifier.width(CoronaStyle.compact))
+        if (!compact) {
+            Box(Modifier.width(CoronaStyle.minimumTarget), contentAlignment = Alignment.Center) {
+                val glyph = if (editing) R.drawable.message_edit else R.drawable.message_reply
+                Icon(painterResource(glyph), null, Modifier.size(19.dp), tint = if (editing) Quiet else Sky)
+            }
+            Spacer(Modifier.width(4.dp))
         }
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
@@ -392,8 +394,8 @@ private fun ReplyPreview(
                     if (reply.unavailable) localCopy("Cancel the reply to send your text.")
                     else reply.text.ifBlank { localCopy("Attachment") },
                     maxLines = if (reply.unavailable) 3 else 1,
-                    color = Quiet,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = Snow.copy(alpha = .85f),
+                    style = MaterialTheme.typography.bodyMedium,
                     overflow = TextOverflow.Ellipsis,
                 )
         }

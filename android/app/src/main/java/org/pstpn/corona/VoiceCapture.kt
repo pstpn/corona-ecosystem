@@ -2,6 +2,8 @@ package org.pstpn.corona
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.media.*
 import android.os.Build
@@ -13,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -348,17 +353,37 @@ internal fun VoiceCapturePane(
     val time by remember(state) { derivedStateOf { voiceTime(state.elapsed) } }
     Column(Modifier.fillMaxWidth().semantics { paneTitle = localCopy("Record voice message") }) {
         val message = if (calling) busyMicrophone else state.problem
-        if (message != null)
-            Text(
-                localCopy(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = Rose, style = MaterialTheme.typography.bodySmall,
-            )
+        val denied = message == noMicrophone &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        if (message != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (denied) localCopy("Allow microphone access for Corona in Settings.") else localCopy(message),
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (denied) Snow else Rose,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (denied) {
+                    val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
+                    TextButton(onClick = {
+                        try {
+                            context.startActivity(settings)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            hub.problem = localCopy("Microphone unavailable. Check access and try again.")
+                        }
+                    }) { Text(localCopy("Settings"), color = Sky) }
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DiscardVoice(dismiss)
+            if (running) DiscardVoice(dismiss)
+            else IconButton(onClick = dismiss, modifier = Modifier.size(CoronaStyle.minimumTarget)) {
+                Icon(Icons.Outlined.Close, localCopy("Cancel"), tint = Quiet)
+            }
             Row(
                 Modifier.weight(1f)
                     .heightIn(min = CoronaStyle.minimumTarget)

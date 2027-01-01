@@ -276,7 +276,10 @@ private struct MessageHistory: View {
       if !Task.isCancelled && h.latestArrival == id { displayedArrival = id }
     }
     .onChange(of: h.find || h.switching || h.attachment != nil) { _, visible in
-      if visible { resumeTyping = focus }
+      if visible {
+        resumeTyping = focus
+        if h.find { focus = false }
+      }
     }
     .onChange(of: h.context.dismissedPanel) {
       defer { resumeTyping = false }
@@ -609,13 +612,13 @@ private struct MessageOptions<Commands: View>: View {
   var body: some View {
     GeometryReader { proxy in
       let above = frame.midY >= proxy.size.height / 2
-      let gap = max(0, (above ? frame.minY : proxy.size.height - frame.maxY) - 8)
+      let gap = max(0, (above ? frame.minY : proxy.size.height - frame.maxY) - 4)
       let available = max(116, min(proxy.size.height, gap - 4))
       let edge = above ? VerticalAlignment.bottom : VerticalAlignment.top
       let anchor = Alignment(horizontal: sent ? .trailing : .leading, vertical: edge)
       ZStack(alignment: anchor) {
         let backdrop = MessageBackdrop(target: frame, sent: sent)
-        backdrop.fill(.black.opacity(0.4), style: .init(eoFill: true))
+        backdrop.fill(.black.opacity(0.58), style: .init(eoFill: true))
           .contentShape(backdrop, eoFill: true)
           .onTapGesture { selection = nil }
           .gesture(DragGesture(minimumDistance: 12).onChanged { _ in selection = nil })
@@ -637,11 +640,11 @@ private struct MessageOptions<Commands: View>: View {
             }
           }
         }
-        .frame(width: min(304, max(1, proxy.size.width - 20)))
+        .frame(width: min(304, max(1, proxy.size.width - 2 * CoronaStyle.inset)))
         .background(Color.raised, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
         .frame(maxHeight: available, alignment: anchor)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, CoronaStyle.inset)
         .padding(above ? .bottom : .top, max(0, proxy.size.height - available - 4))
         .transition(reduced ? .identity : .offset(y: above ? 6 : -6).combined(with: .opacity))
         .accessibilityElement(children: .contain)
@@ -714,29 +717,40 @@ private struct MessageFlight: ViewModifier {
   // these frames. Animating its enclosing layout also delays the keyboard.
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var start: MessageDraft.Flight?
+  @State private var settled = false
 
   init(start: MessageDraft.Flight?) {
     _start = State(initialValue: start)
   }
 
   @ViewBuilder func body(content: Content) -> some View {
-    if let start, !reduced {
+    if let start {
       let duration = MessageDraft.flightDuration
       let curve = UnitCurve.bezier(startControlPoint: .init(x: 0.22, y: 0.64), endControlPoint: .init(x: 0.28, y: 1))
-      let frames = (0...14).map { start.start.addingTimeInterval(duration * Double($0) / 14) }
-      TimelineView(.explicit(frames)) { tick in
-        let remaining = 1 - curve.value(at: min(1, max(0, tick.date.timeIntervalSince(start.start) / duration)))
+      let end = start.start.addingTimeInterval(duration)
+      let done = reduced || settled
+      TimelineView(.animation(paused: done)) { tick in
+        let progress = min(1, max(0, tick.date.timeIntervalSince(start.start) / duration))
+        let remaining = done ? 0 : 1 - curve.value(at: progress)
         content.visualEffect { row, proxy in
           // Both ends use the same coordinate system as the moving keyboard.
           // Never apply this displacement to the scroll container itself.
           let rect = proxy.frame(in: .named("conversation"))
           let x = min(32, max(-32, (start.origin?.x ?? rect.maxX) - rect.maxX + 16))
           let y = min(48, max(0, (start.origin?.y ?? rect.maxY) - rect.maxY))
-          return row
+          return
+            row
             .scaleEffect(1 - 0.3 * remaining, anchor: .bottomTrailing)
             .offset(x: x * remaining, y: y * remaining)
             .opacity(1 - 0.58 * remaining)
         }
+      }
+      .task {
+        // A busy display may skip the last tick. Finish with an explicit
+        // identity transform so hit targets never inherit a fractional scale.
+        let delay = end.timeIntervalSinceNow
+        if !done && delay > 0 { try? await Task.sleep(for: .seconds(min(delay, duration))) }
+        settled = true
       }
     } else {
       content
@@ -1060,7 +1074,13 @@ private struct PostRow<Actions: View>: View {
         Text(post.name).font(.footnote.weight(.semibold)).foregroundStyle(Color.lagoon)
           .lineLimit(type.isAccessibilitySize ? nil : 1).padding(.leading, CoronaStyle.gap)
       }
-      if !post.text.isEmpty { textBubble }
+      if !post.text.isEmpty {
+        textBubble
+      } else if post.file != nil, let reply = post.reply, let name = post.replyName {
+        quote(reply, by: name)
+          .padding(.bottom, 6)
+          .background(outgoing ? ChatPalette.sent : ChatPalette.received, in: BubbleShape(outgoing: outgoing))
+      }
       if let file {
         if file.image {
           Button {

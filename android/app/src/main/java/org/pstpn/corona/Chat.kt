@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -761,8 +762,15 @@ private fun Post(
     val photos = LocalPhotos.current
     val focus = LocalFocusManager.current
     val anchor = if (picture) remember(file.id) { PhotoAnchor() } else null
+    val anchorMenu = LocalMessageAnchor.current
+    val location = if (file == null && event == null) remember(post.id) { BubbleLocation() } else null
     val actions = {
-        if (hub.chatActive) hub.currentMessage(post)?.let { hub.panel("post", it) }
+        if (hub.chatActive) {
+            hub.currentMessage(post)?.let {
+                anchorMenu.select(it, location)
+                hub.panel("post", it)
+            }
+        }
     }
     val reply = { hub.currentMessage(post)?.let(hub::replyTo) }
     val editable = hub.history.draft.edit == null
@@ -810,6 +818,13 @@ private fun Post(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        if (post.optLong("file") > 0 && post.text("replyName").isNotEmpty()) {
+            Box(Modifier.widthIn(max = mediaWidth).background(ColorSheet, RoundedCornerShape(15.dp)).padding(horizontal = 8.dp)) {
+                MessageQuote(post.text("replyName"), post.text("replyText"), Sky, direct) {
+                    hub.history.target = MessageTarget(post.optLong("reply"), MessageSource.Quote)
+                }
+            }
+        }
         SwipeToReply(post, canReply, preview, motion, { reply() }) {
             val width = when {
                 recordingStyle == RecordingStyle.Voice -> minOf(RecordingWidth, mediaWidth)
@@ -897,7 +912,7 @@ private fun Post(
                     VoiceNote(hub, recording, post.id, recordings, bubble, motion, actions)
                 video != null -> InlineVideo(hub, bubble, file = video, post = post.id, actions = actions)
                 file != null -> ChatFile(file, bubble)
-                else -> TextBubble(hub, post, mine, direct, bubble)
+                else -> TextBubble(hub, post, mine, direct, bubble.onPlaced { location?.coordinates = it })
             }
         }
         Reactions(hub, post, motion)

@@ -2570,7 +2570,9 @@ function coronaRoom(host, options) {
   function errorText(error, mode) {
     if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
       if (mode === 'audio' || mode === 'mic')
-        return tr('Allow microphone access in browser and device settings, then try again.');
+        return native
+          ? tr('Allow microphone access for Corona in Settings.')
+          : tr('Allow microphone access in browser and device settings, then try again.');
       if (mode === 'video' || mode === 'camera')
         return tr('Check camera and microphone access. Try Audio only to join without video.');
     }

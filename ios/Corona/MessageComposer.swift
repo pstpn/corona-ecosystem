@@ -48,7 +48,7 @@ extension AttachmentFile: Transferable {
       guard let self, canRecord(id, request, hub) else { return }
       let granted = await AVAudioApplication.requestRecordPermission()
       guard ticket == id else { return }
-      guard granted else { return cancel("Microphone unavailable. Check access and try again.") }
+      guard granted else { return cancel("Allow microphone access for Corona in Settings.") }
       work = nil
       state = .authorized
     }
@@ -176,6 +176,7 @@ extension AttachmentFile: Transferable {
 // The microphone and send button share a single trailing touch target.
 // The input, its scroll position and its draft survive a cancelled recording.
 private struct VoiceInput: View {
+  @Environment(\.openURL) private var openURL
   @EnvironmentObject private var hub: Hub
   @Environment(\.scenePhase) private var phase
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -232,8 +233,17 @@ private struct VoiceInput: View {
   var body: some View {
     VStack(spacing: 6) {
       if let error = failure ?? microphone.issue {
-        Text(error).font(.subheadline).foregroundStyle(Color.bloom).fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+        let denied = microphone.issue != nil && AVAudioApplication.shared.recordPermission == .denied
+        HStack(spacing: 8) {
+          Text(error).font(.subheadline)
+            .foregroundStyle(denied ? Color.coronaPearl : Color.bloom)
+            .fixedSize(horizontal: false, vertical: true)
+          if denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+            Button(localCopy("Settings")) { openURL(settings) }
+              .frame(minHeight: 44).tint(Color.lagoon)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
       }
       HStack(spacing: 6) {
         Button(action: cancel) {
@@ -1181,7 +1191,9 @@ struct MessageComposer: View {
     if compact { return 1 }
     let plain = draft.reply == nil && !editing
     if type.isAccessibilitySize { return plain ? 2 : 1 }
-    return plain ? 5 : 3
+    // Selecting a reply should not clip the last two lines of an existing
+    // draft or scroll its caret out of view.
+    return 5
   }
   private var warning: String? {
     if draft.input.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 8000 {
@@ -1245,7 +1257,7 @@ struct MessageComposer: View {
   }
 
   private func startVoice() {
-    guard phase == .active, !draft.sending, !draft.checking, draft.input.isEmpty, draft.reply == nil,
+    guard phase == .active, !draft.sending, !draft.checking, draft.input.isEmpty, !draft.replyUnavailable,
       draft.editing == nil, !h.busy, ContinuousClock.now >= micAllowedAt
     else { return }
     if fileChoices != nil { h.attachment = nil }
@@ -1261,7 +1273,7 @@ struct MessageComposer: View {
 
   private var entry: some View {
     let value = draft.input.trimmingCharacters(in: .whitespacesAndNewlines)
-    let submit = editing || !draft.input.isEmpty || busy || draft.reply != nil || draft.sending
+    let submit = editing || !draft.input.isEmpty || busy || draft.replyUnavailable || draft.sending
     let blocked =
       busy || value.isEmpty || value.unicodeScalars.count > 8000 || !h.canSend
       || (editing ? draft.editing?.blocked == true || value == draft.editing?.post.text : draft.replyUnavailable)
@@ -1290,7 +1302,7 @@ struct MessageComposer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(TouchFeedback(rays: false)).foregroundStyle(Color.lagoon)
-            .disabled(h.busy || !h.canSend)
+            .disabled(h.busy || !h.canSend || (draft.input.isEmpty && draft.replyUnavailable))
             .accessibilityLabel(localCopy(fileChoices == nil ? "Attach file" : "Cancel"))
             .accessibilityIdentifier("composer.attach")
           }
@@ -1303,7 +1315,9 @@ struct MessageComposer: View {
           .lineLimit(1...lines).focused(focus)
           .padding(.leading, editing ? CoronaStyle.gap : 0)
           .padding(.trailing, focus.wrappedValue ? 0 : 10)
-          .padding(.vertical, CoronaStyle.compact).frame(minHeight: CoronaStyle.minimumTarget)
+          .padding(.top, editing && !compact ? 5 : CoronaStyle.compact)
+          .padding(.bottom, editing && !compact ? 11 : CoronaStyle.compact)
+          .frame(minHeight: CoronaStyle.minimumTarget)
           .disabled(draft.editing?.saving == true)
           if focus.wrappedValue { hideKeyboard }
         }
@@ -1324,6 +1338,7 @@ struct MessageComposer: View {
   private func editPreview(_ edit: MessageDraft.Edit) -> some View {
     HStack(spacing: CoronaStyle.compact) {
       Label(localCopy("Edit message"), systemImage: "pencil")
+        .padding(.top, compact || type.isAccessibilitySize ? 0 : 7)
         .font(.subheadline.weight(.semibold)).foregroundStyle(Color.lagoon)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button {
@@ -1411,13 +1426,20 @@ struct MessageComposer: View {
           }
         } else {
           let preview = reply.text.isEmpty ? localCopy("Attachment") : reply.text
-          Label(h.direct ? preview : reply.name, systemImage: "arrowshape.turn.up.left.fill")
-            .accessibilityLabel(localCopy("Reply to") + " " + reply.name)
-            .lineLimit(1).font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.lagoon)
-          if !h.direct && !type.isAccessibilitySize && !compact {
-            Text(preview)
-              .font(.subheadline).lineLimit(1).foregroundStyle(Color.quiet)
+          HStack(spacing: compact ? 6 : 2) {
+            Image(systemName: "arrowshape.turn.up.left.fill")
+              .font(.body).foregroundStyle(Color.lagoon).accessibilityHidden(true)
+              .frame(width: compact ? 18 : CoronaStyle.minimumTarget)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(h.direct ? preview : reply.name)
+                .accessibilityLabel(localCopy("Reply to") + " " + reply.name)
+                .lineLimit(1).font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.lagoon)
+              if !h.direct && !type.isAccessibilitySize && !compact {
+                Text(preview)
+                  .font(.subheadline).lineLimit(1).foregroundStyle(Color.quiet)
+              }
+            }
           }
         }
       }
@@ -1435,6 +1457,7 @@ struct MessageComposer: View {
       .accessibilityLabel(localCopy("Cancel reply"))
       .accessibilityHint(draft.replyUnavailable ? localCopy("Cancel the reply to send your text.") : "")
     }
-    .padding(.leading, CoronaStyle.gap).padding(.top, compact ? 0 : 4)
+    .padding(.leading, draft.replyUnavailable || compact ? CoronaStyle.gap : 3)
+    .padding(.top, compact ? 0 : 4)
   }
 }
