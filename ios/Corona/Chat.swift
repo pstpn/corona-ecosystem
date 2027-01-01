@@ -840,7 +840,9 @@ private struct ReplySwipe: ViewModifier {
   }
 
   private var drag: some Gesture {
-    DragGesture(minimumDistance: ReplyPull.activation, coordinateSpace: .named("recordingRow"))
+    // Let the history pan recognize vertical movement before this child
+    // starts following a reply. The value still includes the whole drag.
+    DragGesture(minimumDistance: 14, coordinateSpace: .named("recordingRow"))
       .updating($pull) { value, state, transaction in
         guard allowsDrag(at: value.startLocation) else { return }
         transaction.animation = nil

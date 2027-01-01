@@ -16,6 +16,10 @@ New recordings can show their duration and waveform before playback. Tap the **T
 - Minimize a call to the header, open your conversation and tap **Return to call**. Your draft stays in chat.
 - Tap the space name to switch channels or find someone. Phone tabs keep unread counts without an extra dot below the active tab.
 
+## Watch nearby on two iPhones
+
+If only the host has the movie, turn on Wi-Fi on both phones. In **Watch nearby**, choose the file and scan the host’s code on the second phone. If both phones have the movie, you can [sync playback over Bluetooth](calls.md).
+
 ## Upgrade
 
 1. Wait for calls and transfers to finish. Stop the server and [back up the entire data directory](sharing.md).

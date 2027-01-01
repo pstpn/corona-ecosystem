@@ -27,7 +27,7 @@ Use the default target for in-app ringing. For PushKit and CallKit, enable Push 
 
 ## Chat
 
-Swipe right to reply and tap a quote to visit the original message. Hold your text to edit or delete it. Switching channels keeps the text and quote in memory. Signing out clears all drafts.
+Swipe left or right to reply. With the quote visible and the field empty, tap the microphone to answer by voice or **+** to attach a file. Double-tap text to toggle a heart. Tap a quote to visit the original message. Hold your text to edit or delete it. Switching channels keeps the text and quote in memory. Signing out clears all drafts.
 
 Tap **+** for **Photos and videos** or **Files**. On a device with a camera, choose **Camera** to take a photo outside a call. Verify the destination and preview, then tap **Send**. Cancelling keeps the draft intact.
 

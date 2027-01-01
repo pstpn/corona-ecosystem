@@ -61,7 +61,7 @@ Build with `./gradlew -PcoronaPush=true :app:assembleDebug`. [Set up FCM](../doc
 
 ## Chat
 
-Swipe right to reply, tap a quote to see the original, or use the magnifying glass in the header to search. Hold your text to edit or delete it. Each channel keeps its own draft in memory. Signing out clears drafts.
+Swipe left or right to reply. With the quote visible and the field empty, tap the microphone to answer by voice or **+** to attach a file. Double-tap text to toggle a heart. Tap a quote to see the original, or use the magnifying glass in the header to search. Hold your text to edit or delete it. Each channel keeps its own draft in memory. Signing out clears drafts.
 
 Tap **+** to choose **Photos and videos**, **Files** or **Camera** if available. Check the preview and destination before sending. The app uses the system photo picker and a temporary private file for camera capture. Cancelling leaves the conversation unchanged.
 
