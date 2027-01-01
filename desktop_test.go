@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -23,7 +24,17 @@ func TestDesktopJoin(t *testing.T) {
 	owner := setup(t, h)
 	inv := api(t, h, "POST", "/spaces/1/invites", owner, obj{}, 200)["invite"].(string)
 	s.loopbackOnly = true
-	peer := p.serve(h)
+	peer := p.serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Corona-Audio-Other") != "" {
+			t.Error("guest forwarded an unlisted header")
+		}
+		if r.Method != http.MethodPost || r.URL.Path != prefix+"/spaces/1/files" {
+			if r.Header.Get(audioDurationHeader) != "" || r.Header.Get(audioWaveformHeader) != "" {
+				t.Error("guest forwarded audio metadata outside a file upload")
+			}
+		}
+		h.ServeHTTP(w, r)
+	}))
 	defer closeResource(peer)
 	g, err := parseGuest(p.code + "#" + inv)
 	if err != nil {
@@ -43,10 +54,20 @@ func TestDesktopJoin(t *testing.T) {
 	defer proxy.Close()
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
-	request := func(method, path string, body obj, want int) map[string]any {
-		payload, _ := json.Marshal(body)
+	wave := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0, 255}, 32))
+	request := func(method, path string, body any, want int) map[string]any {
+		payload, raw := body.([]byte)
+		if !raw {
+			payload, _ = json.Marshal(body)
+		}
 		r, _ := http.NewRequest(method, proxy.URL+prefix+path, bytes.NewReader(payload))
 		r.Header.Set("Content-Type", "application/json")
+		if raw {
+			r.Header.Set("Content-Type", "application/octet-stream")
+		}
+		r.Header.Set(audioDurationHeader, "1234")
+		r.Header.Set(audioWaveformHeader, wave)
+		r.Header.Set("X-Corona-Audio-Other", "private")
 		r.Header.Set("Authorization", "Bearer "+owner)
 		res, err := c.Do(r)
 		if err != nil {
@@ -73,6 +94,12 @@ func TestDesktopJoin(t *testing.T) {
 		t.Fatal("wrong session")
 	}
 	request("POST", "/spaces/1/rooms/1/messages", obj{"text": "Talk across Macs"}, 200)
+	audio := []byte("\x00\x00\x00\x14ftypM4A \x00\x00\x00\x00isom")
+	request("POST", "/spaces/1/files?name=voice.m4a&voice=1", audio, 200)
+	file := request("GET", "/spaces/1", nil, 200)["files"].([]any)[0].(obj)
+	if file["voice"] != true || file["durationMs"] != 1234.0 || file["waveform"] != wave {
+		t.Fatal(file)
+	}
 	request("POST", "/logout", obj{}, 200)
 	request("GET", "/me", nil, 401)
 }

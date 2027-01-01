@@ -132,7 +132,15 @@ func (s *server) upload(c request) error {
 			_ = os.Remove(s.object(object))
 		}
 	}()
-	size, err := io.Copy(f, io.MultiReader(bytes.NewReader(head[:n]), r))
+	ms, peaks := audioHints(mimeType, c.r.Header)
+	data := io.MultiReader(bytes.NewReader(head[:n]), r)
+	var wave *pcmWave
+	if mimeType == "audio/wave" && peaks == nil {
+		if wave = pcmHeader(head[:n]); wave != nil {
+			data = io.TeeReader(data, wave)
+		}
+	}
+	size, err := io.Copy(f, data)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -146,6 +154,12 @@ func (s *server) upload(c request) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if wave != nil && size == wave.size {
+		if ms == 0 {
+			ms = wave.durationMs
+		}
+		peaks = wave.waveform()
 	}
 	if _, err = s.identity(c.r); err != nil {
 		return err
@@ -178,6 +192,11 @@ func (s *server) upload(c request) error {
 	}
 	if voice {
 		if _, err = tx.Exec("INSERT INTO voice_notes(file) VALUES(?)", fid); err != nil {
+			return err
+		}
+	}
+	if ms != 0 {
+		if _, err = tx.Exec("INSERT INTO audio_metadata(file,durationMs,waveform) VALUES(?,?,?)", fid, ms, peaks); err != nil {
 			return err
 		}
 	}

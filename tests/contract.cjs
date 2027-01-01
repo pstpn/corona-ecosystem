@@ -62,6 +62,22 @@ function paramsFor(op) {
   return Object.fromEntries(op.parameters.filter((p) => p.in !== 'header').map((p) => [p.name, p.example]));
 }
 function checkLocalExamples() {
+  const file = spec.components.schemas.File;
+  for (const [name, field] of [
+    ['X-Corona-Audio-Duration-Ms', 'durationMs'],
+    ['X-Corona-Audio-Waveform', 'waveform'],
+  ]) {
+    const param = operations.get('upload').parameters.find((p) => p.name === name);
+    assert.equal(param.in, 'header');
+    assert.equal(param.required, false);
+    assert(!file.required.includes(field));
+    assert.deepEqual(param.schema, file.properties[field]);
+  }
+  assert.deepEqual(file.dependentRequired.waveform, ['durationMs']);
+  const wave = new RegExp(file.properties.waveform.pattern);
+  assert.match(Buffer.alloc(64, 255).toString('base64'), wave);
+  assert.doesNotMatch(Buffer.alloc(65, 255).toString('base64'), wave);
+  assert.doesNotMatch('A'.repeat(85) + 'B==', wave);
   const data = fs.readFileSync('search/index.wasm');
   const context = vm.createContext({
     spec,
@@ -70,6 +86,14 @@ function checkLocalExamples() {
     performance,
     engine: new WebAssembly.Module(data),
   });
+  const explorer = fs.readFileSync('manual/explorer.js', 'utf8');
+  const sample = vm.runInContext(explorer + '\nsampleCode', context);
+  const op = operations.get('upload');
+  for (const kind of ['curl', 'js', 'go']) {
+    const snippet = sample({ ...op, path: op.url }, kind, '/api/v1/spaces/1/files?name=route.txt', '');
+    assert.match(snippet, /application\/octet-stream/);
+    assert.doesNotMatch(snippet, /X-Corona-Audio-/);
+  }
   const helpers = ['manual/indexer.js', 'manual/tools.js']
     .map((file) => fs.readFileSync(file, 'utf8'))
     .join('\n');

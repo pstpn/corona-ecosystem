@@ -50,8 +50,11 @@ function sampleCode(op, kind, path, raw) {
       ? 'CORONA_MCP_TOKEN'
       : '';
   const base = op.path.startsWith('/local/') || op.path === '/demo' ? 'http://127.0.0.1:7474' : '';
+  // The upload example sends route.txt. Audio measurements only apply to recordings.
   const headers = Object.fromEntries(
-    op.parameters.filter((p) => p.in === 'header').map((p) => [p.name, p.example])
+    op.parameters
+      .filter((p) => p.in === 'header' && (op.operationId !== 'upload' || p.required))
+      .map((p) => [p.name, String(p.example)])
   );
   if (auth.some((item) => item.Delivery)) headers['X-Hub-Signature-256'] = 'sha256=SIGNATURE';
   if (format) headers['Content-Type'] = format;

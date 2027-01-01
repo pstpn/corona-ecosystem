@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "tables": {
     "attendance": {
       "columns": [
@@ -43,6 +43,41 @@
             "id"
           ],
           "delete": "NO ACTION"
+        }
+      ]
+    },
+    "audio_metadata": {
+      "columns": [
+        [
+          "file",
+          "INTEGER",
+          1,
+          0
+        ],
+        [
+          "durationMs",
+          "INTEGER",
+          0,
+          1
+        ],
+        [
+          "waveform",
+          "BLOB",
+          0,
+          0
+        ]
+      ],
+      "unique": [],
+      "foreign": [
+        {
+          "from": [
+            "file"
+          ],
+          "table": "files",
+          "to": [
+            "id"
+          ],
+          "delete": "CASCADE"
         }
       ]
     },

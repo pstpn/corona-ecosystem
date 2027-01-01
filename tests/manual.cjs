@@ -240,9 +240,11 @@ const schema = require('../manual/schema.json');
       await page.goto(url + '#ru/structure/database/messages');
       const model = page.locator('article:visible .schema');
       assert.deepEqual(await model.locator('option').allTextContents(), Object.keys(schema.tables));
-      await model.locator('select').selectOption('voice_notes');
-      assert.equal(await model.locator('.schema-ref[data-table=files]').count(), 1);
-      assert.match(await model.locator('.schema-link').innerText(), /ON DELETE CASCADE/);
+      for (const table of ['voice_notes', 'audio_metadata']) {
+        await model.locator('select').selectOption(table);
+        assert.equal(await model.locator('.schema-ref[data-table=files]').count(), 1);
+        assert.match(await model.locator('.schema-link').innerText(), /ON DELETE CASCADE/);
+      }
       await model.locator('select').selectOption('messages');
       await model.locator('.schema-ref[data-table=rooms]').first().click();
       assert.equal(await model.locator('select').inputValue(), 'rooms');

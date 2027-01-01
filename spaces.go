@@ -251,10 +251,10 @@ const roomList = `SELECT r.id,r.name,r.created,
  coalesce((SELECT max(id) FROM messages m WHERE room=r.id),0) AS latest
  FROM rooms r LEFT JOIN reads rd ON rd.room=r.id AND rd.user=? WHERE r.space=? ORDER BY r.id`
 
-// The file keeps its download name even when it is a voice note in chat.
-// The separate marker keeps existing libraries intact on upgrade.
-const fileFields = `id,user,name,size,mime,created,voice_notes.file AS voice
- FROM files LEFT JOIN voice_notes ON voice_notes.file=files.id WHERE space=?`
+// Voice markers and audio previews are independent. Older files may have neither.
+const fileFields = `id,user,name,size,mime,created,voice_notes.file AS voice,durationMs,waveform
+ FROM files LEFT JOIN voice_notes ON voice_notes.file=files.id
+ LEFT JOIN audio_metadata ON audio_metadata.file=files.id AND files.mime GLOB 'audio/*' WHERE space=?`
 
 func spaceFiles(q reader, sid int64, archive bool) ([]obj, error) {
 	query := "SELECT " + fileFields + " ORDER BY id DESC"
@@ -267,6 +267,12 @@ func spaceFiles(q reader, sid int64, archive bool) ([]obj, error) {
 			delete(file, "voice")
 		} else {
 			file["voice"] = true
+		}
+		if file["durationMs"] == nil {
+			delete(file, "durationMs")
+		}
+		if file["waveform"] == nil {
+			delete(file, "waveform")
 		}
 	}
 	return files, err

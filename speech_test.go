@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -49,16 +50,23 @@ func TestVoiceAttachmentAndOriginalName(t *testing.T) {
 	data := []byte("\x00\x00\x00\x14ftypM4A \x00\x00\x00\x00isom")
 	api(t, h, "POST", upload+"&voice=1", user, []byte("not audio"), 400)
 	api(t, h, "POST", upload, user, data, 200)
-	api(t, h, "POST", upload+"&voice=1", user, data, 200)
+	wave := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0, 64, 128, 255}, 16))
+	api(t, withAudioHints(h, "2345", wave), "POST", upload+"&voice=1", user, data, 200)
 	files := api(t, h, "GET", "/spaces/1", peer, nil, 200)["files"].([]any)
 	if len(files) != 2 {
 		t.Fatal(files)
 	}
 	voice, file := files[0].(obj), files[1].(obj)
-	if voice["voice"] != true || file["voice"] != nil ||
+	if voice["voice"] != true || file["voice"] != nil || voice["durationMs"] != 2345.0 || voice["waveform"] != wave ||
 		voice["name"] != file["name"] || voice["mime"] != "audio/mp4" {
 		t.Fatal(files)
 	}
+	for _, key := range []string{"durationMs", "waveform"} {
+		if _, ok := file[key]; ok {
+			t.Fatalf("unexpected %s on a legacy attachment", key)
+		}
+	}
+	api(t, h, "GET", "/spaces/1/export", peer, nil, 403)
 	const path = "/spaces/1/files/2"
 	response := call(h, "GET", path+"?preview=1", peer, nil)
 	if response.Code != 200 || !bytes.Equal(response.Body.Bytes(), data) {
@@ -76,12 +84,15 @@ func TestVoiceAttachmentAndOriginalName(t *testing.T) {
 	defer closeResource(entry)
 	var saved struct{ Files []obj }
 	if err = json.NewDecoder(entry).Decode(&saved); err != nil || len(saved.Files) != 2 ||
-		saved.Files[1]["voice"] != true || saved.Files[0]["voice"] != nil {
+		saved.Files[1]["voice"] != true || saved.Files[0]["voice"] != nil ||
+		saved.Files[1]["durationMs"] != 2345.0 || saved.Files[1]["waveform"] != wave {
 		t.Fatal(err, saved.Files)
 	}
+	api(t, h, "DELETE", "/spaces/1/members/2", user, nil, 200)
+	api(t, h, "GET", "/spaces/1", peer, nil, 403)
 	api(t, h, "DELETE", path, user, nil, 200)
 	var markers int
-	if err = s.db.QueryRow("SELECT count(*) FROM voice_notes").Scan(&markers); err != nil || markers != 0 {
+	if err = s.db.QueryRow("SELECT (SELECT count(*) FROM voice_notes)+(SELECT count(*) FROM audio_metadata)").Scan(&markers); err != nil || markers != 0 {
 		t.Fatal(err, markers)
 	}
 }
