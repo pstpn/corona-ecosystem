@@ -9,6 +9,26 @@ const engine = process.env.BROWSER || 'chromium';
 const waitForTwoFrames = (page) =>
   page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
+async function checkQuickReaction(page, row) {
+  const words = row.locator('.words');
+  const mine = row.locator('.reaction-mark[data-mark=heart][aria-pressed=true]');
+  const before = await mine.count();
+  for (const expected of [1 - before, before]) {
+    // The row may move when its first reaction arrives. Locate it again for
+    // the second pair. Real touchscreen events must still pass hit testing.
+    await words.scrollIntoViewIfNeeded();
+    const box = await words.boundingBox();
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    assert.equal(await mine.count(), 1 - expected, 'single tap changed a reaction');
+    await tap();
+    await mine.waitFor({ state: expected ? 'visible' : 'detached' });
+    assert.equal(await page.locator('#modal[open]').count(), 0);
+    assert.equal(await page.textContent('#reply-bar'), '');
+    await waitForTwoFrames(page);
+  }
+}
+
 async function checkSwipe(page, row) {
   const cdp = await page.context().newCDPSession(page);
   const point = await row.locator('.words').boundingBox();
@@ -38,13 +58,28 @@ async function checkSwipe(page, row) {
       const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
       return (Math.atan2(m.b, m.a) * 180) / Math.PI;
     });
-    assert(Math.abs(angle - 3) < 0.01, 'the rotation stops at three degrees');
+    assert(Math.abs(angle) < 0.01, 'only the reply arrow rotates, keeping the lines of text level');
+    assert(await row.locator('.swipe-reply.ready').isVisible());
     await touch('touchMove', 12);
     await touch('touchEnd');
     await end();
     assert(!(await page.locator('#reply-bar').innerText()), 'reversing a swipe cancels');
     await touch('touchStart');
     await touch('touchMove', 70);
+    await touch('touchEnd');
+    await page
+      .locator('#reply-bar')
+      .getByText(/Iris Song/)
+      .waitFor();
+    await end();
+    await page.tap('[data-action=cancel-reply]');
+    const now = await row.locator('.words').boundingBox();
+    origin.x = Math.round(now.x + Math.min(now.width - 6, 125));
+    origin.y = Math.round(now.y + now.height / 2);
+    await touch('touchStart');
+    await touch('touchMove', -72);
+    const visible = await row.boundingBox();
+    assert(visible.x >= 0, 'an outward gesture must not clip the message');
     await touch('touchEnd');
     await page
       .locator('#reply-bar')
@@ -133,6 +168,7 @@ async function checkWorkspace(page, base) {
   const iris = page.locator('#log .message').filter({ hasText: 'Iris Song' }).last();
   const id = Number(await iris.getAttribute('data-msg'));
   assert(id > 0);
+  await checkQuickReaction(page, iris);
   if (engine === 'chromium') {
     await iris.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await page.evaluate(() =>

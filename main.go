@@ -142,6 +142,7 @@ func (s *server) routes() http.Handler {
 	route("PATCH", base+"/messages/{message}", true, s.editMessage)
 	route("DELETE", base+"/messages/{message}", true, s.deleteMessage)
 	route("POST", base+"/messages/{message}/react", true, s.react)
+	route("POST", base+"/messages/{message}/files", true, s.upload)
 	route("POST", base+"/files", true, s.upload)
 	route("GET", base+"/files/{file}", true, s.download)
 	route("DELETE", base+"/files/{file}", true, s.deleteFile)

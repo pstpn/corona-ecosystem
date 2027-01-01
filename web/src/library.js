@@ -121,12 +121,30 @@ const uploadDestination = () =>
   S.user && S.space
     ? [S.user.id, S.sid, S.app === 'chat' ? S.rid : S.rooms[0]?.id, turn, navigationRevision].join('.')
     : '';
+// A reply without text can be completed with an attachment. A separate
+// text draft keeps its own parent even if a file is sent in the meantime.
+function attachmentReply() {
+  const form = $('.composer');
+  if (S.app !== 'chat' || !form || form.elements.text.value || editingMessage(form)) return null;
+  return S.reply;
+}
+
+function attachmentEndpoint(space, reply) {
+  return space + (reply ? '/messages/' + reply.id : '') + '/files';
+}
+
+function finishAttachmentReply(reply) {
+  if (reply && attachmentReply() === reply) setReply(null);
+}
+
 async function uploadFiles(list) {
   if (!list.length || !S.space || uploading || pendingNavigation || modal.open || liveWindow?.open) return;
   const sender = S.user.id,
     rid = S.app === 'chat' ? S.rid : S.rooms[0].id,
     channel = S.rooms.find((r) => r.id === rid)?.name;
-  const endpoint = base();
+  const quote = attachmentReply();
+  if (quote?.state) return notify(tr('That reply is no longer available.'));
+  const endpoint = attachmentEndpoint(base(), quote);
   const destination = uploadDestination();
   const current = trackView();
   const stillHere = () => current() && destination === uploadDestination();
@@ -149,10 +167,12 @@ async function uploadFiles(list) {
               ' — ' +
               file.name
           );
-        await api(endpoint + '/files?' + new URLSearchParams({ name: file.name, room: rid }), 'POST', file, {
+        await api(endpoint + '?' + new URLSearchParams({ name: file.name, room: rid }), 'POST', file, {
           signal,
+          headers: recordingHeaders(uploadRecordings.get(file)),
         });
         complete++;
+        if (stillHere()) finishAttachmentReply(quote);
       } catch (e) {
         if (signal.aborted) return;
         failures.push(file.name + ' — ' + e.message);

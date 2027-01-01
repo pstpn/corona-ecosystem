@@ -60,8 +60,10 @@ internal class RecordingPlayer(
             .build()
     }
 
+    val playbackAllowed get() = hub.callTarget == null && hub.alerts.incoming == null
+
     private fun available(track: RecordingTrack): Boolean {
-        if (!hub.foreground || hub.callTarget != null || hub.alerts.incoming != null ||
+        if (!hub.foreground || !playbackAllowed ||
             hub.searching || hub.cinemaVisible || !hub.navigation.permitsSend(track.version)) return false
         if (track.draft != null) return hub.attachment?.step == AttachmentStep.Review
         if (hub.attachment != null || hub.files.none { it.id == track.id }) return false
@@ -179,7 +181,11 @@ internal class RecordingPlayer(
                     if (track.playWhenReady) play(track, source)
                     if (source === player && track.duration > 0) {
                         waveform = scope.launch {
-                            track.peaks = recordingPeaks(data, draft?.file, track.duration)
+                            track.peaks =
+                                if (draft != null) draft.measureAudio(track.duration) {
+                                    recordingPeaks(null, draft.file, track.duration)
+                                }
+                                else recordingPeaks(data, null, track.duration)
                         }
                     }
                 }

@@ -37,17 +37,27 @@ class VoiceCaptureTest {
     }
 
     @Test
-    fun enteringTheVoiceSheetOrRecordingAgainDoesNotStartOrSend() {
-        val chat = AttachmentChoice(target())
+    fun onlyTheDedicatedMicrophoneCanRequestOneStartAndAnUploadRequiresReview() {
+        val picker = AttachmentChoice(target())
         val drive = AttachmentChoice(target(Destination.Drive))
         val state = VoiceCaptureState()
+        assertFalse(picker.takeVoiceStart())
+        assertFalse(picker.advance(AttachmentStep.Choose, AttachmentStep.Voice))
         assertFalse(drive.advance(AttachmentStep.Choose, AttachmentStep.Voice))
-        assertTrue(chat.advance(AttachmentStep.Choose, AttachmentStep.Voice))
+        assertThrows(IllegalArgumentException::class.java) {
+            AttachmentChoice(target(Destination.Drive), voice = true)
+        }
+        val chat = AttachmentChoice(target(), voice = true)
+        assertEquals(AttachmentStep.Voice, chat.step)
+        assertTrue(chat.takeVoiceStart())
+        assertFalse(chat.takeVoiceStart())
+        assertFalse(chat.advance(AttachmentStep.Voice, AttachmentStep.Send))
         assertFalse(chat.confirm(chat))
         assertEquals(VoicePhase.Idle, state.phase)
         assertNull(state.current)
         assertTrue(chat.advance(AttachmentStep.Voice, AttachmentStep.Review))
         assertTrue(chat.advance(AttachmentStep.Review, AttachmentStep.Voice))
+        assertFalse(chat.takeVoiceStart())
         assertNull(state.current)
         assertFalse(chat.confirm(chat))
         assertFalse(chat.confirm(AttachmentChoice(chat.target.copy(version = 9))))
@@ -55,6 +65,62 @@ class VoiceCaptureTest {
         assertFalse(chat.confirm(AttachmentChoice(chat.target.copy(path = "/spaces/9/files?room=2"))))
         assertTrue(chat.confirm(chat))
         assertFalse(chat.confirm(chat))
+    }
+
+    @Test
+    fun changingAnActionCannotReuseAnOlderTapOrOpenAClosedTake() {
+        val guard = ComposerGuard()
+        assertFalse(guard.blocked)
+        guard.block()
+        val first = checkNotNull(guard.pending)
+        guard.block()
+        val second = checkNotNull(guard.pending)
+        guard.release(first)
+        assertTrue(guard.blocked)
+        guard.release(second)
+        assertFalse(guard.blocked)
+        val stale = AttachmentChoice(target(), voice = true)
+        stale.close()
+        assertFalse(stale.takeVoiceStart())
+        assertFalse(stale.confirm(stale))
+    }
+
+    @Test
+    fun onlyAConfirmedReplyToTheCurrentMessageClearsItsQuote() {
+        val draft = MessageDraft()
+        draft.reply = Reply(12, "Mara", "When?")
+        val endpoint = target().attachmentPath(voiceFileName, true, draft.mediaReply?.id)
+        assertTrue(endpoint.contains("/messages/12/files?room="))
+        assertTrue(endpoint.endsWith("&voice=1"))
+        draft.confirmReply(12, null)
+        assertFalse(draft.canRecord)
+        draft.confirmAttachment(12)
+        assertNull(draft.reply)
+        assertTrue(draft.canRecord)
+    }
+
+    @Test
+    fun microphoneCanAnswerAQuoteWithoutReplacingAnEditOrPendingTextMessage() {
+        val draft = MessageDraft()
+        assertTrue(draft.canRecord)
+        draft.reply = Reply(12, "Mara", "When?")
+        assertTrue(draft.canRecord)
+        assertEquals(12L, draft.mediaReply?.id)
+        draft.confirmAttachment(11)
+        assertEquals(12L, draft.reply?.id)
+        draft.text = "After dark"
+        assertFalse(draft.canRecord)
+        draft.confirmAttachment(12)
+        assertNull(draft.mediaReply)
+        assertTrue(draft.beginEdit(7, "Old text"))
+        assertFalse(draft.canRecord)
+        draft.finishEdit(checkNotNull(draft.edit))
+        assertEquals(12L, draft.reply?.id)
+        assertEquals("After dark", draft.text)
+        val pending = checkNotNull(draft.startSend())
+        assertFalse(draft.canRecord)
+        draft.finishSend(pending, delivered = true)
+        assertTrue(draft.canRecord)
     }
 
     @Test

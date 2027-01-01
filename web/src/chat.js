@@ -116,15 +116,22 @@ function chatPanel() {
       <div class="inline">${tool('audio', tr('Call'), 'calls')}${tool('search-chat', tr('Search this channel'), 'search')}${S.space.peer ? tool('members', tr('Members and settings'), 'info') : tool('chat-info', tr('In this space'), 'info')}</div>
     </div>
     <div id="searchbar" hidden><form data-form="search-chat">${icon('search')}<input type="search" aria-label="${tr('Search messages')}" placeholder="${lang === 'ru' ? 'Поиск в' : 'Search in'} #${esc(current.name)}" name="query" maxlength="120"><button class="btn quiet">${tr('Search')}</button>${tool('clear-search', tr('Close search'), 'close')}</form></div>
-    <div id="log" tabindex="0" role="log" aria-label="${tr('Channel messages')}"></div>
+    <div id="log" tabindex="0" role="log" aria-label="${tr('Channel messages')}">
+      <div class="chat-timeline">
+        <div class="scroll-content"></div>
+        <div id="outbox" hidden></div>
+      </div>
+    </div>
     <div class="composer-wrap">
       <p class="hint" id="paused-chat" hidden></p><div id="reply-bar"></div><div id="edit-bar" hidden></div>
-      <div id="outbox" hidden></div>
       <div id="send-feedback" role="alert" hidden><span></span><button type="button" data-action="retry-message">${tr('Retry')}</button></div>
       <form class="composer" data-form="message" data-room="${draftKey()}">
-       ${tool('upload', tr('Share a file'), 'attach')}
-       <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')}">${esc(draft.text)}</textarea>
+       <div class="composer-field">
+         ${tool('upload', tr('Share a file'), 'plus')}
+         <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')}">${esc(draft.text)}</textarea>
+       </div>
        <button class="send-btn" disabled aria-label="${tr('Send message')}">${icon('send', 21)}</button>
+       ${tool('record-voice', tr('Start recording'), 'mic', '', 'voice-shortcut')}
       </form>
     </div>
   </div>
@@ -298,7 +305,7 @@ function pulseReactions(body, changed, selected) {
 }
 
 // Keep the text node (and any selection in it) if only a reaction, quote
-// or attachment changed. Tools live outside the body and keep their focus.
+// or attachment changed.
 function syncMessageBody(body, next) {
   if (body.isEqualNode(next)) return;
   const parts = [...next.children];
@@ -379,7 +386,7 @@ function syncMessages(list, markup, mode) {
         live &&
         Number(id) > latest &&
         Number(id) === S.messages.at(-1)?.id &&
-        list.parentElement.scrollTop > -8
+        list.closest('#log').scrollTop > -8
       )
         messageArrival(incoming);
       continue;
@@ -393,8 +400,26 @@ function syncMessages(list, markup, mode) {
     row.classList.toggle('consecutive', incoming.classList.contains('consecutive'));
     for (const kind of ['photo-post', 'card-post'])
       row.classList.toggle(kind, incoming.classList.contains(kind));
+    // History and file metadata can arrive in either order. The audio
+    // player owns the time button. Hand its place and any existing focus
+    // back and forth without recreating the player on ordinary refreshes.
+    const tools = $('.message-tools', row);
+    const replacement = $('.message-tools', incoming);
+    const moveTools = !!tools !== !!replacement;
+    const previous = moveTools && (tools || $('.voice-note', row));
+    const focus = previous && previous.contains(document.activeElement);
+    const owner = previous && popoverOwner && previous.contains(popoverOwner);
     const reactions = live && !edit && syncReactions(body, next);
     syncMessageBody(body, next);
+    if (moveTools) {
+      if (tools) tools.remove();
+      else row.append(replacement);
+      if (owner || focus) {
+        const target = $('[data-action=message-options]', row) || list.closest('#log');
+        if (owner) popoverOwner = target;
+        if (focus) target.focus({ preventScroll: true });
+      }
+    }
     if (reactions) pulseReactions(body, reactions);
     if (edit) moveMessage(row, 'edit', height);
   }
@@ -421,8 +446,8 @@ function showMessages(toBottom = false, mode = '') {
         S.query ? tr('Try another phrase.') : tr('Everyone in this space can read this channel.')
       ));
   const list = $('.scroll-content', el);
-  if (list && mode !== 'latest') syncMessages(list, markup, mode);
-  else replaceContent(el, `<div class="scroll-content">${markup}</div>`);
+  if (list.childElementCount && mode !== 'latest') syncMessages(list, markup, mode);
+  else replaceContent(list, markup);
   el.scrollTop = toBottom ? 0 : offset;
   reconcileOutbox();
 }
@@ -731,90 +756,109 @@ async function sendMessage(form) {
   )
     return;
   const key = draftKey();
-  const path = chatPath();
-  const current = trackView();
-  const query = S.query,
-    log = $('#log');
-  const reading = readingPosition(log);
-  const attempt = beginDelivery(form);
-  if (!attempt) return;
-  const { text, reply, client } = attempt;
+  const added = beginDelivery(form);
+  if (!added) return;
+  // A second tap at the same spot belongs to Send, never to the microphone.
+  form.voiceAfter = performance.now() + 420;
   const state = outgoing.get(key);
-  const active = () => outgoing.get(key) === state && state.sending === attempt;
-  const here = () => S.user && S.app === 'chat' && draftKey() === key;
-  let m;
-  try {
-    // The watch read and the HTTP response are independent acknowledgements.
-    // A confirmed echo must release the field even when the POST stalls.
-    const echo = new Promise((resolve) => {
-      attempt.confirm = resolve;
-    });
-    m = await Promise.race([echo, post(path + '/messages', { text, reply, client })]);
-  } catch (error) {
+  if (!state.retry && (document.activeElement === document.body || form.contains(document.activeElement)))
+    form.elements.text.focus({ preventScroll: true });
+  if (state.pending.find((item) => !item.id) !== added) return;
+
+  // Serialize writes per destination. Switching rooms must neither redirect a
+  // queued post nor make the new room wait for the old room's connection.
+  const path = chatPath() + '/messages';
+  const { sid, rid } = S;
+  const author = S.user.id;
+  const active = () => outgoing.get(key) === state && S.user?.id === author;
+  const here = () => active() && S.app === 'chat' && draftKey() === key;
+  const finish = (attempt, failure) => {
     if (!active()) return;
-    state.sending = null;
-    const missing = reply && error.message === tr('That reply is no longer available.');
-    if (!missing) {
-      attempt.error = error.code >= 400 && error.code < 500 ? tr('Not sent') : tr('Delivery not confirmed');
-      state.failed.unshift(attempt);
+    state.pending.splice(state.pending.indexOf(attempt), 1);
+    if (failure) failDelivery(state, attempt, failure, here());
+    if (here()) resizeComposer();
+    if (!state.pending.length && !state.failed.length) outgoing.delete(key);
+  };
+  let denied = false;
+  while (active()) {
+    const attempt = state.pending.find((item) => !item.id);
+    if (!attempt) return;
+    const { text, reply, client } = attempt;
+    let message = attempt.seen;
+    try {
+      const space = S.spaces.find((item) => item.id === sid);
+      if (denied || !space || space.paused || (S.sid === sid && !S.rooms.some((r) => r.id === rid)))
+        throw { code: 403 };
+      // A watch echo can release the next write while the HTTP response stalls.
+      attempt.after = here() ? S.messages.at(-1)?.id || 0 : 0;
+      if (!message) {
+        const echo = new Promise((resolve) => {
+          attempt.confirm = resolve;
+        });
+        message = await Promise.race([echo, post(path, { text, reply, client })]);
+      }
+      if (
+        !Number.isSafeInteger(message?.id) ||
+        message.id <= 0 ||
+        message.room !== rid ||
+        message.user !== author ||
+        (message.client && message.client !== client)
+      )
+        throw Error();
+    } catch (error) {
+      denied = [401, 403, 404].includes(error.code);
+      finish(attempt, error);
+      continue;
+    } finally {
+      delete attempt.confirm;
     }
-    if (!here()) return;
-    const field = $('.composer textarea');
-    if (!field || editingMessage(field.form)) return;
-    if (attempt.ownsDraft && !field.value && (S.reply?.id || 0) === reply) field.value = attempt.value;
-    if (missing && S.reply?.id === reply) {
-      S.reply = { id: reply, state: 'missing' };
-      showReply();
-    }
-    resizeComposer();
-    return;
-  } finally {
-    delete attempt.confirm;
+    if (!active()) return;
+    // History can take another read when IDs skip across rooms. Keep the
+    // preview until that read settles, without holding the next write.
+    attempt.id = message.id;
+    confirmDelivery(key, attempt, message, here)
+      .catch((error) => {
+        if (here()) report(error);
+      })
+      .finally(() => finish(attempt));
   }
-  if (!active()) return;
-  attempt.id = m.id;
+}
+
+async function confirmDelivery(key, attempt, m, here) {
+  const { reply, current, query, reading } = attempt;
   const draft = readDraft(key);
   const unchanged = attempt.ownsDraft && draft.text === attempt.value && draft.reply === reply;
   attempt.ownsDraft = false;
   if (unchanged) writeDraft(key, '', 0);
-  try {
-    if (!here()) return;
-    if (unchanged && reply && S.reply?.id === reply) {
-      S.reply = null;
-      showReply();
+  if (!here()) return;
+  if (unchanged && reply && S.reply?.id === reply) {
+    S.reply = null;
+    showReply();
+  }
+  const log = $('#log');
+  if (S.query) {
+    if (!current() || !unchanged || S.query !== query) return;
+    S.query = '';
+    $('#searchbar').hidden = true;
+    await loadMessages();
+    const sent = $('[data-msg="' + m.id + '"]', log);
+    if (current() && sent && !sent.dataset.motion && !S.query) {
+      // Replacing a search result already reconciled the local row.
+      if (attempt.seen) sent.setAttribute('data-delivered', '');
+      messageArrival(sent);
     }
-    if (!form.isConnected) {
-      if (!S.query && !S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
+  } else if (S.messages.at(-1)?.id + 1 === m.id && revalidating !== historyTurn) {
+    appendMessages([m]);
+  } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
+  if (current() && unchanged && !S.query && !pendingNavigation && !modal.open) {
+    const position = readingPosition(log);
+    if (
+      position &&
+      (!reading || position.id !== reading.id || Math.abs(position.offset - reading.offset) > 2)
+    )
       return;
-    }
-    if (S.query) {
-      if (!current() || !unchanged || S.query !== query) return;
-      S.query = '';
-      $('#searchbar').hidden = true;
-      await loadMessages();
-      const sent = $('[data-msg="' + m.id + '"]', log);
-      if (current() && sent && !sent.dataset.motion && !S.query) messageArrival(sent);
-    } else if (S.messages.at(-1)?.id + 1 === m.id && revalidating !== historyTurn) {
-      appendMessages([m]);
-    } else if (!S.messages.some((item) => item.id === m.id)) await receiveMessages(m.id);
-    if (current() && unchanged && form.isConnected && !S.query && !pendingNavigation && !modal.open) {
-      const position = readingPosition(log);
-      if (
-        position &&
-        (!reading || position.id !== reading.id || Math.abs(position.offset - reading.offset) > 2)
-      )
-        return;
-      log.scrollTop = 0;
-      markRead();
-      if (document.activeElement === document.body || form.contains(document.activeElement))
-        form.elements.text.focus({ preventScroll: true });
-    }
-  } finally {
-    if (active()) {
-      state.sending = null;
-      if (!state.failed.length) outgoing.delete(key);
-      if (here()) resizeComposer();
-    }
+    log.scrollTop = 0;
+    markRead();
   }
 }
 const chatActions = {
@@ -846,6 +890,22 @@ const chatActions = {
   'message-options': (id, el) =>
     el.classList.contains('voice-time') ? recordingOptions(el) : options(id, el),
   'retry-message': () => $('.composer')?.requestSubmit(),
+  'record-voice': (_, trigger) => {
+    const form = trigger.form;
+    if (
+      !form?.isConnected ||
+      form.dataset.room !== draftKey() ||
+      form.elements.text.value ||
+      !form.hasAttribute('data-mic') ||
+      form.dataset.busy ||
+      editingMessage(form) ||
+      S.reply?.state ||
+      modal.open ||
+      performance.now() < form.voiceAfter
+    )
+      return;
+    openVoiceRecorder(uploadDestination());
+  },
   'retry-reply': checkReply,
   'original-message': (id) => {
     const node = $('#log [data-msg="' + id + '"]');

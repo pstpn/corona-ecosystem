@@ -9,6 +9,35 @@ import org.junit.Test
 
 class ChatMotionTest {
     @Test
+    fun aMostlyVerticalStartCannotTurnIntoAReplyHalfwayThroughScrolling() {
+        val drag = ReplyDrag(0f, 46f, 8f, 1f)
+        assertFalse(drag.move(5f, 3f, 100))
+        assertFalse(drag.move(11f, 12f, 110))
+        assertTrue(drag.vertical)
+        assertFalse(drag.move(80f, 42f, 120))
+        assertFalse(drag.commits(130))
+        assertEquals(0f, drag.distance, 0f)
+    }
+
+    @Test
+    fun aSecondDragCatchesTheVisiblePositionAndCanReverseOrFlick() {
+        for (sign in listOf(-1f, 1f)) {
+            val drag = ReplyDrag(sign * 39f, 46f, 8f, 1f)
+            assertTrue(drag.move(sign * 10f, 2f, 100))
+            assertEquals(sign * 41f, drag.distance, .01f)
+            assertTrue(drag.move(sign * 34f, 14f, 110))
+            assertTrue(drag.commits(115))
+            drag.move(sign * 24f, 10f, 120)
+            assertFalse(drag.commits(125))
+            val flick = ReplyDrag(0f, 46f, 8f, 1f)
+            flick.move(sign * 12f, 0f, 200)
+            flick.move(sign * 32f, 0f, 210)
+            assertTrue(flick.commits(212))
+            assertFalse(flick.commits(300))
+        }
+    }
+
+    @Test
     fun bothSidesCanPullTowardsTheCenterOrReverseToCancel() {
         for (side in listOf(-1f, 1f)) {
             assertTrue(commitsReply(0f, side * 56, 0f, 56f, 1f))
@@ -132,16 +161,15 @@ class ChatMotionTest {
     }
 
     @Test
-    fun tabMarkerMirrorsAndCallSurfaceLandsOnTheHeader() {
-        assertEquals(169, TabMillis)
-        assertEquals(50f, tabDotX(0f, 500f, 5, LayoutDirection.Ltr), 0f)
-        assertEquals(450f, tabDotX(0f, 500f, 5, LayoutDirection.Rtl), 0f)
-        assertEquals(200f, tabDotX(1.5f, 500f, 5, LayoutDirection.Ltr), 0f)
+    fun callSurfaceLandsOnTheHeader() {
         assertEquals(225, CallFoldMillis)
         assertEquals(1f, foldScale(360f, 320f, 0f), 0f)
         assertEquals(320f, 360f * foldScale(360f, 320f, 1f), .001f)
         assertEquals(48f, 720f * foldScale(720f, 48f, 1f), .001f)
         assertEquals(1f, foldScale(0f, 48f, .5f), 0f)
+        assertEquals(320f / 360f, callFoldLimit(360f, 720f, Rect(20f, 0f, 340f, 48f)), .001f)
+        assertEquals(.3f, callFoldLimit(700f, 160f, Rect(0f, 0f, 140f, 48f)), .001f)
+        assertEquals(1f, callFoldLimit(0f, 0f, Rect.Zero), 0f)
         assertEquals(248, PhotoMillis)
     }
 

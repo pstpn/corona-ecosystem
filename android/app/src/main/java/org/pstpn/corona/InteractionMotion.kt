@@ -29,12 +29,17 @@ internal const val SendMillis = 232
 internal const val EditMillis = 303
 internal const val AttachmentMillis = 238
 internal const val SpaceMillis = 174
-internal const val TabMillis = 169
 internal const val PhotoMillis = 248
 internal const val CallFoldMillis = 225
 
 internal fun foldScale(length: Float, target: Float, progress: Float) =
     if (length <= 0f || target <= 0f) 1f else 1f + (target / length - 1f) * progress
+
+// Keep the camera's aspect ratio all the way to the measured return strip.
+internal fun callFoldLimit(width: Float, height: Float, target: androidx.compose.ui.geometry.Rect): Float {
+    if (width <= 0 || height <= 0 || target.isEmpty) return 1f
+    return maxOf(target.width / width, target.height / height).coerceAtMost(1f)
+}
 
 @Composable
 internal fun interactionMotion() =
@@ -76,13 +81,15 @@ internal fun Modifier.pressRays(color: Color = Pearl, enabled: Boolean = true): 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 burst?.cancel()
+                progress = 1f
+                // Native pressed feedback starts on contact. Emit rays only
+                // for a completed tap, never for a scroll or long press.
+                val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                if (up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis)
+                    return@awaitEachGesture
                 origin = if (size.width > size.height * 1.6f) down.position else Offset.Unspecified
                 burst = launch {
                     animate(0f, 1f, animationSpec = tween(RaysMillis, easing = easeOut)) { t, _ -> progress = t }
-                }
-                if (waitForUpOrCancellation(PointerEventPass.Initial) == null) {
-                    burst.cancel()
-                    progress = 1f
                 }
             }
         }

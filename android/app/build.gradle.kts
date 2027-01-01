@@ -46,6 +46,7 @@ android {
 dependencies {
     if (withPush) implementation("com.google.firebase:firebase-messaging:26.0.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.webkit:webkit:1.14.0")

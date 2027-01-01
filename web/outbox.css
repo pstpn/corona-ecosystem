@@ -1,87 +1,93 @@
-/* A short-lived preview sits at the same edge as the confirmed message.
-   The text remains a draft until the server responds. */
-.composer-wrap:has(#outbox:not([hidden])) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'pending' 'reply' 'field';
-}
-.composer-wrap:has(#outbox:not([hidden])) #reply-bar {
-  grid-area: reply;
-}
-.composer-wrap:has(#outbox:not([hidden])) .composer {
-  grid-area: field;
+/* The log is a reversed flex column. Keep local rows after history in
+   reading order and scroll them together, even with the keyboard open. */
+#log .chat-timeline {
+  flex: none;
 }
 #outbox {
-  grid-area: pending;
   display: flex;
-  justify-content: flex-end;
-  padding-block-end: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  width: min(100%, var(--chat-width));
+  margin-inline: auto;
+  padding-inline: var(--chat-edge);
+}
+#log:has(#outbox:not([hidden])) .scroll-content > .empty {
+  display: none;
 }
 .outbox-pill {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 3px 12px;
+  position: relative;
   min-height: 46px;
+  min-width: 94px;
   max-width: min(86%, 38rem);
-  padding: 11px 16px;
+  margin-bottom: 10px;
+  padding: 11px 54px 11px 16px;
   border-radius: 21px 21px 7px 21px;
   color: var(--chat-ink);
   background: var(--chat-out);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 520;
   line-height: 1.48;
 }
 .outbox-text {
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  margin-inline-end: auto;
 }
-.outbox-text:empty {
-  display: none;
+:lang(ru) .outbox-text {
+  letter-spacing: 0;
+}
+.outbox-pill + .outbox-pill,
+.scroll-content:has(> .message.outgoing:last-child) + #outbox .outbox-pill:first-child:not([data-compact]) {
+  margin-top: -4px;
+}
+.outbox-quote {
+  display: block;
+  margin-bottom: 5px;
+  padding: 5px 8px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  border-radius: 8px;
+  color: #084865;
+  background: #08486517;
+}
+.outbox-quote svg {
+  margin-inline-end: 6px;
 }
 .outbox-pill [role='status'] {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  color: #264657;
-  font-size: 13px;
-  font-weight: 590;
+  position: absolute;
+  inset: auto 4px 1px auto;
+  display: grid;
+  place-items: center;
+  width: var(--ui-target);
+  height: var(--ui-target);
+  color: #345268;
 }
-#outbox[data-compact] {
-  grid-area: field;
-  justify-self: center;
-  align-self: center;
-  padding: 0;
-  pointer-events: none;
-  z-index: 1;
+html:lang(en) .chat-layout:not(.direct-chat) .outbox-pill:not([data-compact]) {
+  padding-inline-end: 66px;
 }
-#outbox[data-compact] .outbox-pill {
-  padding: 0;
-  background: none;
-  max-width: none;
+.direct-chat .outbox-pill:not([data-compact]) {
+  min-height: 48px;
+  padding-inline-end: 16px;
+  font-size: 1.04rem;
 }
-#outbox[data-compact] [role='status'] {
+.direct-chat .outbox-pill:not([data-compact]) [role='status'] {
+  inset-inline-end: 100%;
   color: var(--ui-quiet);
 }
-.composer-wrap:has(#outbox[data-compact]:not([hidden])) textarea::placeholder {
-  color: transparent;
+.outbox-pill[data-compact] {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
 }
-#outbox[data-compact]:has(~ .composer textarea:not(:placeholder-shown)) {
-  visibility: hidden;
-}
-.composer-wrap:has(#outbox:not([hidden], [data-compact])) .send-btn:disabled {
-  color: var(--ui-quiet);
-  background: var(--ui-control);
-}
-.composer-wrap:has(#outbox:not([hidden], [data-compact])) .send-btn:disabled::after {
+.outbox-pill[data-compact] .outbox-quote {
   display: none;
+}
+.outbox-pill[data-compact] [role='status'] {
+  inset: auto -14px 22px auto;
+  width: 14px;
+  height: 15px;
+  color: var(--ui-quiet);
 }
 #send-feedback span {
   overflow-wrap: anywhere;

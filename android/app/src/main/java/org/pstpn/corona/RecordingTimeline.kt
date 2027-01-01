@@ -248,9 +248,16 @@ private fun RecordingWaveform(peaks: FloatArray?, style: RecordingStyle, progres
             val heights = syllableHeights(peaks, size.width / density, size.height / density)
             val signal = Path()
             if (heights == null) {
-                val r = minOf(1.5.dp.toPx(), size.width / 2f)
+                // Uniform points mark an unmeasured track. Never invent
+                // syllables or open a remote recording just to draw it.
+                val count = (size.width / 6.4.dp.toPx()).toInt().coerceAtLeast(1)
+                val step = size.width / count
+                val r = minOf(1.4.dp.toPx(), step / 2f)
                 val y = size.height / 2f
-                signal.addRoundRect(RoundRect(0f, y - r, size.width, y + r, CornerRadius(r)))
+                repeat(count) { i ->
+                    val x = (i + .5f) * step
+                    signal.addRoundRect(RoundRect(x - r, y - r, x + r, y + r, CornerRadius(r)))
+                }
             } else {
                 val step = size.width / heights.size
                 val width = maxOf(3.dp.toPx(), step - 2.1.dp.toPx()).coerceAtMost(step)

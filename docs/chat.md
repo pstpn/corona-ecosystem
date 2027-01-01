@@ -12,7 +12,7 @@ To create a channel, select the space name and open **More actions**. Choose the
 
 On a computer, press **Enter** to send. **Shift+Enter** starts a new line. On a phone, use the arrow beside the message.
 
-A pending message stays visible until the server confirms it. You can start typing the next one. If the connection drops, choose **Retry**. Corona reuses the message ID for that attempt.
+Send several messages in a row. Corona sends them in order within each channel. If a message fails, choose **Retry** beside it. Corona reuses its original message ID.
 
 Each channel keeps your draft and the message you’re replying to together. The browser and Corona Desktop can restore drafts after a reload if site storage is available. The phone apps keep drafts in memory. Signing out clears drafts on that device.
 
@@ -20,9 +20,11 @@ If the original message disappears, Corona holds the reply. Remove the quote to 
 
 ## Reply or react
 
-Swipe right to reply. Drag back before lifting your finger to cancel.
+1. Swipe a message left or right. To cancel, slide back before lifting your finger.
+2. Type below the quote. To reply by voice, leave the field empty and tap the microphone on the right. To reply with a file, tap **+**.
+3. Check the quote before sending. If you have already typed text, the quote stays with your draft.
 
-To react, hold or right-click a message and choose a symbol. Choose it again to remove your reaction.
+Double-tap the text on a touchscreen to add or remove a heart. For other reactions, hold or right-click the message and choose a symbol. Choose it again to remove it.
 
 Tap a quote to read the original. In the app, the down arrow or **New messages** takes you back to the latest message.
 
@@ -37,11 +39,11 @@ In the browser you can also drop a file into the chat or paste a screenshot. Can
 
 ## Record a voice message
 
-1. Open the attachment menu in Chat and choose **Voice message**. Check the recipient, then tap **Start recording**. Allow microphone access if prompted.
+1. Check the recipient and tap the microphone to the right of the empty message field. Allow microphone access if prompted. When you type, the send arrow takes its place.
 2. Tap **Stop recording** when you finish. Play the recording to check it. You can discard it before sending.
 3. Tap **Send** to share it with the channel. The voice message plays in one line in Chat. An audio file you add through **Files** keeps its name and a full-width timeline.
 
-Voice messages are attachments. Members can open the original recording in Drive. To remove the recording from the group, [delete its file](drive.md).
+New recordings can show the duration and waveform before playback. For an older recording, play it once to see its waveform. Voice messages are attachments. Members can open the original recording in Drive. To remove the recording from the group, [delete its file](drive.md).
 
 ## Read speech from a recording or video
 

@@ -73,11 +73,13 @@ import SwiftUI
       newDuringHistory = false
       latestArrival = nil
       latestRemoval = nil
-      loadedChat = false
+      chatLoad = .loading
+      history = HistoryRead()
+      earlier = false
+      tailIncomplete = false
       unpaged.removeAll()
       pendingUpdates.removeAll()
       reactionActivity = ReactionActivity()
-      chatRevision += 1
     }
   }
   @Published var messages: [Post] = [] {
@@ -86,10 +88,27 @@ import SwiftUI
   // An individual POST can return before the watch feed. Show the real
   // response immediately, without advancing the history cursor past a gap.
   private var unpaged: Set<Int> = []
-  var historyCaughtUp: Bool { unpaged.isEmpty }
+  @Published private var tailIncomplete = false
+  var historyCaughtUp: Bool { unpaged.isEmpty && !tailIncomplete && chatLoad == .ready }
   private(set) var latestArrival: Int?
   private(set) var latestRemoval: Int?
-  private var loadedChat = false
+  enum ChatLoad: Equatable {
+    case loading, ready
+    case failed(String)
+  }
+  @Published private(set) var chatLoad = ChatLoad.loading
+
+  // The head and tail of a conversation can load independently. A different
+  // room or a jump to a quoted page invalidates both, even after A → B → A.
+  private final class HistoryRead {
+    var before: Int?
+    var earlierChanged = false
+    var request: UUID?
+    var returning = false
+    var needsTail = false
+    var verifyEarlier = false
+  }
+  private var history = HistoryRead()
   private var pendingUpdates: [Int: UUID] = [:]
   private var reactionActivity = ReactionActivity()
   private var postRevision = 0
@@ -189,7 +208,6 @@ import SwiftUI
   }
   @Published private(set) var busy = false
   var revision = 0
-  var chatRevision = 0
   private struct SpaceRoute {
     let id: Int
     let onArrival: ((Hub) -> Void)?
@@ -317,7 +335,6 @@ import SwiftUI
     incoming = nil
     missed = []
     revision += 1
-    chatRevision += 1
     pendingSpace = nil
     attachment = nil
     busy = false
@@ -326,6 +343,8 @@ import SwiftUI
     groups = []
     messages = []
     room = 0
+    earlier = false
+    error = nil
     tab = 0
     drafts.removeAll()
     draft = MessageDraft()
@@ -377,12 +396,7 @@ import SwiftUI
         try Task.checkCancellation()
         guard switching, revision == ticket, session?.token == client.token else { return }
         apply(snapshot)
-        if let page {
-          loadedChat = true
-          messages = page.messages
-          earlier = page.more
-          draft.reconcile(page)
-        }
+        if let page { installHistory(page) }
         if isDirect { tab = 1 }
         pickerTask = nil
         switching = false
@@ -447,10 +461,7 @@ import SwiftUI
       find = false
       UserDefaults.standard.set(destination, forKey: key)
     }
-    if room != nextRoom {
-      messages = []
-      earlier = false
-    }
+    if room != nextRoom { messages = [] }
     group = snapshot
     if room != nextRoom { room = nextRoom }
     if !resolvedSpaces { resolvedSpaces = true }
@@ -514,8 +525,11 @@ import SwiftUI
       alerts?.silence()
       call = nil
       find = false
+      attachment = nil
       room = 0
       messages = []
+      earlier = false
+      draft = MessageDraft()
       drafts.removeAll()
       savedRooms.removeAll()
       contexts.removeAll()
@@ -564,14 +578,17 @@ import SwiftUI
   func showRoom(_ id: Int, locating message: Int? = nil) {
     guard group?.rooms.contains(where: { $0.id == id }) == true else { return }
     cancelRoute()
-    if room != id {
-      messages = []
-      earlier = false
-    }
+    if room != id { messages = [] }
     room = id
     locate = message.map(MessageTarget.searchResult)
     if tab == 1 {
-      if message == nil { run { try await self.refreshChat(.latest) } }
+      if message == nil {
+        let selection = history
+        run {
+          guard self.history === selection, self.tab == 1, self.locate == nil else { return }
+          try await self.refreshChat(.latest)
+        }
+      }
     } else {
       tab = 1
     }
@@ -579,9 +596,33 @@ import SwiftUI
 
   // MARK: - Message history
 
+  func retryChat() {
+    guard case .failed = chatLoad, room != 0, tab == 1 else { return }
+    let selection = history
+    chatLoad = .loading
+    run {
+      guard self.history === selection else { return }
+      try await self.refreshChat()
+    }
+  }
+
+  private func noteArrival() {
+    if historyEnd != nil { newDuringHistory = true }
+    if history.request != nil { history.needsTail = true }
+  }
+
+  private func noteChange(_ id: Int) {
+    postRevision += 1
+    if let first = history.before, id < first { history.earlierChanged = true }
+  }
+
   func acceptSent(_ post: Post) {
-    guard post.user == me, historyEnd == nil, !messages.contains(where: { $0.id == post.id }),
-      !earlier || post.id >= (messages.first?.id ?? 0)
+    guard post.user == me else { return }
+    if historyEnd != nil {
+      noteArrival()
+      return
+    }
+    guard post.id > (messages.last(where: { !unpaged.contains($0.id) })?.id ?? 0), !unpaged.contains(post.id)
     else { return }
     unpaged.insert(post.id)
     postRevision += 1
@@ -602,111 +643,227 @@ import SwiftUI
     reconcilePost(id, with: updated)
   }
 
+  // Discard both data and errors from a superseded request. The URL alone
+  // cannot distinguish an old visit to the same channel or account.
+  private func readPage(_ query: String, while current: () -> Bool) async throws -> Page? {
+    let selection = history
+    let client = api
+    let result: Result<Page, Error>
+    do {
+      result = .success(try await client.fetch(channel + "/messages" + query))
+    } catch { result = .failure(error) }
+    guard !Task.isCancelled, history === selection, session?.token == client.token, current() else { return nil }
+    return try result.get()
+  }
+
   func revealMessage(_ target: MessageTarget) async throws {
-    let path = channel
+    let selection = history
     let id = target.id
+    guard id > 0, id < Int.max else { throw AppIssue("Message no longer available.") }
     // Search also opens from Spaces, where the conversation is not kept live.
     // A cached match says nothing about posts that arrived while away.
     switch target {
-    case .searchResult: try await refreshChat(.latest)
+    case .searchResult:
+      try await refreshChat(.latest)
+      guard chatLoad == .ready else { throw CancellationError() }
     case .quote: break
     }
-    guard !Task.isCancelled, channel == path, locate == target, !messages.contains(where: { $0.id == id }) else {
+    guard !Task.isCancelled, history === selection, locate == target, !messages.contains(where: { $0.id == id }) else {
       return
     }
-    let page: Page = try await api.fetch(path + "/messages?before=\(id + 1)")
-    guard !Task.isCancelled, channel == path, locate == target else { return }
-    guard page.messages.last?.id == id else { throw AppIssue("Message no longer available.") }
-    chatRevision += 1
-    historyEnd = id
-    messages = page.messages
-    earlier = page.more
+    while !Task.isCancelled {
+      let version = postRevision
+      guard let page = try await readPage("?before=\(id + 1)", while: { locate == target }) else { return }
+      guard version == postRevision else { continue }
+      guard page.messages.last?.id == id else { throw AppIssue("Message no longer available.") }
+      history = HistoryRead()
+      historyEnd = id
+      tailIncomplete = false
+      installHistory(page, through: id)
+      return
+    }
   }
 
   enum HistoryUpdate { case current, older, newer, latest }
-  func refreshChat(_ update: HistoryUpdate = .current, catchingUp: Bool = false) async throws {
-    if room == 0 { return }
-    // A quote can be years behind the live conversation. Don't fetch every
-    // intervening page on the next arrival or replace the page being read.
-    if historyEnd != nil && update == .newer {
-      newDuringHistory = true
-      return
-    }
-    chatRevision += 1
-    let ticket = chatRevision
-    let beforeChanges = postRevision
-    let endpoint = channel
-    var suffix = ""
-    if update == .older, let first = messages.first {
-      suffix = "?before=\(first.id)"
-    } else if let historyEnd, update != .latest {
-      suffix = "?before=\(historyEnd + 1)"
-    } else if update == .newer, let last = messages.last(where: { !unpaged.contains($0.id) }) {
-      suffix = "?after=\(last.id)"
-    }
-    let page: Page = try await api.fetch(endpoint + "/messages" + suffix)
-    guard endpoint == channel, chatRevision == ticket else { return }
-    // A row fetched before an edit or deletion must not overwrite it.
-    if beforeChanges != postRevision && update != .newer {
-      try Task.checkCancellation()
-      return try await refreshChat(update)
-    }
-    if update != .newer || suffix.isEmpty {
-      let end = update == .older ? messages.first.map { $0.id - 1 } : update == .latest ? nil : historyEnd
-      draft.reconcile(page, through: end)
-    }
-    if update == .latest {
-      historyEnd = nil
-      newDuringHistory = false
-    }
-    // Use stable IDs to animate one live append. Paging, restores, reconnect
-    // batches and duplicate watch events leave the animation trigger alone.
-    if update == .newer && !catchingUp && loadedChat && !page.more && page.messages.count == 1,
-      let first = page.messages.first, first.id > (messages.last?.id ?? 0), chatVisible, locate == nil,
-      !draft.matches(first, member: me)
-    {
-      latestArrival = first.id
-    }
-    loadedChat = true
-    if update == .older {
+
+  private func loadEarlier() async throws {
+    let selection = history
+    guard earlier, let first = messages.first?.id, selection.before == nil else { return }
+    selection.before = first
+    defer { selection.before = nil }
+    while !Task.isCancelled {
+      selection.earlierChanged = false
+      guard let page = try await readPage("?before=\(first)", while: { messages.first?.id == first }) else { return }
+      guard !selection.earlierChanged else { continue }
+      draft.reconcile(page, through: first - 1)
       messages = page.messages + messages
       earlier = page.more
-    } else if update == .newer && !suffix.isEmpty {
-      let existing = Set(messages.map(\.id))
-      let additions = page.messages.filter { !existing.contains($0.id) }
-      if !unpaged.isEmpty {
-        unpaged.subtract(page.messages.map(\.id))
-        messages = (messages + additions).sorted { $0.id < $1.id }
-      } else if !additions.isEmpty {
-        messages.append(contentsOf: additions)
+      return
+    }
+  }
+
+  // On reconnect, cached pages can contain edits and deletions the stream
+  // missed. Recheck the window the reader already opened, stopping at a gap.
+  private func historyWindow(
+    _ client: Service, through end: Int?, verifyEarlier: Bool, ticket: UUID
+  ) async throws -> Page {
+    let path = channel + "/messages"
+    let first = verifyEarlier ? messages.first?.id : nil
+    let last = messages.last?.id
+    let page: Page = try await client.fetch(path + (end.map { "?before=\($0 + 1)" } ?? ""))
+    guard let first, let last, page.more, let edge = page.messages.first?.id, edge > first, edge <= last else {
+      return page
+    }
+    var pages = [page]
+    var before = edge
+    while before > first && pages.last?.more == true {
+      guard history.request == ticket else { throw CancellationError() }
+      try Task.checkCancellation()
+      let older: Page = try await client.fetch(path + "?before=\(before)")
+      pages.append(older)
+      guard let next = older.messages.first?.id, next < before else {
+        if older.more { throw URLError(.badServerResponse) }
+        break
       }
-      if page.more { try await refreshChat(.newer, catchingUp: true) }
-    } else if page.more, let first = page.messages.first,
-      messages.contains(where: { $0.id == first.id })
-    {
+      before = next
+    }
+    return Page(messages: pages.reversed().flatMap(\.messages), more: pages.last?.more == true)
+  }
+
+  private func installHistory(_ page: Page, through end: Int? = nil, keepEarlier: Bool = false) {
+    draft.reconcile(page, through: end)
+    unpaged.removeAll()
+    if keepEarlier, page.more, let first = page.messages.first, messages.contains(where: { $0.id == first.id }) {
       messages = messages.prefix(while: { $0.id < first.id }) + page.messages
     } else {
       messages = page.messages
       earlier = page.more
     }
-    if update != .older && (update != .newer || suffix.isEmpty) { unpaged.removeAll() }
+    if chatLoad != .ready { chatLoad = .ready }
+  }
+
+  private func appendHistory(_ page: Page, after cursor: Int) throws {
+    let rows = page.messages.filter { $0.id > cursor }
+    if page.more && rows.isEmpty { throw URLError(.badServerResponse) }
+    if unpaged.isEmpty {
+      if !rows.isEmpty { messages.append(contentsOf: rows) }
+      return
+    }
+    // The returned range is authoritative. A locally confirmed post may
+    // have been removed before its watch echo. Keep only the unread suffix.
+    let end = page.more ? rows.last?.id ?? cursor : Int.max
+    let pending = page.more ? messages.filter { $0.id > end } : []
+    unpaged = Set(pending.map(\.id))
+    messages = messages.prefix(while: { $0.id <= cursor }) + rows + pending
+  }
+
+  func refreshChat(_ update: HistoryUpdate = .current) async throws {
+    guard room != 0, session != nil, !Task.isCancelled else { return }
+    if update == .older { return try await loadEarlier() }
+    let selection = history
+    // A watch event must not displace a page the user is reading, or
+    // invalidate a jump back to the latest messages already under way.
+    if update == .newer && (historyEnd != nil || selection.request != nil) {
+      noteArrival()
+      return
+    }
+    if update == .current && selection.returning {
+      selection.needsTail = true
+      return
+    }
+    let client = api
+    let ticket = UUID()
+    selection.request = ticket
+    selection.returning = update == .latest
+    selection.needsTail = false
+    defer {
+      if selection.request == ticket {
+        selection.request = nil
+        selection.returning = false
+      }
+    }
+    if case .failed = chatLoad { chatLoad = .loading }
+    var tail = update == .newer
+    var animate = tail && chatLoad == .ready
+    var retried = false
+    while !Task.isCancelled {
+      do {
+        let version = postRevision
+        let end = selection.returning ? nil : historyEnd
+        let after = tail ? messages.last(where: { !unpaged.contains($0.id) })?.id : nil
+        let verify = selection.verifyEarlier && (!selection.returning || historyEnd == nil)
+        let page: Page
+        if let after {
+          page = try await client.fetch(channel + "/messages?after=\(after)")
+        } else {
+          page = try await historyWindow(client, through: end, verifyEarlier: verify, ticket: ticket)
+        }
+        guard !Task.isCancelled, history === selection, selection.request == ticket, session?.token == client.token
+        else { return }
+        // Never overwrite a newer edit, deletion or POST response with an
+        // earlier snapshot, including the first fetch of an empty room.
+        guard version == postRevision else { continue }
+        if animate && !page.more && page.messages.count == 1, let first = page.messages.first,
+          first.id > (messages.last?.id ?? 0), chatVisible, locate == nil, !draft.matches(first, member: me)
+        {
+          latestArrival = first.id
+        }
+        if let after {
+          try appendHistory(page, after: after)
+        } else {
+          if verify { selection.verifyEarlier = false }
+          installHistory(page, through: end, keepEarlier: historyEnd == end)
+          if selection.returning {
+            historyEnd = nil
+            newDuringHistory = false
+          }
+        }
+        let more = historyEnd == nil && (selection.needsTail || (after != nil && page.more))
+        if tailIncomplete != more { tailIncomplete = more }
+        guard more else { return }
+        // Many watch events while fetching the same page require only one
+        // extra cursor read. Catch-up batches never replay entrance motion.
+        selection.needsTail = false
+        tail = true
+        animate = false
+      } catch {
+        guard !Task.isCancelled, history === selection, selection.request == ticket, session?.token == client.token
+        else { return }
+        if (error as? URLError)?.code == .userAuthenticationRequired { throw error }
+        if !retried && selection.needsTail && historyEnd == nil {
+          // A watch event arrived after the failed request began. Let that
+          // event read its own page before exposing the failure.
+          retried = true
+          selection.needsTail = false
+          animate = false
+          continue
+        }
+        if messages.isEmpty && historyEnd == nil {
+          chatLoad = .failed(error.localizedDescription)
+          return
+        }
+        throw error
+      }
+    }
   }
 
   // Edits can refer to an older page that is still in the scroll view.
   // Fetch only the affected message, including changes to its reactions.
   func refreshPost(_ id: Int) async throws {
-    guard id > 0, id < Int.max,
+    guard id > 0, id < Int.max else { return }
+    guard
       draft.reply?.id == id || draft.editing?.post.id == id
         || messages.contains(where: { $0.id == id || $0.reply == id })
-    else { return }
+    else {
+      // An unseen row may already be on its way in a page response.
+      if history.request != nil || history.before != nil || locate != nil { noteChange(id) }
+      return
+    }
     let ticket = UUID()
-    let path = channel
-    let client = api
     pendingUpdates[id] = ticket
     defer { if pendingUpdates[id] == ticket { pendingUpdates[id] = nil } }
-    let page: Page = try await client.fetch(path + "/messages?after=\(id - 1)&before=\(id + 1)")
-    guard !Task.isCancelled, session?.token == client.token, channel == path, pendingUpdates[id] == ticket
-    else { return }
+    let query = "?after=\(id - 1)&before=\(id + 1)"
+    guard let page = try await readPage(query, while: { pendingUpdates[id] == ticket }) else { return }
     reconcilePost(id, with: page.messages.first { $0.id == id })
   }
 
@@ -732,7 +889,7 @@ import SwiftUI
       next[index].replyText = current?.text
       next[index].replyName = current?.name
     }
-    postRevision += 1
+    noteChange(id)
     messages = next
   }
 
@@ -765,6 +922,7 @@ import SwiftUI
     let post = messages[index]
     guard !post.reactions.elementsEqual(reactions, by: { $0.emoji == $1.emoji && $0.user == $1.user }) else { return }
     reactionActivity.revision[id, default: 0] += 1
+    noteChange(id)
     messages[index] = Post(
       id: id, user: post.user, name: post.name, text: post.text, created: post.created, edited: post.edited,
       file: post.file, event: post.event, reply: post.reply, replyText: post.replyText, replyName: post.replyName,
@@ -846,7 +1004,10 @@ import SwiftUI
   }
 
   func scheduleReactionRead(_ id: Int) {
-    guard messages.contains(where: { $0.id == id }) else { return }
+    guard messages.contains(where: { $0.id == id }) else {
+      if history.request != nil || history.before != nil || locate != nil { noteChange(id) }
+      return
+    }
     let activity = reactionActivity
     activity.refresh.insert(id)
     guard activity.pending[id] == nil, activity.reading.insert(id).inserted else { return }
@@ -881,6 +1042,35 @@ import SwiftUI
   }
   // MARK: - Live updates
 
+  // Keep the selected channel current even when another tab covers it.
+  // A normal reload replaces just the last page and can miss older edits.
+  func receiveChatEvent(_ event: Change) async throws -> Bool {
+    let selected = event.space == group?.space.id && event.room == room && room != 0
+    if event.kind == "change", let id = event.id {
+      if event.reaction == true {
+        if selected { scheduleReactionRead(id) }
+        return true
+      }
+      if selected {
+        try await refreshPost(id)
+        return true
+      }
+    }
+    if event.kind == "message" && selected {
+      if tab == 1 {
+        try await refreshChat(.newer)
+        return true
+      }
+      noteArrival()
+    }
+    return false
+  }
+
+  func resumeWatch() async throws {
+    history.verifyEarlier = true
+    try await reload()
+  }
+
   func retryConnection() {
     guard !online, !reconnecting, session != nil else { return }
     reconnecting = true
@@ -893,13 +1083,20 @@ import SwiftUI
     var backoff: Double = 2
     while !Task.isCancelled && session?.token == client.token {
       do {
-        try await reload()
         var req = try client.request("/watch")
         req.timeoutInterval = 70
         let (bytes, response) = try await client.network.bytes(for: req)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        guard !Task.isCancelled, session?.token == client.token else { return }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 { throw URLError(.userAuthenticationRequired) }
+        guard status == 200 else {
+          // A proxy can reject streams but still allow ordinary requests.
+          try await resumeWatch()
           throw AppIssue(localCopy("Server not available."))
         }
+        // The server adds this subscriber before flushing its response.
+        // Events during the initial snapshot now wait in the open stream.
+        try await resumeWatch()
         guard !Task.isCancelled, session?.token == client.token else { return }
         online = true
         reconnecting = false
@@ -909,10 +1106,7 @@ import SwiftUI
           guard line.hasPrefix("data: "), let data = String(line.dropFirst(6)).data(using: .utf8),
             let event = try? JSONDecoder().decode(Change.self, from: data)
           else { continue }
-          if event.kind == "ready" {
-            await getCalls()
-            continue
-          }
+          if event.kind == "ready" { continue }
           if event.kind == "call" || event.kind == "ring" {
             if let ended = event.endedInvite { cancelIncoming(ended) }
             await getCalls()
@@ -921,18 +1115,8 @@ import SwiftUI
           if event.actor != me && ["message", "events", "files"].contains(event.kind) {
             alerts?.activity(event)
           }
-          let sameChat = tab == 1 && event.space == group?.space.id && event.room == room
-          if event.kind == "change" && event.reaction == true, let id = event.id {
-            if sameChat { scheduleReactionRead(id) }
-            continue
-          }
-          if event.kind == "message" && sameChat {
-            try await refreshChat(.newer)
-          } else if event.kind == "change" && sameChat, let id = event.id {
-            try await refreshPost(id)
-          } else {
-            try await reload()
-          }
+          if try await receiveChatEvent(event) { continue }
+          try await reload()
         }
       } catch {
         if Task.isCancelled || session?.token != client.token { return }
@@ -940,9 +1124,10 @@ import SwiftUI
           report(error)
           return
         }
-        online = false
-        reconnecting = false
       }
+      guard !Task.isCancelled, session?.token == client.token else { return }
+      online = false
+      reconnecting = false
       try? await Task.sleep(for: .seconds(backoff))
       backoff = min(backoff * 1.7, 25)
     }
@@ -968,6 +1153,8 @@ import SwiftUI
     let target: UploadTarget
     let destination: String
     let fromChat: Bool
+    let recording: Bool
+    let reply: Int?
   }
 
   var uploadTarget: UploadTarget? {
@@ -978,16 +1165,33 @@ import SwiftUI
   }
 
   func chooseAttachment() {
+    beginUpload(recording: false)
+  }
+
+  func chooseMicrophone() {
+    guard tab == 1, chatVisible, draft.input.isEmpty, !draft.replyUnavailable, draft.editing == nil,
+      !draft.checking, !draft.sending, incoming == nil, call == nil
+    else { return }
+    beginUpload(recording: true)
+  }
+
+  private func beginUpload(recording: Bool) {
     guard !busy, attachment == nil, canSend, tab == 1 || tab == 2, let group,
       let destination = tab == 1 ? current : group.rooms.first
     else { return }
+    // A quote with text belongs to the draft. Capture an empty reply once
+    // so the picker can never acquire a different parent while it is open.
+    let quoted = tab == 1 && draft.editing == nil && draft.input.isEmpty
+    if quoted && draft.replyUnavailable { return }
+    let reply = quoted ? draft.reply?.id : nil
     screenRevision += 1
     guard let target = uploadTarget else { return }
     let label = direct ? group.space.name : group.space.name + " · # " + destination.name
-    attachment = UploadRequest(target: target, destination: label, fromChat: tab == 1)
+    attachment = UploadRequest(
+      target: target, destination: label, fromChat: tab == 1, recording: recording, reply: reply)
   }
 
-  func upload(_ file: AttachmentFile, for request: UploadRequest) async throws {
+  func upload(_ file: AttachmentFile, for request: UploadRequest, preview: AudioPreview? = nil) async throws {
     try Task.checkCancellation()
     let target = request.target
     guard attachment?.id == request.id, target == uploadTarget else {
@@ -1003,19 +1207,28 @@ import SwiftUI
       withExtendedLifetime(file) {}
       if client.token == session?.token { busy = false }
     }
+    let parent = request.reply.map { "/messages/\($0)" } ?? ""
+    let files = "/spaces/\(target.space)\(parent)/files"
     let path: String
     if file.voice {
-      guard request.fromChat else { throw AppIssue("The destination changed. Choose the file again.") }
+      guard request.fromChat && request.recording else {
+        throw AppIssue("The destination changed. Choose the file again.")
+      }
       guard call == nil, incoming == nil else { throw AppIssue("Finish the call before recording.") }
-      path = "/spaces/\(target.space)/files?room=\(target.room)&name=voice.m4a&voice=1"
+      path = "\(files)?room=\(target.room)&name=voice.m4a&voice=1"
     } else {
       let name = file.name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file"
-      path = "/spaces/\(target.space)/files?name=\(name)&room=\(target.room)"
+      path = "\(files)?name=\(name)&room=\(target.room)"
     }
-    try await client.upload(path, from: file.url)
+    try await client.upload(path, from: file.url, preview: preview ?? file.preview)
     guard client.token == session?.token else { return }
     // A failed refresh must not offer to send a delivered file again.
-    if attachment?.id == request.id { attachment = nil }
+    if attachment?.id == request.id {
+      if let reply = request.reply, target == uploadTarget, draft.input.isEmpty, draft.reply?.id == reply {
+        draft.reply = nil
+      }
+      attachment = nil
+    }
     run { try await self.reload() }
   }
   func openFile(_ file: SharedFile, sharing: Bool = false, source: Namespace.ID? = nil, frame: CGRect = .zero) {

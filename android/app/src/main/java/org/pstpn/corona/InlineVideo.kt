@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -121,13 +122,20 @@ internal fun InlineVideo(
         }
     }
     if (player.expanded && enabled) {
+        // A dialog hosted by a lazy row must survive a resize or an incoming
+        // message. Release the pin as soon as the inline surface is restored.
+        val container = LocalPinnableContainer.current
+        DisposableEffect(container, player) {
+            val handle = container?.pin()
+            onDispose { handle?.release() }
+        }
         fun exit() = player.fullScreen(notes, false)
         Dialog(
             onDismissRequest = ::exit,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             VideoFrame(
-                player, notes, picture, aspect, name, poster?.duration, state, transcript, actions, true,
+                player, notes, picture, aspect, name, poster?.duration, state, transcript, null, true,
                 Modifier.fillMaxSize().onPreviewKeyEvent {
                     if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
                         exit()
@@ -138,6 +146,21 @@ internal fun InlineVideo(
         }
     }
 }
+
+internal enum class VideoAction(val label: String) {
+    Open("Full screen"),
+    Cancel("Cancel"),
+    Pause("Pause video"),
+    Play("Play video"),
+}
+
+internal fun videoAction(loading: Boolean, playing: Boolean, ready: Boolean, poster: Boolean) =
+    when {
+        loading -> VideoAction.Cancel
+        playing -> VideoAction.Pause
+        poster && !ready -> VideoAction.Open
+        else -> VideoAction.Play
+    }
 
 internal fun videoFrameHeight(width: Float, screen: Float, aspect: Float): Float {
     val limit = if (aspect < 1f) minOf(screen * .49f, 470f) else minOf(screen * .65f, 490f)
@@ -180,7 +203,21 @@ private fun VideoFrame(
     enabled: Boolean,
     modifier: Modifier,
 ) {
-    Box(modifier.background(FilmBlack), contentAlignment = Alignment.Center) {
+    val action = videoAction(player.loading, player.playing, player.ready, poster = !player.expanded)
+    val frame =
+        if (!player.expanded && player.source.post == null) Modifier
+        else Modifier.combinedClickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClickLabel = localCopy(action.label),
+            onLongClick = actions,
+            onLongClickLabel = if (actions != null) localCopy("Message actions") else null,
+            onClick = {
+                if (action == VideoAction.Open) player.fullScreen(notes, true)
+                else player.toggle(notes)
+            },
+        )
+    Box(modifier.background(FilmBlack).then(frame), contentAlignment = Alignment.Center) {
         if (picture != null && !player.ready)
             Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (player.ready || player.loading) key(player) {
@@ -215,7 +252,7 @@ private fun VideoFrame(
         }
         VideoControls(
             player, notes, name, duration, state, transcript, actions, enabled,
-            Modifier.align(Alignment.BottomCenter),
+            Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = if (enabled) 1f else .45f },
         )
     }
 }
@@ -248,11 +285,7 @@ private fun VideoControls(
         SliderState(player.position.toFloat(), 0, 0f..maxOf(1, total).toFloat())
     }
     val feedback = rememberPlaybackFeedback(player, player.playing, enabled && !player.failed)
-    val label = when {
-        player.loading -> localCopy("Cancel")
-        player.playing -> localCopy("Pause video")
-        else -> localCopy("Play video")
-    }
+    val label = localCopy(videoAction(player.loading, player.playing, player.ready, poster = false).label)
     val font = with(LocalDensity.current) { 13.sp.toDp().value }
     val gradient = remember {
         Brush.verticalGradient(

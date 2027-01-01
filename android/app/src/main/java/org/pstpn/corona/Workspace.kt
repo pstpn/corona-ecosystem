@@ -3,8 +3,6 @@ package org.pstpn.corona
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,19 +13,15 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import kotlin.math.abs
 
 enum class Destination(private val key: String, val accent: Color) {
     Spaces("Spaces", Pearl),
@@ -82,20 +76,17 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
     val memberships = remember(hub.spaces) { hub.spaces.mapTo(mutableSetOf()) { it.id } }
     SideEffect(memberships) { places.retain(memberships) }
     val sid = hub.space.id
-    var displayed by remember(session) { mutableLongStateOf(sid) }
-    val entering = remember(session, sid) { displayed != 0L && sid != displayed }
-    SideEffect(sid) { displayed = sid }
     val place = remember(places, sid) { places[sid] }
     val photos = remember(session, sid) { PhotoPresentation() }
+    val messageAnchor = remember(session, sid) { MessageAnchor() }
     fun choose(tab: Destination) {
         if (tab == hub.tab) place.returnToTop(tab)
         hub.openTab(tab)
     }
-    BackHandler(enabled = hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching) {
-        hub.openTab(Destination.Spaces)
-    }
+    val visible = hub.callTarget == null || hub.minimized
     CompositionLocalProvider(
         LocalPhotos provides photos,
+        LocalMessageAnchor provides messageAnchor,
         LocalAttachmentAnchor provides remember(session, sid) { AttachmentAnchor() },
         LocalVoiceNotes provides rememberVoiceNotes(hub),
         LocalSave provides
@@ -104,7 +95,9 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
                 save.launch(name)
             },
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding().onPlaced { messageAnchor.root = it }
+        ) {
             // A side cutout can take a landscape phone just below 600 dp.
             // Keep the navigation on the side in either orientation.
             val wide = maxWidth >= 600.dp || (maxHeight < 420.dp && maxWidth >= 480.dp)
@@ -113,6 +106,10 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
             val iconsOnly = maxWidth / density.fontScale < 350.dp
             val ime = WindowInsets.ime
             val keyboard by remember(density, ime) { derivedStateOf { ime.getBottom(density) > 0 } }
+            // Let the IME handle the first Back. The next one leaves the tab.
+            BackHandler(
+                enabled = visible && !keyboard && hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching
+            ) { hub.openTab(Destination.Spaces) }
             val compactInput =
                 keyboard &&
                     maxHeight < 210.dp &&
@@ -156,11 +153,7 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
                     ) {
                         Box(Modifier.widthIn(max = 780.dp).fillMaxSize()) {
                             if (sid == 0L) Empty(hub)
-                            else key(sid) {
-                                Box(Modifier.fillMaxSize().spaceEntrance(entering && interactionMotion())) {
-                                    ActiveDestination(hub, place)
-                                }
-                            }
+                            else key(sid) { ActiveDestination(hub, place) }
                         }
                     }
                     if (!wide && !keyboard) WorkspaceBar(hub, iconsOnly, ::choose)
@@ -185,7 +178,9 @@ private fun DestinationIcon(hub: Hub, tab: Destination) {
     val count =
         when (tab) {
             Destination.Chat -> hub.rooms.sumOf(hub::unread)
-            Destination.Calls -> hub.calls.size
+            Destination.Calls -> hub.calls.count { room ->
+                room.callPath != hub.callTarget?.path && room.list("peers").any { it.optLong("user") != hub.me.id }
+            }
             else -> 0
         }
     val tint = if (tab == hub.tab) tab.accent else Quiet
@@ -201,42 +196,8 @@ private fun DestinationIcon(hub: Hub, tab: Destination) {
     } else AppSymbol(tab, tint)
 }
 
-private val TabDot = Color(0xFFFFCF91)
-
-internal fun tabDotX(index: Float, width: Float, count: Int, direction: LayoutDirection): Float {
-    val x = width * (index + .5f) / count
-    return if (direction == LayoutDirection.Ltr) x else width - x
-}
-
-@Composable
-private fun Modifier.destinationMarker(hub: Hub, railCenters: Map<Int, Float>? = null): Modifier {
-    val target = hub.tab.ordinal.toFloat()
-    val move = hub.foreground && interactionMotion()
-    val index by animateFloatAsState(
-        target, if (move) tween(TabMillis, easing = chatEase) else snap(), label = "Destination marker",
-    )
-    var top by remember { mutableFloatStateOf(0f) }
-    return onGloballyPositioned { if (railCenters != null) top = it.positionInRoot().y }.drawWithContent {
-        drawContent()
-        val at = index.coerceIn(0f, Destination.entries.lastIndex.toFloat())
-        val center = if (railCenters == null) {
-            Offset(tabDotX(at, size.width, Destination.entries.size, layoutDirection), size.height - 5.dp.toPx())
-        } else {
-            // Rail items can grow with the font. Interpolate their actual
-            // centers so the dot also stays attached during a scroll.
-            val i = at.toInt()
-            val a = railCenters[i] ?: return@drawWithContent
-            val b = railCenters[i + 1] ?: a
-            val x = if (layoutDirection == LayoutDirection.Ltr) size.width - 6.dp.toPx() else 6.dp.toPx()
-            Offset(x, a + (b - a) * (at - i) - top)
-        }
-        drawCircle(TabDot, 3.dp.toPx(), center, alpha = 1f - .2f * abs(target - at).coerceAtMost(1f))
-    }
-}
-
 @Composable
 private fun WorkspaceRail(hub: Hub, height: Dp, choose: (Destination) -> Unit) {
-    val centers = remember { mutableStateMapOf<Int, Float>() }
     val iconsOnly = height < 416.dp || LocalDensity.current.fontScale > 1.25f
     // Reserve the rail's two edge insets and four inter-item gaps before
     // dividing the safe area. Very short split windows can still scroll.
@@ -245,15 +206,13 @@ private fun WorkspaceRail(hub: Hub, height: Dp, choose: (Destination) -> Unit) {
     NavigationRail(
         containerColor = Panel,
         windowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.fillMaxHeight().destinationMarker(hub, centers).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()),
     ) {
         for (tab in Destination.entries) {
             NavigationRailItem(
                 selected = tab == hub.tab,
                 onClick = { choose(tab) },
-                modifier = Modifier
-                    .then(if (iconsOnly) Modifier.height(slot).semantics { contentDescription = tab.title } else Modifier)
-                    .onGloballyPositioned { centers[tab.ordinal] = it.positionInRoot().y + it.size.height / 2f },
+                modifier = if (iconsOnly) Modifier.height(slot).semantics { contentDescription = tab.title } else Modifier,
                 icon = { DestinationIcon(hub, tab) },
                 label = if (iconsOnly) null else ({ Text(tab.title) }),
                 colors =
@@ -274,7 +233,7 @@ private fun WorkspaceBar(hub: Hub, iconsOnly: Boolean, choose: (Destination) -> 
     NavigationBar(
         containerColor = Panel,
         windowInsets = WindowInsets(0, 0, 0, 0),
-        modifier = Modifier.destinationMarker(hub).then(if (iconsOnly) Modifier.height(64.dp) else Modifier),
+        modifier = Modifier.then(if (iconsOnly) Modifier.height(64.dp) else Modifier),
     ) {
         for (tab in Destination.entries) {
             NavigationBarItem(

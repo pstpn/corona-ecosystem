@@ -81,9 +81,11 @@ const schema = require('../manual/schema.json');
     await visit.waitForSelector('article:visible .schema select');
     const tables = visit.locator('article:visible .schema');
     assert.deepEqual(await tables.locator('option').allTextContents(), Object.keys(schema.tables));
-    await tables.locator('select').selectOption('voice_notes');
-    await tables.locator('.schema-ref[data-table=files]').click();
-    assert.equal(await tables.locator('select').inputValue(), 'files');
+    for (const table of ['voice_notes', 'audio_metadata']) {
+      await tables.locator('select').selectOption(table);
+      await tables.locator('.schema-ref[data-table=files]').click();
+      assert.equal(await tables.locator('select').inputValue(), 'files');
+    }
     // The guide itself has a no-network CSP and reads its specification inline.
     assert.equal(
       await visit.evaluate(() => JSON.parse(document.getElementById('spec').textContent).openapi),

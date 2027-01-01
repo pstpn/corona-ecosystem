@@ -59,16 +59,23 @@ function hasDrafts(user) {
 function updateSendButton() {
   const form = $('.composer');
   if (!form) return;
-  if (updateEditButton(form)) return;
+  if (updateEditButton(form)) {
+    form.removeAttribute('data-mic');
+    return;
+  }
   renderOutbox(form);
   const blocked =
     pendingNavigation?.panel ||
     form.dataset.busy ||
-    outgoing.get(form.dataset.room)?.sending ||
     S.reply?.state ||
     S.space.paused ||
     form.dataset.room !== draftKey();
-  $('.send-btn', form).disabled = !!blocked || !form.elements.text.value.trim();
+  const text = form.elements.text.value.trim();
+  $('.send-btn', form).disabled = !!blocked || !text || alreadySending(form, text);
+  form.toggleAttribute(
+    'data-mic',
+    !blocked && !form.elements.text.value && !(S.reply && form.hasAttribute('data-sending'))
+  );
 }
 
 function showReply() {
@@ -108,6 +115,7 @@ function showReply() {
 }
 
 function setReply(message) {
+  if (message) releaseDeliveryDraft($('.composer'));
   S.reply = message;
   rememberDraft();
   showReply();

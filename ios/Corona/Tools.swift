@@ -306,7 +306,8 @@ private struct DriveRecording: View {
   var body: some View {
     RecordingCard(name: file.name) {
       RecordingControl(
-        audio: audio, id: file.id, name: file.name, details: details, action: { audio.play(file, in: hub) }
+        audio: audio, id: file.id, name: file.name, details: details, sizeLabel: file.bytes,
+        preview: file.audioPreview, action: { audio.play(file, in: hub) }
       ) {
         RecordingActions(audio: audio, file: file)
         if let remove, hub.owner || file.user == hub.me {
@@ -392,7 +393,7 @@ struct Drive: View {
   @EnvironmentObject private var h: Hub
   @Environment(\.dynamicTypeSize) private var type
   @Environment(\.verticalSizeClass) private var height
-  @FocusState private var searching: Bool
+  @State private var searching = false
   @Bindable var context: SpaceContext
   @State private var target: SharedFile?
   @State private var recordings = RecordingPlayer()
@@ -495,13 +496,8 @@ struct Drive: View {
     return layout {
       HStack(spacing: CoronaStyle.compact) {
         Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet).accessibilityHidden(true)
-        TextField(
-          localCopy("Find a file"), text: $context.fileFilter,
-          prompt: Text(localCopy("Find a file")).foregroundStyle(Color.quiet)
-        )
-        .focused($searching).submitLabel(.search).onSubmit { searching = false }
-        .autocorrectionDisabled().textInputAutocapitalization(.never)
-        .frame(minHeight: CoronaStyle.minimumTarget)
+        SearchEntry(label: localCopy("Find a file"), text: $context.fileFilter, active: $searching)
+          .frame(maxWidth: .infinity)
         if !context.fileFilter.isEmpty {
           Button {
             context.fileFilter = ""

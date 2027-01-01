@@ -497,15 +497,8 @@ body > #return-call {
   background: var(--iris);
   color: #151b27;
 }
-.tabs a.on-air:after {
-  content: '';
-  border-radius: 50%;
-  width: 7px;
-  height: 7px;
-  background: var(--iris);
-  position: absolute;
-  right: 5px;
-  top: 7px;
+.tabs a.on-air:not([aria-current]) {
+  color: var(--iris);
 }
 .calls-page {
   max-width: 1420px;
@@ -530,7 +523,7 @@ body > #return-call {
 .calls-body > section {
   min-width: 0;
 }
-.live-row {
+.calls-present .live-row {
   display: flex;
   gap: 16px;
   align-items: center;
@@ -557,7 +550,7 @@ body > #return-call {
 .live-row:disabled {
   cursor: default;
 }
-.live-row:enabled:hover {
+.calls-present .live-row:enabled:hover {
   color: var(--iris);
 }
 @media (max-width: 1180px) {

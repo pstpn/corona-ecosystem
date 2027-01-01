@@ -133,7 +133,9 @@ async function run() {
       );
     })
   );
-  await b.waitForSelector('.rtc-path:visible');
+  await b.waitForSelector('.rtc-path:not([hidden])', { state: 'attached' });
+  assert(await b.locator('.rtc-path').isHidden(), 'room status takes priority on a phone');
+  assert(await b.locator('.rtc-state.is-online').isVisible());
   assert.equal(await b.locator('.rtc-path').textContent(), 'Напрямую');
   await photo(b, 'mic-phone');
   assert(await b.locator('[data-rtc=saver]').isVisible());

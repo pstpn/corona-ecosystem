@@ -25,6 +25,9 @@ internal fun recordingTitle(name: String): String =
         name.substringBeforeLast('.').ifBlank { name }
     else name
 
+internal fun recordingFormat(name: String): String? =
+    name.substringAfterLast('.', "").lowercase().takeIf { it in audioSuffixes }?.uppercase()
+
 // Android decoders can seek in the already authorized bytes. No temporary
 // file, external player, second URL or redirected request is involved.
 internal class RecordingSource(private val sample: ByteArray) : MediaDataSource() {
@@ -115,7 +118,8 @@ internal class VoiceNotes(
     var setup by setupState
         private set
     val visible = mutableStateMapOf<Long, Transcript>()
-    private var video: AttachmentVideoPlayer? = null
+    private var video by mutableStateOf<AttachmentVideoPlayer?>(null)
+    val coversChat get() = setup != null || video?.expanded == true
     val audio = RecordingPlayer(context, hub, scope, ::stopVideo)
 
     fun activateVideo(next: AttachmentVideoPlayer) {

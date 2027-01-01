@@ -287,28 +287,6 @@ function renderScreen() {
     }
   }
 }
-function moveSelection(previous) {
-  const next = $('.tabs a[aria-current]');
-  const mark = next && $('.selection-cue', next);
-  if (!mark) return;
-  for (const animation of mark.getAnimations()) animation.cancel();
-  if (!previous || !sheetMotion.moves()) return;
-  const target = mark.getBoundingClientRect(),
-    vertical = matchMedia('(min-width:1000px)').matches;
-  const delta = vertical ? previous.top - target.top : previous.left - target.left;
-  if (Math.abs(delta) < 3 || Math.abs(delta) > (vertical ? innerHeight : innerWidth)) return;
-  const key = vertical ? 'translateY' : 'translateX';
-  mark.animate(
-    [
-      { transform: key + '(' + delta + 'px)', opacity: 0.8 },
-      { transform: 'none', opacity: 1 },
-    ],
-    {
-      duration: 169,
-      easing: sheetMotion.ease,
-    }
-  );
-}
 async function go(app, sid = S.sid, rid = 0, replace = false, detail = null) {
   if (modal.matches('.voice-recorder[open]')) closeModal();
   cancelNavigation();
@@ -418,20 +396,17 @@ async function presentWorkspace({ app, target, destination, rid, replace, detail
   history[replace ? 'replaceState' : 'pushState']({}, '', url);
   document.title = products[app] + (S.space ? ' · ' + S.space.name : '') + ' · Corona';
   $('link[rel=manifest]').href = '/' + app + '.webmanifest';
-  const previous = $('.tabs .selection-cue')?.getBoundingClientRect();
   const keyboardNav = document.activeElement?.matches('.tabs a:focus-visible');
   if (reuse) {
     const current = $('.tabs a[aria-current]');
     const next = $('[data-nav="' + app + '"]');
     current.removeAttribute('aria-current');
     next.setAttribute('aria-current', 'page');
-    next.prepend($('.selection-cue', current));
     $('.rail-help').outerHTML = helpLink(app, 'rail');
     $('#panel').scrollTop = 0;
   } else root.innerHTML = shell();
   renderScreen();
   if (scroll) $('#panel').scrollTop = scroll;
-  moveSelection(previous);
   if (changedSpace || (reuse && app !== from)) revealPanel(from, app, changedSpace);
   if (keyboardNav) $('.tabs a[aria-current]')?.focus({ preventScroll: true });
   updateOtherSpaces();
@@ -832,7 +807,7 @@ const forms = {
     if (!current()) return;
     await go('chat', S.sid, id);
   },
-  message: (_, f) => (editingMessage(f) ? saveMessageEdit(f) : sendMessage(f)),
+  message: (_, f) => saveMessageEdit(f),
   'search-chat': async (data) => {
     S.query = data.query.trim();
     await loadMessages();
@@ -907,6 +882,8 @@ document.addEventListener('submit', async (e) => {
   if (!f.dataset.form) return;
   e.preventDefault();
   if (f.dataset.busy || pendingNavigation?.panel?.contains(f)) return;
+  // Only edits reserve the field. Each new post owns a separate snapshot.
+  if (f.dataset.form === 'message' && !editingMessage(f)) return sendMessage(f).catch(report);
   const feedback = $('.feedback', f);
   if (feedback) feedback.textContent = '';
   const btn = $('button:not([type=button])', f);

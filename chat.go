@@ -112,6 +112,18 @@ func belonging(q reader, sid, rid int64) error {
 	return q.QueryRow("SELECT 1 FROM rooms WHERE id=? AND space=?", rid, sid).Scan(&n)
 }
 
+func checkReply(q reader, rid, reply int64) error {
+	if reply == 0 {
+		return nil
+	}
+	var exists int
+	err := q.QueryRow("SELECT 1 FROM messages WHERE id=? AND room=?", reply, rid).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return invalid("That reply is no longer available.")
+	}
+	return err
+}
+
 func pickRoom(tx *sql.Tx, sid, rid int64) (int64, error) {
 	if rid > 0 {
 		return rid, belonging(tx, sid, rid)
@@ -229,11 +241,8 @@ func (s *server) message(c request) error {
 	if err := belonging(tx, c.sid, rid); err != nil {
 		return err
 	}
-	if v.Reply > 0 {
-		var ok int
-		if err := tx.QueryRow("SELECT 1 FROM messages WHERE id=? AND room=?", v.Reply, rid).Scan(&ok); err != nil {
-			return invalid("That reply is no longer available.")
-		}
+	if err := checkReply(tx, rid, v.Reply); err != nil {
+		return err
 	}
 	var client any
 	if v.Client != "" {

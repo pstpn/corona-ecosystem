@@ -252,82 +252,82 @@ private struct CallReturnBounds: PreferenceKey {
 private struct ReturnToCall: View {
   let label: String
   let sameChat: Bool
+  let visible: Bool
   let restore: () -> Void
   @Environment(\.dynamicTypeSize) private var type
 
-  var body: some View {
-    Button(action: restore) {
-      HStack(spacing: CoronaStyle.gap) {
-        if sameChat || !type.isAccessibilitySize {
-          Image(systemName: "phone.fill").font(.body.weight(.medium)).imageScale(.small)
-        }
-        let layout =
-          type.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-          : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
-        layout {
-          if !sameChat {
-            Text(label).font(type.isAccessibilitySize ? .footnote.weight(.medium) : .headline)
-              .lineLimit(type.isAccessibilitySize ? nil : 2).truncationMode(.middle)
-              .fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          Text(localCopy("Return to call")).font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.fern).layoutPriority(1)
-        }
+  private var strip: some View {
+    HStack(spacing: CoronaStyle.gap) {
+      if sameChat || !type.isAccessibilitySize {
+        Image(systemName: "phone.fill").font(.body.weight(.medium)).imageScale(.small)
       }
-      .foregroundStyle(Color.fern)
-      .padding(.horizontal, CoronaStyle.inset).padding(.vertical, 4)
-      .frame(maxWidth: sameChat ? nil : 720, minHeight: 48)
-      .anchorPreference(key: CallReturnBounds.self, value: .bounds) { $0 }
-      .frame(maxWidth: .infinity).contentShape(Rectangle())
+      let layout =
+        type.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        : AnyLayout(HStackLayout(spacing: CoronaStyle.gap))
+      layout {
+        if !sameChat {
+          Text(label).font(type.isAccessibilitySize ? .footnote.weight(.medium) : .headline)
+            .lineLimit(type.isAccessibilitySize ? nil : 2).truncationMode(.middle)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text(localCopy("Return to call")).font(.subheadline.weight(.semibold))
+          .foregroundStyle(Color.fern).layoutPriority(1)
+      }
     }
-    .buttonStyle(TouchFeedback())
-    .background(Color.fern.opacity(0.08), ignoresSafeAreaEdges: [])
-    .accessibilityLabel(localCopy("Return to call")).accessibilityValue(label)
+    .foregroundStyle(Color.fern)
+    .padding(.horizontal, CoronaStyle.inset).padding(.vertical, 4)
+    .frame(maxWidth: sameChat ? nil : 720, minHeight: 48)
+    .anchorPreference(key: CallReturnBounds.self, value: .bounds) { $0 }
+    .frame(maxWidth: .infinity).contentShape(Rectangle())
+  }
+
+  var body: some View {
+    if visible {
+      Button(action: restore) { strip }
+        .buttonStyle(TouchFeedback(rays: false))
+        .background(Color.fern.opacity(0.08), ignoresSafeAreaEdges: [])
+        .accessibilityLabel(localCopy("Return to call")).accessibilityValue(label)
+        .accessibilityIdentifier("call.return")
+    } else {
+      // Keep the fold destination measurable, with no control or accessible
+      // label underneath an expanded room.
+      strip.hidden().accessibilityHidden(true).allowsHitTesting(false)
+    }
   }
 }
 
-// Uniform scaling keeps the picture undistorted. Clip the remaining height
-// to the control instead of laying out WebKit at a new size on every frame.
+// Move the viewport edge, not the WebKit layer. A transformed WebKit view
+// can continue reporting its folded hit coordinates after it is restored.
 struct CallFold {
-  let scale: CGFloat
-  let offset: CGSize
-  let crop: CGSize
+  let area: CGSize
+  let target: CGRect
 
   static func opacity(at progress: Double) -> Double {
-    let value = min(1, max(0, progress))
-    return 1 - value
+    1 - min(1, max(0, progress))
   }
 
-  init(area: CGSize, target: CGRect) {
-    guard area.width > 0, area.height > 0, !target.isEmpty else {
-      scale = 1
-      offset = .zero
-      crop = .zero
-      return
-    }
-    scale = min(1, max(target.width / area.width, target.height / area.height))
-    offset = CGSize(width: target.midX - area.width / 2, height: target.minY)
-    crop = CGSize(
-      width: max(0, (area.width - target.width / scale) / 2),
-      height: max(0, area.height - target.height / scale))
+  func window(at fraction: CGFloat) -> CGRect {
+    let full = CGRect(origin: .zero, size: area)
+    guard !full.isEmpty, !target.isEmpty else { return full }
+    let progress = min(1, max(0, fraction))
+    return CGRect(
+      x: target.minX * progress, y: target.minY * progress,
+      width: area.width + (target.width - area.width) * progress,
+      height: area.height + (target.height - area.height) * progress)
   }
 }
 
 private struct CallCrop: Shape {
-  let inset: CGSize
+  let fold: CallFold
   var progress: CGFloat
   var animatableData: CGFloat {
     get { progress }
     set { progress = newValue }
   }
   func path(in rect: CGRect) -> Path {
-    Path(
-      roundedRect: CGRect(
-        x: rect.minX + inset.width * progress, y: rect.minY, width: rect.width - 2 * inset.width * progress,
-        height: rect.height - inset.height * progress),
-      cornerRadius: 17 * progress, style: .continuous)
+    Path(roundedRect: fold.window(at: progress), cornerRadius: 19 * progress, style: .continuous)
   }
 }
 
@@ -345,27 +345,29 @@ private struct ActiveRoom: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   let route: CallDestination
   let fold: CallFold
+  @State private var collapsed = false
 
   var body: some View {
-    let folded = h.minimized && !reduced
+    let folded = collapsed && !reduced
     RoomPage(route: route, minimized: $h.minimized, exit: { h.call = nil })
       .id(route.endpoint)
       .background(Color.coal)
       .allowsHitTesting(!h.minimized)
       .accessibilityHidden(h.minimized)
-      .clipShape(CallCrop(inset: fold.crop, progress: folded ? 1 : 0))
-      .scaleEffect(folded ? fold.scale : 1, anchor: .top)
-      .offset(folded ? fold.offset : .zero)
-      .modifier(FoldVisibility(animatableData: h.minimized ? 1 : 0))
-      .animation(
-        reduced
-          ? nil
-          : .timingCurve(CoronaStyle.recordingCurve, duration: 0.225), value: h.minimized
-      )
+      .clipShape(CallCrop(fold: fold, progress: folded ? 1 : 0))
+      .modifier(FoldVisibility(animatableData: collapsed ? 1 : 0))
       .sensoryFeedback(.selection, trigger: h.minimized) { wasMinimized, minimized in
         wasMinimized && !minimized
       }
-      .onChange(of: h.minimized, initial: true) { _, minimized in
+      .onChange(of: h.minimized, initial: true) { previous, minimized in
+        let animation: Animation? =
+          reduced || minimized == previous ? nil : .timingCurve(CoronaStyle.recordingCurve, duration: 0.225)
+        withAnimation(animation, completionCriteria: .removed) {
+          collapsed = minimized
+        } completion: {
+          guard previous != minimized, h.call?.endpoint == route.endpoint, h.minimized == minimized else { return }
+          UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
         guard !minimized else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
       }
@@ -396,137 +398,18 @@ extension View {
   }
 }
 
-// Leave selection, badges, keyboard navigation and reselect behavior to
-// TabView. The six-point marker sits on the native bar without taking input.
-private struct TabMarker: UIViewRepresentable {
-  let index: Int
-  let reduced: Bool
-
-  func makeUIView(context: Context) -> AnchorView { AnchorView() }
-
-  func updateUIView(_ view: AnchorView, context: Context) {
-    view.index = index
-    view.reduced = reduced
-    view.setNeedsLayout()
-  }
-
-  final class AnchorView: UIView {
-    var index = 0
-    var reduced = false
-    private var last: Int?
-    private weak var bar: UITabBar?
-    private var animator: UIViewPropertyAnimator?
-    private let mark = UIView(frame: CGRect(x: 0, y: 0, width: 6, height: 6))
-
-    private func tabBar(in controller: UIViewController) -> UITabBar? {
-      if let tabs = controller as? UITabBarController { return tabs.tabBar }
-      for child in controller.children {
-        if let result = tabBar(in: child) { return result }
-      }
-      return nil
-    }
-
-    // Floating tab bars can report an empty frame on the item, while their
-    // visible button still exposes its localized label and position.
-    private func tabCenter(_ title: String, in view: UIView, bar: UITabBar) -> CGFloat? {
-      for child in view.subviews where !child.isHidden && child.alpha > 0 {
-        if child.isAccessibilityElement, child.accessibilityLabel == title {
-          return child.convert(child.bounds, to: bar).midX
-        }
-        if let center = tabCenter(title, in: child, bar: bar) { return center }
-      }
-      return nil
-    }
-
-    override func didMoveToWindow() {
-      super.didMoveToWindow()
-      if window == nil {
-        animator?.stopAnimation(true)
-        mark.removeFromSuperview()
-        bar = nil
-        last = nil
-      } else {
-        setNeedsLayout()
-      }
-    }
-
-    override func layoutSubviews() {
-      super.layoutSubviews()
-      guard let window, let root = window.rootViewController else { return }
-      if bar == nil { bar = tabBar(in: root) }
-      guard let bar, let items = bar.items, items.indices.contains(index), !bar.bounds.isEmpty else { return }
-      if mark.superview !== bar {
-        mark.backgroundColor = UIColor(red: 1, green: 207 / 255, blue: 145 / 255, alpha: 1)
-        mark.layer.cornerRadius = 3
-        mark.isUserInteractionEnabled = false
-        mark.isAccessibilityElement = false
-        bar.addSubview(mark)
-      }
-      let frame = bar.convert(items[index].accessibilityFrame, from: window.screen.coordinateSpace)
-      let slot = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft ? items.count - 1 - index : index
-      let available = bar.bounds.inset(by: bar.safeAreaInsets)
-      let x = available.minX + available.width * (CGFloat(slot) + 0.5) / CGFloat(items.count)
-      let measured = !frame.isEmpty && frame.intersects(bar.bounds)
-      let buttonX = items[index].title.flatMap { tabCenter($0, in: bar, bar: bar) }
-      let center = CGPoint(
-        x: measured ? frame.midX : buttonX ?? x,
-        y: min(bar.bounds.maxY - 3, available.maxY + 5))
-      guard last != index || mark.center != center || reduced else { return }
-      let current = mark.layer.presentation()?.position ?? mark.center
-      animator?.stopAnimation(true)
-      animator = nil
-      defer { last = index }
-      guard last != nil, last != index, !reduced else {
-        mark.center = center
-        mark.alpha = 1
-        return
-      }
-      mark.center = current
-      mark.alpha = 0.8
-      let move = UIViewPropertyAnimator(
-        duration: 0.169, controlPoint1: CGPoint(x: 0.16, y: 0.88), controlPoint2: CGPoint(x: 0.25, y: 1)
-      ) { [mark] in
-        mark.center = center
-        mark.alpha = 1
-      }
-      animator = move
-      move.startAnimation()
-    }
-  }
-}
-
-private struct TabArrival: ViewModifier {
-  @Environment(\.accessibilityReduceMotion) private var reduced
-  let tab: Int
-  let selected: Int
-  @State private var direction: CGFloat = 0
-  @State private var arrival = 0
-
-  func body(content: Content) -> some View {
-    content
-      .keyframeAnimator(initialValue: CGFloat(1), trigger: arrival) { [reduced, direction] page, progress in
-        let travel = reduced ? 0 : 1 - progress
-        page.opacity(1 - 0.45 * travel).offset(x: 3 * direction * travel)
-      } keyframes: { _ in
-        KeyframeTrack(\.self) {
-          MoveKeyframe(0)
-          LinearKeyframe(1, duration: 0.128, timingCurve: CoronaStyle.recordingCurve)
-        }
-      }
-      .onChange(of: selected) { old, new in
-        guard tab == new, !reduced else { return }
-        direction = old < new ? -1 : 1
-        arrival &+= 1
-      }
-  }
-}
-
 struct Products: View {
   @EnvironmentObject var h: Hub
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Namespace private var panels
   @State private var showReconnect = false
   @State private var searchResult: (SpaceContext, SearchAnswer.Match)?
+  private var driveAttachment: Binding<Hub.UploadRequest?> {
+    Binding(
+      get: { h.attachment?.fromChat == false ? h.attachment : nil },
+      set: { if h.attachment?.fromChat == false { h.attachment = $0 } }
+    )
+  }
   private func finishSearch() {
     defer { searchResult = nil }
     guard let (scope, match) = searchResult else {
@@ -541,31 +424,32 @@ struct Products: View {
       if let call = h.call {
         let visibleRoom = h.tab == 1 && !h.context.chatTitleHidden ? h.current : h.tab == 4 ? h.selectedCallRoom : nil
         let sameRoom = visibleRoom.map { h.callEntry(for: $0) == .restore } ?? false
-        ReturnToCall(label: call.returnLabel, sameChat: sameRoom) {
+        ReturnToCall(label: call.returnLabel, sameChat: sameRoom, visible: h.minimized) {
           h.minimized = false
         }
+        .zIndex(1)
       }
       TabView(selection: Binding(get: { h.tab }, set: h.selectTab)) {
         NavigationStack { Spaces(panels: panels).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 0, selected: h.tab)).tabItem {
+          .tabItem {
             Label(localCopy("Spaces"), systemImage: "circle.hexagongrid")
           }.tag(0)
-        NavigationStack { Chat(panels: panels) }.modifier(TabArrival(tab: 1, selected: h.tab)).tabItem {
+        NavigationStack { Chat(panels: panels) }.tabItem {
           Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
         }.badge(h.group?.space.unread ?? 0).tag(1)
         NavigationStack { Drive(context: h.context).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 2, selected: h.tab)).tabItem {
+          .tabItem {
             Label(localCopy("Drive"), systemImage: "folder")
           }.tag(2)
         NavigationStack { Events(context: h.context).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 3, selected: h.tab))
           .tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
-        NavigationStack { PhoneCalls() }.modifier(TabArrival(tab: 4, selected: h.tab))
+        NavigationStack { PhoneCalls() }
           .tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
-            h.calls.count
+            h.calls.filter { live in
+              live.path != h.call?.endpoint && live.peers.contains { $0.user != h.me }
+            }.count
           ).tag(4)
       }
-      .background { TabMarker(index: h.tab, reduced: reduced).allowsHitTesting(false).accessibilityHidden(true) }
       .tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
         if v == 1 && h.locate == nil {
           h.run { try await h.refreshChat() }
@@ -596,14 +480,19 @@ struct Products: View {
       .fullScreenCover(item: $h.photo) { item in
         PhotoViewer(photo: item).environmentObject(h)
       }
-      .sheet(item: $h.attachment, onDismiss: { h.context.dismissedPanel += 1 }) { request in
+      .sheet(item: driveAttachment, onDismiss: { h.context.dismissedPanel += 1 }) { request in
         AttachmentPanel(request: request).overlay(alignment: .top) { CallBanner() }.environmentObject(h)
+      }
+      .onChange(of: h.uploadTarget) { _, target in
+        if let request = h.attachment, request.fromChat, request.target != target {
+          h.attachment = nil
+        }
       }
       .overlay(alignment: .top) {
         if h.busy && h.attachment == nil {
           ProgressView().padding().background(.ultraThinMaterial, in: Circle()).transition(.opacity)
         }
-        if h.sheet == nil && !h.switching && !h.find && h.attachment == nil { CallBanner() }
+        if h.sheet == nil && !h.switching && !h.find && h.attachment?.fromChat != false { CallBanner() }
       }
       .sheet(isPresented: $h.switching, onDismiss: h.finishPicker) {
         SpacePicker().overlay(alignment: .top) { CallBanner() }.environmentObject(h)
@@ -615,6 +504,14 @@ struct Products: View {
       GeometryReader { proxy in
         if let route = h.call {
           let bounds = target.map { proxy[$0] } ?? .zero
+          // A floating tab bar extends below the safe bounds of the room.
+          // Cover both system insets, keeping the controls inside them.
+          Color(red: 16 / 255, green: 19 / 255, blue: 26 / 255)
+            .ignoresSafeArea(.container)
+            .opacity(h.minimized ? 0 : 1)
+            .animation(reduced ? nil : .easeOut(duration: CoronaStyle.response), value: h.minimized)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
           ActiveRoom(route: route, fold: CallFold(area: proxy.size, target: bounds))
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

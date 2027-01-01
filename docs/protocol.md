@@ -32,9 +32,24 @@ If you lose the response, resend the same request with the same key. The server 
 
 History returns the retry key only to the author. A client can match an update to a pending message even if the notification arrives before the POST response.
 
-For an audio message, use the usual file upload with `voice=1`. The file in the space snapshot carries `voice: true`. A regular attachment with the same filename has no marker. Send the original filename in both cases.
-
 For `PATCH /spaces/{space}/messages/{message}`, send `previousEdit` with the last known `edited` timestamp or `0` for the original. On HTTP 409, fetch the latest text before saving again. To retry a reaction safely, send `emoji` and an explicit `selected` boolean to the message’s `/react` endpoint. Omitting `selected` toggles the reaction.
+
+**Audio attachments**
+
+Send the original filename and bytes to `POST /spaces/{space}/files`. Add `voice=1` for a voice message. Its file entry carries `voice: true`. A regular attachment with the same name has no marker.
+
+To reply with a file or voice message, use `POST /spaces/{space}/messages/{message}/files?room={room}&name={name}` with the same body and options. Provide the original channel explicitly. The server verifies the parent when saving. A missing parent or a different channel returns `400` without storing a file. Never retry as an unquoted upload automatically.
+
+The sender can measure either kind of audio locally and include these optional request headers. Keep the measurements out of the URL.
+
+| Header | File field | Value |
+| --- | --- | --- |
+| `X-Corona-Audio-Duration-Ms` | `durationMs` | Integer from 1 to 2147483647 milliseconds |
+| `X-Corona-Audio-Waveform` | `waveform` | 64 normalized levels (0–255) for equal intervals in time order, encoded as standard Base64 with padding. Requires duration. |
+
+The server ignores invalid hints and accepts measurements only for files it recognizes as `audio/*`. A bad waveform leaves a valid duration intact. For a plain PCM16 WAV upload without a usable waveform, the server can measure both while saving the file.
+
+Read these optional fields from `files` in `GET /spaces/{space}`. They let recipients draw a preview without fetching the audio. Older files may have neither field. Use the actual recording for playback and limit checks. Keep transcripts on the device.
 
 ## Follow changes
 

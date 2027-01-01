@@ -159,7 +159,7 @@ async function coronaReplaceTracks(peer, updates) {
 
 // The self view floats only in a two-person call. Re-grabbing a moving
 // preview continues at its painted position, not at the last destination.
-function movablePreview(view, stage) {
+function movablePreview(view, stage, events) {
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.className = 'rtc-move';
@@ -172,6 +172,16 @@ function movablePreview(view, stage) {
   function stopFlight() {
     flight?.cancel();
     flight = null;
+  }
+  function reset() {
+    const held = drag;
+    drag = null;
+    stopFlight();
+    view.style.removeProperty('translate');
+    if (held) {
+      skipClick = true;
+      if (grip.hasPointerCapture(held.id)) grip.releasePointerCapture(held.id);
+    }
   }
   function dock(left, top, animate = true) {
     const start = view.getBoundingClientRect();
@@ -199,6 +209,11 @@ function movablePreview(view, stage) {
   }
   grip.onpointerdown = (event) => {
     if (drag || !event.isPrimary || event.button !== 0) return;
+    try {
+      grip.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
     skipClick = false;
     const start = view.getBoundingClientRect();
     stopFlight();
@@ -217,7 +232,6 @@ function movablePreview(view, stage) {
       minY: area.top + 12 - rect.top,
       maxY: area.bottom - 12 - rect.bottom,
     };
-    grip.setPointerCapture(event.pointerId);
     view.style.translate = dx + 'px ' + dy + 'px';
   };
   grip.onpointermove = (event) => {
@@ -230,17 +244,17 @@ function movablePreview(view, stage) {
     drag.dy = Math.min(drag.maxY, Math.max(drag.minY, dy));
     view.style.translate = drag.dx + 'px ' + drag.dy + 'px';
   };
-  grip.onpointerup = (event) => {
+  function finish(event) {
     if (drag?.id !== event.pointerId) return;
-    if (skipClick) dock(drag.dx < (drag.minX + drag.maxX) / 2, drag.dy < (drag.minY + drag.maxY) / 2);
-    else dock(view.classList.contains('rtc-left'), view.classList.contains('rtc-upper'));
+    const last = drag;
     drag = null;
-  };
-  grip.onlostpointercapture = (event) => {
-    if (drag?.id !== event.pointerId) return;
-    drag = null;
-    view.style.removeProperty('translate');
-  };
+    if (event.type !== 'pointerup') {
+      skipClick = true;
+      dock(view.classList.contains('rtc-left'), view.classList.contains('rtc-upper'));
+    } else if (skipClick) dock(last.dx < (last.minX + last.maxX) / 2, last.dy < (last.minY + last.maxY) / 2);
+  }
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    grip.addEventListener(name, finish, events);
   grip.onclick = (event) => {
     if (!skipClick || !event.detail) {
       const left = view.classList.contains('rtc-left'),
@@ -249,6 +263,12 @@ function movablePreview(view, stage) {
     }
     skipClick = false;
   };
+  window.addEventListener('resize', reset, events);
+  window.addEventListener('blur', reset, events);
+  document.addEventListener('visibilitychange', reset, events);
+  reduced.addEventListener('change', reset, events);
+  events.signal.addEventListener('abort', reset, { once: true });
+  return reset;
 }
 
 // A short platform label disambiguates two devices on the same account.
@@ -296,6 +316,7 @@ function coronaRoom(host, options) {
     sound: '<path d="M2 10h4l5-5v14l-5-5H2Zm13-1q3 3 0 6m4-9q5 6 0 12"/>',
     close: '<path d="M5 5l14 14m0-14L5 19"/>',
     shrink: '<path d="M5 12h14"/>',
+    recover: '<path d="M4 4v6h6M4 10a8.6 8.6 0 1 1 1.5 7"/>',
     pip: '<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
     expand: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>',
     restore: '<path d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4"/>',
@@ -312,7 +333,7 @@ function coronaRoom(host, options) {
   const deviceRow = (kind) =>
     `<button type="button" class="rtc-device rtc-row" data-device="${kind}" disabled><b>${deviceLabels[kind]}</b><span>${tr('Loading…')}</span></button>`;
   host.innerHTML = `    <div class="rtc-top"><div class="rtc-tools">${control('shrink', tr('Minimize call'))}</div><div class="rtc-title"><button type="button" class="rtc-info" disabled data-rtc="details" aria-expanded="false" title="${tr('Connection details')}" aria-description="${tr('Connection details')}"><strong></strong><span class="rtc-summary"><span class="rtc-state" role="status">${tr('Ready to join')}</span><span class="rtc-path" hidden></span><time></time></span></button></div>
-      <div class="rtc-tools"><button type="button" data-rtc="recover" hidden>${tr('Retry')}</button>
+      <div class="rtc-tools"><button type="button" data-rtc="recover" aria-label="${tr('Retry')}" title="${tr('Retry')}" hidden>${glyph('recover')}<span>${tr('Retry')}</span></button>
         <button type="button" data-ballot="open" aria-haspopup="dialog" aria-expanded="false" aria-label="${tr('Together')}" title="${tr('Together')}" hidden>${glyph('together')}<span>${tr('Together')}</span></button>
         ${control('settings', tr('Call settings'))}${control('close', tr('Close call'))}</div>
     </div>
@@ -393,7 +414,6 @@ function coronaRoom(host, options) {
       ${control('leave', tr('End call'))}
     </div><div class="rtc-people rtc-dialog" role="dialog" aria-modal="true" aria-label="${tr('Invite to call')}" hidden><header><b>${tr('Invite to call')}</b><button type="button" data-meeting="done" aria-label="${tr('Close')}">${glyph('close')}</button></header><div class="rtc-guests" hidden></div><div class="rtc-contacts"></div><p class="rtc-feedback" role="status" hidden></p></div>`;
   const button = (id) => $('[data-rtc="' + id + '"]');
-  if (native && button('display')) button('display').hidden = true;
   button('shrink').hidden = true;
   function pulse(element) {
     if (host.dataset.modality === 'keyboard' || matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -563,20 +583,18 @@ function coronaRoom(host, options) {
   const inputMeter = $('.rtc-meter'),
     inputReading = $('.rtc-reading b');
   const mirrorChoice = $('.rtc-mirror-choice');
-  const mirrorPreference = new Map();
+  let mirrorFront = native || matchMedia('(pointer:coarse)').matches;
   function syncMirror(track) {
     const actual = track?.getSettings?.().facingMode || facing;
-    mirrorChoice.checked =
-      mirrorPreference.get(actual) ??
-      (actual === 'user' && (native || matchMedia('(pointer:coarse)').matches));
+    mirrorChoice.disabled = actual !== 'user';
+    mirrorChoice.checked = !mirrorChoice.disabled && mirrorFront;
     host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
     tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
   }
   syncMirror();
   mirrorChoice.onchange = () => {
-    mirrorPreference.set(camera?.getSettings?.().facingMode || facing, mirrorChoice.checked);
-    host.classList.toggle('rtc-mirror-preview', mirrorChoice.checked);
-    tiles.get(session?.peer)?.classList.toggle('rtc-mirror', mirrorChoice.checked);
+    if (!mirrorChoice.disabled) mirrorFront = mirrorChoice.checked;
+    syncMirror(camera);
   };
   function showLevel(rms) {
     const level = Math.round(coronaMeterScale(rms) * 100);
@@ -1109,11 +1127,22 @@ function coronaRoom(host, options) {
     host,
     button('shrink'),
     () => active && !activeSheet && !minimized && !button('shrink').hidden,
-    events
+    events,
+    native
   );
   const stage = $('.rtc-stage'),
     screens = $('.rtc-screens'),
     faces = $('.rtc-faces');
+  const touchGrid = matchMedia(
+    '(pointer: coarse), (max-width: 620px), (max-height: 485px) and (orientation: landscape)'
+  );
+  function tapGrid() {
+    stage.classList.toggle(
+      'rtc-tap-grid',
+      (native || touchGrid.matches) && (faces.childElementCount > 2 || screens.childElementCount > 0)
+    );
+  }
+  touchGrid.addEventListener('change', tapGrid, events);
   // Embedded browser windows can report a different aspect ratio from the
   // actual video area, especially after rotation or a permission dialog.
   let stageCovered = false;
@@ -1132,6 +1161,7 @@ function coronaRoom(host, options) {
   else window.addEventListener('resize', adjustGrid, { signal: hidden.signal });
   const movement = callLayoutMotion(stage);
   const screensView = presentationViewer(stage, glyph, showTile, movement);
+  let resetPreview;
   let featured = null;
   function updateDetail(view) {
     if (!view || !active) return;
@@ -1152,6 +1182,7 @@ function coronaRoom(host, options) {
     featured = selected;
     if (previous !== selected) {
       movement.before(previous && selected ? 'switch' : selected ? 'enter' : 'exit', selected || previous);
+      resetPreview?.();
       silk.refresh();
       updateDetail(previous);
       updateDetail(selected);
@@ -1591,6 +1622,8 @@ function coronaRoom(host, options) {
     }
     tilesChanged = false;
     stage.dataset.shares = screens.childElementCount;
+    tapGrid();
+    if (stage.dataset.total !== '2' || screens.childElementCount) resetPreview?.();
     faces.style.setProperty('--people', String(Math.max(1, faces.childElementCount)));
     showTile(featured);
   }
@@ -1747,7 +1780,7 @@ function coronaRoom(host, options) {
     }
     view.dataset.local = String(local);
     if (!local) pictureButton(view, view.querySelector('video'));
-    else if (!display) movablePreview(view, stage);
+    else if (!display) resetPreview = movablePreview(view, stage, events);
     const letters = info.name
       .trim()
       .split(/\s+/)
@@ -1797,6 +1830,7 @@ function coronaRoom(host, options) {
     const hadFocus = closing && view.contains(document.activeElement);
     const wasVisible = view.classList.contains('rtc-visible');
     showCallVideo(view, video);
+    if (local && !enabled && view.parentElement === faces) resetPreview?.();
     if (wasVisible && !view.classList.contains('rtc-visible') && !local) resetSpeaker(view);
     if (!enabled) exitPicture(view);
     if (closing) {
@@ -2536,7 +2570,9 @@ function coronaRoom(host, options) {
   function errorText(error, mode) {
     if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
       if (mode === 'audio' || mode === 'mic')
-        return tr('Allow microphone access in browser and device settings, then try again.');
+        return native
+          ? tr('Allow microphone access for Corona in Settings.')
+          : tr('Allow microphone access in browser and device settings, then try again.');
       if (mode === 'video' || mode === 'camera')
         return tr('Check camera and microphone access. Try Audio only to join without video.');
     }
@@ -2994,6 +3030,7 @@ function coronaRoom(host, options) {
       if (value) meeting.stopTalking();
       if (value) movie.fold();
       cancelMinimize();
+      resetPreview?.();
       minimized = value;
       if (active && camera && screen) updateCameraDelivery();
       movement.collapse(value);

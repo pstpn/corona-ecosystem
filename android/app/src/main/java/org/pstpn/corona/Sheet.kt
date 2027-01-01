@@ -74,6 +74,22 @@ fun Sheet(hub: Hub) {
         ctx.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newPlainText("Corona", v))
     }
+    if (sheet == "post") {
+        val anchor = LocalMessageAnchor.current
+        val target = anchor.forItem(item)
+        val density = LocalDensity.current
+        // Keep the full sheet for long text, assistive navigation and tiny viewports.
+        if (target != null && density.fontScale < 1.35f &&
+            ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+        ) {
+            val root = anchor.root?.size
+            val room = (root?.height ?: 0) - target.bottom
+            if (root != null && maxOf(target.top, room) >= with(density) { 152.dp.toPx() }) {
+                MessageMenu(hub, item, target, ::copy, hub::close)
+                return
+            }
+        }
+    }
     val modal =
         rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
@@ -572,10 +588,10 @@ private fun SpaceSwitcher(hub: Hub, dismiss: () -> Unit) {
         CloseSheet(dismiss)
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight(.95f).imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
         val showTitle = maxHeight >= 240.dp
         val compact = maxWidth / LocalDensity.current.fontScale < 360.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = CoronaStyle.inset)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * .95f).padding(horizontal = CoronaStyle.inset)) {
             if (target != null) {
                 SpaceProgress(
                     target,
@@ -592,7 +608,7 @@ private fun SpaceSwitcher(hub: Hub, dismiss: () -> Unit) {
             } else if (showTitle) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        localCopy("Your spaces"),
+                        localCopy("Switch space"),
                         Modifier.weight(1f).semantics { heading() },
                         style =
                             if (compact) MaterialTheme.typography.titleMedium
@@ -626,7 +642,7 @@ private fun SpaceSwitcher(hub: Hub, dismiss: () -> Unit) {
             }
             LazyColumn(
                 state = list,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = CoronaStyle.inset),
             ) {
                 if (groups.isNotEmpty() || previous != null) {
@@ -882,6 +898,7 @@ private fun MessageAction(
     modifier: Modifier,
     description: String = label,
     destructive: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else Snow
@@ -893,7 +910,7 @@ private fun MessageAction(
             .semantics { contentDescription = action }
             .padding(horizontal = CoronaStyle.compact, vertical = CoronaStyle.compact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(CoronaStyle.compact),
     ) {
         Icon(
             painterResource(symbol),
@@ -901,26 +918,34 @@ private fun MessageAction(
             Modifier.size(20.dp),
             tint = if (destructive) tint else Quiet,
         )
-        Text(localCopy(label), color = tint, style = MaterialTheme.typography.bodyMedium)
+        if (!compact) Text(localCopy(label), color = tint, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
-private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss: () -> Unit) {
+internal fun MessageActions(
+    hub: Hub,
+    item: Obj,
+    copy: (String) -> Unit,
+    dismiss: () -> Unit,
+    anchored: Boolean = false,
+) {
     val message = hub.currentMessage(item)
     val timestamp = remember(item) { date(item.optLong("created"), "d MMM · HH:mm") }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth / density.fontScale >= 350.dp) 2 else 1
-        val perLine = if (maxWidth >= CoronaStyle.minimumTarget * 6 + 32.dp) 6 else 3
+        val compact = anchored && maxHeight < 266.dp * density.fontScale
+        val columns = if (compact) 4 else if (!anchored && maxWidth / density.fontScale >= 350.dp) 2 else 1
+        val inset = if (anchored) 6.dp else 16.dp
+        val perLine = if (maxWidth >= CoronaStyle.minimumTarget * 6 + inset * 2) 6 else 3
         Column(
             Modifier.fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = CoronaStyle.gap),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .then(if (anchored) Modifier else Modifier.imePadding())
+                .padding(horizontal = inset, vertical = if (anchored) 5.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (anchored) 0.dp else 4.dp),
         ) {
-            Row(
+            if (!anchored) Row(
                 Modifier.fillMaxWidth().padding(start = CoronaStyle.compact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
@@ -957,7 +982,7 @@ private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss:
             val body = message.text("text")
             val recording = hub.files.firstOrNull { it.id == message.optLong("file") }
                 ?.takeIf { audioAttachment(it.text("mime"), it.name) || videoAttachment(it.text("mime"), it.name) }
-            if (body.isNotBlank()) {
+            if (!anchored && body.isNotBlank()) {
                 Text(
                     body,
                     Modifier.padding(horizontal = CoronaStyle.compact),
@@ -968,8 +993,7 @@ private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss:
                 )
             }
             if (!hub.paused) {
-                val account = hub.me.id
-                val marks = remember(message, account) { message.reactionSet().marks(account) }
+                val marks = hub.reactionMarks(message)
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -981,26 +1005,28 @@ private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss:
                     }
                 }
             }
+            if (anchored && !hub.paused)
+                HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = Quiet.copy(alpha = .14f))
             FlowRow(
                 Modifier.fillMaxWidth(),
                 maxItemsInEachRow = columns,
                 horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
             ) {
                 if (!hub.paused && edit == null)
-                    MessageAction("Reply", R.drawable.message_reply, Modifier.weight(1f)) {
+                    MessageAction("Reply", R.drawable.message_reply, Modifier.weight(1f), compact = compact) {
                         hub.replyTo(message)
                         hub.close()
                     }
                 if (body.isNotEmpty())
                     MessageAction(
-                        "Copy", R.drawable.message_copy, Modifier.weight(1f), "Copy message",
+                        "Copy", R.drawable.message_copy, Modifier.weight(1f), "Copy message", compact = compact,
                     ) {
                         copy(body)
                         hub.close()
                     }
                 if (rights.edit && edit == null)
                     MessageAction(
-                        "Edit", R.drawable.message_edit, Modifier.weight(1f), "Edit message",
+                        "Edit", R.drawable.message_edit, Modifier.weight(1f), "Edit message", compact = compact,
                     ) {
                         hub.beginEdit(message)
                     }
@@ -1010,7 +1036,7 @@ private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss:
                         R.drawable.message_delete,
                         Modifier.weight(1f),
                         "Remove message",
-                        destructive = true,
+                        destructive = true, compact = compact,
                     ) {
                         hub.panel("deletePost", message)
                     }

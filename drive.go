@@ -84,12 +84,15 @@ func attachmentMIME(name string, head []byte) string {
 	return detected
 }
 
-func newFile(tx *sql.Tx, sid, uid, rid int64, name, object, mime string, size, created int64) (int64, error) {
+func newFile(tx *sql.Tx, sid, uid, rid, reply int64, name, object, mime string, size, created int64) (int64, error) {
+	if err := checkReply(tx, rid, reply); err != nil {
+		return 0, err
+	}
 	fid, err := insert(tx, "INSERT INTO files(space,user,name,object,mime,size,created) VALUES(?,?,?,?,?,?,?)", sid, uid, name, object, mime, size, created)
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec("INSERT INTO messages(room,user,file,created) VALUES(?,?,?,?)", rid, uid, fid, created)
+	_, err = tx.Exec("INSERT INTO messages(room,user,file,created,reply) VALUES(?,?,?,?,?)", rid, uid, fid, created, optional(reply))
 	return fid, err
 }
 
@@ -97,6 +100,12 @@ func (s *server) upload(c request) error {
 	q := c.r.URL.Query()
 	name := cleanFile(q.Get("name"))
 	rid, _ := strconv.ParseInt(q.Get("room"), 10, 64)
+	// A reply has its own endpoint so an older server cannot silently post
+	// it as an ordinary file. Never infer a room for a quoted message.
+	reply := id(c.r, "message")
+	if c.r.PathValue("message") != "" && (reply <= 0 || rid <= 0) {
+		return invalid("That reply is no longer available.")
+	}
 	if !valid(name, 200) {
 		return invalid("Give the file a name up to 200 characters.")
 	}
@@ -132,7 +141,15 @@ func (s *server) upload(c request) error {
 			_ = os.Remove(s.object(object))
 		}
 	}()
-	size, err := io.Copy(f, io.MultiReader(bytes.NewReader(head[:n]), r))
+	ms, peaks := audioHints(mimeType, c.r.Header)
+	data := io.MultiReader(bytes.NewReader(head[:n]), r)
+	var wave *pcmWave
+	if mimeType == "audio/wave" && peaks == nil {
+		if wave = pcmHeader(head[:n]); wave != nil {
+			data = io.TeeReader(data, wave)
+		}
+	}
+	size, err := io.Copy(f, data)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -146,6 +163,12 @@ func (s *server) upload(c request) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if wave != nil && size == wave.size {
+		if ms == 0 {
+			ms = wave.durationMs
+		}
+		peaks = wave.waveform()
 	}
 	if _, err = s.identity(c.r); err != nil {
 		return err
@@ -172,12 +195,17 @@ func (s *server) upload(c request) error {
 	if err != nil {
 		return err
 	}
-	fid, err := newFile(tx, c.sid, c.uid, rid, name, object, mimeType, size, millis())
+	fid, err := newFile(tx, c.sid, c.uid, rid, reply, name, object, mimeType, size, millis())
 	if err != nil {
 		return err
 	}
 	if voice {
 		if _, err = tx.Exec("INSERT INTO voice_notes(file) VALUES(?)", fid); err != nil {
+			return err
+		}
+	}
+	if ms != 0 {
+		if _, err = tx.Exec("INSERT INTO audio_metadata(file,durationMs,waveform) VALUES(?,?,?)", fid, ms, peaks); err != nil {
 			return err
 		}
 	}

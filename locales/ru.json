@@ -1,5 +1,6 @@
 {
   "shared": {
+    "Settings": "Настройки",
     "Play recording": "Воспроизвести запись",
     "Pause recording": "Пауза",
     "Recording position": "Позиция в записи",
@@ -21,6 +22,7 @@
     "Recording…": "Идёт запись…",
     "No sound recorded. Try again.": "Не слышно звука. Попробуйте ещё раз.",
     "Finish the call before recording.": "Сначала завершите звонок.",
+    "Allow microphone access for Corona in Settings.": "Разрешите Corona доступ к микрофону в настройках устройства.",
     "Microphone unavailable. Check access and try again.": "Микрофон недоступен. Проверьте разрешения и попробуйте ещё раз.",
     "Recording failed. Try again.": "Не удалось записать. Попробуйте ещё раз.",
     "Choose an audio file for a voice message.": "Для голосового сообщения нужна аудиозапись.",
@@ -926,7 +928,6 @@
     "On": "Вкл",
     "Save data": "Экономия",
     "Devices and audio": "Камера и звук",
-    "Settings": "Настройки",
     "Call limit reached. Try again shortly.": "Слишком частые звонки. Попробуйте чуть позже.",
     "Video quality reduced": "Видео в пониженном качестве",
     "Find a person": "Найти участника",

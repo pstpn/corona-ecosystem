@@ -38,6 +38,7 @@ type guest struct {
 }
 
 var guestTicket = regexp.MustCompile("^[A-Za-z0-9_-]{32}$")
+var guestUpload = regexp.MustCompile("^" + prefix + "/spaces/[1-9][0-9]*/files$")
 
 func (g *guest) handler(addr string) http.Handler {
 	p := &httputil.ReverseProxy{Transport: g.transport, FlushInterval: -1,
@@ -48,6 +49,14 @@ func (g *guest) handler(addr string) http.Handler {
 			for _, k := range []string{"Content-Type", "Range", "If-Range", "Accept"} {
 				if value := pr.In.Header.Get(k); value != "" {
 					pr.Out.Header.Set(k, value)
+				}
+			}
+			if pr.In.Method == http.MethodPost && guestUpload.MatchString(pr.In.URL.Path) {
+				for _, k := range []string{audioDurationHeader, audioWaveformHeader} {
+					// Never turn duplicate hints into a valid single value.
+					if values := pr.In.Header.Values(k); len(values) == 1 {
+						pr.Out.Header.Set(k, values[0])
+					}
 				}
 			}
 			pr.Out.Header.Set("X-Corona-Client", "native")

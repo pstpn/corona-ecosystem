@@ -3,6 +3,9 @@ package org.pstpn.corona
 import androidx.compose.runtime.*
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class Reply(
     val id: Long,
@@ -16,6 +19,12 @@ data class OutgoingMessage(
     val replyId: Long,
     val clientId: String = UUID.randomUUID().toString(),
 )
+
+// Older servers can acknowledge just the id. A supplied identity must
+// agree with this request before it can create a local message.
+internal fun Obj.confirms(message: OutgoingMessage, author: Long, room: Long): Boolean =
+    id > 0L && (isNull("client") || text("client") == message.clientId) &&
+        (!has("user") || optLong("user") == author) && (!has("room") || optLong("room") == room)
 
 internal data class MessageRights(val edit: Boolean, val remove: Boolean)
 
@@ -104,33 +113,73 @@ internal class PendingMessage(
     val quote: Reply?,
     val author: Long,
     val after: Long,
-    val fromComposer: Boolean = true,
+    val retrying: Boolean = false,
 ) {
+    val turn = CompletableDeferred<Boolean>()
+    var confirmed = false
     var submitted by mutableStateOf(false)
-    var problem: String? = null
+    var problem by mutableStateOf<String?>(null)
     // Let an early receipt continue the pending bubble's one entrance.
     var departure: Long? = null
 
     fun matches(user: Long, client: String) =
         author > 0L && author == user && client.isNotEmpty() && client == message.clientId
+
+    // A legacy echo can suppress just the matching preview. It never counts
+    // as a receipt because another device can send identical text.
+    fun legacyEcho(post: Obj): Boolean =
+        submitted && post.id > after && post.optLong("user") == author &&
+            post.text("client").isEmpty() && post.text("source").isEmpty() &&
+            post.text("text") == message.text && post.optLong("reply") == message.replyId
 }
 
 // The normal draft and editor are independent, including during a room switch.
 // Neither text nor client IDs enter saved state.
 class MessageDraft {
-    var text by mutableStateOf("")
-    var reply by mutableStateOf<Reply?>(null)
+    private var restored by mutableStateOf<PendingMessage?>(null)
+    private var body by mutableStateOf("")
+    private var quote by mutableStateOf<Reply?>(null)
+
+    // A user can erase a restored message and type the same words again.
+    // A late receipt must not erase that new draft.
+    var text: String
+        get() = body
+        set(value) {
+            if (value != body) restored = null
+            body = value
+        }
+
+    var reply: Reply?
+        get() = quote
+        set(value) {
+            if (value?.id != quote?.id) restored = null
+            quote = value
+        }
+
     var focusReply by mutableStateOf(false)
     internal var edit by mutableStateOf<MessageEdit?>(null)
         private set
-    internal var pending by mutableStateOf<PendingMessage?>(null)
-        private set
-
+    private val queue = mutableStateListOf<PendingMessage>()
     private val failures = mutableStateListOf<PendingMessage>()
-    private var restored by mutableStateOf<PendingMessage?>(null)
+
+    internal val pending get() = queue.firstOrNull()
+    internal val queued get() = queue.toList()
+    internal val failed get() = failures.toList()
+
+    internal fun localRows(posts: List<Obj>): List<PendingMessage> {
+        if (queue.isEmpty() && failures.isEmpty()) return emptyList()
+        val head = pending
+        val echo = head != null && head.submitted &&
+            posts.asReversed().asSequence().takeWhile { it.id > head.after }.any(head::legacyEcho)
+        val outgoing = if (echo) queued.drop(1) else queued
+        return (failed + outgoing).asReversed()
+    }
+
+    internal fun canRetry(send: PendingMessage) =
+        edit == null && send in failures && !alreadyQueued(send.message.text, send.message.replyId)
 
     val sending
-        get() = pending != null
+        get() = queue.isNotEmpty()
 
     val empty
         get() = text.isEmpty() && reply == null && !sending && edit == null && failures.isEmpty()
@@ -140,11 +189,25 @@ class MessageDraft {
 
     val canSend
         get() =
-            edit == null && !sending && reply?.unavailable != true &&
-                text.isNotBlank() && !tooLong
+            edit == null && reply?.unavailable != true && text.isNotBlank() && !tooLong &&
+                !alreadyQueued(text.trim(), reply?.id ?: 0L)
 
-    internal val failure
-        get() = failures.lastOrNull { it !== restored || unchanged(it) }
+    private fun alreadyQueued(body: String, replyId: Long) =
+        queue.any { it.message.text == body && it.message.replyId == replyId }
+
+    // Typing a caption keeps its quote in the draft. An empty reply can
+    // be completed with a recording or a file in the same conversation.
+    internal val mediaReply
+        get() = if (edit == null && text.isBlank()) reply else null
+
+    internal val canRecord
+        get() = edit == null && !sending && reply?.unavailable != true && text.isBlank()
+
+    fun confirmAttachment(replyId: Long?) {
+        if (replyId != null && mediaReply?.id == replyId) reply = null
+    }
+
+    internal val failure get() = failures.lastOrNull()
 
     internal val awaitingReceipt
         get() = sending || failures.isNotEmpty() || restored?.problem == "Delivery not confirmed"
@@ -179,31 +242,27 @@ class MessageDraft {
 
     // Only the server echo for this account and this client ID can settle an
     // uncertain write. Equal text in another message is not a receipt.
-    internal fun acknowledge(user: Long, client: String): Boolean {
-        if (client.isEmpty()) return false
-        val active = pending?.takeIf { it.matches(user, client) }
-        val failed =
-            failures.firstOrNull { it.matches(user, client) }
-                ?: restored?.takeIf { it.matches(user, client) }
-        if (active == null && failed == null) return false
+    internal fun acknowledge(user: Long, client: String): Boolean = receipt(user, client) != null
+
+    internal fun receipt(user: Long, client: String): PendingMessage? {
+        if (client.isEmpty()) return null
+        val active = queue.firstOrNull { (it.submitted || it.retrying) && it.matches(user, client) }
         if (active != null) {
-            if (!active.submitted && active.fromComposer && unchanged(active)) {
+            active.confirmed = true
+            finishSend(active.message, delivered = true)
+            return active
+        }
+        val failed = failures.firstOrNull { it.matches(user, client) }
+            ?: restored?.takeIf { it.matches(user, client) } ?: return null
+        failures.remove(failed)
+        if (restored === failed) {
+            if (unchanged(failed)) {
                 text = ""
                 reply = null
             }
-            pending = null
+            restored = null
         }
-        if (failed != null) {
-            failures.remove(failed)
-            if (restored === failed) {
-                if (unchanged(failed)) {
-                    text = ""
-                    reply = null
-                }
-                restored = null
-            }
-        }
-        return true
+        return failed
     }
 
     // A reply outside a page of history is not a deletion. Call this only
@@ -214,35 +273,48 @@ class MessageDraft {
         reply = original ?: current.copy(text = "", unavailable = true)
     }
 
-    fun startSend(): OutgoingMessage? = startSend(0L, 0L, null)?.message
+    // A caller using the synchronous start/finish pair takes ownership
+    // immediately. The asynchronous path waits for its turn below.
+    fun startSend(): OutgoingMessage? =
+        if (sending) null else startSend(0L, 0L, null)?.also { it.submitted = true }?.message
 
     private fun startSend(author: Long, after: Long, retry: PendingMessage?): PendingMessage? {
-        if (sending || edit != null) return null
-        if (retry != null && failures.none { it === retry }) return null
+        if (edit != null) return null
+        if (retry != null && (failures.none { it === retry } || retry.author != author)) return null
         if (retry == null && !canSend) return null
-        val saved = restored?.takeIf(::unchanged)
-        val pick = retry ?: saved
-        val consume = retry == null || retry === saved
-        val quote = if (consume) reply else retry.quote
-        if (quote?.unavailable == true) return null
-        val raw = if (consume) text else retry.raw
-        val message = pick?.message?.copy() ?: OutgoingMessage(raw.trim(), quote?.id ?: 0L)
-        val send = PendingMessage(message, raw, quote, author, after, consume)
-        if (pick != null) failures.remove(pick)
-        if (consume) {
-            restored?.let { failures.remove(it) }
-            restored = null
+        val saved = restored?.takeIf { it.author == author && unchanged(it) } ?: failures.firstOrNull {
+            it.author == author && it.problem == "Delivery not confirmed" && unchanged(it)
         }
-        pending = send
+        val pick = retry ?: saved
+        val separate = retry?.takeUnless { it === restored && unchanged(it) }
+        val quote = if (separate == null) reply else separate.quote
+        if (quote?.unavailable == true) return null
+        val raw = separate?.raw ?: text
+        val message = pick?.message?.copy() ?: OutgoingMessage(raw.trim(), quote?.id ?: 0L)
+        if (alreadyQueued(message.text, message.replyId)) return null
+        val send = PendingMessage(message, raw, quote, author, after, retrying = pick != null)
+        if (pick != null) failures.remove(pick)
+        if (separate == null) {
+            restored = null
+            text = ""
+            reply = null
+            focusReply = false
+        }
+        queue.add(send)
+        if (pending === send) send.turn.complete(true)
         return send
     }
 
+    // Capture the text and its quote together, before the first suspension.
+    // Exactly one request owns the head. A matching watch receipt can advance
+    // it even if the corresponding HTTP response has yet to arrive.
     internal suspend fun sendIfCurrent(
         eligible: () -> Boolean,
         original: suspend (Long) -> Reply?,
         author: Long = 0L,
         after: Long = 0L,
         retry: PendingMessage? = null,
+        onQueued: (PendingMessage) -> Unit = {},
         submit: suspend (OutgoingMessage) -> Unit,
     ): Boolean {
         if (!eligible()) return false
@@ -251,24 +323,17 @@ class MessageDraft {
         var delivered = false
         var missing = false
         try {
+            onQueued(send)
+            if (!send.turn.await() || pending !== send) return send.confirmed
+            currentCoroutineContext().ensureActive()
+            if (!eligible()) return false
             if (message.replyId != 0L) {
                 val found = original(message.replyId)
-                missing = found?.id != message.replyId
-                if (
-                    missing ||
-                        pending !== send ||
-                        edit != null ||
-                        !eligible() ||
-                        send.fromComposer && (!unchanged(send) || reply?.unavailable == true)
-                )
-                    return false
+                if (pending !== send) return send.confirmed
+                missing = found == null || found.id != message.replyId || found.unavailable
+                if (missing || !eligible()) return false
             }
-            // Until the quote is validated the user can still change their
-            // text or dismiss the reply. Clear only when issuing the POST.
-            if (send.fromComposer) {
-                text = ""
-                reply = null
-            }
+            currentCoroutineContext().ensureActive()
             send.submitted = true
             submit(message)
             delivered = true
@@ -276,56 +341,60 @@ class MessageDraft {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (error is ServiceError && error.code == 401) throw error
-            if (pending !== send) return true
-            missing =
-                message.replyId != 0L &&
-                    error is ServiceError &&
-                    error.message == localCopy("That reply is no longer available.")
+            val code = (error as? ServiceError)?.code
+            if (pending !== send && code != 401) return send.confirmed
+            if (code == 401 || code == 403 || code == 404 || code == 409)
+                interruptWaiting(rejected = send)
+            if (code == 401) throw error
+            missing = message.replyId != 0L && error is ServiceError &&
+                error.message == localCopy("That reply is no longer available.")
             if (!missing)
                 send.problem =
-                    if (send.submitted && (error !is ServiceError || error.code >= 500))
-                        "Delivery not confirmed"
+                    if (send.submitted && (code == null || code >= 500)) "Delivery not confirmed"
                     else "Not sent"
             return false
         } finally {
+            if (!delivered && !missing && !send.confirmed && send.problem == null)
+                send.problem = if (send.submitted) "Delivery not confirmed" else "Not sent"
             finishSend(message, delivered, missing)
         }
     }
 
-    fun finishSend(message: OutgoingMessage, delivered: Boolean, missing: Boolean = false) {
-        val send = pending?.takeIf { it.message === message } ?: return
-        pending = null
-        if (!send.submitted && send.fromComposer) {
-            if (missing) {
-                confirmReply(message.replyId, null)
-                return
-            }
-            if (!unchanged(send)) return
-            if (delivered) {
-                text = ""
-                reply = null
-            } else {
-                restored = send
-                if (send.problem != null) failures.add(send)
-            }
-            return
+    // A queued request cannot resume after a room change, even if the user
+    // returns before an earlier POST completes. Only an explicit retry can
+    // submit these rows again.
+    internal fun interruptWaiting(rejected: PendingMessage? = null) {
+        val removed = queue.filter { !it.submitted || it === rejected }
+        if (removed.isEmpty()) return
+        queue.removeAll(removed.toSet())
+        for (send in removed) {
+            send.problem = "Not sent"
+            preserve(send, missing = false, restore = removed.size == 1 && queue.isEmpty())
+            send.turn.complete(false)
         }
-        if (delivered) return
-        // New typing belongs to the next message and always takes priority.
-        if (text.isEmpty() && reply == null) {
+    }
+
+    fun finishSend(message: OutgoingMessage, delivered: Boolean, missing: Boolean = false) {
+        val send = queue.firstOrNull { it.message === message } ?: return
+        queue.remove(send)
+        if (!delivered) preserve(send, missing, restore = queue.isEmpty())
+        send.turn.complete(false)
+        pending?.turn?.complete(true)
+    }
+
+    private fun preserve(send: PendingMessage, missing: Boolean, restore: Boolean) {
+        // Never attach an old quote to a new draft or hide a later queued text.
+        if (restore && text.isEmpty() && reply == null && edit == null) {
             text = send.raw
             reply = send.quote
             if (missing) {
-                confirmReply(message.replyId, null)
+                confirmReply(send.message.replyId, null)
                 return
             }
             restored = send
         }
-        if (send.problem != null || restored !== send) {
-            if (missing) send.problem = "That reply is no longer available."
-            failures.add(send)
-        }
+        if (missing) send.problem = "That reply is no longer available."
+        if (send.problem != null || restored !== send) failures.add(send)
     }
 }
 
@@ -344,6 +413,7 @@ class ChannelDrafts {
 
     fun switchTo(id: Long, spaceId: Long = 0) {
         if (room == id && space == spaceId) return
+        current.interruptWaiting()
         if (room != 0L && !current.empty) saved[ChannelAddress(space, room)] = current
         current = saved.remove(ChannelAddress(spaceId, id)) ?: MessageDraft()
         room = id
@@ -355,6 +425,7 @@ class ChannelDrafts {
     }
 
     fun clear() {
+        current.interruptWaiting()
         saved.clear()
         current = MessageDraft()
         room = 0L

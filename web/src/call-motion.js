@@ -700,7 +700,7 @@ function callSheetMotion(host, shade, events) {
 
 // Keep the room under the finger until the user lets go. All motion
 // stays on the existing surface so video and audio stay attached.
-function callMinimizeGesture(host, shrink, allowed, events) {
+function callMinimizeGesture(host, shrink, allowed, events, native = false) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let touch,
     settling,
@@ -735,11 +735,14 @@ function callMinimizeGesture(host, shrink, allowed, events) {
     // Let the container measure the release position before clearing it.
     if (complete) shrink.click();
     reset();
-    if (!complete && offset > 0 && !reduced.matches && !document.hidden && host.animate) {
+    // The browser's return strip takes over the release geometry synchronously.
+    // Native shells transform the WebView on the next frame, so unwind the
+    // inner offset along with that fold instead of snapping back first.
+    if ((!complete || native) && offset > 0 && !reduced.matches && !document.hidden && host.animate) {
       released = offset;
       settling = host.animate([pose(offset), pose(0)], {
-        duration: 212,
-        easing: 'cubic-bezier(.16,.76,.26,1)',
+        duration: complete ? 225 : 212,
+        easing: complete ? 'cubic-bezier(.36,.06,.24,1)' : 'cubic-bezier(.16,.76,.26,1)',
       });
       const current = settling;
       current.onfinish = () => {
@@ -756,7 +759,9 @@ function callMinimizeGesture(host, shrink, allowed, events) {
         e.pointerType !== 'touch' ||
         !allowed() ||
         !e.target.closest('.rtc-stage,.rtc-top') ||
-        e.target.closest('button,input,select,.rtc-dialog,.rtc-shade,.rtc-casting,.rtc-screens')
+        e.target.closest('input,select,.rtc-dialog,.rtc-shade,.rtc-casting,.rtc-screens') ||
+        (e.target.closest('button') &&
+          !e.target.closest('.rtc-tap-grid .rtc-faces .rtc-tile:not(.rtc-featured) .rtc-focus'))
       )
         return;
       const inherited = settling ? released * (1 - (settling.effect?.getComputedTiming()?.progress ?? 1)) : 0;
@@ -811,5 +816,7 @@ function callMinimizeGesture(host, shrink, allowed, events) {
   window.addEventListener('resize', reset, events);
   document.addEventListener('visibilitychange', reset, events);
   events.signal.addEventListener('abort', reset, { once: true });
-  return reset;
+  return () => {
+    if (!native || !settling) reset();
+  };
 }

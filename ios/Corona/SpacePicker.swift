@@ -114,7 +114,9 @@ struct SpacePicker: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var entered = false
   @State private var query = ""
-  @FocusState private var searching: Bool
+  @Environment(\.dynamicTypeSize) private var type
+  @Environment(\.verticalSizeClass) private var height
+  @State private var searching = false
 
   private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var showsChannels: Bool { hub.group != nil && !hub.direct }
@@ -167,12 +169,9 @@ struct SpacePicker: View {
     let title = localCopy(showsChannels ? "Space, channel or person" : "Space or person")
     return HStack(spacing: CoronaStyle.compact) {
       Image(systemName: "magnifyingglass").foregroundStyle(Color.quiet).accessibilityHidden(true)
-      TextField(title, text: $query, prompt: Text(title).foregroundStyle(Color.quiet))
-        .textFieldStyle(.plain).focused($searching).tint(Color.lagoon)
-        .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-        .onSubmit { searching = false }
-        .frame(minHeight: CoronaStyle.minimumTarget)
-        .accessibilityLabel(title).accessibilityIdentifier("spacePickerSearch")
+      SearchEntry(label: title, text: $query, active: $searching)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("spacePickerSearch")
       if !query.isEmpty {
         Button {
           query = ""
@@ -212,7 +211,10 @@ struct SpacePicker: View {
         }
         if !channels.isEmpty {
           Section {
-            ForEach(channels) { ChannelButton(room: $0, picker: true) }
+            ForEach(channels) { room in
+              ChannelButton(room: room, picker: true)
+                .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+            }
           } header: {
             Text(localCopy("Channels") + " · " + (hub.group?.space.name ?? ""))
           }
@@ -224,13 +226,14 @@ struct SpacePicker: View {
             .listRowBackground(Color.raised)
         }
       }
+      .listSectionSpacing(CoronaStyle.compact)
       .scrollContentBackground(.hidden).background(Color.coal)
       .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .top, spacing: 0) { searchField }
       .onChange(of: query) { hub.cancelPickerSwitch() }
       .navigationTitle(localCopy("Switch space")).toolbarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
           Menu {
             if showsChannels {
               Button(localCopy("New channel"), systemImage: "number") { hub.leavePicker(for: .channel) }
@@ -248,14 +251,21 @@ struct SpacePicker: View {
               .contentShape(Rectangle())
           }
           .accessibilityLabel(localCopy("More actions"))
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button(localCopy(hub.pickerTarget == nil ? "Done" : "Cancel")) { hub.switching = false }
-            .accessibilityIdentifier("spacePickerDone")
-            .keyboardShortcut(.cancelAction)
+          Button {
+            hub.switching = false
+          } label: {
+            Image(systemName: "xmark")
+              .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
+              .contentShape(Rectangle())
+          }
+          .accessibilityLabel(localCopy(hub.pickerTarget == nil ? "Done" : "Cancel"))
+          .accessibilityIdentifier("spacePickerDone")
+          .keyboardShortcut(.cancelAction)
         }
       }
-    }.presentationDetents([.large]).presentationDragIndicator(.visible)
+    }
+    .presentationDetents(type.isAccessibilitySize || height == .compact ? [.large] : [.height(440), .large])
+    .presentationDragIndicator(.visible)
   }
 }
 

@@ -30,7 +30,9 @@ The default [Mac app](install.md), [Compose and systemd](server.md) installation
 
 The [interactive table reference](https://ecorona.space/#en/structure/database/messages) comes from [schema.sql](https://github.com/pstpn/corona-ecosystem/blob/main/schema.sql). Start with `messages`. A message belongs to a room and can refer to an uploaded file, an event or another message. The `members` table determines who can read the space.
 
-In schema 5, `voice_notes` links a recorded message to its file by ID. The original audio stays in `objects/` with the other attachments. Deleting the file also removes this marker. Transcripts are computed on the device and stay out of the database and space export.
+The `voice_notes` table marks voice messages by file ID. Schema 6 adds `audio_metadata` for both voice messages and ordinary audio files. Each row stores a duration in milliseconds and optionally 64 bytes describing the waveform. The upgrade leaves existing files and voice markers intact. The original audio stays in `objects/`.
+
+Space members see available measurements in the file list. The export includes them in `space.json`. Deleting a file also deletes its measurements and voice marker. Transcripts stay on the device, outside the database and export.
 
 ## Search and temporary state
 

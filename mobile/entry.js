@@ -35,48 +35,41 @@ function bridge(body, signal) {
     }
   });
 }
-let requested = false,
-  roomTitle = '',
-  serverOrigin = '',
-  useCamera = false;
-function ready(name, mode = '', invite = '', canShare = false, origin = '', cameraSupport = false) {
-  useCamera = cameraSupport;
-  roomTitle = name;
-  serverOrigin = origin;
-  if (instance) {
-    const display = document.querySelector('[data-rtc="display"]');
-    if (display) display.hidden = !canShare;
-    const label = document.querySelector('.rtc-top strong');
-    if (label) label.textContent = name;
-    if (!requested && mode === 'check') {
-      requested = true;
-      document.querySelector('[data-rtc="preview"]').click();
-    } else if (!requested && ['audio', 'video', 'listen'].includes(mode)) {
-      requested = true;
-      instance.join(mode, invite);
-    }
-    return;
-  }
-  instance = coronaRoom(document.querySelector('.rtc'), {
+// Wait for the route before making the room interactive. The invitation also
+// belongs to a private device check, including a later audio or listen retry.
+window.ready = function ready(
+  name,
+  mode = '',
+  invite = '',
+  canShare = false,
+  origin = '',
+  cameraSupport = false
+) {
+  if (instance) return;
+  const host = document.querySelector('.rtc');
+  host.classList.toggle('rtc-android', !!window.CoronaAndroid);
+  instance = coronaRoom(host, {
     name,
+    invite,
     native: true,
     systemEcho: !!window.webkit?.messageHandlers?.corona,
     activateAudio: window.webkit?.messageHandlers?.corona ? () => bridge({ action: 'activateAudio' }) : null,
     minimize: () => bridge({ action: 'minimize' }).catch(() => {}),
     request: bridge,
-    screenSource: nativeDisplay(),
+    screenSource: canShare ? nativeDisplay() : null,
     movieBridge: bridge,
     watchPick: window.CoronaAndroid ? () => bridge({ action: 'watchPick' }) : null,
     releaseMovie: (url) => bridge({ action: 'watchRelease', url }).catch(() => {}),
-    cameraSource: () => (useCamera ? nativeCamera : null),
-    title: () => roomTitle,
-    origin: () => serverOrigin,
+    cameraSource: () => (cameraSupport ? nativeCamera : null),
+    origin: () => origin,
     copy: (link) => bridge({ action: 'copyLink', link }),
     androidPip: window.CoronaAndroid ? (picture) => bridge({ action: 'picture', ...picture }) : null,
     audioDevices: (selected, gain, output) => bridge({ action: 'audioDevices', selected, gain, output }),
     onClose: () => bridge({ action: 'close' }).catch(() => {}),
   });
-}
+  if (mode === 'check') host.querySelector('[data-rtc="preview"]').click();
+  else if (['audio', 'video', 'listen'].includes(mode)) instance.join(mode);
+};
 window.pictureMode = (active) => {
   document.querySelector('.rtc')?.classList.toggle('rtc-system-pip', active);
   if (!active) instance?.endPip();
@@ -105,7 +98,6 @@ function attachCoronaPort(event) {
       port.postMessage(JSON.stringify({ body: { action: 'displayResult', token, ok } })),
   });
   port.postMessage('corona:ready');
-  ready('Corona Calls');
 }
-if (window.webkit?.messageHandlers?.corona || window.CoronaAndroid) ready('Corona Calls');
-else window.addEventListener('message', attachCoronaPort);
+if (!window.webkit?.messageHandlers?.corona && !window.CoronaAndroid)
+  window.addEventListener('message', attachCoronaPort);

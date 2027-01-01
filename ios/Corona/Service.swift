@@ -10,6 +10,61 @@ struct AppIssue: LocalizedError {
   }
 }
 
+// A small envelope travels with a new recording so the recipient can see
+// its shape without fetching audio. Only the player determines seek limits.
+struct AudioPreview: Equatable, Sendable {
+  let durationMs: Int
+  let waveform: Data?
+  static let count = 64
+
+  init?(milliseconds: Int?, base64: String?) {
+    guard let milliseconds, (1...Int(Int32.max)).contains(milliseconds) else { return nil }
+    durationMs = milliseconds
+    if let base64, base64.utf8.count == 88, let wave = Data(base64Encoded: base64),
+      wave.count == Self.count, wave.base64EncodedString() == base64
+    {
+      waveform = wave
+    } else {
+      waveform = nil
+    }
+  }
+
+  init?(duration: TimeInterval, levels: [CGFloat]) {
+    guard duration > 0, duration <= Double(Int32.max) / 1000 else { return nil }
+    durationMs = max(1, Int((duration * 1000).rounded()))
+    guard !levels.isEmpty else {
+      waveform = nil
+      return
+    }
+    var bins = [CGFloat]()
+    bins.reserveCapacity(Self.count)
+    for i in 0..<Self.count {
+      let start = i * levels.count / Self.count
+      let end = ((i + 1) * levels.count + Self.count - 1) / Self.count
+      var peak: CGFloat = 0
+      var sum: CGFloat = 0
+      for sample in levels[start..<end] {
+        let value = sample.isFinite ? max(0, min(1, sample)) : 0
+        peak = max(peak, value)
+        sum += value
+      }
+      bins.append(peak * 0.58 + sum / CGFloat(end - start) * 0.42)
+    }
+    let maximum = bins.max() ?? 0
+    waveform = Data(bins.map { maximum > 0 ? UInt8(($0 / maximum * 255).rounded()) : 0 })
+  }
+
+  var levels: [CGFloat] { waveform?.map { CGFloat($0) / 255 } ?? [] }
+  var duration: TimeInterval { Double(durationMs) / 1000 }
+
+  func apply(to request: inout URLRequest) {
+    request.setValue(String(durationMs), forHTTPHeaderField: "X-Corona-Audio-Duration-Ms")
+    if let waveform {
+      request.setValue(waveform.base64EncodedString(), forHTTPHeaderField: "X-Corona-Audio-Waveform")
+    }
+  }
+}
+
 // Photos may remove its file when the transfer returns. Files may change in
 // place. Keep a private, bounded snapshot until the preview and upload finish.
 final class AttachmentFile: Sendable {
@@ -17,10 +72,13 @@ final class AttachmentFile: Sendable {
   let url: URL
   let size: Int
   let voice: Bool
+  let preview: AudioPreview?
   var name: String { url.lastPathComponent }
   private let folder: URL
 
-  private init(name: String, size: Int, voice: Bool = false, write: (URL) throws -> Void) throws {
+  private init(
+    name: String, size: Int, voice: Bool = false, preview: AudioPreview? = nil, write: (URL) throws -> Void
+  ) throws {
     try Task.checkCancellation()
     guard (0...Self.limit).contains(size) else { throw AppIssue("Choose a file up to 64 MB.") }
     guard !["", ".", "..", "/"].contains(name), !name.contains("/"), name.unicodeScalars.count <= 200 else {
@@ -45,9 +103,10 @@ final class AttachmentFile: Sendable {
     url = target
     self.size = size
     self.voice = voice
+    self.preview = preview
   }
 
-  convenience init(source: URL, voice: Bool = false) throws {
+  convenience init(source: URL, voice: Bool = false, preview: AudioPreview? = nil) throws {
     let invalid = AppIssue("Couldn’t open this file. Choose another.")
     guard source.isFileURL else { throw invalid }
     // Providers can hand us a URL whose size was cached before coordination.
@@ -55,7 +114,8 @@ final class AttachmentFile: Sendable {
     fresh.removeAllCachedResourceValues()
     let info = try fresh.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
     guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize else { throw invalid }
-    try self.init(name: voice ? "voice.m4a" : source.lastPathComponent, size: size, voice: voice) { target in
+    try self.init(name: voice ? "voice.m4a" : source.lastPathComponent, size: size, voice: voice, preview: preview) {
+      target in
       let input = try FileHandle(forReadingFrom: source)
       defer { try? input.close() }
       guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw invalid }
@@ -140,6 +200,9 @@ struct SharedFile: Decodable, Identifiable, Equatable {
   let id, user, size: Int
   let name, mime: String
   var voice: Bool?
+  var durationMs: Int?
+  var waveform: String?
+  var audioPreview: AudioPreview? { AudioPreview(milliseconds: durationMs, base64: waveform) }
   var image: Bool { ["image/jpeg", "image/png", "image/webp", "image/gif"].contains(mime) }
   var audio: Bool {
     let suffix = (name as NSString).pathExtension.lowercased()
@@ -410,9 +473,10 @@ struct Service {
     guard data.count == file.size else { throw URLError(.badServerResponse) }
     return data
   }
-  func upload(_ path: String, from file: URL) async throws {
+  func upload(_ path: String, from file: URL, preview: AudioPreview? = nil) async throws {
     var req = try request(path, "POST")
     req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+    preview?.apply(to: &req)
     req.timeoutInterval = 180
     let (data, res) = try await network.upload(for: req, fromFile: file)
     _ = try checked(data, response: res)

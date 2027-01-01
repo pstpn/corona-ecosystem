@@ -50,28 +50,64 @@ function openVoiceRecorder(destination) {
     !S.space?.paused &&
     room() &&
     uploadDestination() === destination;
-  if (!here() || uploading) return;
+  const quote = attachmentReply();
+  if (!here() || uploading || quote?.state) return;
   if (inCall()) return notify(tr('Finish the call before recording.'));
   const recipient = S.space.peer ? S.space.name : S.space.name + ' · #' + room().name;
   show(
     tr('Record voice message'),
-    `<bdi class="record-recipient trim">${esc(recipient)}</bdi>
-     <div class="record-clock" role="timer"><span>0:00</span> / ${voiceTime(voiceLimit)}</div>
-     <div class="recording-stage" hidden></div>
-     <div role="status" class="record-status"></div>
-     <div class="record-actions">
-       <button type="button" class="btn bare" data-record="cancel">${tr('Cancel')}</button>
-       <button type="button" class="btn primary" data-record="start">${icon('mic', 19)}${tr('Start recording')}</button>
-       <button type="button" class="btn danger" data-record="stop" hidden>${tr('Stop recording')}</button>
-       <button type="button" class="btn bare" data-record="again" hidden>${icon('retry', 17)}${tr('Record again')}</button>
-       <button type="button" class="btn primary" data-record="send" hidden>${icon('send', 18)}${tr('Send')}</button>
-     </div>`,
+    `<div class="record-status" role="status"></div>
+    <div class="record-actions">
+      <button type="button" class="record-cancel" data-record="cancel" aria-label="${tr('Cancel')}">${icon('close', 21)}</button>
+      <div class="record-clock" role="timer">
+        <span>0:00</span><canvas aria-hidden="true" width="420" height="66"></canvas>
+        <small>/ ${voiceTime(voiceLimit)}</small>
+      </div>
+      <div class="recording-stage" hidden></div>
+      <button type="button" class="record-commit" data-record="start" aria-label="${tr('Start recording')}">${icon('mic', 22)}</button>
+      <button type="button" class="record-commit" data-record="stop" aria-label="${tr('Stop recording')}" hidden></button>
+      <button type="button" class="record-commit" data-record="send" aria-label="${tr('Send')}" hidden>${icon('send', 22)}</button>
+    </div>
+    <div class="record-destination"><bdi class="trim">${esc(recipient)}</bdi>
+      <button type="button" data-record="again" hidden>${icon('retry', 17)}${tr('Record again')}</button>
+    </div>`,
     'voice-recorder'
   );
   const events = new AbortController();
   const options = { signal: events.signal };
+  // The recorder replaces the input at its exact position. Reserve any
+  // extra height for review or an error before it can cover a message.
+  const field = $('.composer');
+  const fit = new ResizeObserver(() => {
+    if (field?.isConnected && modal.open && !events.signal.aborted)
+      field.style.setProperty('--recorder-height', modal.offsetHeight + 'px');
+  });
+  fit.observe(modal);
   const clock = $('.record-clock', modal);
   const elapsed = $('span', clock);
+  const plot = $('canvas', clock);
+  const pen = plot.getContext('2d');
+  const slow = matchMedia('(prefers-reduced-motion: reduce)');
+  function drawMeter(job) {
+    if (!pen || (slow.matches && job.samples % voiceRate)) return;
+    pen.clearRect(0, 0, plot.width, plot.height);
+    pen.fillStyle = '#addcf3';
+    const end = job.peaks.length;
+    // Even the first syllable spans the available rail. Grow the window
+    // gradually, then let earlier samples scroll out of it.
+    const samples = Math.min(end, 168);
+    const columns = Math.min(samples, 42);
+    for (let i = 0; i < columns; i++) {
+      const first = end - samples + Math.floor((i * samples) / columns);
+      const last = end - samples + Math.floor(((i + 1) * samples) / columns);
+      let height = 0;
+      for (let j = first; j < last; j++) height = Math.max(height, job.peaks[j]);
+      height = Math.round(Math.max(6, Math.min(60, (height * 60) / Math.max(100, job.peak))));
+      pen.beginPath();
+      pen.roundRect(1 + (i * 410) / Math.max(1, columns - 1), (66 - height) / 2, 6, height, 3);
+      pen.fill();
+    }
+  }
   const status = $('.record-status', modal);
   const stage = $('.recording-stage', modal);
   const action = (name) => $(`[data-record="${name}"]`, modal);
@@ -86,7 +122,10 @@ function openVoiceRecorder(destination) {
     const review = state === 'review' || state === 'uploading';
     clock.hidden = review;
     stage.hidden = !review;
-    cancel.hidden = review;
+    cancel.disabled = state === 'uploading';
+    cancel.setAttribute('aria-label', tr(review ? 'Discard recording' : 'Cancel'));
+    cancel.innerHTML = icon(review ? 'trash' : 'close', 21);
+    modal.dataset.recorder = state;
     start.hidden = review || state === 'recording';
     start.disabled = state === 'pending';
     stop.hidden = state !== 'recording';
@@ -122,6 +161,7 @@ function openVoiceRecorder(destination) {
     release = file = recording = null;
     stage.replaceChildren();
     elapsed.textContent = '0:00';
+    pen?.clearRect(0, 0, plot.width, plot.height);
     display('idle', message);
     start.focus({ preventScroll: true });
   }
@@ -205,6 +245,7 @@ function openVoiceRecorder(destination) {
         if (active !== job) return;
         if (!here() || document.hidden || inCall()) return closeModal();
         appendVoicePacket(job, data);
+        if (!data.done) drawMeter(job);
         elapsed.textContent = voiceTime(job.samples / voiceRate);
         if (data.done) finish(job);
       };
@@ -228,10 +269,14 @@ function openVoiceRecorder(destination) {
     transfer = uploading = controller;
     try {
       const query = new URLSearchParams({ name: file.name, room: S.rid, voice: '1' });
-      const { id } = await api(base() + '/files?' + query, 'POST', file, { signal: controller.signal });
+      const { id } = await api(attachmentEndpoint(base(), quote) + '?' + query, 'POST', file, {
+        signal: controller.signal,
+        headers: recordingHeaders(recording),
+      });
       if (!controller.signal.aborted && here()) {
         transfer = null;
         if (Number.isSafeInteger(id)) rememberVoicePeaks(id, recording);
+        finishAttachmentReply(quote);
         closeModal();
         refreshSpace().catch(report);
       }
@@ -262,11 +307,16 @@ function openVoiceRecorder(destination) {
   );
   window.addEventListener('pagehide', closeModal, options);
   disposeDialog = () => {
+    fit.disconnect();
+    field?.style.removeProperty('--recorder-height');
     events.abort();
+    delete modal.dataset.recorder;
     clearTimeout(enableSend);
     releaseMic();
     release?.();
     file = release = recording = null;
     transfer?.abort();
   };
+  // Only an explicit press of the microphone enters this flow.
+  void begin();
 }

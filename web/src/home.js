@@ -91,7 +91,7 @@ function shell() {
       <nav class="tabs" aria-label="${tr('Products')}">${Object.entries(products)
         .map(
           ([key, title]) =>
-            `<a href="/${key}" data-nav="${key}" ${S.app === key ? 'aria-current="page"' : ''}>${S.app === key ? '<i class="selection-cue" aria-hidden="true"></i>' : ''}${icon(key, 21)}<span>${title}</span>${key === 'chat' ? statusBadge(sp?.unread) : ''}</a>`
+            `<a href="/${key}" data-nav="${key}" ${S.app === key ? 'aria-current="page"' : ''}>${icon(key, 21)}<span>${title}</span>${key === 'chat' ? statusBadge(sp?.unread) : ''}</a>`
         )
         .join('')}</nav>
       <div class="top-actions">

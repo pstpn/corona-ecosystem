@@ -43,7 +43,7 @@ async function stop() {
     await ended;
   }
 }
-async function api(route, key, body, expected = 200) {
+async function api(route, key, body, expected = 200, headers = {}) {
   const blob = Buffer.isBuffer(body);
   const response = await fetch(origin + route, {
     method: body === undefined ? 'GET' : 'POST',
@@ -51,6 +51,7 @@ async function api(route, key, body, expected = 200) {
       'X-Corona-Client': 'native',
       'Content-Type': blob ? 'application/octet-stream' : 'application/json',
       ...(key ? { Authorization: 'Bearer ' + key } : {}),
+      ...headers,
     },
     body: blob ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
@@ -87,6 +88,12 @@ async function inspect(owner, member) {
     const ticket = await invite();
     await api(channel + '/messages', owner, { text: 'Meet at the bridge' });
     await api('/spaces/1/files?name=plan.txt', member, file);
+    const audio = Buffer.from('RIFF....WAVEfmt ');
+    const upload = '/spaces/1/files?room=1&name=voice.wav';
+    await api(upload, member, audio);
+    await api(upload + '&voice=1', member, audio);
+    const original = (await api('/spaces/1', owner)).files;
+    assert.equal(original[1].voice, undefined);
     const startTime = Date.now() + 60000;
     await api('/spaces/1/events', owner, { title: 'Dawn walk', start: startTime, end: startTime + 3600000 });
     await api('/spaces/1/events/1/rsvp', member, { status: 'going' });
@@ -96,10 +103,14 @@ async function inspect(owner, member) {
     fs.cpSync(live, backup, { recursive: true });
     const to = await start(current, live);
     await inspect(owner, member);
-    const audio = Buffer.from('RIFF....WAVEfmt ');
-    const upload = '/spaces/1/files?room=1&name=voice.wav';
-    await api(upload, member, audio);
-    await api(upload + '&voice=1', member, audio);
+    assert.deepEqual((await api('/spaces/1', member)).files, original);
+    assert.deepEqual(await api('/spaces/1/files/2', owner), audio);
+    assert.deepEqual(await api('/spaces/1/files/3', owner), audio);
+    const wave = Buffer.alloc(64, 255).toString('base64');
+    await api(upload + '&voice=1', member, audio, 200, {
+      'X-Corona-Audio-Duration-Ms': '2450',
+      'X-Corona-Audio-Waveform': wave,
+    });
     assert.equal((await api('/me', owner)).nearby.split('/').at(-1), ca);
     const newMember = (await signup('sun', ticket)).token;
     await api('/preview', '', { invite: ticket }, 404);
@@ -119,10 +130,11 @@ async function inspect(owner, member) {
     assert.deepEqual((await api('/calls', member)).calls, []);
     await inspect(owner, newMember);
     const { files } = await api('/spaces/1', newMember);
-    assert.equal(files.length, 3);
+    assert.equal(files.length, 4);
     assert.equal(files[0].voice, true);
-    assert.equal(files[1].voice, undefined);
-    assert.equal(files[2].voice, undefined);
+    assert.equal(files[0].durationMs, 2450);
+    assert.equal(files[0].waveform, wave);
+    assert.deepEqual(files.slice(1), original);
     await stop();
     await start(previous, backup);
     await inspect(owner, member);
@@ -131,7 +143,7 @@ async function inspect(owner, member) {
       from,
       'to',
       to,
-      'passed. Original sessions, messages, file, RSVP, CA, one-use invitation, voice markers, search, calls, restart and original backup checked.'
+      'passed. Original sessions, messages, files, RSVP, CA, one-use invitation, audio metadata, search, calls, restart and original backup checked.'
     );
   } finally {
     await stop();

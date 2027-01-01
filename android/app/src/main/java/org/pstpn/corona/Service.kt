@@ -169,6 +169,15 @@ class Service(val origin: String, val token: String = "") {
     fun request(path: String, method: String = "GET", payload: RequestBody? = null): Call =
         transport.newCall(authenticated(path).method(method, payload).build())
 
+    internal fun uploadRequest(path: String, body: RequestBody, audio: AudioPreview?): Call {
+        val request = authenticated(path).post(body)
+        if (audio != null) {
+            request.header("X-Corona-Audio-Duration-Ms", audio.durationMs.toString())
+            audio.waveform?.let { request.header("X-Corona-Audio-Waveform", it) }
+        }
+        return transport.newCall(request.build())
+    }
+
     internal fun playbackRequest(path: String, range: String?): Call {
         val request = authenticated(path).header("Accept-Encoding", "identity")
         if (range != null) request.header("Range", range)

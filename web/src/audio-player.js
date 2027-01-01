@@ -5,6 +5,8 @@
 let playingVoice;
 const recordingPeaks = new WeakMap();
 const recordingPreviews = new WeakMap();
+const uploadRecordings = new WeakMap();
+const measuredPlayers = new WeakSet();
 
 function isVoiceFile(file) {
   const type = (file.mime || file.type || '').split(';', 1)[0].trim().toLowerCase();
@@ -25,6 +27,50 @@ function voiceTime(seconds, total = false) {
   if (!Number.isFinite(seconds) || seconds < 0) return '';
   if (total && seconds > 0) seconds = Math.max(1, Math.round(seconds));
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+}
+
+function validDurationMs(value) {
+  return Number.isInteger(value) && value > 0 && value <= 2147483647;
+}
+
+// Use the envelope already captured by the recorder or a visible attachment
+// preview. Sending never waits for a decode and never reads the file again.
+function recordingHeaders(recording) {
+  if (!(recording?.duration > 0)) return;
+  const ms = Math.max(1, Math.round(recording.duration * 1000));
+  if (!validDurationMs(ms)) return;
+  const headers = { 'X-Corona-Audio-Duration-Ms': String(ms) };
+  if (recording.peaks?.length) {
+    const bins = Float32Array.from({ length: 64 }, (_, i) => recordingLevel(recording.peaks, i, 64));
+    const max = Math.max(...bins);
+    if (Number.isFinite(max)) {
+      const levels = Uint8Array.from(bins, (level) => Math.round((255 * level) / (max || 1)));
+      headers['X-Corona-Audio-Waveform'] = btoa(String.fromCharCode(...levels));
+    }
+  }
+  return headers;
+}
+
+// A 64-byte envelope ends with two padding characters and four unused bits.
+// Only this canonical encoding can enter the markup. Neither hint enables
+// playback or sets the seek range, which depend on the native audio element.
+function recordingHint(file) {
+  const wave = file.waveform;
+  return typeof wave === 'string' && wave.length === 88 && /^[A-Za-z0-9+/]{85}[AQgw]==$/.test(wave)
+    ? ` data-waveform="${wave}"`
+    : '';
+}
+
+function showRecordingHints(root) {
+  for (const player of $$('.recording-player[data-waveform]', root)) {
+    const wave = player.dataset.waveform;
+    delete player.dataset.waveform;
+    if (!recordingPeaks.has(player))
+      drawRecordingPeaks(
+        player,
+        Float32Array.from(atob(wave), (ch) => ch.charCodeAt(0) / 255)
+      );
+  }
 }
 
 function reflectPlayback(button, audio, event) {
@@ -58,14 +104,16 @@ function recordingPlayer(file, preview = false, post, voice = !preview && file.v
   const play = `<button class="voice-play" type="button" data-action="voice-play" data-id="${file.id || 0}" data-clip="${name}" aria-label="${name} · ${tr('Play recording')}" title="${tr('Play recording')}">
       ${playbackDisc('voice-disc')}
     </button>`;
-  const time = `<button class="voice-time" type="button" data-action="${post ? 'message-options' : 'recording-options'}" data-id="${post || file.id || 0}" aria-haspopup="dialog" aria-expanded="false" aria-label="${options} · ${name}" title="${options}">–:––</button>`;
+  const timed = validDurationMs(file.durationMs);
+  const label = timed ? voiceTime(file.durationMs / 1000, true) : esc(bytes(file.size));
+  const time = `<button class="voice-time${label.length > 5 ? ' long-time' : ''}" type="button" data-action="${post ? 'message-options' : 'recording-options'}" data-id="${post || file.id || 0}" aria-haspopup="dialog" aria-expanded="false" aria-label="${options} · ${name} · ${label}" title="${options}">${label}</button>`;
   const seek = `<div class="voice-seek">
       <div class="voice-line"><small aria-hidden="true"></small></div>
       <input type="range" min="0" max="1" value="0" step="0.05" disabled aria-label="${tr('Recording position')} · ${name}">
     </div>`;
   const transcript = preview ? '' : tool('voice-text', tr('Transcribe'), 'transcript', file.id, 'voice-text');
   // Keep the keyboard sequence in the same order as the visible controls.
-  return `<div class="recording-player${preview ? ' player-preview' : ''}${title ? ' audio-file' : ''}">
+  return `<div class="recording-player${preview ? ' player-preview' : ''}${title ? ' audio-file' : ''}"${timed ? recordingHint(file) : ''}>
     ${title ? title + time + transcript + play + seek : play + time + seek + transcript}
   </div>`;
 }
@@ -101,21 +149,25 @@ function recordingEnvelope(pcm) {
   return peaks;
 }
 
+function recordingLevel(peaks, i, count) {
+  const start = Math.floor((i * peaks.length) / count);
+  const end = Math.ceil(((i + 1) * peaks.length) / count);
+  let sum = 0,
+    peak = 0;
+  for (let j = start; j < end; j++) {
+    sum += peaks[j];
+    peak = Math.max(peak, peaks[j]);
+  }
+  return (0.42 * sum) / (end - start) + 0.58 * peak;
+}
+
 function recordingBars(peaks, width, height) {
   const count = Math.max(1, Math.floor(width / 6.4));
   const step = width / count;
   const size = Math.min(step, Math.max(3, step - 2.1));
   let bars = '';
   for (let i = 0; i < count; i++) {
-    const start = Math.floor((i * peaks.length) / count);
-    const end = Math.ceil(((i + 1) * peaks.length) / count);
-    let sum = 0,
-      peak = 0;
-    for (let j = start; j < end; j++) {
-      sum += peaks[j];
-      peak = Math.max(peak, peaks[j]);
-    }
-    const value = (0.42 * sum) / (end - start) + 0.58 * peak;
+    const value = recordingLevel(peaks, i, count);
     const h = Math.max(4, value ** 1.17 * height * 0.86);
     bars += `<rect x="${(i * step + (step - size) / 2).toFixed(2)}" y="${((height - h) / 2).toFixed(2)}" width="${size.toFixed(2)}" height="${h.toFixed(2)}" rx="${(size / 2).toFixed(2)}"/>`;
   }
@@ -123,9 +175,11 @@ function recordingBars(peaks, width, height) {
   return 'url(data:image/svg+xml;base64,' + btoa(svg) + ')';
 }
 
-function setRecordingPeaks(player, pcm) {
+function setRecordingPeaks(player, pcm, upload) {
   if (!player.isConnected || !pcm.length || recordingPeaks.has(player)) return;
-  drawRecordingPeaks(player, recordingEnvelope(pcm), pcm.length / 16000);
+  const recording = { peaks: recordingEnvelope(pcm), duration: pcm.length / 16000 };
+  if (upload) uploadRecordings.set(upload, recording);
+  drawRecordingPeaks(player, recording.peaks, recording.duration);
 }
 
 function drawRecordingPeaks(player, peaks, duration) {
@@ -145,28 +199,37 @@ function drawRecordingPeaks(player, peaks, duration) {
   observer.observe(track);
 }
 
-// Limit background decoding to small, explicitly opened recordings. A
-// streaming player stays usable even if the measuring request is cancelled.
-async function measureRecording(player, file, signal, preview) {
-  if (!file?.size || file.size > 4 * 1024 * 1024 || recordingPeaks.has(player)) return;
+// Probe local files during review, and remote files only after playback
+// starts. Never allocate decoded audio using a duration supplied by a peer.
+async function measureRecording(player, file, owner, duration) {
+  if (!file?.size || recordingPeaks.has(player) || measuredPlayers.has(player)) return;
+  measuredPlayers.add(player);
+  const local = file instanceof Blob;
+  const cached = uploadRecordings.get(file);
+  if (cached?.peaks) return drawRecordingPeaks(player, cached.peaks, cached.duration);
+  if (cached) return setRecordingDuration(player, cached.duration);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, 5000);
+  owner.addEventListener('abort', cancel, { once: true });
   try {
-    let source = file;
-    if (!preview?.local) {
-      const response = await fetch(fileURL(file.id, true), {
-        signal,
-        credentials: 'same-origin',
-        cache: 'no-store',
-        redirect: 'error',
-      });
-      if (!response.ok || signal.aborted) return;
-      source = await response.blob();
-      if (signal.aborted || source.size !== file.size || !player.isConnected) return;
-      if (preview) preview.source = URL.createObjectURL(source);
+    if (local) {
+      duration = await recordingDuration(file, signal);
+      if (signal.aborted || !player.isConnected || !Number.isFinite(duration) || duration <= 0) return;
+      if (!player.hasAttribute('data-active')) setRecordingDuration(player, duration);
+      uploadRecordings.set(file, { duration });
     }
-    const pcm = await decodeSpeech(source, signal);
-    if (!signal.aborted) setRecordingPeaks(player, pcm);
+    if (file.size > 4 * 1024 * 1024 || !Number.isFinite(duration) || duration <= 0 || duration > 120) return;
+    const source = local ? file : await readMediaBlob(file, signal);
+    if (signal.aborted || !player.isConnected) return;
+    const pcm = await decodeSpeech(source, signal, duration);
+    if (!signal.aborted) setRecordingPeaks(player, pcm, local && file);
   } catch {
     // Metadata or waveform failure should not prevent native playback.
+  } finally {
+    clearTimeout(timer);
+    owner.removeEventListener('abort', cancel);
   }
 }
 
@@ -339,8 +402,8 @@ function toggleVoice(id, button) {
   for (const name of ['loadedmetadata', 'timeupdate', 'durationchange'])
     audio.addEventListener(name, paint, options);
   for (const name of ['play', 'playing', 'pause']) audio.addEventListener(name, update, options);
-  if (!preview)
-    audio.addEventListener('playing', () => measureRecording(player, file, events.signal), {
+  if (!preview?.local)
+    audio.addEventListener('playing', () => measureRecording(player, file, events.signal, audio.duration), {
       ...options,
       once: true,
     });
@@ -363,7 +426,8 @@ function mountRecordingPreview(host, file, local = false, recording) {
   const controller = new AbortController();
   recordingPreviews.set(player, handle);
   if (recording) drawRecordingPeaks(player, recording.peaks, recording.duration);
-  else measureRecording(player, file, controller.signal, handle);
+  else if (local) measureRecording(player, file, controller.signal);
+  else showRecordingHints(host);
   return () => {
     controller.abort();
     recordingPeaks.get(player)?.disconnect();

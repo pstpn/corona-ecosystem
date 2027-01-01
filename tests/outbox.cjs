@@ -10,7 +10,7 @@ const field = '.composer textarea';
 const sent = (page, text) => page.locator('#log [data-msg].outgoing .words').filter({ hasText: text });
 const idle = (page) =>
   page.waitForFunction(
-    () => !document.querySelector('.composer')?.dataset.busy && !document.querySelector('#log [data-motion]')
+    () => !document.querySelector('.composer[data-sending],.composer[data-busy],#log [data-motion]')
   );
 const frames = (page) =>
   page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -19,27 +19,27 @@ async function hold(page, mode) {
   const request = Promise.withResolvers(),
     deliver = Promise.withResolvers(),
     finish = Promise.withResolvers();
-  let done;
-  await page.route(
-    '**' + chat,
-    async (route) => {
-      done = Promise.withResolvers();
-      request.resolve(route.request().postDataJSON());
-      try {
-        await deliver.promise;
-        if (mode === 'fail') await route.abort('failed');
-        else {
-          const response = await route.fetch();
-          await finish.promise;
-          if (mode === 'lost') await route.abort('failed');
-          else await route.fulfill({ response });
-        }
-      } finally {
-        done.resolve();
+  let done, failure;
+  await page.route('**' + chat, async (route) => {
+    if (done || route.request().method() !== 'POST') return route.continue();
+    done = Promise.withResolvers();
+    request.resolve(route.request().postDataJSON());
+    try {
+      await deliver.promise;
+      if (mode === 'fail') await route.abort('failed');
+      else if (mode === 'denied') await route.fulfill({ status: 403, json: { error: 'Forbidden' } });
+      else {
+        const response = await route.fetch();
+        await finish.promise;
+        if (mode === 'lost') await route.abort('failed');
+        else await route.fulfill({ response });
       }
-    },
-    { times: 1 }
-  );
+    } catch (error) {
+      failure = error;
+    } finally {
+      done.resolve();
+    }
+  });
   return {
     request: request.promise,
     send: deliver.resolve,
@@ -48,6 +48,7 @@ async function hold(page, mode) {
       finish.resolve();
       await done?.promise;
       await page.unrouteAll({ behavior: 'wait' });
+      if (failure) throw failure;
     },
   };
 }
@@ -143,7 +144,7 @@ async function interrupted(page, lost) {
   try {
     assert.equal(first.reply, Number(currentID));
     await page.fill(field, next);
-    await page.click('[data-action=cancel-reply]');
+    assert.equal(await page.textContent('#reply-bar'), '', 'the next draft inherited an earlier reply');
     if (lost) {
       await page.locator('#log [data-msg]').nth(-2).locator('[data-action=message-options]').click();
       await page.click('#modal [data-action=reply]');
@@ -248,14 +249,219 @@ async function delayedEcho(page, base, typing) {
   assert.equal(await sent(page, text).count(), 1);
 }
 
+async function changeRoom(page, id) {
+  await page.click('.top .switch');
+  await page.click('#switch-options [data-action=room][data-id="' + id + '"]');
+  await page.waitForURL(new RegExp('room=' + id + '$'));
+}
+
+async function tapSend(page, text) {
+  await page.fill(field, text);
+  await page.locator('.send-btn').tap();
+  assert.equal(await page.inputValue(field), '');
+  assert(await page.locator(field).evaluate((input) => document.activeElement === input));
+}
+
+async function burst(page, base) {
+  const lines = ['First exposure', 'Second exposure', 'Third exposure'];
+  const gate = await hold(page);
+  const resume = Promise.withResolvers();
+  const writes = [];
+  const watch = (r) => {
+    if (r.method() === 'POST' && r.url().endsWith(chat)) writes.push(r.postDataJSON());
+  };
+  page.on('request', watch);
+  try {
+    await tapSend(page, lines[0]);
+    await gate.request;
+    await page.fill(field, lines[0]);
+    assert(await page.isDisabled('.send-btn'));
+    await page.locator(field).evaluate((input) => input.form.requestSubmit());
+    assert.equal(await page.inputValue(field), lines[0]);
+    await tapSend(page, lines[1]);
+    await tapSend(page, lines[2]);
+    await page.fill(field, 'Unsent fourth line');
+    const pending = page.locator('#log #outbox .outbox-text');
+    assert.deepEqual(await pending.allTextContents(), lines);
+    const second = await pending.nth(1).elementHandle();
+    assert.equal(writes.length, 1, 'a later request must not overtake a held POST');
+    await page.route(
+      '**' + chat,
+      async (route) => {
+        await resume.promise;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    const next = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(chat));
+    gate.send();
+    await next;
+    // The stream alone must start the next POST and keep its existing row.
+    assert(await second.evaluate((node) => node.isConnected));
+    await second.dispose();
+    assert.deepEqual(await pending.allTextContents(), lines.slice(1));
+    assert.equal(await sent(page, lines[0]).count(), 1);
+    resume.resolve();
+    await sent(page, lines[2]).waitFor();
+    await idle(page);
+    assert.deepEqual(
+      writes.map((entry) => entry.text),
+      lines
+    );
+    assert.equal(new Set(writes.map((entry) => entry.client)).size, lines.length);
+    const { messages } = await (await page.request.get(base + chat)).json();
+    assert.deepEqual(
+      messages.slice(-3).map((entry) => entry.text),
+      lines
+    );
+    assert.equal(await page.inputValue(field), 'Unsent fourth line');
+  } finally {
+    resume.resolve();
+    await gate.release();
+    page.off('request', watch);
+  }
+}
+
+async function interruptedBurst(page, denied) {
+  const gate = await hold(page, denied ? 'denied' : 'fail');
+  const first = denied ? 'Permission revoked' : 'Connection dropped';
+  const next = 'After ' + first;
+  const writes = [];
+  const watch = (r) => {
+    if (r.method() === 'POST' && r.url().endsWith(chat)) writes.push(r.postDataJSON());
+  };
+  page.on('request', watch);
+  try {
+    await tapSend(page, first);
+    await gate.request;
+    await tapSend(page, next);
+    await page.fill(field, 'Keep writing');
+  } finally {
+    await gate.release();
+  }
+  await page.waitForSelector('#send-feedback');
+  await idle(page);
+  assert.deepEqual(
+    writes.map((entry) => entry.text),
+    denied ? [first] : [first, next]
+  );
+  assert.equal(await sent(page, next).count(), denied ? 0 : 1);
+  assert.equal(await page.inputValue(field), 'Keep writing');
+  await page.click('[data-action=retry-message]');
+  await idle(page);
+  assert.deepEqual(writes.at(-1), writes[0]);
+  if (denied) {
+    await page.click('[data-action=retry-message]');
+    await idle(page);
+    assert.equal(writes.at(-1).text, next);
+  }
+  page.off('request', watch);
+  assert(await page.isHidden('#send-feedback'));
+  assert.equal(await page.inputValue(field), 'Keep writing');
+}
+
+async function delayedHistory(page, base) {
+  const release = Promise.withResolvers();
+  const history = '**' + chat + '*';
+  const lines = ['Across a gap', 'Without waiting for history'];
+  const reads = [];
+  await page.route(history, (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const resume = release.promise.then(() => route.continue());
+    reads.push(resume);
+    return resume;
+  });
+  try {
+    // A write in a different room leaves a gap in the ordered message IDs.
+    const gap = await page.request.post(base + chat.replace('/rooms/1/', '/rooms/2/'), {
+      data: { text: 'Between rooms' },
+    });
+    assert(gap.ok());
+    for (const text of lines) {
+      const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(chat));
+      await tapSend(page, text);
+      assert((await response).ok());
+    }
+    assert.deepEqual(await page.locator('#outbox .outbox-text').allTextContents(), lines);
+  } finally {
+    release.resolve();
+    await Promise.all(reads);
+    await page.unroute(history);
+  }
+  await sent(page, lines[1]).waitFor();
+  await idle(page);
+  for (const text of lines) assert.equal(await sent(page, text).count(), 1);
+}
+
+async function removedReply(page, base) {
+  const original = page.locator('#log [data-msg].outgoing').last();
+  const id = await original.getAttribute('data-msg');
+  await original.locator('[data-action=message-options]').click();
+  await page.click('#modal [data-action=reply]');
+  const gate = await hold(page);
+  try {
+    await tapSend(page, 'Unavailable original');
+    assert.equal((await gate.request).reply, Number(id));
+    await tapSend(page, 'Independent of the original');
+    const removed = await page.request.delete(base + '/api/v1/spaces/1/messages/' + id);
+    assert(removed.ok());
+  } finally {
+    await gate.release();
+  }
+  await sent(page, 'Independent of the original').waitFor();
+  await idle(page);
+  await page.click('[data-action=retry-message]');
+  await page.waitForSelector('#reply-bar [role=alert]');
+  assert.equal(await page.inputValue(field), 'Unavailable original');
+  assert(await page.isDisabled('.send-btn'));
+  await page.click('[data-action=cancel-reply]');
+  assert.equal(await sent(page, 'Unavailable original').count(), 0);
+}
+
+async function switchBurst(page, base) {
+  const gate = await hold(page);
+  const lines = ['General one', 'General two'];
+  try {
+    await tapSend(page, lines[0]);
+    await gate.request;
+    await tapSend(page, lines[1]);
+    await page.fill(field, 'Draft in general');
+    await changeRoom(page, 2);
+    await tapSend(page, 'Independent room');
+    await sent(page, 'Independent room').waitFor();
+    await page.fill(field, 'Draft in second room');
+    const switched = await page.evaluate(async () => {
+      const first = window.go('chat', 1, 1);
+      const second = window.go('chat', 1, 2);
+      const [old, latest] = await Promise.allSettled([first, second]);
+      return [old.reason?.name, latest.status];
+    });
+    assert.deepEqual(switched, ['AbortError', 'fulfilled']);
+    assert.equal(await page.inputValue(field), 'Draft in second room');
+    assert(await page.isHidden('#outbox'));
+    await changeRoom(page, 1);
+    assert.deepEqual(await page.locator('#outbox .outbox-text').allTextContents(), lines);
+    assert.equal(await page.inputValue(field), 'Draft in general');
+    await changeRoom(page, 2);
+  } finally {
+    await gate.release();
+  }
+  await changeRoom(page, 1);
+  await sent(page, lines[1]).waitFor();
+  await idle(page);
+  assert.equal(await page.inputValue(field), 'Draft in general');
+  const { messages } = await (await page.request.get(base + chat)).json();
+  assert.deepEqual(
+    messages.slice(-2).map((entry) => entry.text),
+    lines
+  );
+  assert(!messages.some((entry) => entry.text === 'Independent room'));
+}
+
 async function rooms(page) {
   const gate = await hold(page, 'fail');
   const text = 'Only for general';
-  const change = async (id) => {
-    await page.click('.top .switch');
-    await page.click('#switch-options [data-action=room][data-id="' + id + '"]');
-    await page.waitForURL(new RegExp('room=' + id + '$'));
-  };
+  const change = (id) => changeRoom(page, id);
   try {
     await page.fill(field, text);
     await page.click('.send-btn');
@@ -279,6 +485,28 @@ async function rooms(page) {
   assert.equal(await page.inputValue(field), '');
   await change(2);
   assert.equal(await page.inputValue(field), 'Second room');
+}
+
+async function sessionEnded(page, base) {
+  await changeRoom(page, 1);
+  const gate = await hold(page, 'fail');
+  let requests = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith(chat)) requests++;
+  });
+  try {
+    await tapSend(page, 'In flight');
+    await gate.request;
+    await tapSend(page, 'Waiting at disconnect');
+    await page.evaluate(() => window.disconnect());
+  } finally {
+    await gate.release();
+  }
+  await frames(page);
+  await page.goto(base + '/chat?space=1&room=1');
+  await page.waitForSelector(field);
+  assert.equal(await page.inputValue(field), 'Waiting at disconnect');
+  assert.equal(requests, 1, 'disconnect or reload dispatched a queued message');
 }
 
 (async () => {
@@ -316,7 +544,14 @@ async function rooms(page) {
     await identicalText(page, base);
     await delayedEcho(page, base, false);
     await delayedEcho(page, base, true);
+    await burst(page, base);
+    await interruptedBurst(page, false);
+    await interruptedBurst(page, true);
+    await delayedHistory(page, base);
+    await removedReply(page, base);
+    await switchBurst(page, base);
     await rooms(page);
+    await sessionEnded(page, base);
     assert.deepEqual(errors, []);
     console.log(engine + ' immediate send, single echo, retry, focus and room isolation passed.');
   } finally {

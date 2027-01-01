@@ -40,6 +40,11 @@ CREATE INDEX IF NOT EXISTS files_space ON files(space,id);
 CREATE TABLE IF NOT EXISTS voice_notes (
  file INTEGER PRIMARY KEY REFERENCES files ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS audio_metadata (
+ file INTEGER PRIMARY KEY REFERENCES files ON DELETE CASCADE,
+ durationMs INTEGER NOT NULL CHECK(typeof(durationMs)='integer' AND durationMs BETWEEN 1 AND 2147483647),
+ waveform BLOB CHECK(waveform IS NULL OR (typeof(waveform)='blob' AND length(waveform)=64))
+);
 CREATE TABLE IF NOT EXISTS events (
  id INTEGER PRIMARY KEY AUTOINCREMENT, space INTEGER NOT NULL REFERENCES spaces ON DELETE CASCADE,
  user INTEGER NOT NULL REFERENCES users, title TEXT NOT NULL, location TEXT NOT NULL, details TEXT NOT NULL,
@@ -105,5 +110,5 @@ CREATE TABLE IF NOT EXISTS push_devices (
  calls INTEGER NOT NULL, updated INTEGER NOT NULL,
  PRIMARY KEY (session,device,platform), UNIQUE(platform,address)
 );
-PRAGMA user_version=5;
+PRAGMA user_version=6;
 COMMIT;

@@ -32,7 +32,40 @@ internal class AttachmentTooLarge : IOException()
 
 internal const val voiceFileName = "voice.m4a"
 
-internal class PreparedFile(val file: File, val name: String, val size: Long, val voice: Boolean = false)
+internal class PreparedFile(
+    val file: File,
+    val name: String,
+    val size: Long,
+    val voice: Boolean = false,
+    audio: AudioPreview? = null,
+) {
+    var audio = audio
+        private set
+    private var analyzed = false
+
+    // Review can be interrupted by a picker, a call or backgrounding. A
+    // second presentation of the same draft must not restart the decoder.
+    suspend fun measureAudio(duration: Int, read: suspend () -> FloatArray?): FloatArray? {
+        if (analyzed || duration <= 0) return audio?.peaks
+        analyzed = true
+        if (audio == null) audio = AudioPreview.measured(duration)
+        if (size > 8L * 1024 * 1024 || duration > voiceLimitMillis) return audio?.peaks
+        val result =
+            try {
+                withContext(Dispatchers.Default) {
+                    val peaks = read() ?: return@withContext null
+                    val compact = AudioPreview.measured(duration, peaks) ?: return@withContext null
+                    if (compact.waveform == null) null else compact to peaks
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } ?: return audio?.peaks
+        audio = result.first
+        return result.second
+    }
+}
 
 internal class AttachmentPreview(val content: PreparedFile, val thumbnail: ImageBitmap?, val mime: String)
 
@@ -102,11 +135,12 @@ internal class AttachmentStore(cache: File) {
     }
 
     @Synchronized
-    fun recorded(file: File): AttachmentPreview {
+    fun recorded(file: File, audio: AudioPreview? = null): AttachmentPreview {
         if (discarded || file !in takes) throw CancellationException()
         val length = file.length()
         check(length in 1..attachmentLimit)
-        return AttachmentPreview(PreparedFile(file, voiceFileName, length, voice = true), null, "audio/mp4")
+        val take = PreparedFile(file, voiceFileName, length, voice = true, audio = audio)
+        return AttachmentPreview(take, null, "audio/mp4")
     }
 
     @Synchronized
@@ -182,6 +216,7 @@ internal class AttachmentStore(cache: File) {
             val bitmap =
                 try {
                     when {
+                        audioAttachment(mime, prepared.name) -> null
                         mime.startsWith("image/") -> imagePreview(prepared.file)
                         mime.startsWith("video/") -> videoPreview(prepared.file)
                         else -> null
@@ -243,15 +278,21 @@ private fun videoPreview(file: File) =
         }
     } else ThumbnailUtils.createVideoThumbnail(file.path, MediaStore.Video.Thumbnails.MINI_KIND)
 
-internal fun UploadTarget.attachmentPath(encodedName: String, voice: Boolean): String {
+internal fun UploadTarget.attachmentPath(encodedName: String, voice: Boolean, replyId: Long? = null): String {
     require(!voice || source == Destination.Chat && encodedName == voiceFileName)
-    return path + "&name=" + encodedName + if (voice) "&voice=1" else ""
+    val endpoint =
+        if (replyId == null) path
+        else {
+            require(source == Destination.Chat && replyId > 0 && "/files?room=" in path)
+            path.replaceFirst("/files?room=", "/messages/$replyId/files?room=")
+        }
+    return endpoint + "&name=" + encodedName + if (voice) "&voice=1" else ""
 }
 
-internal suspend fun UploadTarget.send(file: PreparedFile) =
+internal suspend fun UploadTarget.send(file: PreparedFile, replyId: Long? = null) =
     suspendCancellableCoroutine<Unit> { continuation ->
         val body = file.file.asRequestBody("application/octet-stream".toMediaType())
-        val call = service.request(attachmentPath(Uri.encode(file.name), file.voice), "POST", body)
+        val call = service.uploadRequest(attachmentPath(Uri.encode(file.name), file.voice, replyId), body, file.audio)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(
             object : Callback {

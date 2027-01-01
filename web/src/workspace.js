@@ -119,7 +119,7 @@ function forgetWorkspace(user, sid) {
 let pendingNavigation,
   navigationRevision = 0;
 
-// The indicator retains its live position when the user changes tabs.
+// A new gesture takes control immediately, even during a tab change.
 let tabFlight;
 function finishTabMotion() {
   tabFlight?.cancel();
@@ -128,10 +128,7 @@ function finishTabMotion() {
 for (const name of ['pointerdown', 'keydown', 'visibilitychange'])
   document.addEventListener(name, finishTabMotion, true);
 window.addEventListener('resize', finishTabMotion);
-matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
-  finishTabMotion();
-  for (const animation of $('.selection-cue')?.getAnimations() || []) animation.cancel();
-});
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', finishTabMotion);
 
 function revealSpaces(element) {
   return element.animate(
@@ -146,7 +143,8 @@ function revealPanel(from, app, changedSpace) {
   const panel = $('#panel').firstElementChild;
   if (!panel || !sheetMotion.moves() || liveWindow?.open) return;
   if (changedSpace) {
-    tabFlight = revealSpaces(panel);
+    const title = $('.top .switch');
+    if (title) tabFlight = title.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 140 });
     return;
   }
   const keys = Object.keys(products);

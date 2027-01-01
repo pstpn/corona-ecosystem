@@ -19,6 +19,7 @@
 "Allow camera access in Settings or choose a photo." = "Разрешите доступ к камере в настройках или выберите фото.";
 "Allow camera access to scan the screening code." = "Разрешите доступ к камере для сканирования кода показа.";
 "Allow camera access to take a photo." = "Разрешите доступ к камере, чтобы сделать фото.";
+"Allow microphone access for Corona in Settings." = "Разрешите Corona доступ к микрофону в настройках устройства.";
 "Allow notifications in Settings to continue." = "Разрешите уведомления в настройках устройства.";
 "Allow notifications in your browser settings first." = "Сначала разрешите уведомления в браузере.";
 "Already in the call or recently invited." = "Уже в звонке или недавно получил приглашение.";
@@ -551,6 +552,7 @@
 "Server setup code" = "Код настройки";
 "Session could not be saved." = "Не удалось сохранить сеанс.";
 "Set both variables for the process that runs corona mcp." = "Задайте обе переменные для процесса corona mcp.";
+"Settings" = "Настройки";
 "Share" = "Поделиться";
 "Share Mac app…" = "Поделиться приложением…";
 "Share app" = "Поделиться";

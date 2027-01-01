@@ -144,9 +144,18 @@ const channel = schema(
   'Channel',
   obj({ id, name: str, created: time, unread: int, lastRead: int, latest: int })
 );
-const file = schema(
-  'File',
-  obj(
+const durationMs = field(
+  { type: 'integer', format: 'int32', minimum: 1, maximum: 2147483647 },
+  'Audio duration in milliseconds, for display before playback.',
+  'Длительность аудио в миллисекундах для показа до воспроизведения.'
+);
+const waveform = field(
+  { ...str, contentEncoding: 'base64', minLength: 88, maxLength: 88, pattern: '^[A-Za-z0-9+/]{85}[AQgw]==$' },
+  '64 normalized audio levels (0–255) in time order, encoded as padded standard Base64. Requires duration.',
+  '64 нормированных уровня звука (0–255) по времени в стандартном Base64 с дополнением. Требуется длительность.'
+);
+const file = schema('File', {
+  ...obj(
     {
       id,
       user: id,
@@ -159,10 +168,13 @@ const file = schema(
         'Show as a voice message in chat.',
         'Голосовое сообщение в чате.'
       ),
+      durationMs,
+      waveform,
     },
     ['id', 'user', 'name', 'size', 'mime', 'created']
-  )
-);
+  ),
+  dependentRequired: { waveform: ['durationMs'] },
+});
 const event = schema(
   'Event',
   obj({
@@ -806,25 +818,39 @@ del(
 );
 category('Files', 'Файлы');
 const binary = { type: 'string', format: 'binary' };
+const uploadBody = (reply) => ({
+  kind: bytes,
+  body: binary,
+  params: [
+    prop('name', text(200), 'route.txt', 'query', true),
+    prop('room', id, 2, 'query', reply),
+    prop('voice', opts('0', '1'), '0'),
+    prop('X-Corona-Audio-Duration-Ms', durationMs, 2500, 'header'),
+    prop('X-Corona-Audio-Waveform', waveform, Buffer.alloc(64).toString('base64'), 'header'),
+  ],
+  errors: [413],
+});
 post(
   s + '/files',
   'upload',
   'Upload a file',
   'Загрузить файл',
-  'Send raw bytes up to 64 MiB. The room defaults to the first channel. Set voice=1 for a recorded audio message.',
-  'Передайте до 64 МиБ в теле запроса. По умолчанию используется первый канал. Для голосового сообщения укажите voice=1.',
+  'Send raw bytes up to 64 MiB. The room defaults to the first channel. Set voice=1 for a voice message. For any audio attachment, the sender can include measured duration and waveform headers. Invalid hints are ignored.',
+  'Передайте до 64 МиБ в теле запроса. По умолчанию используется первый канал. Для голосового сообщения укажите voice=1. Для любого аудиофайла можно передать в заголовках измеренные длительность и форму волны. Сервер игнорирует некорректные значения.',
   drive,
   created,
-  {
-    kind: bytes,
-    body: binary,
-    params: [
-      prop('name', text(200), 'route.txt', 'query', true),
-      prop('room', id, 2),
-      prop('voice', opts('0', '1'), '0'),
-    ],
-    errors: [413],
-  }
+  uploadBody(false)
+);
+post(
+  msg + '/files',
+  'uploadReply',
+  'Reply with a file',
+  'Ответить файлом',
+  'Upload a file or voice message in reply to a message in the specified channel. A missing original or mismatched channel returns 400 and stores no file.',
+  'Отправьте файл или голосовое в ответ на сообщение в указанном канале. Если оригинал удалён или канал не совпадает, сервер вернёт 400 и не сохранит файл.',
+  drive,
+  created,
+  uploadBody(true)
 );
 get(
   s + '/files/{file}',
