@@ -255,7 +255,10 @@ internal fun Calls(hub: Hub, place: WorkspacePlace) {
     val stacked = wide && with(LocalDensity.current) { screen.width.toDp() / fontScale < 630.dp }
     val current = place.selectedCallRoom(hub)
     val upcoming = hub.events.filter { it.end > System.currentTimeMillis() }.take(2)
-    val available = hub.calls.filterNot { it.callPath == hub.callTarget?.path }
+    val available = hub.calls.filterNot {
+        it.callPath == hub.callTarget?.path ||
+            (it.optLong("room") == current?.id && it.optLong("space") == hub.space.id)
+    }
     LaunchedEffect(hub.space.id) { hub.getCalls() }
     LazyColumn(
         Modifier.fillMaxSize(),

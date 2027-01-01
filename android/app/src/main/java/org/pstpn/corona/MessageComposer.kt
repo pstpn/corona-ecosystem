@@ -157,12 +157,6 @@ internal fun MessageComposer(
                 vertical = if (compact) 4.dp else CoronaStyle.compact,
             )
     ) {
-        val failure = draft.failure
-        if (edit == null && failure != null) {
-            FailedMessage(draft, failure, canPost && !draft.sending) {
-                hub.sendMessage(draft, destination, followLatest, failure)
-            }
-        }
         val warning = edit?.error
         if (draft.tooLong || warning != null) {
             Text(
@@ -414,7 +408,7 @@ private fun ReplyPreview(
 }
 
 @Composable
-private fun FailedMessage(
+internal fun FailedMessage(
     draft: MessageDraft,
     message: PendingMessage,
     enabled: Boolean,
@@ -431,7 +425,7 @@ private fun FailedMessage(
                 style = MaterialTheme.typography.labelLarge,
                 color = Rose,
             )
-            if (!draft.inComposer(message))
+            if (!enabled || draft.edit != null || !draft.inComposer(message))
                 Text(
                     message.message.text,
                     maxLines = 1,

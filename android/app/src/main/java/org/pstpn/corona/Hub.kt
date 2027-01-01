@@ -468,6 +468,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     private suspend fun loadSpace(target: SpaceTarget?) {
         val current = service ?: return
         val request = navigation.begin(target, currentCoroutineContext()[Job]) ?: return
+        if (target != null) history.draft.interruptWaiting()
         val account: Obj
         val memberships: List<Obj>
         val group: Obj?
@@ -535,6 +536,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         snapshot = update
         spacesReady = true
         history.selectRoom(selectedRoom, group?.id ?: 0)
+        if (paused) history.draft.interruptWaiting()
         history.observeLatest(room?.optLong("latest") ?: 0L)
         history.retain(memberships.mapTo(mutableSetOf()) { it.id })
         if (group == null) {
@@ -565,7 +567,10 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
     fun openTab(next: Destination) {
         navigation.cancel()
         attachment = null
-        if (tab != next) navigation.changeAddress()
+        if (tab != next) {
+            history.draft.interruptWaiting()
+            navigation.changeAddress()
+        }
         tab = next
         if (!online) return
         if (next == Destination.Chat && history.target == null) run { refresh() }
@@ -665,31 +670,33 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         followLatest: () -> Unit,
         retry: PendingMessage? = null,
     ) {
+        if (!canCompose(draft, destination)) return
         val sender = service ?: return
         val author = me
+        val roomId = rid
         val version = navigation.addressVersion
         val archive = history.inArchive
         val anchor = history.reading.anchor()
+        fun currentAddress() =
+            sender === service && author.id > 0L && author.id == me.id && tab == Destination.Chat && foreground &&
+                online && !paused && room != null && history.draft === draft && channel == destination &&
+                navigation.permitsSend(version)
         fun samePosition() =
-            navigation.permitsSend(version) &&
-                canCompose(draft, destination) &&
-                history.target == null &&
-                anchor.unchanged(history.reading)
+            currentAddress() && chatActive && history.target == null && anchor.unchanged(history.reading)
         run {
             val delivered =
                 draft.sendIfCurrent(
-                    eligible = {
-                        navigation.permitsSend(version) &&
-                            canCompose(draft, destination) &&
-                            sender === service
-                    },
+                    eligible = ::currentAddress,
                     original = { sender.original(destination, it) },
                     author = author.id,
                     after = history.messages.lastOrNull()?.id ?: 0L,
                     retry = retry,
+                    onQueued = { pending ->
+                        pending.departure = android.os.SystemClock.uptimeMillis()
+                        if (!archive && samePosition()) followLatest()
+                    },
                 ) { message ->
-                    val send = checkNotNull(draft.pending)
-                    if (!archive && !history.inArchive && samePosition()) followLatest()
+                    val send = checkNotNull(draft.pending?.takeIf { it.message === message })
                     val result =
                         sender.api(
                             "$destination/messages",
@@ -700,8 +707,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                 "reply" to message.replyId,
                             ),
                         )
-                    if (result.id <= 0) throw IOException()
-                    if (service === sender && history.draft === draft && channel == destination)
+                    if (!result.confirms(message, author.id, roomId)) throw IOException()
+                    if (!send.confirmed && currentAddress())
                         history.accepted(
                             result.id,
                             result.optLong("created", System.currentTimeMillis()),
@@ -709,14 +716,9 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                             send,
                         )
                 }
-            if (
-                !delivered ||
-                    service !== sender ||
-                    history.draft !== draft ||
-                    channel != destination
-            )
+            if (!currentAddress() || draft.sending || history.caughtUp || (!delivered && history.inArchive))
                 return@run
-            val leaveArchive = archive && history.inArchive && samePosition()
+            val leaveArchive = delivered && archive && history.inArchive && samePosition()
             try {
                 if (leaveArchive) history.load(sender, destination, HistoryUpdate.Latest, ::samePosition)
                 else refresh(if (history.inArchive) HistoryUpdate.Newer else HistoryUpdate.Current)
@@ -749,7 +751,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun react(post: Obj, emoji: String, selected: Boolean) {
+    internal fun toggleReaction(post: Obj, emoji: String) {
         if (!canActOn(post) || !online) return
         val message = currentMessage(post) ?: return
         val sender = client
@@ -758,33 +760,30 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         val reaction = Reaction(me.id, emoji)
         val updates = history.reactions
         if (screen == "post") close()
-        if ((reaction in message.reactionSet()) == selected) return
+        val selected = reaction !in updates.displayed(message.id, message.reactionSet())
         val write = updates.begin(message.id, reaction, selected) ?: return
         fun current() =
             sender === service && destination == channel && updates === history.reactions
         run {
             try {
-                val result =
-                    sender.api(
-                        endpoint,
-                        "POST",
-                        json("emoji" to emoji, "selected" to write.selected),
-                    )
-                if (!current()) return@run
-                val confirmed = result.opt("selected") as? Boolean
-                if (confirmed == null) {
-                    // Legacy hosts toggle once and return only ok.
-                    syncReaction(sender, destination, updates, message.id)
-                } else {
-                    val latest = history.message(message.id)?.reactionSet() ?: return@run
-                    history.updateReactions(message.id, latest.withSelection(reaction, confirmed))
+                write.deliver { next ->
+                    if (!current() || paused || history.message(message.id) == null) return@deliver
+                    val result = sender.api(endpoint, "POST", json("emoji" to emoji, "selected" to next))
+                    if (!current()) return@deliver
+                    val confirmed = result.opt("selected") as? Boolean
+                    if (confirmed == null) {
+                        syncReaction(sender, destination, updates, message.id)
+                    } else {
+                        val latest = history.message(message.id)?.reactionSet() ?: return@deliver
+                        history.updateReactions(message.id, latest.withSelection(reaction, confirmed))
+                    }
                 }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 if (!current()) return@run
                 if (failure is IOException && failure !is ServiceError) {
                     val latest = history.message(message.id)?.reactionSet() ?: return@run
-                    if ((reaction in latest) == selected) return@run
+                    if ((reaction in latest) == write.selected) return@run
                 }
                 throw failure
             } finally {

@@ -81,7 +81,8 @@ internal fun Workspace(hub: Hub, places: WorkspacePlaces, anchor: CallAnchor) {
         if (tab == hub.tab) place.returnToTop(tab)
         hub.openTab(tab)
     }
-    BackHandler(enabled = hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching) {
+    val visible = hub.callTarget == null || hub.minimized
+    BackHandler(enabled = visible && hub.tab != Destination.Spaces && hub.screen.isEmpty() && !hub.searching) {
         hub.openTab(Destination.Spaces)
     }
     CompositionLocalProvider(
@@ -171,7 +172,9 @@ private fun DestinationIcon(hub: Hub, tab: Destination) {
     val count =
         when (tab) {
             Destination.Chat -> hub.rooms.sumOf(hub::unread)
-            Destination.Calls -> hub.calls.size
+            Destination.Calls -> hub.calls.count { room ->
+                room.callPath != hub.callTarget?.path && room.list("peers").any { it.optLong("user") != hub.me.id }
+            }
             else -> 0
         }
     val tint = if (tab == hub.tab) tab.accent else Quiet

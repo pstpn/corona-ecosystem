@@ -19,7 +19,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -127,22 +129,25 @@ class MainActivity : ComponentActivity() {
                                         label = "Call",
                                     )
                                 }
-                            // Keep the workspace under the call until the fade finishes.
-                            val revealing by remember(route) { derivedStateOf { folded > 0f } }
-                            if (route == null || hub.minimized || revealing) {
-                                Box(Modifier.interactiveWhen(route == null || hub.minimized)) {
-                                    val tone = hub.tab.accent
-                                    MaterialTheme(
-                                        colorScheme =
-                                            scheme.copy(
-                                                primary = tone,
-                                                secondary = tone,
-                                                secondaryContainer = tone.copy(alpha = .16f),
-                                                onSecondaryContainer = tone,
-                                            )
-                                    ) {
-                                        Workspace(hub, places, anchor)
-                                    }
+                            // Keep the same chat and scroll position under a call. Skip its
+                            // drawing while covered instead of rebuilding it on the first frame back.
+                            val workspaceActive = route == null || hub.minimized
+                            Box(
+                                Modifier.interactiveWhen(workspaceActive).drawWithContent {
+                                    if (workspaceActive || folded > 0f) drawContent()
+                                }
+                            ) {
+                                val tone = hub.tab.accent
+                                MaterialTheme(
+                                    colorScheme =
+                                        scheme.copy(
+                                            primary = tone,
+                                            secondary = tone,
+                                            secondaryContainer = tone.copy(alpha = .16f),
+                                            onSecondaryContainer = tone,
+                                        )
+                                ) {
+                                    Workspace(hub, places, anchor)
                                 }
                             }
                             if (route != null) {
@@ -192,10 +197,26 @@ class MainActivity : ComponentActivity() {
                                             // It stays mounted and a second tap retargets the layer.
                                             if (target != null && !target.isEmpty && !reduced && size.width > 0f && size.height > 0f) {
                                                 transformOrigin = TransformOrigin(.5f, 0f)
-                                                scaleX = foldScale(size.width, target.width, progress)
-                                                scaleY = foldScale(size.height, target.height, progress)
+                                                val scale = callFoldLimit(size.width, size.height, target)
+                                                scaleX = foldScale(1f, scale, progress)
+                                                scaleY = scaleX
                                                 translationX = (target.center.x - size.width / 2) * progress
                                                 translationY = target.top * progress
+                                            }
+                                        }
+                                        .drawWithContent {
+                                            val progress = folded
+                                            val target = anchor.bounds
+                                            if (progress <= 0f || reduced || target == null || target.isEmpty) {
+                                                drawContent()
+                                            } else if (progress < 1f) {
+                                                val scale = callFoldLimit(size.width, size.height, target)
+                                                val dx = (size.width - target.width / scale).coerceAtLeast(0f)
+                                                val dy = (size.height - target.height / scale).coerceAtLeast(0f)
+                                                val inset = dx * progress * .5f
+                                                clipRect(inset, 0f, size.width - inset, size.height - dy * progress) {
+                                                    this@drawWithContent.drawContent()
+                                                }
                                             }
                                         }
                                 ) {

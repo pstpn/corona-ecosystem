@@ -61,7 +61,18 @@ internal fun ReactionMark.counter(picker: Boolean): String? =
 internal class ReactionUpdates {
     data class Key(val message: Long, val reaction: Reaction)
 
-    class Write(val key: Key, val selected: Boolean)
+    class Write(val key: Key, initial: Boolean) {
+        var selected by mutableStateOf(initial)
+
+        // A second tap updates the display immediately. It needs another
+        // request only if the first response no longer matches the intent.
+        suspend fun deliver(send: suspend (Boolean) -> Unit) {
+            do {
+                val sent = selected
+                send(sent)
+            } while (selected != sent)
+        }
+    }
 
     private class Read {
         var again = false
@@ -77,8 +88,22 @@ internal class ReactionUpdates {
 
     fun begin(id: Long, reaction: Reaction, selected: Boolean): Write? {
         val key = Key(id, reaction)
-        if (key in writes) return null
+        writes[key]?.let {
+            it.selected = selected
+            return null
+        }
         return Write(key, selected).also { writes[key] = it }
+    }
+
+    // Keep the server copy intact so a refresh, a failure, or a stale
+    // acknowledgement never rolls back another person's reaction.
+    fun displayed(id: Long, server: Set<Reaction>): Set<Reaction> {
+        if (writes.isEmpty()) return server
+        var result = server
+        for ((key, write) in writes) {
+            if (key.message == id) result = result.withSelection(key.reaction, write.selected)
+        }
+        return result
     }
 
     fun finish(write: Write) {
@@ -119,6 +144,17 @@ internal class ReactionUpdates {
 }
 
 @Composable
+internal fun Hub.reactionMarks(post: Obj): Map<String, ReactionMark> {
+    val updates = history.reactions
+    val account = me.id
+    val marks by remember(post, updates, account) {
+        val server = post.reactionSet()
+        derivedStateOf { updates.displayed(post.id, server).marks(account) }
+    }
+    return marks
+}
+
+@Composable
 internal fun ReactionButton(
     hub: Hub,
     message: Obj,
@@ -143,15 +179,14 @@ internal fun ReactionButton(
     val active =
         if (picker) hub.screen == "post" && hub.selected.id == message.id else hub.chatActive
     val available =
-        active && hub.online && !hub.paused && hub.navigation.pending == null &&
-            !hub.history.reactions.busy(message.id, Reaction(hub.me.id, emoji))
+        active && hub.online && !hub.paused && hub.navigation.pending == null
     Box(
         Modifier.sizeIn(
                 minWidth = CoronaStyle.minimumTarget,
                 minHeight = CoronaStyle.minimumTarget,
             )
             .clickable(enabled = available, role = Role.Button) {
-                hub.react(message, emoji, selected = !mark.mine)
+                hub.toggleReaction(message, emoji)
             }
             .semantics {
                 contentDescription = if (count == null) label else "$label $count"

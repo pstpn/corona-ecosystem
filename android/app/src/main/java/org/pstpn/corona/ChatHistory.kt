@@ -124,6 +124,17 @@ class ChatHistory {
 
     internal fun message(id: Long): Obj? = messages.getOrNull(messages.binarySearchBy(id) { it.id })
 
+    // A delayed receipt can reach a reader who has since scrolled up. It
+    // must not turn the jump control into a new-message alert by itself.
+    internal fun hasIncomingAfter(previous: Long, account: Long): Boolean {
+        for (index in messages.indices.reversed()) {
+            val row = messages[index]
+            if (row.id <= previous) break
+            if (row.optLong("user") != account) return true
+        }
+        return false
+    }
+
     internal fun updateReactions(id: Long, values: Set<Reaction>) {
         val index = messages.binarySearchBy(id) { it.id }
         val current = messages.getOrNull(index) ?: return
@@ -473,18 +484,14 @@ class ChatHistory {
             catchingUp = false
         }
         val newest = messages.lastOrNull()?.id
-        val pending = draft.pending
         var localEcho = false
         var departure: Long? = null
         if (draft.awaitingReceipt)
             for (post in rows) {
-                if (
-                    draft.acknowledge(post.optLong("user"), post.text("client")) &&
-                        post.id == newest
-                ) {
+                val receipt = draft.receipt(post.optLong("user"), post.text("client")) ?: continue
+                if (post.id == newest) {
                     localEcho = true
-                    if (pending?.matches(post.optLong("user"), post.text("client")) == true)
-                        departure = pending.departure
+                    departure = receipt.departure
                 }
             }
         if (

@@ -67,6 +67,60 @@ class MessageReactionsTest {
     }
 
     @Test
+    fun secondTapReversesAnInflightReactionWhileOtherPeopleKeepTheirMark() = runBlocking {
+        val changes = ReactionUpdates()
+        val theirs = heart.copy(user = 12)
+        val server = setOf(theirs)
+        val requests = mutableListOf<Boolean>()
+        val pending = checkNotNull(changes.begin(7, heart, true))
+        val response = CompletableDeferred<Unit>()
+        val delivery = launch(start = CoroutineStart.UNDISPATCHED) {
+            pending.deliver {
+                requests += it
+                response.await()
+            }
+        }
+        assertEquals(setOf(theirs, heart), changes.displayed(7, server))
+        assertSame(server, changes.displayed(8, server))
+        assertNull(changes.begin(7, heart, false))
+        assertEquals(server, changes.displayed(7, server + heart))
+        assertEquals(listOf(true), requests)
+        response.complete(Unit)
+        delivery.join()
+        assertEquals(listOf(true, false), requests)
+        changes.finish(pending)
+        assertSame(server, changes.displayed(7, server))
+    }
+
+    @Test
+    fun threeTapsBeforeOneResponseNeedOnlyOneRequest() = runBlocking {
+        val updates = ReactionUpdates()
+        val pending = checkNotNull(updates.begin(7, heart, true))
+        val requests = mutableListOf<Boolean>()
+        pending.deliver {
+            requests += it
+            assertNull(updates.begin(7, heart, false))
+            assertTrue(updates.displayed(7, emptySet()).isEmpty())
+            assertNull(updates.begin(7, heart, true))
+            assertEquals(setOf(heart), updates.displayed(7, emptySet()))
+        }
+        assertEquals(listOf(true), requests)
+    }
+
+    @Test
+    fun failedResponseRemovesOnlyTheLocalPreviewForThatSymbol() = runBlocking {
+        val updates = ReactionUpdates()
+        val pending = checkNotNull(updates.begin(7, heart, true))
+        val other = checkNotNull(updates.begin(7, like, true))
+        val failure = runCatching { pending.deliver { throw java.io.IOException() } }
+        assertTrue(failure.isFailure)
+        updates.finish(pending)
+        assertEquals(setOf(like), updates.displayed(7, emptySet()))
+        updates.finish(other)
+        assertTrue(updates.displayed(7, emptySet()).isEmpty())
+    }
+
+    @Test
     fun theWatchAndPostAgreeWithoutAnExtraLookupOrSecondImpulse() = runBlocking {
         val changes = ReactionUpdates()
         val waiting = CompletableDeferred<Set<Reaction>>()

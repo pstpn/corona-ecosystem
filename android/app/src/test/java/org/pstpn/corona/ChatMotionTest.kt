@@ -167,6 +167,9 @@ class ChatMotionTest {
         assertEquals(320f, 360f * foldScale(360f, 320f, 1f), .001f)
         assertEquals(48f, 720f * foldScale(720f, 48f, 1f), .001f)
         assertEquals(1f, foldScale(0f, 48f, .5f), 0f)
+        assertEquals(320f / 360f, callFoldLimit(360f, 720f, Rect(20f, 0f, 340f, 48f)), .001f)
+        assertEquals(.3f, callFoldLimit(700f, 160f, Rect(0f, 0f, 140f, 48f)), .001f)
+        assertEquals(1f, callFoldLimit(0f, 0f, Rect.Zero), 0f)
         assertEquals(248, PhotoMillis)
     }
 

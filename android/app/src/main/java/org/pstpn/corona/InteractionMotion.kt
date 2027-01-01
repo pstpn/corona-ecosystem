@@ -35,6 +35,12 @@ internal const val CallFoldMillis = 225
 internal fun foldScale(length: Float, target: Float, progress: Float) =
     if (length <= 0f || target <= 0f) 1f else 1f + (target / length - 1f) * progress
 
+// Keep the camera's aspect ratio all the way to the measured return strip.
+internal fun callFoldLimit(width: Float, height: Float, target: androidx.compose.ui.geometry.Rect): Float {
+    if (width <= 0 || height <= 0 || target.isEmpty) return 1f
+    return maxOf(target.width / width, target.height / height).coerceAtMost(1f)
+}
+
 @Composable
 internal fun interactionMotion() =
     ValueAnimator.areAnimatorsEnabled() && LocalInputModeManager.current.inputMode != InputMode.Keyboard

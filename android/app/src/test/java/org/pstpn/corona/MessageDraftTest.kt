@@ -50,9 +50,11 @@ class MessageDraftTest {
         draft.text = "After"
         check.complete(null)
         assertFalse(sending.await())
-        assertTrue(draft.reply?.unavailable == true)
+        assertNull(draft.reply)
         assertEquals("After", draft.text)
-        assertFalse(draft.canSend)
+        assertTrue(draft.canSend)
+        assertEquals("Before", draft.failure?.message?.text)
+        assertEquals("That reply is no longer available.", draft.failure?.problem)
     }
 
     @Test
@@ -269,22 +271,27 @@ class MessageDraftTest {
     }
 
     @Test
-    fun changingAnUnverifiedReplyCancelsItsWriteWithoutAFalseFailure() = runBlocking {
+    fun editingTheNextReplyCannotChangeTheOneBeingValidated() = runBlocking {
         val draft = MessageDraft()
         val quote = Reply(5, "Tess", "Saturday?")
         draft.text = "Yes"
         draft.reply = quote
         val check = CompletableDeferred<Reply>()
+        val sent = mutableListOf<OutgoingMessage>()
         val pending = async(start = CoroutineStart.UNDISPATCHED) {
-            draft.sendIfCurrent({ true }, { check.await() }) { fail("Quote was cancelled") }
+            draft.sendIfCurrent({ true }, { check.await() }) { sent += it }
         }
-        assertEquals("Yes", draft.text)
-        draft.reply = null
-        check.complete(quote)
-        assertFalse(pending.await())
-        assertNull(draft.failure)
-        assertEquals("Yes", draft.text)
+        assertEquals("", draft.text)
         assertNull(draft.reply)
+        draft.text = "Later"
+        draft.reply = Reply(8, "Mara", "Where?")
+        check.complete(quote)
+        assertTrue(pending.await())
+        assertEquals(5L, sent.single().replyId)
+        assertEquals("Yes", sent.single().text)
+        assertNull(draft.failure)
+        assertEquals("Later", draft.text)
+        assertEquals(8L, draft.reply?.id)
     }
 
     @Test
@@ -421,6 +428,7 @@ class MessageDraftTest {
         draft.reply = Reply(4, "Iris", "Saturday?")
         draft.text = "Yes"
         val sending = checkNotNull(draft.startSend())
+        draft.text = "Yes"
         draft.reply = Reply(5, "Tess", "Sunday?")
         draft.confirmReply(4, null)
         draft.finishSend(sending, delivered = true)

@@ -968,8 +968,7 @@ private fun MessageActions(hub: Hub, item: Obj, copy: (String) -> Unit, dismiss:
                 )
             }
             if (!hub.paused) {
-                val account = hub.me.id
-                val marks = remember(message, account) { message.reactionSet().marks(account) }
+                val marks = hub.reactionMarks(message)
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
