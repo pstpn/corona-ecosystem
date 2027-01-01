@@ -633,6 +633,34 @@ final class CoronaUITests: XCTestCase {
     XCTAssertTrue(app.tabBars.buttons["Chat"].isSelected)
   }
 
+  @MainActor func testVoiceShortcutSharesSendPosition() {
+    let app = openChat()
+    let field = app.textFields["Message"]
+    let mic = app.buttons["voice.start"]
+    let send = app.buttons["composer.submit"]
+    assertTarget(mic)
+    XCTAssertGreaterThan(mic.frame.minX, field.frame.maxX)
+    XCTAssertFalse(send.exists)
+    tapReady(app.buttons["composer.attach"])
+    XCTAssertTrue(app.buttons["Photos and videos"].waitForExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["attachment.voice"].exists)
+    XCTAssertFalse(app.buttons["voice.stop"].exists)
+    tapReady(app.buttons["composer.attach"])
+    tapReady(field)
+    dismissTypingTip(in: app)
+    let slot = mic.frame.midX
+    let width = field.frame.width
+    field.typeText("See you at seven")
+    assertTarget(send)
+    XCTAssertFalse(mic.exists)
+    XCTAssertEqual(send.frame.midX, slot, accuracy: 1)
+    XCTAssertEqual(field.frame.width, width, accuracy: 1)
+    tapReady(send)
+    XCTAssertTrue(mic.waitForExistence(timeout: 6))
+    XCTAssertEqual(mic.frame.midX, slot, accuracy: 1)
+    XCTAssertTrue(app.chatPost("See you at seven").waitForExistence(timeout: 6))
+  }
+
   @MainActor func testAttachmentSourcesPreserveDraftAndStayInTheirTab() {
     let app = openChat()
     let field = app.textFields["Message"]
@@ -659,20 +687,15 @@ final class CoronaUITests: XCTestCase {
       assertTarget(files)
       XCTAssertFalse(app.buttons["confirmAttachment"].exists)
       capture("Attachment-sources-\(tab)")
+      XCTAssertFalse(voice.exists)
+      XCTAssertFalse(app.buttons["voice.start"].exists)
+      XCTAssertFalse(app.buttons["voice.stop"].exists)
       if tab == "Chat" {
-        assertTarget(voice)
-        tapReady(voice)
-        // Opening the recorder must not touch the microphone or send anything.
-        assertTarget(app.buttons["voice.start"])
-        XCTAssertFalse(app.buttons["voice.stop"].exists)
-        XCTAssertFalse(app.buttons["confirmAttachment"].exists)
-        capture("Attachment-voice-ready")
-        tapReady(app.buttons["attachment.back"])
-        assertTarget(voice)
+        tapReady(app.buttons["composer.attach"])
+        if app.buttons["Hide keyboard"].exists { tapReady(app.buttons["Hide keyboard"]) }
       } else {
-        XCTAssertFalse(voice.exists)
+        tapReady(app.navigationBars.buttons["Cancel"].firstMatch)
       }
-      tapReady(app.navigationBars.buttons["Cancel"].firstMatch)
       XCTAssertTrue(photos.waitForNonExistence(timeout: 5))
       XCTAssertTrue(app.tabBars.buttons[tab].isSelected)
     }
@@ -1175,7 +1198,7 @@ final class CoronaUITests: XCTestCase {
     let leave = app.buttons["Завершить звонок"]
     XCTAssertTrue(leave.waitForExistence(timeout: 12))
     capture("Listen-ru")
-    let panel = app.buttons["Настройки звонка"]
+    let panel = inRoom(app.webViews.firstMatch, "Настройки звонка")
     XCTAssertTrue(panel.waitForExistence(timeout: 6))
     panel.tap()
     // WebKit can expose a selected control as a tab, button or switch.

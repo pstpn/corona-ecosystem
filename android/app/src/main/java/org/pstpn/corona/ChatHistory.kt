@@ -3,6 +3,8 @@ package org.pstpn.corona
 import androidx.compose.runtime.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 
 enum class HistoryUpdate {
@@ -53,10 +55,20 @@ internal class ReadingPosition {
     var newest: Long? = null
     var following by mutableStateOf(true)
     var unread by mutableStateOf(false)
+    private var movement = 0L
+
+    fun userScrolled() {
+        movement++
+        following = false
+    }
 
     class Anchor(val reading: ReadingPosition, val id: Long?, val offset: Int) {
+        private val movement = reading.movement
+        private val following = reading.following
+
         fun unchanged(current: ReadingPosition) =
-            current === reading && current.message == id && current.offset == offset
+            current === reading && current.movement == movement && current.following == following &&
+                current.message == id && current.offset == offset
     }
 
     fun anchor() = Anchor(this, message, offset)
@@ -86,10 +98,10 @@ internal fun Obj.asReply() = Reply(id, name, text("text"))
 
 // A limited result set cannot tell us whether an older quote still exists.
 // The server accepts both bounds and validates membership for every read.
-internal suspend fun Service.messageAt(channel: String, id: Long): Obj? {
-    val page = query("$channel/messages?after=${id - 1}&before=${id + 1}")
-    return page.list("messages").firstOrNull { it.id == id }
-}
+private fun messageBounds(id: Long) = "?after=${id - 1}&before=${id + 1}"
+
+internal suspend fun Service.messageAt(channel: String, id: Long): Obj? =
+    query("$channel/messages" + messageBounds(id)).list("messages").firstOrNull { it.id == id }
 
 internal suspend fun Service.original(channel: String, id: Long): Reply? =
     messageAt(channel, id)?.asReply()
@@ -158,6 +170,9 @@ class ChatHistory {
     // A successful write can affect an older page that the next refresh
     // won't cover. Update that row, its visible quotes and the draft together.
     internal fun confirmedChange(id: Long, text: String?, edited: Long = 0L) {
+        // A watch update can beat the PATCH response, including a newer
+        // revision of the same text from a second device.
+        if (text != null && edited > 0 && (message(id)?.optLong("edited") ?: 0L) >= edited) return
         revision++
         if (text == null) draft.edit?.takeIf { it.id == id }?.let(draft::finishEdit)
         messages = messages.mapNotNull { post ->
@@ -197,10 +212,23 @@ class ChatHistory {
     val inArchive
         get() = historyEnd != null
 
+    // A POST receipt is a real row, but it does not prove that the rows
+    // before it were seen. Only a history page can advance the read cursor.
+    private var pageTail by mutableLongStateOf(0L)
+    private var catchingUp by mutableStateOf(false)
+    internal val caughtUp
+        get() = state == HistoryState.Ready && !inArchive && !catchingUp &&
+            (messages.lastOrNull()?.id ?: 0L) <= pageTail
+
+    // Paging backwards and following the tail are independent requests. Run
+    // both, calculating each cursor from the last committed page. Switching
+    // rooms immediately detaches the queue, even when returning to the same id.
+    private var pages = Mutex()
     private var revision = 0
 
     fun selectRoom(id: Long, spaceId: Long = 0) {
         if (id == roomId && spaceId == drafts.space) return
+        pages = Mutex()
         revision++
         if (roomId != 0L && !reading.following)
             positions[ChannelAddress(drafts.space, roomId)] = reading
@@ -212,6 +240,8 @@ class ChatHistory {
         reading = positions.remove(ChannelAddress(spaceId, id)) ?: ReadingPosition()
         target = null
         historyEnd = null
+        pageTail = 0
+        catchingUp = false
         hasEarlier = false
         newWhileReading = false
     }
@@ -235,46 +265,116 @@ class ChatHistory {
         if (message > readThrough(address)) receipts[address] = message
     }
 
+    internal fun observeLatest(id: Long) {
+        if (inArchive) {
+            if (id > (reading.newest ?: historyEnd ?: 0L)) newWhileReading = true
+        } else if (id > pageTail) catchingUp = true
+    }
+
+    // An edit or deletion may affect a loaded page far above the latest
+    // sixty rows. Resolve the specific message, including quoted originals.
+    internal suspend fun reconcile(id: Long, fetch: suspend () -> Obj?) {
+        val queue = pages
+        queue.withLock {
+            if (queue !== pages || id <= 0L) return
+            if (message(id) == null && draft.reply?.id != id && draft.edit?.id != id &&
+                messages.none { it.optLong("reply") == id }
+            ) return
+            val fresh = try {
+                fetch()
+            } catch (failure: Exception) {
+                if (queue !== pages) return
+                throw failure
+            }
+            currentCoroutineContext().ensureActive()
+            if (queue !== pages) return
+            if (fresh == null) {
+                confirmedChange(id, null)
+                return
+            }
+            if (fresh.id != id || fresh.optLong("room") != roomId) return
+            val edited = fresh.optLong("edited")
+            confirmedChange(id, fresh.text("text"), edited)
+        }
+    }
+
     // Only search can reopen a cached channel from another tab. A quote in
     // the current page can use the live list without an extra round trip.
     suspend fun reveal(client: Service, channel: String, destination: MessageTarget): Int {
+        val queue = pages
         if (destination.source == MessageSource.Search) {
-            load(client, channel, HistoryUpdate.Latest)
+            load(client, channel, HistoryUpdate.Latest) { target === destination }
         }
-        if (target != destination) return -1
-        val index = messages.indexOfFirst { it.id == destination.id }
-        if (index >= 0) return messages.lastIndex - index
+        return queue.withLock {
+            if (queue !== pages || target !== destination) return -1
+            val index = messages.binarySearchBy(destination.id) { it.id }
+            if (index >= 0) return messages.lastIndex - index
 
-        val page = client.query(channel + "/messages?before=" + (destination.id + 1))
-        currentCoroutineContext().ensureActive()
-        if (target != destination) return -1
-        val rows = page.list("messages")
-        check(rows.lastOrNull()?.id == destination.id) { localCopy("Message no longer available.") }
-        revision++
-        historyEnd = destination.id
-        change = null
-        messages = rows
-        hasEarlier = page.optBoolean("more")
-        return 0
+            val page = client.query(channel + "/messages?before=" + (destination.id + 1))
+            currentCoroutineContext().ensureActive()
+            if (queue !== pages || target !== destination) return -1
+            val rows = page.list("messages")
+            check(rows.lastOrNull()?.id == destination.id) { localCopy("Message no longer available.") }
+            if (!inArchive) reading.newest = messages.lastOrNull()?.id
+            historyEnd = destination.id
+            change = null
+            messages = rows
+            hasEarlier = page.optBoolean("more")
+            0
+        }
     }
 
-    suspend fun load(client: Service, channel: String, update: HistoryUpdate) {
+    suspend fun load(
+        client: Service,
+        channel: String,
+        update: HistoryUpdate,
+        stillWanted: () -> Boolean = { true },
+    ) {
+        load(update, stillWanted) { cursor -> client.query("$channel/messages$cursor") }
+    }
+
+    internal suspend fun load(
+        update: HistoryUpdate,
+        stillWanted: () -> Boolean = { true },
+        fetch: suspend (String) -> Obj,
+    ) {
         if (roomId == 0L) return
+        val queue = pages
+        val oldest = messages.firstOrNull()?.id
+        queue.withLock {
+            if (queue !== pages || !stillWanted()) return
+            if (update == HistoryUpdate.Older && (!hasEarlier || messages.firstOrNull()?.id != oldest))
+                return
+            do {
+                val ticket = revision
+                val more = loadPage(update, ticket, stillWanted, fetch)
+                // A local write may commit during a read. Retry that page
+                // against the new cursor instead of dropping the other rows.
+            } while (queue === pages && (more || ticket != revision) && stillWanted())
+        }
+    }
+
+    private suspend fun loadPage(
+        update: HistoryUpdate,
+        ticket: Int,
+        stillWanted: () -> Boolean,
+        fetch: suspend (String) -> Obj,
+    ): Boolean {
         // New arrivals must not load the entire gap from an old quote to today.
         if (inArchive && update == HistoryUpdate.Newer) {
             newWhileReading = true
-            return
+            return false
         }
-        val ticket = ++revision
         val reactionVersion = reactions.revision
+        val after = pageTail
         val cursor =
             when {
                 update == HistoryUpdate.Older && messages.isNotEmpty() ->
                     "?before=" + messages.first().id
                 update != HistoryUpdate.Latest && inArchive ->
                     "?before=" + (checkNotNull(historyEnd) + 1)
-                update == HistoryUpdate.Newer && messages.isNotEmpty() ->
-                    "?after=" + messages.last().id
+                update == HistoryUpdate.Newer && after > 0L ->
+                    "?after=$after"
                 else -> ""
             }
         val initial = messages.isEmpty()
@@ -284,35 +384,51 @@ class ChatHistory {
         var rows: List<Obj>
         var more: Boolean
         try {
-            val page = client.query("$channel/messages$cursor")
-            if (ticket != revision) return
+            val page = fetch(cursor)
+            currentCoroutineContext().ensureActive()
+            if (ticket != revision) return false
             rows = page.list("messages")
             more = page.optBoolean("more")
-            if (initial && target == null && update != HistoryUpdate.Latest && !inArchive) {
-                // At most one extra page. Never fetch the gap from an old
-                // reading position to the live conversation.
+            if (!stillWanted()) {
+                if (inArchive && update == HistoryUpdate.Latest) newWhileReading = true
+                return false
+            }
+            if (cursor.isEmpty() && target == null && update != HistoryUpdate.Latest && !inArchive) {
+                // Refresh the page under the reader as well as the tail.
+                // While the app was away older posts may have changed.
                 val before = reading.pageBefore(rows.firstOrNull()?.id, more)
                 if (before != null) {
-                    val older = client.query("$channel/messages?before=$before")
+                    val gap = rows.first().id > after
+                    val end = if (gap && after > 0L) after + 1 else before
+                    val older = fetch("?before=$end")
                     currentCoroutineContext().ensureActive()
-                    if (ticket != revision) return
+                    if (ticket != revision) return false
                     val saved = older.list("messages")
-                    if (saved.isNotEmpty()) {
+                    if (gap && saved.isNotEmpty() && !reading.following && target == null) {
+                        // Keep the mounted list anchored instead of loading
+                        // every intervening page after a long interruption.
                         historyEnd = saved.last().id
-                        newWhileReading = (reading.newest ?: Long.MAX_VALUE) < rows.last().id
+                        newWhileReading = (reading.newest ?: previous ?: Long.MAX_VALUE) < rows.last().id
                         rows = saved
                         more = older.optBoolean("more")
+                    } else if (!gap && !reading.following && target == null) {
+                        val first = rows.first().id
+                        val prefix = if (older.optBoolean("more") && saved.isNotEmpty())
+                            messages.takeWhile { it.id < saved.first().id } else emptyList()
+                        val middle = messages.filter { it.id >= end && it.id < first }
+                        rows = prefix + saved + middle + rows
+                        more = older.optBoolean("more") && (prefix.isEmpty() || hasEarlier)
                     }
                 }
             }
         } catch (e: Exception) {
-            if (ticket != revision) return
+            if (ticket != revision) return false
             if (initial && e !is kotlinx.coroutines.CancellationException)
                 state = HistoryState.Failed
             throw e
         }
         currentCoroutineContext().ensureActive()
-        if (revision != ticket) return
+        if (revision != ticket) return false
         // A slow page request must not revert a newer single-message update.
         if (reactionVersion != reactions.revision) {
             for (row in rows) {
@@ -327,16 +443,24 @@ class ChatHistory {
             newWhileReading = false
             change = null
         }
+        val append = update == HistoryUpdate.Newer && cursor.isNotEmpty()
         when {
             update == HistoryUpdate.Older -> {
                 messages = rows + messages
                 hasEarlier = more
             }
-            update == HistoryUpdate.Newer && cursor.isNotEmpty() -> {
-                messages = (messages + rows).distinctBy { it.id }
-                if (more) load(client, channel, HistoryUpdate.Newer)
+            append -> {
+                // Receipts beyond this page stay visible until the cursor
+                // reaches them. The real rows replace their local echoes.
+                val local = messages.takeLastWhile { it.id > after }
+                pageTail = rows.lastOrNull()?.id ?: after
+                catchingUp = more && pageTail > after
+                if (rows.isNotEmpty() || local.isNotEmpty()) {
+                    val pending = if (catchingUp) local.filter { it.id > pageTail } else emptyList()
+                    messages = messages.dropLast(local.size) + rows + pending
+                }
             }
-            more && rows.isNotEmpty() && messages.any { it.id == rows.first().id } -> {
+            more && rows.isNotEmpty() && message(rows.first().id) != null -> {
                 messages = messages.takeWhile { it.id < rows.first().id } + rows
             }
             else -> {
@@ -344,7 +468,10 @@ class ChatHistory {
                 hasEarlier = more
             }
         }
-        if (ticket != revision) return
+        if (update != HistoryUpdate.Older && !append && !inArchive) {
+            pageTail = rows.lastOrNull()?.id ?: 0L
+            catchingUp = false
+        }
         val newest = messages.lastOrNull()?.id
         val pending = draft.pending
         var localEcho = false
@@ -377,16 +504,19 @@ class ChatHistory {
                 sent = localEcho,
                 departure = departure,
             )
-        val reply = draft.reply ?: return
-        if (reply.unavailable || ticket != revision) return
+        val next = append && catchingUp
+        val reply = draft.reply ?: return next
+        if (reply.unavailable || ticket != revision) return next
         val original = rows.firstOrNull { it.id == reply.id }
         if (original != null) {
             draft.confirmReply(reply.id, original.asReply())
         } else if (update == HistoryUpdate.Current || update == HistoryUpdate.Latest) {
             val covered =
                 !inArchive && (!more || rows.firstOrNull()?.let { it.id < reply.id } == true)
-            val check = if (covered) null else client.original(channel, reply.id)
+            val check = if (covered) null else
+                fetch(messageBounds(reply.id)).list("messages").firstOrNull { it.id == reply.id }?.asReply()
             if (ticket == revision) draft.confirmReply(reply.id, check)
         }
+        return next
     }
 }

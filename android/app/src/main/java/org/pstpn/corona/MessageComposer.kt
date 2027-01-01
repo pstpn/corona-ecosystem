@@ -8,10 +8,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
@@ -26,7 +28,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.boundsInWindow
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
@@ -43,10 +45,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
-private val InputSurface = Color(0xFF1B222E)
+internal val InputSurface = Color(0xFF1B222E)
 internal val SentSurface = Color(0xFFADDCF3)
 internal val SentInk = Color(0xFF0B2233)
+
+// Changing the action under a finger must not turn a second tap on Send
+// into a microphone start, or a second tap on Stop into an upload.
+internal class ComposerGuard {
+    var pending by mutableStateOf<Any?>(null)
+        private set
+    val blocked get() = pending != null
+
+    fun block() {
+        pending = Any()
+    }
+
+    fun release(token: Any) {
+        if (pending === token) pending = null
+    }
+}
 
 @Composable
 internal fun MessageComposer(
@@ -65,6 +84,23 @@ internal fun MessageComposer(
     }
 
     val draft = hub.history.draft
+    val guard = remember(draft) { ComposerGuard() }
+    val interval = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    guard.pending?.let { token ->
+        LaunchedEffect(token, interval) {
+            delay(interval)
+            guard.release(token)
+        }
+    }
+    val recording = hub.attachment?.takeIf { it.voice && hub.matchesAttachment(it) }
+    if (recording != null) {
+        key(recording) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = CoronaStyle.gap, vertical = 6.dp)) {
+                AttachmentEditor(hub, recording, guard)
+            }
+        }
+        return
+    }
     val enabled = hub.room != null && hub.tab == Destination.Chat
     val destination = hub.channel
     val canPost = hub.canCompose(draft, destination)
@@ -82,7 +118,7 @@ internal fun MessageComposer(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val prompt = localCopy(if (editing) "Edit message" else "Message")
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
     var focused by remember { mutableStateOf(false) }
     val keyboardFocus = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val lines =
@@ -139,87 +175,118 @@ internal fun MessageComposer(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Column(
-            Modifier.fillMaxWidth()
-                .editBounce(bounce)
-                .background(InputSurface, shape)
-                .then(if (keyboardFocus) Modifier.border(1.dp, Quiet, shape) else Modifier)
-                .padding(if (compact) 2.dp else 4.dp)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            if (!inlineReply) QuoteEdge(reply, pull, motion, compact, false, edit, cancel)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Column(
+                Modifier.weight(1f)
+                    .editBounce(bounce)
+                    .background(InputSurface, shape)
+                    .then(if (keyboardFocus) Modifier.border(1.dp, Quiet, shape) else Modifier)
+                    .padding(end = CoronaStyle.compact)
             ) {
-                if (!editing)
-                    IconButton(
-                        onClick = { target?.let(hub::chooseAttachment) },
-                        enabled = target != null,
-                        modifier = Modifier.size(CoronaStyle.minimumTarget)
-                            .onGloballyPositioned { attachmentAnchor.bounds = it.boundsInWindow() }
-                            .pressRays(Sky, target != null),
-                        colors = IconButtonDefaults.iconButtonColors(contentColor = Quiet),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.attachment_clip),
-                            localCopy("Attach file"),
-                            Modifier.size(21.dp),
-                        )
-                    }
-                if (inlineReply) QuoteEdge(reply, pull, motion, true, true, edit, cancel)
-                BasicTextField(
-                    value =
-                        if (field.text == value) field
-                        else TextFieldValue(value, TextRange(value.length)),
-                    onValueChange = {
-                        if (draft.edit === edit && edit?.saving != true) {
-                            field = it
-                            if (edit != null) edit.text = it.text else draft.text = it.text
-                        }
-                    },
-                    enabled = enabled,
-                    readOnly = edit?.saving == true,
-                    modifier =
-                        Modifier.weight(1f)
-                            .padding(start = if (editing && !inlineReply) CoronaStyle.gap else 0.dp)
-                            .focusRequester(focus)
-                            .onFocusChanged { focused = it.isFocused }
-                            .onPreviewKeyEvent {
-                                if (reply != null && it.type == KeyEventType.KeyDown &&
-                                    it.key == Key.Escape && edit?.saving != true
-                                ) {
-                                    cancel()
-                                    true
-                                } else false
-                            }
-                            .semantics { contentDescription = prompt },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Snow),
-                    maxLines = lines,
-                    cursorBrush = SolidColor(Sky),
-                    decorationBox = { input ->
-                        Box(
-                            Modifier.fillMaxWidth()
-                                .heightIn(min = CoronaStyle.minimumTarget)
-                                .padding(vertical = CoronaStyle.compact),
-                            contentAlignment = Alignment.CenterStart,
+                if (!inlineReply) QuoteEdge(reply, pull, motion, compact, false, edit, cancel)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!editing)
+                        IconButton(
+                            onClick = { target?.let(hub::chooseAttachment) },
+                            enabled = target != null,
+                            modifier = Modifier.size(CoronaStyle.minimumTarget)
+                                .onGloballyPositioned { attachmentAnchor.bounds = it.boundsInWindow() }
+                                .pressRays(Sky, target != null),
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = Quiet),
                         ) {
-                            if (value.isEmpty())
-                                Text(
-                                    prompt,
-                                    Modifier.clearAndSetSemantics {},
-                                    color = Quiet,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            input()
+                            Icon(
+                                Icons.Outlined.Add,
+                                localCopy("Attach file"),
+                                Modifier.size(24.dp),
+                            )
                         }
-                    },
-                )
-                // Keep the text column and cursor still when the first character arrives.
-                SendButton(draft, canPost, motion) {
-                    if (edit != null) hub.saveEdit(draft, destination, edit)
-                    else hub.sendMessage(draft, destination, followLatest)
+                    if (inlineReply) QuoteEdge(reply, pull, motion, true, true, edit, cancel)
+                    BasicTextField(
+                        value =
+                            if (field.text == value) field
+                            else TextFieldValue(value, TextRange(value.length)),
+                        onValueChange = {
+                            if (draft.edit === edit && edit?.saving != true) {
+                                field = it
+                                if (edit != null) edit.text = it.text else draft.text = it.text
+                            }
+                        },
+                        enabled = enabled,
+                        readOnly = edit?.saving == true,
+                        modifier =
+                            Modifier.weight(1f)
+                                .padding(start = if (editing && !inlineReply) CoronaStyle.gap else 0.dp)
+                                .focusRequester(focus)
+                                .onFocusChanged { focused = it.isFocused }
+                                .onPreviewKeyEvent {
+                                    if (reply != null && it.type == KeyEventType.KeyDown &&
+                                        it.key == Key.Escape && edit?.saving != true
+                                    ) {
+                                        cancel()
+                                        true
+                                    } else false
+                                }
+                                .semantics { contentDescription = prompt },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Snow),
+                        maxLines = lines,
+                        cursorBrush = SolidColor(Sky),
+                        decorationBox = { input ->
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = CoronaStyle.minimumTarget)
+                                    .padding(vertical = CoronaStyle.compact),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (value.isEmpty())
+                                    Text(
+                                        prompt,
+                                        Modifier.clearAndSetSemantics {},
+                                        color = Quiet,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                input()
+                            }
+                        },
+                    )
+                }
+            }
+            // Only the glyph changes. The field and cursor keep their width.
+            val voice = edit == null && draft.text.isBlank()
+            val active =
+                if (voice) target != null && hub.callTarget == null && draft.canRecord && !guard.blocked
+                else canPost && (edit?.canSave ?: draft.canSend)
+            val retry = edit?.error == "Save failed"
+            val label = when {
+                voice -> "Record voice message"
+                retry -> "Retry"
+                editing -> "Save"
+                else -> "Send message"
+            }
+            key(label, active) {
+                ComposerButton(label, active, onClick = {
+                    if (voice) {
+                        if (!guard.blocked) target?.let(hub::recordVoice)
+                    } else {
+                        guard.block()
+                        if (edit != null) hub.saveEdit(draft, destination, edit)
+                        else hub.sendMessage(draft, destination, followLatest)
+                    }
+                }) { tint ->
+                    when {
+                        voice -> VoiceMicrophone(tint)
+                        retry -> Icon(Icons.Outlined.Refresh, null, tint = tint)
+                        editing -> Icon(Icons.Outlined.Check, null, tint = tint)
+                        else -> Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(21.dp), tint)
+                    }
                 }
             }
         }
@@ -386,56 +453,27 @@ private fun FailedMessage(
 }
 
 @Composable
-private fun SendButton(draft: MessageDraft, enabled: Boolean, motion: Boolean, send: () -> Unit) {
-    val edit = draft.edit
-    val retry = edit?.error == "Save failed"
-    val active = enabled && (edit?.canSave ?: draft.canSend)
-    val visible = edit != null || draft.text.isNotBlank()
-    val sending = edit?.saving ?: draft.sending
-    val label =
-        when {
-            retry -> "Retry"
-            edit != null -> "Save"
-            else -> "Send message"
-        }
-    val ready by
-        animateFloatAsState(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec =
-                if (motion) tween(CoronaStyle.response, easing = chatEase) else snap(),
-            label = "Send arrow",
-        )
-    IconButton(
-        onClick = send,
-        enabled = active,
-        modifier =
-            Modifier.size(CoronaStyle.minimumTarget).then(
-                if (!visible) Modifier.clearAndSetSemantics {}
-                else
-                    Modifier.semantics {
-                        contentDescription = localCopy(label)
-                        if (sending) stateDescription = localCopy("Loading…")
-                    }
-            ),
+internal fun ComposerButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    surface: Color = SentSurface,
+    content: @Composable (Color) -> Unit,
+) {
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        modifier = Modifier.size(CoronaStyle.minimumTarget).semantics {
+            contentDescription = localCopy(label)
+        },
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = surface,
+            contentColor = SentInk,
+            disabledContainerColor = Line,
+            disabledContentColor = Quiet,
+        ),
     ) {
-        Box(
-            Modifier.size(40.dp)
-                .graphicsLayer { alpha = ready }
-                .background(if (active) SentSurface else Line, RoundedCornerShape(20.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (sending && motion && visible && draft.pending?.submitted != true)
-                CircularProgressIndicator(Modifier.size(18.dp), color = Quiet, strokeWidth = 2.dp)
-            else Icon(
-                when {
-                    retry -> Icons.Outlined.Refresh
-                    edit != null -> Icons.Outlined.Check
-                    else -> Icons.AutoMirrored.Outlined.Send
-                },
-                null,
-                Modifier.size(21.dp),
-                tint = if (active) SentInk else Quiet,
-            )
-        }
+        content(LocalContentColor.current)
     }
 }

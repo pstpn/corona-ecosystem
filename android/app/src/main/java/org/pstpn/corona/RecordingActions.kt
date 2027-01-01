@@ -27,7 +27,7 @@ internal fun RecordingFileRow(
     inList: Boolean = true,
 ) {
     val current = audio.current?.takeIf { it.id == file.id }
-    val label = current.playLabel()
+    val label = if (audio.playbackAllowed) current.playLabel() else localCopy("Voice message options")
     val menu = remember(file.id) { mutableStateOf(false) }
     // Drive always presents the underlying file, including voice messages.
     val style = RecordingStyle.File
@@ -36,13 +36,15 @@ internal fun RecordingFileRow(
             .padding(vertical = if (inList) CoronaStyle.compact else 0.dp)
             .clip(style.shape).background(style.surface)
             .combinedClickable(
-                role = Role.Button, onClickLabel = label, onClick = { audio.toggle(file) },
+                role = Role.Button, onClickLabel = label,
+                onClick = { if (audio.playbackAllowed) audio.toggle(file) else menu.value = true },
                 onLongClickLabel = localCopy("Voice message options"), onLongClick = { menu.value = true },
             )
             .semantics { contentDescription = label + " · " + file.name },
     ) {
         RecordingRow(
             file.id, file.name, file.optLong("size"), audio, current,
+            preview = remember(file) { AudioPreview.read(file) },
             motion = hub.foreground, menu = menu,
             menuActions = { close -> RecordingOptions(hub, file, close) },
         )

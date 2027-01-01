@@ -54,7 +54,7 @@ body > .touch-rays {
   opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .composer textarea:not(:placeholder-shown) + .send-btn svg {
+  .composer:has(textarea:not(:placeholder-shown)) .send-btn svg {
     animation: ready-send var(--ui-transition) var(--ui-ease);
   }
   #reply-bar .reply-preview {

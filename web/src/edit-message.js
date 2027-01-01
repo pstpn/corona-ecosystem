@@ -72,6 +72,7 @@ function finishMessageEdit(form, focus = true) {
   if (!state || !form.isConnected) return;
   edits.delete(form);
   delete form.dataset.edit;
+  form.voiceAfter = performance.now() + 420;
   const field = form.elements.text;
   field.readOnly = false;
   field.value = state.draft;

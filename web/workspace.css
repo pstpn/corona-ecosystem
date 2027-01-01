@@ -1285,31 +1285,16 @@ textarea {
   clip-path: inset(50%);
 }
 
-/* Navigation keeps its footprint while the active marker moves. */
+/* Keep badges attached to their own destination. */
 .workspace .tabs a {
   position: relative;
 }
-.selection-cue {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  left: 0;
-  top: calc(50% - 3px);
-  border-radius: 50%;
-  pointer-events: none;
-  background: #ffcf91;
-}
 @media (forced-colors: active) {
-  .selection-cue {
-    background: Highlight;
+  .workspace .tabs a[aria-current] span {
+    text-decoration: underline;
   }
 }
 @media (max-width: 999px) {
-  .selection-cue {
-    left: calc(50% - 3px);
-    top: auto;
-    bottom: 2px;
-  }
   .workspace .tabs a[aria-current] {
     font-weight: 720;
     background: transparent;

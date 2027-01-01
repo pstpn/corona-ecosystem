@@ -37,11 +37,11 @@ In the browser you can also drop a file into the chat or paste a screenshot. Can
 
 ## Record a voice message
 
-1. Open the attachment menu in Chat and choose **Voice message**. Check the recipient, then tap **Start recording**. Allow microphone access if prompted.
+1. Check the recipient and tap the microphone to the right of the empty message field. Allow microphone access if prompted. When you type, the send arrow takes its place.
 2. Tap **Stop recording** when you finish. Play the recording to check it. You can discard it before sending.
 3. Tap **Send** to share it with the channel. The voice message plays in one line in Chat. An audio file you add through **Files** keeps its name and a full-width timeline.
 
-Voice messages are attachments. Members can open the original recording in Drive. To remove the recording from the group, [delete its file](drive.md).
+New recordings can show the duration and waveform before playback. For an older recording, play it once to see its waveform. Voice messages are attachments. Members can open the original recording in Drive. To remove the recording from the group, [delete its file](drive.md).
 
 ## Read speech from a recording or video
 

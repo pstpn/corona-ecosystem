@@ -13,7 +13,7 @@ The pack supports Russian, English and Ukrainian for clips up to 10 minutes long
 ## Chat and calls
 
 - **Chat**. Swipe right to reply. Hold your text to edit or delete it. If another device has already changed it, Corona prompts you to reopen the latest version.
-- **Attachments**. Choose **Voice message → Start recording**. Stop, listen and select **Send** when ready. Uploaded audio files keep their title and full-width timeline.
+- **Voice messages**. Tap the microphone to the right of the empty message field. Stop, listen and select **Send** when ready. Uploaded audio files keep their title and full-width timeline.
 - **[Calls](calls.md)**. Tap Space to toggle your microphone. While muted, hold Space to speak and release to mute again. Move your camera preview to a different corner or minimize the call to the header.
 
 ## Watch nearby on two iPhones

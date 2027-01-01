@@ -68,23 +68,25 @@ const mode = (page, name) =>
 const stopped = (page) =>
   page.waitForFunction(() => window.testMic.tracks.every((t) => t.readyState === 'ended'));
 
-async function openRecorder(page) {
+async function openRecorder(page, kind = 'allow') {
+  await mode(page, kind);
+  const mic = page.locator('.composer [data-action=record-voice]');
+  await page.waitForFunction(
+    () => performance.now() >= (document.querySelector('.composer')?.voiceAfter || 0)
+  );
   const count = await page.evaluate(() => window.testMic.requests.length);
-  await page.locator('[data-action=upload]:visible').first().click();
-  const menu = page.locator('.attachment-menu[open]');
-  await menu.locator('[data-source=voice]').click();
-  await action(page, 'start').waitFor();
-  assert.equal(await page.evaluate(() => window.testMic.requests.length), count);
-  assert.equal(await action(page, 'send').isVisible(), false);
-  assert.match(await page.locator('.record-clock').innerText(), /10:00/);
+  await mic.click();
+  await page.waitForFunction((previous) => window.testMic.requests.length === previous + 1, count);
+  if (kind !== 'short') {
+    assert.equal(await action(page, 'send').isVisible(), false);
+    assert.match(await page.locator('.record-clock').innerText(), /10:00/);
+  }
 }
 
 async function recorderFailures(page) {
   const status = page.locator('.voice-recorder .record-status');
   const closed = () => page.locator('.voice-recorder[open]').waitFor({ state: 'hidden' });
-  await openRecorder(page);
-  await mode(page, 'deny');
-  await action(page, 'start').click();
+  await openRecorder(page, 'deny');
   await status.filter({ hasText: /микрофон|microphone/i }).waitFor();
   await mode(page, 'late');
   await action(page, 'start').click();
@@ -94,9 +96,7 @@ async function recorderFailures(page) {
   await page.evaluate(() => window.testMic.allow());
   await stopped(page);
   await cleanup(page);
-  await openRecorder(page);
-  await mode(page, 'silent');
-  await action(page, 'start').click();
+  await openRecorder(page, 'silent');
   await page.locator('.record-clock span').filter({ hasText: '0:01' }).waitFor();
   await action(page, 'stop').click();
   await status.filter({ hasText: /звук|sound/i }).waitFor();
@@ -109,7 +109,6 @@ async function recorderFailures(page) {
   await stopped(page);
   await cleanup(page);
   await openRecorder(page);
-  await action(page, 'start').click();
   await action(page, 'stop').waitFor();
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
@@ -119,9 +118,7 @@ async function recorderFailures(page) {
   await closed();
   await stopped(page);
   await cleanup(page);
-  await openRecorder(page);
-  await mode(page, 'short');
-  await action(page, 'start').click();
+  await openRecorder(page, 'short');
   await action(page, 'send').waitFor();
   await stopped(page);
   assert.equal(await page.evaluate(() => window.testMic.limit), 16000 * 10 * 60);
@@ -137,9 +134,7 @@ async function recorderFailures(page) {
   await closed();
   await stopped(page);
   await cleanup(page);
-  await openRecorder(page);
-  await mode(page, 'short');
-  await action(page, 'start').click();
+  await openRecorder(page, 'short');
   await action(page, 'send').waitFor();
   const previous = await action(page, 'send').elementHandle();
   await page.evaluate(() => go('chat', 1, 2));
@@ -165,6 +160,43 @@ function checkWav(data) {
   assert(data.subarray(44).some((sample) => sample !== 0));
 }
 
+async function checkMicrophoneShortcut(page) {
+  const field = page.locator('.composer textarea');
+  const mic = page.locator('.composer [data-action=record-voice]');
+  const send = page.locator('.composer .send-btn');
+  await mic.waitFor();
+  const entry = await field.boundingBox();
+  const slot = await mic.boundingBox();
+  assert(slot.width >= 44 && slot.height >= 44);
+  assert.equal(await send.isVisible(), false);
+  await mic.click();
+  await action(page, 'stop').waitFor();
+  assert.equal(await page.evaluate(() => window.testMic.requests.length), 1);
+  await action(page, 'cancel').click();
+  await stopped(page);
+  await cleanup(page);
+  await field.fill('Keep the same position');
+  assert.equal(await mic.isVisible(), false);
+  const submit = await send.boundingBox();
+  assert.equal(submit.x, slot.x);
+  assert.equal((await field.boundingBox()).width, entry.width);
+  await send.click();
+  await mic.waitFor();
+  // Exercise an immediate second tap without depending on runner latency.
+  await mic.evaluate((button) => {
+    if (!Number.isFinite(button.form.voiceAfter)) throw Error('Send did not guard the mic');
+    const original = button.form.voiceAfter;
+    button.form.voiceAfter = performance.now() + 1;
+    button.click();
+    button.form.voiceAfter = original;
+  });
+  assert.equal(await page.locator('.voice-recorder[open]').count(), 0);
+  assert.equal(await page.evaluate(() => window.testMic.requests.length), 1);
+  await field.fill(' ');
+  assert.equal(await mic.isVisible(), false);
+  assert(await send.isDisabled());
+}
+
 async function checkVoiceRecording(page, full = false) {
   const posts = [];
   const reads = [];
@@ -175,12 +207,18 @@ async function checkVoiceRecording(page, full = false) {
     if (request.method() === 'GET' && request.url().includes('/files/')) reads.push(request.url());
   });
   const draft = page.locator('.composer textarea');
-  await draft.fill('Draft stays in chat');
   await page.evaluate(fakeMicrophone);
+  if (full) await checkMicrophoneShortcut(page);
+  await draft.fill('Draft stays in chat');
+  await page.locator('.composer [data-action=upload]').click();
+  await page.locator('.attachment-menu[open]').waitFor();
+  assert.equal(await page.locator('[data-source=voice]').count(), 0);
+  assert.equal(await page.locator('[data-action=record-voice]').isVisible(), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await draft.inputValue(), 'Draft stays in chat');
+  await draft.fill('');
   if (full) await recorderFailures(page);
-  await openRecorder(page);
-  await mode(page, 'allow');
-  await action(page, 'start').click();
+  await openRecorder(page, 'allow');
   await page.locator('.record-clock span').filter({ hasText: '0:01' }).waitFor();
   await action(page, 'stop').click();
   const preview = page.locator('.voice-recorder[open] .recording-player:not(.audio-file)');
@@ -215,10 +253,14 @@ async function checkVoiceRecording(page, full = false) {
   assert.equal(await player.locator('.audio-file,.voice-name').count(), 0);
   assert.equal(await player.locator('.voice-text').count(), 1);
   assert.equal(await page.evaluate(() => window.testMic.urls.size), 0);
-  assert.equal(await draft.inputValue(), 'Draft stays in chat');
+  assert.equal(await draft.inputValue(), '');
   assert.equal(posts.length, full ? 2 : 1);
   const target = new URL(posts.at(-1).url());
   assert.equal(target.searchParams.get('name'), 'voice.wav');
+  const headers = posts.at(-1).headers();
+  const waveform = headers['x-corona-audio-waveform'];
+  assert.match(waveform, /^[A-Za-z0-9+/]{85}[AQgw]==$/);
+  assert.equal(Math.max(...Buffer.from(waveform, 'base64')), 255);
   assert(!reads.some((url) => new URL(url).pathname === target.pathname + '/' + id));
   if (!full) return;
   assert.equal(target.pathname, '/api/v1/spaces/1/files');
@@ -226,17 +268,75 @@ async function checkVoiceRecording(page, full = false) {
   const source = target.origin + target.pathname;
   const data = await (await page.request.get(source + '/' + id)).body();
   checkWav(data);
+  const durationMs = Math.round((data.length - 44) / 32);
+  assert.equal(headers['x-corona-audio-duration-ms'], String(durationMs));
   const ordinary = await page.request.post(source + '?room=1&name=voice.wav', {
     data,
     headers: { 'Content-Type': 'application/octet-stream' },
   });
   const other = (await ordinary.json()).id;
   const { files } = await (await page.request.get(target.origin + '/api/v1/spaces/1')).json();
-  assert.equal(files.find((item) => item.id === id).voice, true);
+  const voiceFile = files.find((item) => item.id === id);
+  assert.equal(voiceFile.voice, true);
+  assert.equal(voiceFile.durationMs, durationMs);
+  assert.equal(voiceFile.waveform, waveform);
   assert.equal(files.find((item) => item.id === other).voice, undefined);
   const name = page.locator('#log [data-voice="' + other + '"] .audio-file .voice-name');
   await name.waitFor();
   assert.equal(await name.textContent(), 'voice');
+  // A named attachment has its own measured envelope, including its silent half.
+  const clip = Buffer.from(data);
+  clip.fill(0, 44, 44 + 2 * Math.floor((clip.length - 44) / 4));
+  await page.setInputFiles('#upload', { name: 'North.wav', mimeType: 'audio/wav', buffer: clip });
+  await page.locator('.upload-stage .audio-file .voice-line.sampled').waitFor();
+  const upload = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().startsWith(source + '?')
+  );
+  await page.locator('[data-accept-upload]').click();
+  const uploaded = await upload;
+  assert(uploaded.ok());
+  const attached = uploaded.request().headers();
+  assert.equal(attached['x-corona-audio-duration-ms'], String(durationMs));
+  const levels = Buffer.from(attached['x-corona-audio-waveform'], 'base64');
+  assert.equal(levels.length, 64);
+  assert(levels.subarray(0, 30).every((level) => !level));
+  assert.equal(Math.max(...levels.subarray(33)), 255);
+  const namedID = (await uploaded.json()).id;
+  const named = page.locator('#log [data-voice="' + namedID + '"]');
+  const paths = [id, other, namedID].map((item) => target.pathname + '/' + item);
+  const audioReads = () => reads.filter((url) => paths.includes(new URL(url).pathname));
+  await named.waitFor();
+  // Reopen with an empty in-memory cache, just like another participant.
+  await page.reload();
+  await player.locator('.voice-line.sampled').waitFor();
+  await named.locator('.voice-line.sampled').waitFor();
+  assert.equal(await page.evaluate(() => sentVoicePeaks.size), 0);
+  assert.equal(await player.locator('.voice-name').count(), 0);
+  assert.equal(await named.locator('.audio-file .voice-name').textContent(), 'North');
+  assert.equal(
+    await named.locator('.voice-time').textContent(),
+    await player.locator('.voice-time').textContent()
+  );
+  assert(await player.locator('input').isDisabled());
+  assert.deepEqual(audioReads(), []);
+  // The actual media controls seeking, even with a well-formed but wrong hint.
+  await page.route(target.origin + '/api/v1/spaces/1', async (route) => {
+    const response = await route.fetch();
+    const snapshot = await response.json();
+    snapshot.files.find((item) => item.id === id).durationMs = 120000;
+    snapshot.files.find((item) => item.id === other).waveform = waveform.slice(0, 85) + 'B==';
+    await route.fulfill({ response, json: snapshot });
+  });
+  await page.reload();
+  await player.locator('.voice-line.sampled').waitFor();
+  assert.equal(await player.locator('.voice-time').textContent(), '2:00');
+  assert.equal(await name.locator('..').locator('.voice-line.sampled').count(), 0);
+  assert.deepEqual(audioReads(), []);
+  await player.locator('.voice-play').click();
+  const slider = player.locator('input:enabled');
+  await slider.waitFor();
+  assert(Math.abs(Number(await slider.getAttribute('max')) - durationMs / 1000) < 0.02);
+  assert.notEqual(await player.locator('.voice-time').textContent(), '2:00');
   await page.locator('[data-nav=drive]:visible').first().click();
   await page.locator('#files [data-action=file][data-id="' + id + '"]').click();
   await page.locator('#modal .audio-file .voice-name').waitFor();

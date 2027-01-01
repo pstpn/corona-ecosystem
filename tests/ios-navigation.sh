@@ -10,8 +10,7 @@ export TMPDIR="$temp/"
   echo 'import SwiftUI'
   echo 'import AVFoundation'
   sed -n '/^struct AppIssue:/,/^\/\/ MARK: - Session storage/p' ios/Corona/Service.swift
-  sed '/^  \/\/ MARK: - Live updates/,$d' ios/Corona/Hub.swift
-  sed -n '/^  func transfer(/,/^  func openFile(/p' ios/Corona/Hub.swift | sed '$d'
+  sed '/^  func openFile(/,$d' ios/Corona/Hub.swift
   echo '}'
   sed -n '/^@MainActor @Observable final class MessageDraft {/,/^}/p' ios/Corona/MessageComposer.swift
   sed -n '/^struct CallFold {/,/^}/p' ios/Corona/CoronaApp.swift
@@ -50,13 +49,14 @@ struct LiveRoom {}
 struct Sheet { let id: String }
 struct OpenPhoto { let id: Int; let url: URL }
 struct PhotoThumbnails { func clear() {} }
-class PhoneAlerts { func silence() {}; func reset() {} }
+class PhoneAlerts { func silence() {}; func reset() {}; func activity(_ event: Change) {} }
 SWIFT
   sed -n '/^struct MissedCall:/,/^}/p' ios/Corona/CallInbox.swift
   echo 'extension Hub {'
   sed -n '/^  func callBack(/,/^  }/p' ios/Corona/CallInbox.swift
   cat <<'SWIFT'
   func getCalls() async {}
+  func cancelIncoming(_ id: String) {}
   func openCall(_ room: Room) {
     let endpoint = "\(base)/rooms/\(room.id)/call"
     if !handleExistingCall(at: endpoint) { call = CallDestination(endpoint: endpoint) }
@@ -100,6 +100,10 @@ struct UserDefaults {
   var uploads: [(path: String, data: Data)] = []
   var pages = [String: Page]()
   var reads = 0
+  var noSpaces = false
+  var events: AsyncThrowingStream<String, Error>?
+  var watchStatus = 200
+  var watches = 0
 
   func space(_ id: Int) -> Space {
     Space(id: id, owner: 1, color: id, count: 2, unread: 0, peer: id == 4 ? 2 : nil, paused: 0, pausedByMe: 0,
@@ -145,15 +149,17 @@ struct UserDefaults {
   }
   func respond(_ path: String) async throws -> Any {
     if path.contains("/messages") { postReads.append(path) }
+    // Capture the server's view before delaying delivery to the client.
+    let page = pages.removeValue(forKey: path)
     await delay(path)
-    if let page = pages.removeValue(forKey: path) { return page }
+    if let page { return page }
     if path == failing { failing = nil; throw URLError(.timedOut) }
     if path.hasSuffix("/status") {
       return Health(name: "Corona", version: path, localTest: nil, needsSetup: false, setupCodeRequired: false, demo: true)
     }
     if path == "/me" {
       reads += 1
-      return Me(user: user, spaces: (1...4).map(space))
+      return Me(user: user, spaces: noSpaces ? [] : (1...4).map(space))
     }
     if path == "/spaces/1/direct" { return NewID(id: 4) }
     for id in 1...4 {
@@ -168,6 +174,15 @@ struct UserDefaults {
 // A local copy of the bundled silent movie stands in for an authenticated
 // download. No request leaves this process.
 struct MovieFixture {
+  struct Watch { let lines: AsyncThrowingStream<String, Error> }
+  @MainActor func bytes(for request: URLRequest) async throws -> (Watch, URLResponse) {
+    let server = Server.shared
+    let url = request.url!
+    precondition(url.host == "fixture.invalid" && url.path == "/watch")
+    server.watches += 1
+    let response = HTTPURLResponse(url: url, statusCode: server.watchStatus, httpVersion: nil, headerFields: nil)!
+    return (Watch(lines: server.events!), response)
+  }
   static let url = URL(fileURLWithPath: "kit/eclipse.mp4")
   func download(for request: URLRequest) async throws -> (URL, URLResponse) {
     let url = request.url!
@@ -217,7 +232,7 @@ struct Service {
   }
   static func address(_ raw: String) throws -> (String, String) { (raw, "") }
   func previewInvitation(_ code: String) async throws -> InvitationPreview? { nil }
-  @MainActor func upload(_ path: String, from file: URL) async throws {
+  @MainActor func upload(_ path: String, from file: URL, preview: AudioPreview? = nil) async throws {
     let server = Server.shared
     await server.delay("upload")
     try Task.checkCancellation()
@@ -453,7 +468,7 @@ struct Service {
       precondition(server.attempts.isEmpty)
     }
 
-    hub.messages = [server.post]
+    try await hub.refreshChat()
     let oldScreen = hub.screenRevision
     hub.chooseAttachment()
     let covered = await hub.readThrough(12, on: hub.screenRevision)
@@ -567,6 +582,9 @@ struct Service {
     print("Deleted originals and account isolation passed")
     try await checkAttachments()
     try await checkPostActions()
+    try await checkHistoryLoading()
+    try await checkHistoryRaces()
+    try await checkWatchHistory()
     try await checkDeliveryOrder()
     try await checkInlineEdit()
     try await checkReactions()
@@ -579,6 +597,232 @@ struct Service {
                       client: String? = nil, date: Double = 0) -> Post {
     Post(id: id, user: member, name: "Member", text: text, created: date, edited: edited,
          file: nil, event: nil, reply: nil, replyText: nil, replyName: nil, reactions: [], client: client)
+  }
+
+  static func checkHistoryLoading() async throws {
+    let server = Server.shared, hub = Hub()
+    hub.session = Session(origin: "fixture", token: "loading", user: server.user)
+    try await hub.reload(1)
+    hub.selectTab(1)
+    let route = hub.channel + "/messages"
+    let draft = hub.draft
+    draft.text = "Keep typing"
+    server.blocked = route
+    server.failing = route
+    let opening = Task { try await hub.refreshChat() }
+    await until { server.waiting != nil }
+    precondition(hub.messages.isEmpty && hub.chatLoad == .loading && !hub.historyCaughtUp)
+    server.release()
+    try await opening.value
+    guard case .failed(let reason) = hub.chatLoad else { fatalError("Missing inline retry") }
+    precondition(!reason.isEmpty && hub.error == nil && hub.draft === draft && !hub.historyCaughtUp)
+    server.postReads = []
+    server.pages[route] = Page(messages: [], more: false)
+    server.blocked = route
+    hub.retryChat()
+    hub.retryChat()
+    await until { server.waiting != nil }
+    precondition(hub.chatLoad == .loading && server.postReads == [route])
+    server.release()
+    await until { hub.chatLoad == .ready }
+    precondition(hub.messages.isEmpty && hub.historyCaughtUp && draft.text == "Keep typing")
+
+    // A watch event queued behind a failing initial snapshot must still
+    // get a chance to fetch its message without another event or user tap.
+    server.blocked = route
+    server.failing = route
+    let interrupted = Task { try await hub.refreshChat(.latest) }
+    await until { server.waiting != nil }
+    try await hub.refreshChat(.newer)
+    server.release()
+    try await interrupted.value
+    precondition(hub.messages.map(\.id) == [12] && hub.chatLoad == .ready)
+
+    server.blocked = route
+    server.failing = route
+    let stale = Task { try await hub.refreshChat() }
+    await until { server.waiting != nil }
+    hub.showRoom(8)
+    await until { hub.chatLoad == .ready }
+    server.blocked = nil
+    server.pages[route] = Page(messages: [server.post], more: true)
+    hub.showRoom(7)
+    await until { hub.chatLoad == .ready }
+    server.release()
+    try await stale.value
+    precondition(hub.chatLoad == .ready && hub.earlier && hub.draft === draft && hub.error == nil)
+
+    server.blocked = route + "?before=12"
+    let earlier = Task { try await hub.refreshChat(.older) }
+    await until { server.waiting != nil }
+    hub.chooseAttachment()
+    precondition(hub.attachment != nil)
+    server.noSpaces = true
+    try await hub.reload()
+    server.noSpaces = false
+    server.release()
+    try await earlier.value
+    precondition(hub.group == nil && hub.room == 0 && hub.messages.isEmpty && !hub.earlier)
+    precondition(hub.attachment == nil && hub.draft !== draft && !hub.draft.hasContent && hub.error == nil)
+    print("Loading, retry, empty history, stale errors and membership removal passed")
+  }
+
+  static func checkHistoryRaces() async throws {
+    let server = Server.shared, hub = Hub()
+    hub.session = Session(origin: "fixture", token: "paging", user: server.user)
+    try await hub.reload(1)
+    hub.selectTab(1)
+    let route = hub.channel + "/messages"
+    func page(_ ids: ClosedRange<Int>, more: Bool = false) -> Page {
+      Page(messages: ids.map { message($0, "Post \($0)", by: 2) }, more: more)
+    }
+    server.pages[route] = page(12...12, more: true)
+    try await hub.refreshChat()
+
+    // Both arrival orders must keep both ends. Two taps must not fetch
+    // the same preceding page twice.
+    server.blocked = route + "?after=12"
+    server.pages[route + "?after=12"] = page(13...13)
+    server.pages[route + "?before=12"] = page(11...11, more: true)
+    let newer = Task { try await hub.refreshChat(.newer) }
+    await until { server.waiting != nil }
+    try await hub.refreshChat(.older)
+    server.release()
+    try await newer.value
+    precondition(hub.messages.map(\.id) == [11, 12, 13] && hub.earlier)
+    server.blocked = route + "?before=11"
+    server.pages[route + "?before=11"] = page(10...10)
+    server.pages[route + "?after=13"] = page(14...14)
+    let older = Task { try await hub.refreshChat(.older) }
+    await until { server.waiting != nil }
+    try await hub.refreshChat(.older)
+    hub.reconcilePost(12, with: message(12, "Edited during paging", edited: 1))
+    try await hub.refreshChat(.newer)
+    server.release()
+    try await older.value
+    precondition(hub.messages.map(\.id) == Array(10...14) && !hub.earlier && hub.latestArrival == 14)
+    precondition(hub.messages[2].text == "Edited during paging")
+
+    server.pages[route + "?after=14"] = page(15...15, more: true)
+    server.pages[route + "?after=15"] = page(16...16)
+    server.blocked = route + "?after=15"
+    let catchup = Task { try await hub.refreshChat(.newer) }
+    await until { server.waiting != nil }
+    let premature = await hub.readThrough(15, on: hub.screenRevision)
+    precondition(!premature && !hub.historyCaughtUp)
+    server.pages[route + "?after=16"] = page(17...17)
+    try await hub.refreshChat(.newer)
+    try await hub.refreshChat(.newer)
+    server.release()
+    try await catchup.value
+    precondition(hub.messages.map(\.id) == Array(10...17) && hub.historyCaughtUp && hub.latestArrival == 14)
+
+    // A changed row may be absent from the UI while its page is in flight.
+    server.pages[route + "?after=17"] = page(18...18)
+    server.blocked = route + "?after=17"
+    let incoming = Task { try await hub.refreshChat(.newer) }
+    await until { server.waiting != nil }
+    server.pages[route + "?after=17"] = Page(messages: [message(18, "Revised", edited: 2)], more: false)
+    try await hub.refreshPost(18)
+    server.release()
+    try await incoming.value
+    precondition(hub.messages.last?.text == "Revised")
+
+    let original = MessageTarget.quote(5)
+    hub.locate = original
+    server.pages[route + "?before=6"] = page(1...5)
+    try await hub.revealMessage(original)
+    hub.locate = nil
+    hub.selectTab(2)
+    let arrival = Change(kind: "message", endedInvite: nil, space: 1, room: 7, actor: 2, id: 19, reaction: nil)
+    let handled = try await hub.receiveChatEvent(arrival)
+    precondition(!handled) // Space and tab badges also need a refresh.
+    hub.selectTab(1)
+    precondition(hub.historyEnd == 5 && hub.newDuringHistory && hub.messages.last?.id == 5)
+    server.pages[route] = page(16...18, more: true)
+    server.blocked = route
+    let returning = Task { try await hub.refreshChat(.latest) }
+    await until { server.waiting != nil }
+    let sent = message(20, "Already delivered")
+    hub.acceptSent(sent)
+    server.pages[route + "?after=18"] = Page(messages: [message(19, "Between", by: 2), sent], more: false)
+    server.release()
+    try await returning.value
+    precondition(hub.historyEnd == nil && !hub.newDuringHistory && hub.historyCaughtUp)
+    precondition(hub.messages.map(\.id) == Array(16...20))
+
+    // A late POST callback cannot revive a deleted message or hold read
+    // receipts open forever. A newer POST may be beyond the next page.
+    hub.acceptSent(message(23, "Later"))
+    hub.acceptSent(message(21, "Removed"))
+    server.pages[route + "?after=20"] = page(22...22, more: true)
+    server.pages[route + "?after=22"] = page(23...23)
+    try await hub.refreshChat(.newer)
+    hub.acceptSent(message(21, "Removed"))
+    precondition(hub.messages.suffix(3).map(\.id) == [20, 22, 23] && hub.historyCaughtUp)
+    print("Independent paging, catch-up receipts, edits in flight and returning from a quote passed")
+  }
+
+  static func checkWatchHistory() async throws {
+    let server = Server.shared, hub = Hub()
+    hub.session = Session(origin: "fixture", token: "watch", user: server.user)
+    hub.selectTab(1)
+    let route = "/spaces/1/rooms/7/messages"
+    let (events, feed) = AsyncThrowingStream<String, Error>.makeStream()
+    server.events = events
+    server.blocked = route
+    let watch = Task { await hub.stream() }
+    await until { server.waiting != nil }
+    precondition(server.watches == 1 && hub.chatLoad == .loading)
+    server.pages[route + "?after=12"] = Page(messages: [message(13, "During reload")], more: false)
+    feed.yield(#"data: {"kind":"ready"}"#)
+    feed.yield(#"data: {"kind":"message","space":1,"room":7,"id":13}"#)
+    server.release()
+    await until { hub.messages.last?.id == 13 }
+    watch.cancel()
+    feed.finish()
+    await watch.value
+
+    let last = Page(messages: (61...120).map { message($0, "Later") }, more: true)
+    let first = (1...60).map { message($0, "Earlier", by: 2) }
+    server.pages[route] = last
+    server.pages[route + "?before=61"] = Page(messages: first, more: false)
+    try await hub.refreshChat()
+    try await hub.refreshChat(.older)
+    precondition(hub.messages.map(\.id) == Array(1...120))
+    hub.draft.reply = first[11]
+    hub.selectTab(2)
+    let changed = Change(kind: "change", endedInvite: nil, space: 1, room: 7, actor: 2, id: 12, reaction: nil)
+    let edit = message(12, "Away", by: 2, edited: 20)
+    server.pages[server.quote] = Page(messages: [edit], more: false)
+    let handled = try await hub.receiveChatEvent(changed)
+    precondition(handled && hub.messages[11].text == "Away" && hub.draft.reply?.text == "Away")
+    hub.selectTab(1)
+    server.postReads = []
+    server.pages[route] = last
+    try await hub.refreshChat()
+    precondition(server.postReads == [route] && hub.messages[11].text == "Away")
+
+    // After a disconnected interval there is no event for the deletion.
+    server.pages[route] = last
+    server.pages[route + "?before=61"] = Page(messages: first.filter { $0.id != 12 }, more: false)
+    try await hub.resumeWatch()
+    precondition(!hub.messages.contains { $0.id == 12 } && hub.messages.count == 119)
+    precondition(hub.draft.replyUnavailable && hub.messages.last?.id == 120)
+    let fallback = Hub()
+    fallback.session = hub.session
+    server.watchStatus = 503
+    let unavailable = Task { await fallback.stream() }
+    await until { !fallback.online }
+    unavailable.cancel()
+    await unavailable.value
+    precondition(fallback.group?.space.id == 1 && fallback.session != nil)
+    server.watchStatus = 401
+    await hub.stream()
+    server.watchStatus = 200
+    server.events = nil
+    precondition(hub.session == nil && hub.messages.isEmpty && !hub.draft.hasContent)
+    print("Subscription before reload, edits beyond the newest page, reconnect and expired credentials passed")
   }
 
   static func checkDeliveryOrder() async throws {
@@ -993,6 +1237,30 @@ struct Service {
 
   static func checkAttachments() async throws {
     let server = Server.shared, hub = Hub()
+    precondition(AudioPreview(milliseconds: -1, base64: nil) == nil)
+    precondition(AudioPreview(milliseconds: Int.max, base64: nil) == nil)
+    precondition(AudioPreview(duration: .nan, levels: []) == nil)
+    precondition(AudioPreview(duration: .infinity, levels: []) == nil)
+    let levels: [CGFloat] = [.nan, -.infinity, 0.1, 0.9]
+    let signal = AudioPreview(duration: 1.095, levels: levels)!
+    precondition(signal.durationMs == 1095 && signal.waveform?.count == 64)
+    precondition(signal.levels.first == 0 && signal.levels.last == 1)
+    let silence = AudioPreview(duration: 1, levels: [0])!
+    precondition(silence.waveform == Data(repeating: 0, count: 64))
+    var upload = URLRequest(url: URL(string: "https://fixture.invalid/files")!)
+    signal.apply(to: &upload)
+    precondition(upload.value(forHTTPHeaderField: "X-Corona-Audio-Duration-Ms") == "1095")
+    let encoded = upload.value(forHTTPHeaderField: "X-Corona-Audio-Waveform")
+    precondition(encoded?.utf8.count == 88 && AudioPreview(milliseconds: 1095, base64: encoded) == signal)
+    for bad in ["***", Data(repeating: 0, count: 65).base64EncodedString(), String(repeating: "A", count: 88)] {
+      let ignored = AudioPreview(milliseconds: 3000, base64: bad)
+      precondition(ignored?.waveform == nil && ignored?.duration == 3)
+    }
+    let json = #"{"id":7,"user":2,"size":20,"name":"voice.m4a","mime":"audio/mp4","voice":true,"durationMs":1095,"waveform":"\#(encoded!)"}"#
+    let decoded = try JSONDecoder().decode(SharedFile.self, from: Data(json.utf8))
+    precondition(decoded.audioPreview == signal)
+    precondition(server.file.audioPreview == nil)
+    print("Audio preview headers, 64 samples, invalid hints and legacy files passed")
     let files = FileManager.default
     let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try files.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -1029,8 +1297,13 @@ struct Service {
     try await hub.reload(1)
     hub.selectTab(1)
     hub.room = 8
+    hub.chooseMicrophone()
+    precondition(hub.attachment?.recording == true && hub.attachment?.target.room == 8)
+    hub.attachment = nil
     hub.draft.text = "Keep this draft"
     hub.draft.reply = server.post
+    hub.chooseMicrophone()
+    precondition(hub.attachment == nil && hub.draft.text == "Keep this draft")
     hub.chooseAttachment()
     let cancelled = hub.attachment!
     precondition(cancelled.destination == "Afterglow · # other" && cancelled.fromChat)
@@ -1076,6 +1349,8 @@ struct Service {
     pending = nil
     precondition(!files.fileExists(atPath: copy.path))
     hub.selectTab(2)
+    hub.chooseMicrophone()
+    precondition(hub.attachment == nil)
     hub.chooseAttachment()
     let drive = hub.attachment!
     precondition(!drive.fromChat && drive.target.room == 7 && drive.destination == "Afterglow · # general")
@@ -1156,6 +1431,27 @@ struct Service {
   }
 
   static func gestures() {
+    // The row receives raw screen coordinates and fixes its side only
+    // after the movement is large enough to distinguish a swipe from a tap.
+    for sign: CGFloat in [-1, 1] {
+      var drag = ReplyPull()
+      drag.follow(CGSize(width: -3 * sign, height: 2))
+      precondition(drag.horizontal == nil && drag.distance == 0)
+      drag.follow(CGSize(width: 35 * sign, height: 3), velocity: 820 * sign)
+      precondition(drag.side == sign && drag.distance == 35 && !drag.commits(velocity: 0))
+      precondition(drag.commits(velocity: 820 * sign * drag.side))
+      drag.follow(CGSize(width: 55 * sign, height: 3), velocity: 200 * sign)
+      precondition(drag.side == sign && drag.crossed && drag.progress == 1 && drag.returnVelocity == -2)
+      precondition(drag.commits(velocity: 0) && !drag.commits(velocity: -260 * sign * drag.side))
+      drag.follow(CGSize(width: -50 * sign, height: 3))
+      precondition(drag.side == sign && drag.distance == 0 && !drag.commits(velocity: 820))
+
+      var vertical = ReplyPull()
+      vertical.follow(CGSize(width: 4 * sign, height: 30))
+      vertical.follow(CGSize(width: 75 * sign, height: 31), velocity: 900 * sign)
+      precondition(vertical.horizontal == false && !vertical.crossed && vertical.distance == 0)
+      precondition(!vertical.commits(velocity: 900))
+    }
     var reply = ReplyPull()
     reply.track(CGSize(width: 3, height: 2), sign: 1)
     precondition(reply.horizontal == nil && reply.progress == 0 && !reply.crossed)

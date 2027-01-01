@@ -33,7 +33,7 @@ Tap **+** for **Photos and videos** or **Files**. On a device with a camera, cho
 
 Tap a video to open it. Use the controls at the bottom to seek or switch to full screen. In chat, select the speech bubble on a recording or video to [read the transcript](../docs/chat.md#read-speech-from-a-recording-or-video). The first use offers a 39 MB language pack. Recognition runs on the device.
 
-To share a voice message, open **+ → Voice message**. Tap **Start recording**, allow microphone access and tap **Stop recording** when finished. Listen to the result, then choose **Send** or discard it.
+To record a voice message, tap the microphone to the right of the empty message field. Allow microphone access if prompted, then tap **Stop recording** when finished. Listen to the result, then choose **Send** or discard it.
 
 [Chat](Corona/Chat.swift) tracks the visible messages. [MessageComposer](Corona/MessageComposer.swift) owns draft state and retries. [Hub](Corona/Hub.swift) handles sign-in, membership, history and live updates.
 

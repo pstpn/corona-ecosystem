@@ -143,6 +143,11 @@ class MessageDraft {
             edit == null && !sending && reply?.unavailable != true &&
                 text.isNotBlank() && !tooLong
 
+    // An uploaded voice file has no message-reply field. Keep the quote
+    // attached to the text draft until its author explicitly cancels it.
+    internal val canRecord
+        get() = edit == null && !sending && reply == null && text.isBlank()
+
     internal val failure
         get() = failures.lastOrNull { it !== restored || unchanged(it) }
 

@@ -367,8 +367,23 @@ private struct MessageHistory: View {
         }
       }
       if messages.isEmpty && h.draft.outbox.isEmpty {
-        ContentUnavailableView(
-          localCopy("Start the conversation"), systemImage: "bubble.left.and.bubble.right")
+        switch h.chatLoad {
+        case .loading:
+          ChatLoading()
+        case .ready:
+          Text(localCopy("Start the conversation"))
+            .font(.subheadline).foregroundStyle(Color.quiet)
+            .frame(maxWidth: .infinity).padding(.vertical, CoronaStyle.inset)
+        case .failed(let reason):
+          VStack(spacing: 4) {
+            Text(reason).font(.subheadline).foregroundStyle(Color.quiet)
+              .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Button(action: h.retryChat) {
+              Label(localCopy("Retry"), systemImage: "arrow.clockwise")
+                .frame(minHeight: CoronaStyle.minimumTarget)
+            }.buttonStyle(TouchFeedback(rays: false))
+          }.frame(maxWidth: .infinity)
+        }
       }
       ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
         let previous = index > 0 ? messages[index - 1] : nil
@@ -434,14 +449,16 @@ private struct MessageHistory: View {
       .accessibilityElement(children: .contain)
       .frame(maxWidth: .infinity, alignment: message.user == h.me ? .trailing : .leading)
       .contentShape(Rectangle())
-      .modifier(ReplySwipe(enabled: !h.paused) { reply(to: message) })
+      .modifier(ReplySwipe(enabled: canReply) { reply(to: message) })
+  }
+
+  private var canReply: Bool {
+    h.chatVisible && !h.paused && h.draft.editing == nil && !h.draft.checking
   }
 
   private func reply(to message: Post) {
-    guard phase == .active, h.chatVisible, !h.paused, let current = h.messages.first(where: { $0.id == message.id })
+    guard phase == .active, canReply, let current = h.messages.first(where: { $0.id == message.id })
     else { return }
-    guard h.draft.editing?.saving != true else { return }
-    h.draft.cancelEdit()
     h.draft.reply = current
     focus = true
   }
@@ -454,7 +471,7 @@ private struct MessageHistory: View {
   }
 
   @ViewBuilder private func actions(_ msg: Post) -> some View {
-    if !h.paused {
+    if canReply {
       Button(localCopy("Reply"), systemImage: "arrowshape.turn.up.left") { reply(to: msg) }
     }
     if !msg.text.isEmpty {
@@ -481,6 +498,24 @@ private struct MessageHistory: View {
     }
     if msg.removable(by: h.me, owner: h.owner) {
       Button(localCopy("Delete"), systemImage: "trash", role: .destructive) { deletePost = msg }
+    }
+  }
+}
+
+private struct ChatLoading: View {
+  @State private var visible = false
+
+  var body: some View {
+    Group {
+      if visible {
+        ProgressView().accessibilityLabel(localCopy("Loading…"))
+          .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+      } else {
+        Color.clear.frame(height: 1).accessibilityHidden(true)
+      }
+    }.task {
+      do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+      visible = true
     }
   }
 }
@@ -539,10 +574,18 @@ struct ReplyPull: Equatable {
   var distance: CGFloat = 0
   var returnVelocity: Double?
   private(set) var crossed = false
+  private(set) var side: CGFloat = 1
   // The recognizer includes its initial travel in translation. Start the
   // visible movement at zero without changing the commit distance.
   var offset: CGFloat { max(0, distance - Self.activation) }
   var progress: CGFloat { min(1, offset / (Self.threshold - Self.activation)) }
+
+  // Lock the direction for the lifetime of the drag. Pulling back through
+  // the origin cancels the gesture instead of answering on the other side.
+  mutating func follow(_ travel: CGSize, velocity: CGFloat? = nil) {
+    if horizontal == nil { side = travel.width < 0 ? -1 : 1 }
+    track(travel, sign: side, velocity: velocity)
+  }
 
   mutating func track(_ travel: CGSize, sign: CGFloat, velocity: CGFloat? = nil) {
     guard horizontal != nil || hypot(travel.width, travel.height) >= Self.activation else { return }
@@ -561,6 +604,11 @@ struct ReplyPull: Equatable {
   }
 }
 
+private struct ReactionHitArea: PreferenceKey {
+  static let defaultValue = CGRect.zero
+  static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
 private struct ReplySwipe: ViewModifier {
   let enabled: Bool
   let reply: () -> Void
@@ -568,54 +616,60 @@ private struct ReplySwipe: ViewModifier {
   @Environment(\.layoutDirection) private var direction
   @Environment(\.scenePhase) private var phase
   @State private var seekBounds = CGRect.zero
+  @State private var reactions = CGRect.zero
   @GestureState(reset: { value, transaction in
     if let speed = value.returnVelocity {
       transaction.animation = .interpolatingSpring(duration: 0.212, bounce: 0, initialVelocity: speed)
     }
   }) private var pull = ReplyPull()
-  private var sign: CGFloat { direction == .leftToRight ? 1 : -1 }
 
-  @ViewBuilder func body(content: Content) -> some View {
-    if enabled {
-      let progress = phase == .active ? pull.progress : 0
-      let distance = phase == .active ? pull.offset : 0
-      content
-        .rotationEffect(
-          .degrees(reduceMotion ? 0 : Double(sign * 3 * progress)), anchor: UnitPoint(x: sign > 0 ? 0.8 : 0.2, y: 0.5)
-        )
-        .offset(x: sign * distance)
-        .overlay(alignment: .leading) {
-          if progress > 0 {
-            Image(systemName: "arrowshape.turn.up.left.fill")
-              .foregroundStyle(Color.coal)
-              .frame(width: 36, height: 36)
-              .background(Color.lagoon, in: Circle())
-              .scaleEffect(reduceMotion ? 1 : 0.75 + 0.25 * progress)
-              .offset(x: sign * (distance - 46))
-              .opacity(progress)
-              .accessibilityHidden(true).allowsHitTesting(false)
-          }
+  private func allowsDrag(at point: CGPoint) -> Bool {
+    enabled && phase == .active && !seekBounds.contains(point) && !reactions.contains(point)
+  }
+
+  private var drag: some Gesture {
+    DragGesture(minimumDistance: ReplyPull.activation, coordinateSpace: .named("recordingRow"))
+      .updating($pull) { value, state, transaction in
+        guard allowsDrag(at: value.startLocation) else { return }
+        transaction.animation = nil
+        state.follow(value.translation, velocity: reduceMotion ? nil : value.velocity.width)
+      }
+      .onEnded { value in
+        guard allowsDrag(at: value.startLocation) else { return }
+        var final = pull
+        final.follow(value.translation)
+        if final.commits(velocity: value.velocity.width * final.side) { reply() }
+      }
+  }
+
+  func body(content: Content) -> some View {
+    let sign = pull.side
+    let progress = enabled && phase == .active ? pull.progress : 0
+    let distance = enabled && phase == .active ? pull.offset : 0
+    let leading = (sign > 0) == (direction == .leftToRight)
+    content
+      .rotationEffect(
+        .degrees(reduceMotion ? 0 : Double(sign * 2.4 * progress)),
+        anchor: UnitPoint(x: sign > 0 ? 0.8 : 0.2, y: 0.5)
+      )
+      .offset(x: sign * (reduceMotion ? min(10, distance) : distance))
+      .overlay(alignment: leading ? .leading : .trailing) {
+        if progress > 0 {
+          Image(systemName: "arrowshape.turn.up.left.fill")
+            .font(.subheadline).foregroundStyle(Color.lagoon)
+            .frame(width: 34, height: 34)
+            .background(Color.raised, in: Circle())
+            .scaleEffect(reduceMotion ? 1 : 0.75 + 0.25 * progress)
+            .offset(x: reduceMotion ? 0 : sign * min(0, distance - 40))
+            .opacity(progress)
+            .accessibilityHidden(true).allowsHitTesting(false)
         }
-        .sensoryFeedback(.selection, trigger: pull.crossed) { _, crossed in crossed && phase == .active }
-        .simultaneousGesture(
-          DragGesture(minimumDistance: ReplyPull.activation, coordinateSpace: .named("recordingRow"))
-            .updating($pull) { value, state, transaction in
-              guard !seekBounds.contains(value.startLocation) else { return }
-              transaction.animation = nil
-              state.track(value.translation, sign: sign, velocity: reduceMotion ? nil : value.velocity.width)
-            }
-            .onEnded { value in
-              guard phase == .active, !seekBounds.contains(value.startLocation) else { return }
-              var final = pull
-              final.track(value.translation, sign: sign)
-              if final.commits(velocity: value.velocity.width * sign) { reply() }
-            }
-        )
-        .coordinateSpace(name: "recordingRow")
-        .onPreferenceChange(RecordingSeekBounds.self) { seekBounds = $0 }
-    } else {
-      content
-    }
+      }
+      .sensoryFeedback(.selection, trigger: pull.crossed) { _, crossed in crossed && enabled && phase == .active }
+      .simultaneousGesture(drag)
+      .coordinateSpace(name: "recordingRow")
+      .onPreferenceChange(RecordingSeekBounds.self) { seekBounds = $0 }
+      .onPreferenceChange(ReactionHitArea.self) { reactions = $0 }
   }
 }
 
@@ -1091,6 +1145,11 @@ private struct ReactionStrip: View {
         }
         .defaultScrollAnchor(post.user == h.me ? .trailing : .leading)
         .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .background {
+          GeometryReader { area in
+            Color.clear.preference(key: ReactionHitArea.self, value: area.frame(in: .named("recordingRow")))
+          }
+        }
         .transition(.asymmetric(insertion: reveal, removal: .opacity))
       }
     }

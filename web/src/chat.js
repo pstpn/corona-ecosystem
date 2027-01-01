@@ -122,9 +122,12 @@ function chatPanel() {
       <div id="outbox" hidden></div>
       <div id="send-feedback" role="alert" hidden><span></span><button type="button" data-action="retry-message">${tr('Retry')}</button></div>
       <form class="composer" data-form="message" data-room="${draftKey()}">
-       ${tool('upload', tr('Share a file'), 'attach')}
-       <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')}">${esc(draft.text)}</textarea>
+       <div class="composer-field">
+         ${tool('upload', tr('Share a file'), 'plus')}
+         <textarea name="text" aria-label="${tr('Message')}" maxlength="8000" rows="1" placeholder="${tr('Message')}">${esc(draft.text)}</textarea>
+       </div>
        <button class="send-btn" disabled aria-label="${tr('Send message')}">${icon('send', 21)}</button>
+       ${tool('record-voice', tr('Start recording'), 'mic', '', 'voice-shortcut')}
       </form>
     </div>
   </div>
@@ -738,6 +741,8 @@ async function sendMessage(form) {
   const reading = readingPosition(log);
   const attempt = beginDelivery(form);
   if (!attempt) return;
+  // A second tap at the same spot belongs to Send, never to the microphone.
+  form.voiceAfter = performance.now() + 420;
   const { text, reply, client } = attempt;
   const state = outgoing.get(key);
   const active = () => outgoing.get(key) === state && state.sending === attempt;
@@ -846,6 +851,22 @@ const chatActions = {
   'message-options': (id, el) =>
     el.classList.contains('voice-time') ? recordingOptions(el) : options(id, el),
   'retry-message': () => $('.composer')?.requestSubmit(),
+  'record-voice': (_, trigger) => {
+    const form = trigger.form;
+    if (
+      !form?.isConnected ||
+      form.dataset.room !== draftKey() ||
+      form.elements.text.value ||
+      !form.hasAttribute('data-mic') ||
+      form.dataset.busy ||
+      editingMessage(form) ||
+      S.reply ||
+      modal.open ||
+      performance.now() < form.voiceAfter
+    )
+      return;
+    openVoiceRecorder(uploadDestination());
+  },
   'retry-reply': checkReply,
   'original-message': (id) => {
     const node = $('#log [data-msg="' + id + '"]');

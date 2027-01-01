@@ -58,6 +58,17 @@ const sheetMotion = (() => {
     );
     modal.style.setProperty('--sheet-height', height + 'px');
     modal.toggleAttribute('data-short', height < 460);
+    if (modal.classList.contains('voice-recorder')) {
+      const field = $('.composer')?.getBoundingClientRect();
+      if (field) {
+        modal.style.setProperty('--record-x', field.x + 'px');
+        modal.style.setProperty('--record-width', field.width + 'px');
+        modal.style.setProperty(
+          '--record-bottom',
+          document.documentElement.clientHeight - Math.min(field.bottom, top + height - 4) + 'px'
+        );
+      }
+    }
     if (modal.classList.contains('attachment-menu') && opener?.isConnected) {
       const rect = opener.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
@@ -104,6 +115,8 @@ const sheetMotion = (() => {
 
   const still = { transform: 'none', opacity: 1, shade: 1 };
   function away() {
+    if (modal.classList.contains('voice-recorder'))
+      return { transform: 'translateY(4px)', opacity: 0.3, shade: 0 };
     if (modal.classList.contains('attachment-menu'))
       return { transform: 'translateY(9px) scale(.93)', opacity: 0.28, shade: 0 };
     if (modal.classList.contains('message-menu')) return { transform: 'scale(.94)', opacity: 0, shade: 0 };
@@ -155,12 +168,12 @@ const sheetMotion = (() => {
   }
   function open(previous) {
     const menu = modal.classList.contains('message-menu');
-    const adjacent = modal.classList.contains('attachment-menu');
+    const adjacent = modal.matches('.attachment-menu,.voice-recorder');
     shade.hidden = adjacent || (menu && !mobile());
     fit();
     const origin = previous || away();
     const quick = menu || modal.matches('.space-chooser');
-    play(origin, still, adjacent ? 238 : time(!quick && mobile() ? 'transition' : 'response'));
+    play(origin, still, adjacent || quick ? time('response') : time(mobile() ? 'transition' : 'response'));
   }
   function close(owner) {
     const pose = position();

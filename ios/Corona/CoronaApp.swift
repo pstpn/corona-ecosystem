@@ -396,137 +396,18 @@ extension View {
   }
 }
 
-// Leave selection, badges, keyboard navigation and reselect behavior to
-// TabView. The six-point marker sits on the native bar without taking input.
-private struct TabMarker: UIViewRepresentable {
-  let index: Int
-  let reduced: Bool
-
-  func makeUIView(context: Context) -> AnchorView { AnchorView() }
-
-  func updateUIView(_ view: AnchorView, context: Context) {
-    view.index = index
-    view.reduced = reduced
-    view.setNeedsLayout()
-  }
-
-  final class AnchorView: UIView {
-    var index = 0
-    var reduced = false
-    private var last: Int?
-    private weak var bar: UITabBar?
-    private var animator: UIViewPropertyAnimator?
-    private let mark = UIView(frame: CGRect(x: 0, y: 0, width: 6, height: 6))
-
-    private func tabBar(in controller: UIViewController) -> UITabBar? {
-      if let tabs = controller as? UITabBarController { return tabs.tabBar }
-      for child in controller.children {
-        if let result = tabBar(in: child) { return result }
-      }
-      return nil
-    }
-
-    // Floating tab bars can report an empty frame on the item, while their
-    // visible button still exposes its localized label and position.
-    private func tabCenter(_ title: String, in view: UIView, bar: UITabBar) -> CGFloat? {
-      for child in view.subviews where !child.isHidden && child.alpha > 0 {
-        if child.isAccessibilityElement, child.accessibilityLabel == title {
-          return child.convert(child.bounds, to: bar).midX
-        }
-        if let center = tabCenter(title, in: child, bar: bar) { return center }
-      }
-      return nil
-    }
-
-    override func didMoveToWindow() {
-      super.didMoveToWindow()
-      if window == nil {
-        animator?.stopAnimation(true)
-        mark.removeFromSuperview()
-        bar = nil
-        last = nil
-      } else {
-        setNeedsLayout()
-      }
-    }
-
-    override func layoutSubviews() {
-      super.layoutSubviews()
-      guard let window, let root = window.rootViewController else { return }
-      if bar == nil { bar = tabBar(in: root) }
-      guard let bar, let items = bar.items, items.indices.contains(index), !bar.bounds.isEmpty else { return }
-      if mark.superview !== bar {
-        mark.backgroundColor = UIColor(red: 1, green: 207 / 255, blue: 145 / 255, alpha: 1)
-        mark.layer.cornerRadius = 3
-        mark.isUserInteractionEnabled = false
-        mark.isAccessibilityElement = false
-        bar.addSubview(mark)
-      }
-      let frame = bar.convert(items[index].accessibilityFrame, from: window.screen.coordinateSpace)
-      let slot = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft ? items.count - 1 - index : index
-      let available = bar.bounds.inset(by: bar.safeAreaInsets)
-      let x = available.minX + available.width * (CGFloat(slot) + 0.5) / CGFloat(items.count)
-      let measured = !frame.isEmpty && frame.intersects(bar.bounds)
-      let buttonX = items[index].title.flatMap { tabCenter($0, in: bar, bar: bar) }
-      let center = CGPoint(
-        x: measured ? frame.midX : buttonX ?? x,
-        y: min(bar.bounds.maxY - 3, available.maxY + 5))
-      guard last != index || mark.center != center || reduced else { return }
-      let current = mark.layer.presentation()?.position ?? mark.center
-      animator?.stopAnimation(true)
-      animator = nil
-      defer { last = index }
-      guard last != nil, last != index, !reduced else {
-        mark.center = center
-        mark.alpha = 1
-        return
-      }
-      mark.center = current
-      mark.alpha = 0.8
-      let move = UIViewPropertyAnimator(
-        duration: 0.169, controlPoint1: CGPoint(x: 0.16, y: 0.88), controlPoint2: CGPoint(x: 0.25, y: 1)
-      ) { [mark] in
-        mark.center = center
-        mark.alpha = 1
-      }
-      animator = move
-      move.startAnimation()
-    }
-  }
-}
-
-private struct TabArrival: ViewModifier {
-  @Environment(\.accessibilityReduceMotion) private var reduced
-  let tab: Int
-  let selected: Int
-  @State private var direction: CGFloat = 0
-  @State private var arrival = 0
-
-  func body(content: Content) -> some View {
-    content
-      .keyframeAnimator(initialValue: CGFloat(1), trigger: arrival) { [reduced, direction] page, progress in
-        let travel = reduced ? 0 : 1 - progress
-        page.opacity(1 - 0.45 * travel).offset(x: 3 * direction * travel)
-      } keyframes: { _ in
-        KeyframeTrack(\.self) {
-          MoveKeyframe(0)
-          LinearKeyframe(1, duration: 0.128, timingCurve: CoronaStyle.recordingCurve)
-        }
-      }
-      .onChange(of: selected) { old, new in
-        guard tab == new, !reduced else { return }
-        direction = old < new ? -1 : 1
-        arrival &+= 1
-      }
-  }
-}
-
 struct Products: View {
   @EnvironmentObject var h: Hub
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Namespace private var panels
   @State private var showReconnect = false
   @State private var searchResult: (SpaceContext, SearchAnswer.Match)?
+  private var driveAttachment: Binding<Hub.UploadRequest?> {
+    Binding(
+      get: { h.attachment?.fromChat == false ? h.attachment : nil },
+      set: { if h.attachment?.fromChat == false { h.attachment = $0 } }
+    )
+  }
   private func finishSearch() {
     defer { searchResult = nil }
     guard let (scope, match) = searchResult else {
@@ -544,28 +425,31 @@ struct Products: View {
         ReturnToCall(label: call.returnLabel, sameChat: sameRoom) {
           h.minimized = false
         }
+        // Keep the measured destination for the fold, without exposing a
+        // second live call control underneath the full-screen web view.
+        .allowsHitTesting(h.minimized)
+        .accessibilityHidden(!h.minimized)
+        .opacity(h.minimized ? 1 : 0)
       }
       TabView(selection: Binding(get: { h.tab }, set: h.selectTab)) {
         NavigationStack { Spaces(panels: panels).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 0, selected: h.tab)).tabItem {
+          .tabItem {
             Label(localCopy("Spaces"), systemImage: "circle.hexagongrid")
           }.tag(0)
-        NavigationStack { Chat(panels: panels) }.modifier(TabArrival(tab: 1, selected: h.tab)).tabItem {
+        NavigationStack { Chat(panels: panels) }.tabItem {
           Label(localCopy("Chat"), systemImage: "bubble.left.and.bubble.right")
         }.badge(h.group?.space.unread ?? 0).tag(1)
         NavigationStack { Drive(context: h.context).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 2, selected: h.tab)).tabItem {
+          .tabItem {
             Label(localCopy("Drive"), systemImage: "folder")
           }.tag(2)
         NavigationStack { Events(context: h.context).id(h.group?.space.id) }
-          .modifier(TabArrival(tab: 3, selected: h.tab))
           .tabItem { Label(localCopy("Events"), systemImage: "calendar") }.tag(3)
-        NavigationStack { PhoneCalls() }.modifier(TabArrival(tab: 4, selected: h.tab))
+        NavigationStack { PhoneCalls() }
           .tabItem { Label(localCopy("Calls"), systemImage: "phone") }.badge(
             h.calls.count
           ).tag(4)
       }
-      .background { TabMarker(index: h.tab, reduced: reduced).allowsHitTesting(false).accessibilityHidden(true) }
       .tint(Color.products[h.tab]).onChange(of: h.tab) { _, v in
         if v == 1 && h.locate == nil {
           h.run { try await h.refreshChat() }
@@ -596,14 +480,19 @@ struct Products: View {
       .fullScreenCover(item: $h.photo) { item in
         PhotoViewer(photo: item).environmentObject(h)
       }
-      .sheet(item: $h.attachment, onDismiss: { h.context.dismissedPanel += 1 }) { request in
+      .sheet(item: driveAttachment, onDismiss: { h.context.dismissedPanel += 1 }) { request in
         AttachmentPanel(request: request).overlay(alignment: .top) { CallBanner() }.environmentObject(h)
+      }
+      .onChange(of: h.uploadTarget) { _, target in
+        if let request = h.attachment, request.fromChat, request.target != target {
+          h.attachment = nil
+        }
       }
       .overlay(alignment: .top) {
         if h.busy && h.attachment == nil {
           ProgressView().padding().background(.ultraThinMaterial, in: Circle()).transition(.opacity)
         }
-        if h.sheet == nil && !h.switching && !h.find && h.attachment == nil { CallBanner() }
+        if h.sheet == nil && !h.switching && !h.find && h.attachment?.fromChat != false { CallBanner() }
       }
       .sheet(isPresented: $h.switching, onDismiss: h.finishPicker) {
         SpacePicker().overlay(alignment: .top) { CallBanner() }.environmentObject(h)
@@ -615,6 +504,14 @@ struct Products: View {
       GeometryReader { proxy in
         if let route = h.call {
           let bounds = target.map { proxy[$0] } ?? .zero
+          // A floating tab bar extends below the safe bounds of the room.
+          // Cover both system insets, keeping the controls inside them.
+          Color(red: 16 / 255, green: 19 / 255, blue: 26 / 255)
+            .ignoresSafeArea(.container)
+            .opacity(h.minimized ? 0 : 1)
+            .animation(reduced ? nil : .easeOut(duration: CoronaStyle.response), value: h.minimized)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
           ActiveRoom(route: route, fold: CallFold(area: proxy.size, target: bounds))
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

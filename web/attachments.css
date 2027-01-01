@@ -43,15 +43,6 @@
 .upload-sources svg {
   color: #a7cef1;
 }
-.upload-sources:has([data-source='voice']) .btn {
-  flex-direction: column;
-  padding: 8px 3px;
-  gap: 5px;
-}
-.upload-sources:has([data-source='voice']):has([data-source='camera']) .btn {
-  font-size: 0.875rem;
-  padding-inline: 1px;
-}
 @media (hover: hover) and (pointer: fine) {
   .upload-sources .btn:hover {
     background: var(--ui-touch);

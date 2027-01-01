@@ -106,16 +106,15 @@ async function checkTabInterruptions(page) {
   await choose('drive');
   await page.waitForSelector('#files');
   assert(!(await page.locator('html[data-tab-motion]').count()), 'no leftover animation layer');
-  const marker = page.locator('.tabs [aria-current] .selection-cue');
-  assert.deepEqual(
-    await marker.evaluate((el) => [el.offsetWidth, el.offsetHeight, el.getAnimations().length]),
-    [6, 6, 0]
-  );
+  const selected = page.locator('.tabs [aria-current=page]');
+  assert.equal(await selected.count(), 1);
+  assert.equal(await selected.getAttribute('data-nav'), 'drive');
+  assert.equal(await page.locator('.tabs .selection-cue').count(), 0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await choose('chat');
   await page.waitForSelector('#log .message');
-  await marker.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
-  assert.equal(await page.locator('.tabs .selection-cue').count(), 1);
+  assert.equal(await selected.count(), 1);
+  assert.equal(await page.locator('.tabs .selection-cue').count(), 0);
   assert.equal(await page.locator('.tabs [aria-current]').getAttribute('data-nav'), 'chat');
   console.log(engine, 'Rapid tab choices and reduced motion passed');
 }

@@ -14,6 +14,17 @@ class VideoAttachmentTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun tappingAPosterOpensWithoutAutoplayAndTheFrameReusesAnActivePlayer() {
+        assertEquals(VideoAction.Open, videoAction(false, false, false, poster = true))
+        assertEquals(VideoAction.Play, videoAction(false, false, false, poster = false))
+        for (poster in listOf(true, false)) {
+            assertEquals(VideoAction.Cancel, videoAction(true, false, false, poster))
+            assertEquals(VideoAction.Play, videoAction(false, false, true, poster))
+            assertEquals(VideoAction.Pause, videoAction(false, true, true, poster))
+        }
+    }
+
+    @Test
     fun moviesIncludeLegacyQuickTimeButNeverAudioOrPhotos() {
         assertTrue(videoAttachment("video/quicktime", "Клип.MOV"))
         assertTrue(videoAttachment("application/octet-stream", "IMG_0042.MOV"))

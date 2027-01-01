@@ -59,7 +59,10 @@ function hasDrafts(user) {
 function updateSendButton() {
   const form = $('.composer');
   if (!form) return;
-  if (updateEditButton(form)) return;
+  if (updateEditButton(form)) {
+    form.removeAttribute('data-mic');
+    return;
+  }
   renderOutbox(form);
   const blocked =
     pendingNavigation?.panel ||
@@ -69,6 +72,7 @@ function updateSendButton() {
     S.space.paused ||
     form.dataset.room !== draftKey();
   $('.send-btn', form).disabled = !!blocked || !form.elements.text.value.trim();
+  form.toggleAttribute('data-mic', !blocked && !form.elements.text.value && !S.reply);
 }
 
 function showReply() {

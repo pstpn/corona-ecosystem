@@ -27,8 +27,12 @@ function rememberVoicePeaks(id, recording) {
 }
 
 function watchVoiceNotes(log, signal) {
-  const observer = new MutationObserver(() => {
+  showRecordingHints(log);
+  const observer = new MutationObserver((changes) => {
     if (sentVoicePeaks.size) showSentVoicePeaks(log);
+    for (const change of changes)
+      for (const node of change.addedNodes)
+        if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) showRecordingHints(node);
     if (playingVoice?.note && !playingVoice.note.isConnected) stopVoicePlayback();
     if (activeSpeech && !activeSpeech.note.isConnected) cancelSpeech();
   });

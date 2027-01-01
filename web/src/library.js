@@ -151,6 +151,7 @@ async function uploadFiles(list) {
           );
         await api(endpoint + '/files?' + new URLSearchParams({ name: file.name, room: rid }), 'POST', file, {
           signal,
+          headers: recordingHeaders(uploadRecordings.get(file)),
         });
         complete++;
       } catch (e) {

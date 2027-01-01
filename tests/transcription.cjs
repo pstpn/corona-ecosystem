@@ -1,4 +1,5 @@
-/* global voiceResults, displayTranscript, playingVoice, playbackBreaths, isVoiceFile, recordingTitle */
+/* global voiceResults, displayTranscript, playingVoice, playbackBreaths, isVoiceFile, recordingTitle, recordingPlayer */
+/* global voiceWave, measureRecording, uploadRecordings, recordingHeaders */
 // The ordinary suite stays offline. A local copy of the three pinned models
 // plus a short synthetic sample exercises the real recognizer as well.
 const assert = require('node:assert/strict');
@@ -63,6 +64,49 @@ async function recordingFormats(page) {
     ['Встреча в 7.30.M4A', 'Заметка.weba', 'Voice.final', '.mp3'].map((name) => recordingTitle({ name }))
   );
   assert.deepEqual(titles, ['Встреча в 7.30', 'Заметка', 'Voice.final', '.mp3']);
+  const hints = await page.evaluate((waveform) => {
+    const host = document.createElement('div');
+    return [undefined, '1234', 0, -1, 0.1, 2147483648, 1, 2147483647].map((durationMs) => {
+      host.innerHTML = recordingPlayer({ name: 'clip.wav', size: 1024, durationMs, waveform });
+      return [
+        host.querySelector('.voice-time').textContent,
+        !!host.querySelector('[data-waveform]'),
+        host.querySelector('input').disabled,
+      ];
+    });
+  }, Buffer.alloc(64, 255).toString('base64'));
+  for (const [label, sampled, disabled] of hints.slice(0, 6)) {
+    assert.match(label, /^1 (?:КБ|KB)$/);
+    assert(!sampled && disabled);
+  }
+  assert.deepEqual(hints.slice(-2), [
+    ['0:01', true, true],
+    ['35791:24', true, true],
+  ]);
+}
+
+async function longRecording(page) {
+  const result = await page.evaluate(async () => {
+    // Below 4 MiB, but over the limit for background waveform measurement.
+    const samples = 16000 * 121;
+    const file = voiceWave([new Uint8Array(samples * 2)], samples);
+    const host = document.createElement('div');
+    host.hidden = true;
+    host.innerHTML = recordingPlayer(file, true);
+    document.body.append(host);
+    let reads = 0;
+    file.arrayBuffer = async () => {
+      reads++;
+      throw Error('Unexpected decode');
+    };
+    try {
+      await measureRecording(host.firstElementChild, file, new AbortController().signal);
+      return { reads, headers: recordingHeaders(uploadRecordings.get(file)) };
+    } finally {
+      host.remove();
+    }
+  });
+  assert.deepEqual(result, { reads: 0, headers: { 'X-Corona-Audio-Duration-Ms': '121000' } });
 }
 
 async function playbackFeedback(page, note, other) {
@@ -88,7 +132,7 @@ async function playbackFeedback(page, note, other) {
   assert(time[0] < text[0] && text[0] < play[0] && track[1] > play[1] + play[3]);
   assert(track[2] > 0.85 * (await note.boundingBox()).width);
   assert.equal(await note.locator('.voice-line.sampled').count(), 0);
-  assert.equal(await note.locator('.voice-time').textContent(), '–:––');
+  assert.match(await note.locator('.voice-time').textContent(), /^\d+(?:\.\d)? (?:Б|КБ|МБ|B|KB|MB)$/);
   await button.evaluate((el) => {
     el.addEventListener(
       'pointerdown',
@@ -378,6 +422,7 @@ async function run(browser, url) {
     await toggle.waitFor();
     assert.equal(reads.length, 0);
     await recordingFormats(page);
+    await longRecording(page);
     assert.equal(await note.locator('.voice-name').textContent(), 'Встреча в пятницу');
     await note.locator('.voice-time').click();
     const nearby = page.locator('dialog.recording-actions[open]');
@@ -507,6 +552,16 @@ async function run(browser, url) {
     await settings.waitFor({ state: 'hidden' });
     assert(await output.isHidden());
     await disclosure(page, note);
+    // Older spaces have no measurements, even for simple PCM recordings.
+    await page.route(url + '/api/v1/spaces/1', async (route) => {
+      const response = await route.fetch();
+      const snapshot = await response.json();
+      for (const file of snapshot.files) {
+        delete file.durationMs;
+        delete file.waveform;
+      }
+      await route.fulfill({ response, json: snapshot });
+    });
     await page.reload();
     await note.waitFor();
     await playbackFeedback(page, note, silent);

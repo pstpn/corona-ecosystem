@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,11 +32,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -61,13 +66,31 @@ internal enum class AttachmentStep {
 
 // Each sheet owns its launchers. A result from a cancelled picker cannot
 // advance another choice, even if the user reopens the same room.
-internal class AttachmentChoice(val target: UploadTarget) {
-    var step by mutableStateOf(AttachmentStep.Choose)
+internal class AttachmentChoice(val target: UploadTarget, val voice: Boolean = false) {
+    init {
+        require(!voice || target.source == Destination.Chat)
+    }
+
+    var step by mutableStateOf(if (voice) AttachmentStep.Voice else AttachmentStep.Choose)
         private set
+    private var startRequested = voice
+
+    fun takeVoiceStart(): Boolean {
+        if (step != AttachmentStep.Voice || !startRequested) return false
+        startRequested = false
+        return true
+    }
 
     fun advance(from: AttachmentStep, to: AttachmentStep): Boolean {
         if (step != from || step == AttachmentStep.Closed) return false
-        if (to == AttachmentStep.Voice && target.source != Destination.Chat) return false
+        if (voice) {
+            val legal = when (from) {
+                AttachmentStep.Voice, AttachmentStep.Send -> to == AttachmentStep.Review
+                AttachmentStep.Review -> to == AttachmentStep.Send || to == AttachmentStep.Voice
+                else -> false
+            }
+            if (!legal) return false
+        } else if (to == AttachmentStep.Voice) return false
         step = to
         return true
     }
@@ -87,9 +110,15 @@ private fun Context.revokeCameraAccess(uri: Uri) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
+    // Voice is presented inside the conversation's composer instead.
+    if (!choice.voice) AttachmentEditor(hub, choice)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AttachmentEditor(hub: Hub, choice: AttachmentChoice, guard: ComposerGuard? = null) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -105,12 +134,8 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
     var preview by remember(choice) { mutableStateOf<AttachmentPreview?>(null) }
     var error by remember(choice) { mutableStateOf<String?>(null) }
     var upload by remember(choice) { mutableStateOf<Job?>(null) }
-    val modal =
-        rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-    SideEffect(choice) { focus.clearFocus() }
+    if (choice.step != AttachmentStep.Choose || target.source != Destination.Chat)
+        SideEffect(choice) { focus.clearFocus() }
     DisposableEffect(choice) {
         onDispose {
             voice.reset()
@@ -235,7 +260,6 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 AttachmentStep.Files -> files.launch(arrayOf("*/*"))
-                AttachmentStep.Voice -> media.stopPlayback()
                 AttachmentStep.Permission -> permission.launch(Manifest.permission.CAMERA)
                 else -> Unit
             }
@@ -290,12 +314,66 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
         scope.launch(Dispatchers.IO) { store.discardTake(file.file) }
     }
 
+    if (choice.voice) {
+        checkNotNull(guard)
+        BackHandler(onBack = ::dismiss)
+        val take = preview?.content
+        if (take == null) {
+            VoiceCapturePane(hub, choice, store, voice, guard, ::dismiss) { recording ->
+                if (!hub.foreground || hub.callTarget != null || hub.alerts.incoming != null ||
+                    !hub.matchesAttachment(choice) ||
+                    !choice.advance(AttachmentStep.Voice, AttachmentStep.Review)) false
+                else {
+                    guard.block()
+                    preview = recording
+                    true
+                }
+            }
+        } else {
+            val reviewing = choice.step == AttachmentStep.Review
+            val ready = reviewing && hub.foreground && hub.online && !hub.busy &&
+                hub.callTarget == null && hub.alerts.incoming == null && !guard.blocked
+            Column(Modifier.fillMaxWidth()) {
+                val status = error ?: if (!hub.online) localCopy("Connection lost") else null
+                if (status != null)
+                    Text(
+                        status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = Rose, style = MaterialTheme.typography.bodySmall,
+                    )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DiscardVoice(::dismiss)
+                    Box(Modifier.weight(1f)) {
+                        RecordingPreview(hub, take, reviewing) { recordAgain(take) }
+                    }
+                    key(ready) {
+                        ComposerButton(if (reviewing) "Send" else "Sending…", ready, onClick = {
+                            if (!guard.blocked) {
+                                guard.block()
+                                send(take)
+                            }
+                        }) { tint ->
+                            if (reviewing)
+                                Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(21.dp), tint)
+                            else CircularProgressIndicator(Modifier.size(20.dp), color = tint, strokeWidth = 2.dp)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     // Keep launchers alive while the system picker owns the foreground.
     // Only the source strip is anchored. Review still requires confirmation.
     val anchor = LocalAttachmentAnchor.current.bounds
     if (target.source == Destination.Chat && anchor != null) {
         when (choice.step) {
             AttachmentStep.Choose -> {
+                BackHandler(onBack = ::dismiss)
                 AttachmentPopup(anchor, hasCamera, error, ::choose) {
                     if (choice.step == AttachmentStep.Choose) dismiss()
                 }
@@ -306,6 +384,11 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
         }
     }
 
+    val modal =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     ModalBottomSheet(
         onDismissRequest = ::dismiss,
         sheetState = modal,
@@ -346,17 +429,7 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
                     )
                     if (selected == null) CloseSheet(::dismiss)
                 }
-                if (choice.step == AttachmentStep.Voice) {
-                    VoiceCapturePane(hub, choice, store, voice, ::dismiss) { recording ->
-                        if (!hub.foreground || hub.callTarget != null || hub.alerts.incoming != null ||
-                            !hub.matchesAttachment(choice) ||
-                            !choice.advance(AttachmentStep.Voice, AttachmentStep.Review)) false
-                        else {
-                            preview = recording
-                            true
-                        }
-                    }
-                } else AnimatedContent(
+                AnimatedContent(
                     targetState = selected,
                     transitionSpec = {
                         if (!motion)
@@ -390,7 +463,6 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
                     else
                         AttachmentSources(
                             hasCamera,
-                            voice = !drive,
                             enabled = choice.step == AttachmentStep.Choose,
                             choose = ::choose,
                         )
@@ -409,24 +481,7 @@ internal fun AttachmentSheet(hub: Hub, choice: AttachmentChoice) {
                         color = Rose,
                     )
             }
-            if (selected?.content?.voice == true) {
-                val idle = !sending && hub.foreground && hub.callTarget == null && hub.alerts.incoming == null
-                Button(
-                    onClick = { send(selected.content) },
-                    enabled = idle && hub.online && !hub.busy,
-                    shape = RoundedCornerShape(CoronaStyle.radius),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) { Text(localCopy("Send")) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { recordAgain(selected.content) }, enabled = idle,
-                        modifier = Modifier.weight(1f).heightIn(min = CoronaStyle.minimumTarget),
-                    ) { Text(localCopy("Record again")) }
-                    TextButton(
-                        onClick = ::dismiss, modifier = Modifier.weight(1f).heightIn(min = CoronaStyle.minimumTarget),
-                    ) { Text(localCopy(if (sending) "Cancel" else "Discard recording"), color = Rose) }
-                }
-            } else if (selected != null)
+            if (selected != null)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
@@ -497,7 +552,7 @@ private fun AttachmentPopup(
     Popup(
         popupPositionProvider = position,
         onDismissRequest = dismiss,
-        properties = PopupProperties(focusable = true),
+        properties = PopupProperties(focusable = LocalInputModeManager.current.inputMode == InputMode.Keyboard),
     ) {
         Column(
             Modifier.width((width - 32.dp).coerceIn(48.dp, 420.dp))
@@ -510,7 +565,7 @@ private fun AttachmentPopup(
                 }
                 .semantics { paneTitle = localCopy("Attach file") },
         ) {
-            AttachmentSources(camera, voice = true, enabled = true, choose = choose)
+            AttachmentSources(camera, enabled = true, choose = choose)
             if (error != null) Text(
                 error, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Rose,
             )
@@ -528,13 +583,11 @@ internal fun attachmentTilesFit(width: Float, label: Float, count: Int, fontScal
 @Composable
 private fun AttachmentSources(
     camera: Boolean,
-    voice: Boolean,
     enabled: Boolean,
     choose: (AttachmentStep) -> Unit,
 ) {
     val sources = buildList {
         add(AttachmentStep.Photos to localCopy("Photos"))
-        if (voice) add(AttachmentStep.Voice to localCopy("Voice message"))
         add(AttachmentStep.Files to localCopy("Files"))
         if (camera) add(AttachmentStep.Permission to localCopy("Camera"))
     }
@@ -565,29 +618,39 @@ private fun AttachmentSources(
         }.background(Color(0xFF1A1E27), RoundedCornerShape(18.dp)).padding(6.dp),
     ) {
         val fit = attachmentTilesFit(maxWidth.value, widest + 31f, sources.size, density.fontScale)
+        val width = (maxWidth - 4.dp * (sources.size - 1)) / sources.size
+        val fitsTargets = width >= CoronaStyle.minimumTarget
         Row(
-            if (fit) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
+            if (fitsTargets) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             for ((source, label) in sources) {
-                val name = when (source) {
-                    AttachmentStep.Photos -> localCopy("Photos and videos")
-                    AttachmentStep.Voice -> localCopy("Record voice message")
-                    else -> label
-                }
-                Row(
-                    (if (fit) Modifier.weight(1f) else Modifier)
+                val name = if (source == AttachmentStep.Photos) localCopy("Photos and videos") else label
+                val tile =
+                    (if (fitsTargets) Modifier.weight(1f) else Modifier)
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(enabled = enabled, role = Role.Button) { choose(source) }
                         .semantics { contentDescription = name }
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SourceIcon(source)
-                    Text(label, Modifier.clearAndSetSemantics {}, style = typography, color = Snow, maxLines = 1)
-                }
+                if (fit)
+                    Row(
+                        tile.padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SourceIcon(source)
+                        Text(label, Modifier.clearAndSetSemantics {}, style = typography, color = Snow, maxLines = 1)
+                    }
+                else
+                    Column(
+                        tile.padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    ) {
+                        SourceIcon(source)
+                        if (width >= widest.dp + 4.dp)
+                            Text(label, Modifier.clearAndSetSemantics {}, style = typography, color = Snow, maxLines = 1)
+                    }
             }
         }
     }
@@ -601,7 +664,6 @@ private fun SourceIcon(source: AttachmentStep) {
             Box(Modifier.graphicsLayer { colorFilter = tint }) { FileSymbol(true) }
         }
         AttachmentStep.Files -> FileSymbol(false)
-        AttachmentStep.Voice -> VoiceMicrophone(Apricot)
         AttachmentStep.Permission ->
             Icon(painterResource(R.drawable.attachment_camera), null, tint = Iris)
         else -> Unit
@@ -609,7 +671,7 @@ private fun SourceIcon(source: AttachmentStep) {
 }
 
 @Composable
-private fun RecordingPreview(hub: Hub, file: PreparedFile, reviewing: Boolean) {
+private fun RecordingPreview(hub: Hub, file: PreparedFile, reviewing: Boolean, retake: (() -> Unit)? = null) {
     val audio = LocalVoiceNotes.current.audio
     val track = audio.current?.takeIf { it.draft === file }
     val active = reviewing && hub.foreground && hub.callTarget == null && hub.alerts.incoming == null
@@ -626,7 +688,17 @@ private fun RecordingPreview(hub: Hub, file: PreparedFile, reviewing: Boolean) {
             }
             .semantics { contentDescription = track.playLabel() + " · " + title },
     ) {
-        RecordingRow(file, title, file.size, audio, track, style = style, enabled = active)
+        RecordingRow(
+            file, title, file.size, audio, track,
+            preview = file.audio, style = style, enabled = active,
+            menuActions = { close ->
+                if (retake != null)
+                    DropdownMenuItem(
+                        text = { Text(localCopy("Record again")) },
+                        onClick = { close(); retake() },
+                    )
+            },
+        )
     }
 }
 

@@ -421,14 +421,14 @@ function copyMemberLink(path, source) {
   return copy(origin + path, source);
 }
 const base = () => apiRoot + '/spaces/' + S.sid;
-async function api(path, method = 'GET', body, { signal, keepalive = false } = {}) {
+async function api(path, method = 'GET', body, { signal, keepalive = false, headers } = {}) {
   const init = {
     method,
     signal,
     keepalive,
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { Accept: 'application/json' },
+    headers: { ...headers, Accept: 'application/json' },
   };
   if (body !== undefined) {
     const raw = body instanceof Blob;

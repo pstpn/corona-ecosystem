@@ -446,7 +446,8 @@ struct VoiceNote<Actions: View>: View {
     let layout = RecordingLayout(name: file.name, voice: file.voice == true)
     return RecordingCard(name: file.name, voice: file.voice == true) {
       RecordingControl(
-        audio: notes.audio, id: file.id, name: file.name, details: file.bytes, action: { notes.play(file, in: hub) }
+        audio: notes.audio, id: file.id, name: file.name, details: file.bytes, sizeLabel: file.bytes,
+        preview: file.audioPreview, action: { notes.play(file, in: hub) }
       ) {
         Button(transcriptAction, action: toggleTranscript)
         actions

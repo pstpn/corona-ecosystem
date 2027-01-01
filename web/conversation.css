@@ -263,15 +263,30 @@
 }
 .conversation .composer,
 .conversation .composer:focus-within {
-  min-height: 54px;
-  padding: 5px;
-  gap: 5px;
-  border: none;
-  border-radius: 28px;
-  background: #1b222e;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   box-shadow: none;
 }
+.conversation .composer-field {
+  display: flex;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  gap: 2px;
+  padding: 2px 12px 2px 3px;
+  border-radius: 24px;
+  background: #1b222e;
+}
 .conversation .composer textarea {
+  flex: 1;
+  min-width: 0;
   font-size: 1rem;
   letter-spacing: var(--ui-body-tracking);
   padding-inline: 3px;
@@ -286,9 +301,11 @@
     max-height: 66px;
   }
 }
-.conversation .composer .send-btn {
-  width: 44px;
-  height: 44px;
+.conversation .composer .send-btn,
+.conversation .composer .voice-shortcut {
+  width: 48px;
+  height: 48px;
+  flex: none;
   border-radius: 50%;
 }
 .conversation .composer .send-btn:enabled {
@@ -306,8 +323,8 @@
 }
 .conversation
   .composer-wrap:has(:is(#edit-bar:not([hidden]), #reply-bar:not(:empty):not([hidden])))
-  .composer {
-  border-radius: 0 0 26px 26px;
+  .composer-field {
+  border-radius: 0 0 24px 24px;
 }
 .conversation :is(#reply-bar:not(:empty), #edit-bar:not([hidden])) {
   display: flex;
@@ -315,6 +332,7 @@
   gap: 10px;
   min-height: 44px;
   margin: 0;
+  margin-inline-end: 56px;
   padding: 6px 5px 0 16px;
   background: #1b222e;
   color: var(--ui-sky);
@@ -327,7 +345,7 @@
 .conversation .composer[data-edit] textarea {
   padding-inline-start: 13px;
 }
-:root:not([data-pointer]) .conversation .composer:has(textarea:focus-visible) {
+:root:not([data-pointer]) .conversation .composer-field:has(textarea:focus-visible) {
   outline: 2px solid var(--ui-sky);
   outline-offset: 2px;
 }
@@ -385,11 +403,34 @@ body:has(#modal.message-menu[open]) #modal-shade {
   font-weight: 600;
   color: var(--chat-ink);
 }
-.conversation .composer:not([data-edit], [data-sending]) textarea:placeholder-shown + .send-btn:disabled {
+.conversation .composer[data-mic] .send-btn,
+.conversation .composer:not([data-mic]) .voice-shortcut {
   display: none;
 }
-.conversation .composer:not([data-edit]) textarea:placeholder-shown {
-  padding-inline-end: 15px;
+.conversation .composer .voice-shortcut {
+  color: #addcf3;
+  background: #1b222e;
+}
+.conversation .composer .voice-shortcut svg {
+  width: 23px;
+  height: 23px;
+}
+.conversation .composer [data-action='upload'][aria-expanded='true'] svg {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .conversation .composer [data-action='upload'] svg {
+    transition: transform var(--ui-response) var(--ui-ease);
+  }
+  .conversation .composer[data-mic] .voice-shortcut svg {
+    animation: mic-return var(--ui-response) var(--ui-ease);
+  }
+  @keyframes mic-return {
+    from {
+      opacity: 0.4;
+      transform: translateY(2px) scale(0.88);
+    }
+  }
 }
 #modal.message-menu .picker .btn {
   border-radius: 12px;

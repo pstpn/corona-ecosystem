@@ -29,7 +29,6 @@ internal const val SendMillis = 232
 internal const val EditMillis = 303
 internal const val AttachmentMillis = 238
 internal const val SpaceMillis = 174
-internal const val TabMillis = 169
 internal const val PhotoMillis = 248
 internal const val CallFoldMillis = 225
 
@@ -76,13 +75,15 @@ internal fun Modifier.pressRays(color: Color = Pearl, enabled: Boolean = true): 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 burst?.cancel()
+                progress = 1f
+                // Native pressed feedback starts on contact. Emit rays only
+                // for a completed tap, never for a scroll or long press.
+                val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                if (up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis)
+                    return@awaitEachGesture
                 origin = if (size.width > size.height * 1.6f) down.position else Offset.Unspecified
                 burst = launch {
                     animate(0f, 1f, animationSpec = tween(RaysMillis, easing = easeOut)) { t, _ -> progress = t }
-                }
-                if (waitForUpOrCancellation(PointerEventPass.Initial) == null) {
-                    burst.cancel()
-                    progress = 1f
                 }
             }
         }

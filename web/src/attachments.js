@@ -12,7 +12,6 @@ function chooseUpload(_, trigger) {
     `<div class="upload-sources">
       <button type="button" class="btn" data-source="media">${icon('photo')}${tr('Photos and videos')}</button>
       <button type="button" class="btn" data-source="files">${icon('drive')}${tr('Files')}</button>
-      ${S.app === 'chat' ? `<button type="button" class="btn" data-source="voice">${icon('mic')}${tr('Voice message')}</button>` : ''}
       ${camera ? `<button type="button" class="btn" data-source="camera">${icon('camera')}${tr('Camera')}</button>` : ''}
     </div>`,
     'attachment-menu'
@@ -29,7 +28,6 @@ function chooseUpload(_, trigger) {
       if (destination !== uploadDestination())
         return notify(tr('The destination changed. Choose the file again.'));
       const source = option.dataset.source;
-      if (source === 'voice') return openVoiceRecorder(destination);
       const picker = document.createElement('input');
       picker.type = 'file';
       picker.id = 'upload';

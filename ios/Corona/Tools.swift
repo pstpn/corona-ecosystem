@@ -306,7 +306,8 @@ private struct DriveRecording: View {
   var body: some View {
     RecordingCard(name: file.name) {
       RecordingControl(
-        audio: audio, id: file.id, name: file.name, details: details, action: { audio.play(file, in: hub) }
+        audio: audio, id: file.id, name: file.name, details: details, sizeLabel: file.bytes,
+        preview: file.audioPreview, action: { audio.play(file, in: hub) }
       ) {
         RecordingActions(audio: audio, file: file)
         if let remove, hub.owner || file.user == hub.me {

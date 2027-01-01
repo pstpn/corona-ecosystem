@@ -142,7 +142,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             )
 
     internal val chatActive
-        get() = foreground && attachment == null && visibleTab == Destination.Chat
+        get() = foreground && alerts.incoming == null && attachment == null && visibleTab == Destination.Chat
 
     internal var attachment by mutableStateOf<AttachmentChoice?>(null)
         private set
@@ -172,6 +172,12 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     internal fun chooseAttachment(target: UploadTarget) {
         if (foreground && target == uploadDestination) attachment = AttachmentChoice(target)
+    }
+
+    internal fun recordVoice(target: UploadTarget) {
+        if (chatActive && callTarget == null && target.source == Destination.Chat &&
+            target == uploadDestination && history.draft.canRecord
+        ) attachment = AttachmentChoice(target, voice = true)
     }
 
     internal fun matchesAttachment(choice: AttachmentChoice) =
@@ -342,17 +348,14 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
             var backoff = 1800L
             while (isActive && current === service) {
                 try {
-                    reload()
+                    // The server registers this listener before sending ready.
+                    // Taking the snapshot afterwards closes the gap between
+                    // resuming the app and subscribing to the next message.
                     val call = current.request("/watch")
                     live = call
                     withContext(Dispatchers.IO) {
                         call.execute().use { result ->
                             val source = current.body(result).source()
-                            withContext(Dispatchers.Main) {
-                                online = true
-                                retrying = false
-                                backoff = 1800L
-                            }
                             while (isActive) {
                                 val line = source.readUtf8Line() ?: break
                                 if (!line.startsWith("data: ")) continue
@@ -362,18 +365,17 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                     if (evt.has("endedInvite"))
                                         alerts.cancelOffer(evt.text("endedInvite"))
                                     alerts.activity(evt)
-                                    if (evt.text("kind") in setOf("call", "ring", "ready"))
-                                        getCalls()
-                                    else if (
-                                        evt.text("kind") == "change" &&
-                                            evt.optBoolean("reaction") &&
-                                            evt.id > 0
-                                    ) {
-                                        if (
-                                            evt.optLong("space") == space.id &&
-                                                evt.optLong("room") == rid &&
-                                                history.message(evt.id) != null
-                                        ) {
+                                    val kind = evt.text("kind")
+                                    val here = evt.optLong("space") == space.id && evt.optLong("room") == rid
+                                    if (kind == "ready") {
+                                        reload()
+                                        if (current !== service) return@withContext
+                                        online = true
+                                        retrying = false
+                                        backoff = 1800L
+                                    } else if (kind == "call" || kind == "ring") getCalls()
+                                    else if (kind == "change" && evt.optBoolean("reaction") && evt.id > 0) {
+                                        if (here && history.message(evt.id) != null) {
                                             val updates = history.reactions
                                             val address = channel
                                             this@Hub.run {
@@ -386,14 +388,15 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                                                 }
                                             }
                                         }
-                                    } else if (
-                                        evt.text("kind") == "message" &&
-                                            evt.optLong("space") == space.id &&
-                                            evt.optLong("room") == rid &&
-                                            tab == Destination.Chat
-                                    )
-                                        refresh(HistoryUpdate.Newer)
-                                    else reload()
+                                    } else if (here && kind == "change" && evt.id > 0 && tab == Destination.Chat) {
+                                        val address = channel
+                                        history.reconcile(evt.id) { current.messageAt(address, evt.id) }
+                                    } else if (here && kind == "message" && tab == Destination.Chat) {
+                                        // A snapshot or a previous page may have covered a burst
+                                        // of messages while the watch connection was catching up.
+                                        if (!history.caughtUp || history.message(evt.id) == null)
+                                            refresh(HistoryUpdate.Newer)
+                                    } else reload()
                                 }
                             }
                         }
@@ -532,6 +535,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
         snapshot = update
         spacesReady = true
         history.selectRoom(selectedRoom, group?.id ?: 0)
+        history.observeLatest(room?.optLong("latest") ?: 0L)
         history.retain(memberships.mapTo(mutableSetOf()) { it.id })
         if (group == null) {
             callTarget = null
@@ -714,13 +718,8 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
                 return@run
             val leaveArchive = archive && history.inArchive && samePosition()
             try {
-                refresh(
-                    when {
-                        leaveArchive -> HistoryUpdate.Latest
-                        history.inArchive -> HistoryUpdate.Newer
-                        else -> HistoryUpdate.Current
-                    }
-                )
+                if (leaveArchive) history.load(sender, destination, HistoryUpdate.Latest, ::samePosition)
+                else refresh(if (history.inArchive) HistoryUpdate.Newer else HistoryUpdate.Current)
                 if (leaveArchive && !history.inArchive && samePosition()) followLatest()
             } catch (failure: IOException) {
                 // Receipt is final. A later watch refresh can replace the cached
@@ -824,7 +823,7 @@ class Hub(private val app: Application) : AndroidViewModel(app) {
 
     suspend fun readThrough(message: Long) {
         if (
-            history.inArchive ||
+            !history.caughtUp ||
                 history.target != null ||
                 !chatActive ||
                 history.messages.lastOrNull()?.id != message

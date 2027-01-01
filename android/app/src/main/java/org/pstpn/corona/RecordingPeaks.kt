@@ -17,7 +17,7 @@ internal suspend fun recordingPeaks(
     file: File?,
     durationMs: Int,
 ): FloatArray? {
-    if (durationMs !in 1..600_000) return null
+    if (durationMs !in 1..voiceLimitMillis) return null
     return withTimeoutOrNull(5_000) {
         withContext(Dispatchers.Default) {
             val reader = MediaExtractor()

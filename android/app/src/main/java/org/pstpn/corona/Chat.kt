@@ -4,7 +4,8 @@ import android.animation.ValueAnimator
 import android.os.SystemClock
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,7 +81,7 @@ private fun Conversation(hub: Hub) {
     val threshold = with(LocalDensity.current) { 54.dp.roundToPx() }
     val newest = history.messages.lastOrNull()?.id
     val reduced = remember(hub.foreground) { !ValueAnimator.areAnimatorsEnabled() }
-    val motion = !reduced && interactionMotion() && hub.chatActive && recordings.setup == null
+    val motion = !reduced && interactionMotion() && hub.chatActive && !recordings.coversChat
     val pull = remember(reading) { ReplyPull() }
     val change = history.change
     val initialChange = remember(history, reading) { history.change }
@@ -129,16 +132,20 @@ private fun Conversation(hub: Hub) {
                 (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > threshold)
         }
             .collect { (moving, away) ->
-                if (moving && away && history.target == null) reading.following = false
-                if (!moving && away) rememberPosition()
+                if (away && history.target == null) {
+                    if (moving) reading.userScrolled()
+                    rememberPosition()
+                }
             }
     }
 
     SideEffect(list, newest) {
         if (newest == null || history.inArchive || history.target != null) return@SideEffect
         val arrived = reading.newest?.let { it < newest } == true
-        if (reading.following && arrived && recordings.setup != null) {
-            // Keep the requested clip in view when new messages arrive under settings.
+        val covered = recordings.coversChat ||
+            (!hub.chatActive && hub.attachment?.voice != true && hub.attachment?.step != AttachmentStep.Send)
+        if (reading.following && arrived && covered) {
+            // Keep the source in place while another surface covers the chat.
             reading.following = false
             rememberPosition()
         }
@@ -151,7 +158,7 @@ private fun Conversation(hub: Hub) {
         val target = history.target ?: return@LaunchedEffect
         try {
             val index = history.reveal(hub.client, hub.channel, target)
-            if (index >= 0 && history.target == target) {
+            if (index >= 0 && history.target === target) {
                 reading.following = index == 0 && !history.inArchive
                 list.scrollToItem(index)
                 if (!reading.following) {
@@ -163,7 +170,7 @@ private fun Conversation(hub: Hub) {
         } catch (e: Exception) {
             hub.issue(e)
         } finally {
-            if (history.target == target) history.target = null
+            if (history.target === target) history.target = null
         }
     }
     LaunchedEffect(highlighted) {
@@ -177,9 +184,9 @@ private fun Conversation(hub: Hub) {
         if (newest == null) return@LaunchedEffect
         snapshotFlow {
             atEnd &&
-                !history.inArchive &&
+                history.caughtUp &&
                 history.target == null &&
-                recordings.setup == null &&
+                !recordings.coversChat &&
                 hub.chatActive &&
                 hub.online &&
                 list.layoutInfo.visibleItemsInfo.any { it.key == newest }
@@ -319,7 +326,13 @@ private fun Conversation(hub: Hub) {
                     onClick = {
                         scope.launch {
                             try {
-                                if (history.inArchive) hub.refresh(HistoryUpdate.Latest)
+                                if (history.inArchive) {
+                                    val anchor = reading.anchor()
+                                    history.load(hub.client, hub.channel, HistoryUpdate.Latest) {
+                                        hub.chatActive && history.target == null && anchor.unchanged(history.reading)
+                                    }
+                                    if (history.inArchive || history.reading !== reading) return@launch
+                                }
                                 list.scrollToItem(0)
                                 reading.following = true
                                 reading.unread = false
@@ -436,6 +449,55 @@ internal fun commitsReply(
         commitsDrag(replyDistance(abs(travel), threshold), velocity * sign, threshold, density)
 }
 
+// Choose an axis once, before either the bubble or the scrolling list moves.
+// Measure from the original down, subtracting touch slop on the first frame.
+internal class ReplyDrag(
+    initial: Float,
+    private val threshold: Float,
+    private val slop: Float,
+    private val density: Float,
+) {
+    private val start = replyTravel(abs(initial), threshold) * if (initial < 0f) -1f else 1f
+    private var raw = start
+    private var previous = 0f
+    private var velocity = 0f
+    private var moved = 0L
+    var distance = initial
+        private set
+    var dragging = false
+        private set
+    var vertical = false
+        private set
+
+    fun move(dx: Float, dy: Float, time: Long): Boolean {
+        if (vertical) return false
+        if (!dragging) {
+            if (maxOf(abs(dx), abs(dy)) < slop) return false
+            if (abs(dy) >= abs(dx)) {
+                vertical = true
+                return false
+            }
+            dragging = true
+            previous = if (dx < 0f) -slop else slop
+        }
+        val delta = dx - previous
+        if (delta != 0f) {
+            val interval = time - moved
+            velocity = if (moved > 0 && interval in 1..50) delta * 1000 / interval else 0f
+            moved = time
+            previous = dx
+            raw = (raw + delta).coerceIn(-threshold * 2.5f, threshold * 2.5f)
+            distance = replyDistance(abs(raw), threshold) * if (raw < 0f) -1f else 1f
+        }
+        return true
+    }
+
+    fun commits(time: Long): Boolean {
+        val speed = if (time - moved in 0..50) velocity else 0f
+        return dragging && commitsReply(start, raw, speed, threshold, density)
+    }
+}
+
 @Composable
 private fun SwipeToReply(
     post: Obj,
@@ -462,16 +524,8 @@ private fun SwipeToReply(
                 return@pointerInput
             }
             var settle: Job? = null
-            var raw = 0f
-            var start = 0f
             var pull: ReplyPull? = null
-            var candidate: Reply? = null
-            var velocity = 0f
-            var lastMove = 0L
-            fun release(cancelled: Boolean) {
-                val speed =
-                    if (cancelled || SystemClock.uptimeMillis() - lastMove > 50L) 0f else velocity
-                val accepted = !cancelled && commitsReply(start, raw, speed, threshold, density)
+            fun release(accepted: Boolean) {
                 if (accepted) reply()
                 if (!motion || distance == 0f) {
                     distance = 0f
@@ -492,28 +546,42 @@ private fun SwipeToReply(
                 }
             }
             try {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        settle?.cancel()
-                        raw = replyTravel(abs(distance), threshold) * if (distance < 0f) -1f else 1f
-                        start = raw
-                        pull = currentPreview
-                        candidate = if (pull == null) null else currentPost.asReply()
-                        velocity = 0f
-                        lastMove = 0
-                    },
-                    onDragCancel = { release(true) },
-                    onDragEnd = { release(false) },
-                ) { change, delta ->
-                    val movement = delta * direction
-                    val interval = change.uptimeMillis - lastMove
-                    if (interval in 1..50) velocity = movement * 1000 / interval else velocity = 0f
-                    lastMove = change.uptimeMillis
-                    raw = (raw + movement).coerceIn(-threshold * 2.5f, threshold * 2.5f)
-                    if (abs(distance) < threshold && abs(raw) >= threshold)
-                        haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                    distance = replyDistance(abs(raw), threshold) * if (raw < 0f) -1f else 1f
-                    candidate?.let { pull?.drag(it, abs(distance) / threshold) }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    settle?.cancel()
+                    val drag = ReplyDrag(distance, threshold, viewConfiguration.touchSlop, density)
+                    var candidate: Reply? = null
+                    var accepted = false
+                    while (true) {
+                        // Child controls, including scrubbing, get first refusal.
+                        // A second finger or a consumed gesture always cancels.
+                        val change = awaitPointerEvent().changes.singleOrNull() ?: break
+                        if (change.id != down.id || change.isConsumed) break
+                        if (change.changedToUp()) {
+                            if (drag.dragging) {
+                                change.consume()
+                                accepted = drag.commits(change.uptimeMillis)
+                            }
+                            break
+                        }
+                        val delta = change.position - down.position
+                        val started = drag.dragging
+                        if (!drag.move(delta.x * direction, delta.y, change.uptimeMillis)) {
+                            if (drag.vertical) break
+                            if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) break
+                            continue
+                        }
+                        change.consume()
+                        if (!started) {
+                            pull = currentPreview
+                            candidate = pull?.let { currentPost.asReply() }
+                        }
+                        if (abs(distance) < threshold && abs(drag.distance) >= threshold)
+                            haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        distance = drag.distance
+                        candidate?.let { pull?.drag(it, abs(distance) / threshold) }
+                    }
+                    if (drag.dragging || distance != 0f) release(accepted)
                 }
             } finally {
                 settle?.cancel()
@@ -665,6 +733,7 @@ private fun Post(
     val canReply = hub.chatActive && !hub.paused && editable
     val primary =
         when {
+            recording != null && !recordings.audio.playbackAllowed -> localCopy("Voice message options")
             recording != null -> recordings.audio.current?.takeIf { it.id == recording.id }.playLabel()
             picture -> localCopy("View photo")
             file != null -> localCopy("File")
@@ -708,14 +777,12 @@ private fun Post(
                 event != null || file != null -> mediaWidth
                 else -> textWidth
             }
-            val bubble =
-                modifier
-                    .widthIn(min = CoronaStyle.minimumTarget, max = width)
-                    .heightIn(min = CoronaStyle.minimumTarget)
-                    .clip(shape)
-                    .background(surface)
-                    .drawBehind { drawRect(color) }
-                    .combinedClickable(
+            // The video frame owns its gestures and decoder. A generic file
+            // click here would stop it and open another player at zero.
+            val tap =
+                if (video != null) Modifier
+                else
+                    Modifier.combinedClickable(
                         onClickLabel = primary,
                         role = Role.Button,
                         onLongClickLabel = localCopy("Message actions"),
@@ -723,6 +790,7 @@ private fun Post(
                         onClick = {
                             if (hub.chatActive)
                                 when {
+                                    recording != null && !recordings.audio.playbackAllowed -> actions()
                                     recording != null -> recordings.audio.toggle(recording)
                                     file != null -> {
                                         focus.clearFocus()
@@ -734,6 +802,14 @@ private fun Post(
                                 }
                         },
                     )
+            val bubble =
+                modifier
+                    .widthIn(min = CoronaStyle.minimumTarget, max = width)
+                    .heightIn(min = CoronaStyle.minimumTarget)
+                    .clip(shape)
+                    .background(surface)
+                    .drawBehind { drawRect(color) }
+                    .then(tap)
                     .semantics {
                         text = AnnotatedString("$author · $time")
                         if (recording != null) {

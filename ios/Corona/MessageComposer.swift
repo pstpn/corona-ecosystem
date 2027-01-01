@@ -23,7 +23,7 @@ extension AttachmentFile: Transferable {
   }
 }
 
-// The ticket belongs to this sheet and destination. A late permission result,
+// The ticket belongs to this composer and destination. A late permission result,
 // encoder callback or audio route change must never revive a cancelled recording.
 @MainActor @Observable private final class VoiceCapture: NSObject, AVAudioRecorderDelegate {
   enum State { case idle, requesting, authorized, starting, recording, finishing }
@@ -33,11 +33,13 @@ extension AttachmentFile: Transferable {
   private var recorder: AVAudioRecorder?
   private var source: VoiceCaptureFile?
   private var work: Task<Void, Never>?
+  @ObservationIgnored private var metering: Task<Void, Never>?
+  @ObservationIgnored private(set) var levels: [CGFloat] = []
   private var ticket: UUID?
   var elapsed: TimeInterval { recorder?.currentTime ?? 0 }
 
   func start(for request: Hub.UploadRequest, in hub: Hub) {
-    guard state == .idle, request.fromChat else { return }
+    guard state == .idle, request.fromChat, request.recording else { return }
     let id = UUID()
     ticket = id
     state = .requesting
@@ -75,10 +77,22 @@ extension AttachmentFile: Transferable {
         self.source = source
         self.recorder = recorder
         recorder.delegate = self
+        recorder.isMeteringEnabled = true
         guard recorder.record(forDuration: VoiceCaptureFile.stopAfter) else {
           return cancel("Microphone unavailable. Check access and try again.")
         }
         state = .recording
+        levels.removeAll(keepingCapacity: true)
+        // Keep fast meter samples out of SwiftUI observation. Only the small
+        // timeline inside the recorder needs to draw while speech changes.
+        metering = Task { [weak self, weak recorder] in
+          while !Task.isCancelled, self?.ticket == id, let recorder, recorder.isRecording {
+            recorder.updateMeters()
+            let power = recorder.averagePower(forChannel: 0)
+            self?.levels.append(CGFloat(pow(10, max(-88, power) / 40)))
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+          }
+        }
         work = nil
       } catch {
         if ticket == id { cancel("Recording failed. Try again.") }
@@ -102,6 +116,9 @@ extension AttachmentFile: Transferable {
 
   func stop() {
     guard state == .recording, let source, let id = ticket else { return }
+    metering?.cancel()
+    metering = nil
+    let envelope = levels
     recorder?.delegate = nil
     recorder?.stop()
     recorder = nil
@@ -110,7 +127,7 @@ extension AttachmentFile: Transferable {
     work = Task { [weak self] in
       await SpokenAudioSession.shared.release(id)
       do {
-        let result = try await source.checked()
+        let result = try await source.checked(levels: envelope)
         guard let self, ticket == id, !Task.isCancelled else { return }
         prepared = result
         state = .idle
@@ -125,6 +142,9 @@ extension AttachmentFile: Transferable {
   }
 
   func cancel(_ message: String? = nil) {
+    metering?.cancel()
+    metering = nil
+    levels.removeAll()
     work?.cancel()
     work = nil
     recorder?.delegate = nil
@@ -153,6 +173,172 @@ extension AttachmentFile: Transferable {
   }
 }
 
+// The microphone and send button share a single trailing touch target.
+// The input, its scroll position and its draft survive a cancelled recording.
+private struct VoiceInput: View {
+  @EnvironmentObject private var hub: Hub
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @State private var playback = RecordingPlayer()
+  @State private var uploading = false
+  @State private var readyToSend = false
+  @State private var failure: String?
+  let microphone: VoiceCapture
+  let request: Hub.UploadRequest
+  let cancel: () -> Void
+
+  private var valid: Bool {
+    request.id == hub.attachment?.id && request.target == hub.uploadTarget && hub.call == nil && hub.incoming == nil
+  }
+
+  private func start() {
+    guard valid && phase == .active && !uploading else { return }
+    failure = nil
+    playback.stop()
+    microphone.cancel()
+    microphone.start(for: request, in: hub)
+  }
+
+  private func roundButton(
+    _ title: String, _ symbol: String, _ identifier: String, fill: Color, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol).font(.body.weight(.semibold))
+        .frame(width: 48, height: 48)
+        .foregroundStyle(ChatPalette.ink).background(fill, in: Circle())
+        .contentShape(Circle())
+    }
+    .buttonStyle(TouchFeedback(rays: false))
+    .accessibilityLabel(localCopy(title)).accessibilityIdentifier(identifier)
+  }
+
+  @ViewBuilder private var action: some View {
+    if uploading || [.requesting, .authorized, .starting, .finishing].contains(microphone.state) {
+      ProgressView().accessibilityLabel(localCopy("Loading…")).frame(width: 48, height: 48)
+    } else if microphone.prepared != nil {
+      roundButton("Send", "arrow.up", "voice.send", fill: ChatPalette.sent) {
+        guard readyToSend && valid else { return }
+        uploading = true
+      }
+      .disabled(!readyToSend || !valid)
+    } else if microphone.state == .recording {
+      roundButton("Stop recording", "stop.fill", "voice.stop", fill: Color.bloom) { microphone.stop() }
+    } else {
+      roundButton("Start recording", "mic.fill", "voice.start", fill: ChatPalette.sent, action: start)
+        .disabled(!valid)
+    }
+  }
+
+  var body: some View {
+    VStack(spacing: 6) {
+      if let error = failure ?? microphone.issue {
+        Text(error).font(.subheadline).foregroundStyle(Color.bloom).fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+      }
+      HStack(spacing: 6) {
+        Button(action: cancel) {
+          Image(systemName: microphone.prepared == nil ? "xmark" : "trash")
+            .font(.body.weight(.medium)).frame(width: 44, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(TouchFeedback(rays: false))
+        .foregroundStyle(Color.quiet)
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel(localCopy(microphone.prepared == nil ? "Cancel" : "Discard recording"))
+        .accessibilityIdentifier("voice.discard")
+        .disabled(uploading)
+        if let file = microphone.prepared {
+          AudioAttachment(file: file, sending: uploading, audio: playback)
+            .accessibilityAction(named: Text(localCopy("Record again")), start)
+        } else {
+          VoiceMeter(mic: microphone).frame(maxWidth: .infinity)
+        }
+        action
+      }
+    }
+    .animation(reduced ? nil : .easeOut(duration: CoronaStyle.response), value: microphone.prepared != nil)
+    .onChange(of: valid) { _, value in if !value { cancel() } }
+    .onChange(of: phase == .active && microphone.state == .authorized, initial: true) { _, granted in
+      if granted && valid { microphone.begin(for: request, in: hub) }
+    }
+    .onChange(of: phase) { _, state in
+      guard state != .active else { return }
+      if state == .background || microphone.state == .starting || microphone.state == .recording {
+        if microphone.prepared == nil { cancel() } else { playback.stop() }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
+      if [.starting, .recording].contains(microphone.state),
+        event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
+      {
+        microphone.cancel("Recording failed. Try again.")
+      }
+    }
+    .task(id: microphone.prepared?.url) {
+      readyToSend = false
+      guard microphone.prepared != nil else { return }
+      // A repeated Stop tap must never publish a clip.
+      do { try await Task.sleep(for: .milliseconds(420)) } catch { return }
+      readyToSend = true
+    }
+    .task(id: uploading) {
+      guard uploading, valid, let file = microphone.prepared else { return }
+      let metadata = playback.previewMetadata(for: file)
+      playback.stop()
+      defer { uploading = false }
+      do {
+        try await hub.upload(file, for: request, preview: metadata)
+      } catch {
+        guard valid && !Task.isCancelled else { return }
+        if (error as? URLError)?.code == .userAuthenticationRequired {
+          hub.report(error)
+        } else {
+          failure = error.localizedDescription
+        }
+      }
+    }
+    .onChange(of: failure ?? microphone.issue) {
+      if let error = failure ?? microphone.issue { AccessibilityNotification.Announcement(error).post() }
+    }
+    .onDisappear {
+      microphone.cancel()
+      playback.stop()
+    }
+  }
+}
+
+private struct VoiceMeter: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  let mic: VoiceCapture
+
+  var body: some View {
+    let active = mic.state == .recording
+    TimelineView(.animation(minimumInterval: reduced ? 1 : 0.05, paused: !active)) { _ in
+      HStack(spacing: 10) {
+        Text(recordingTime(mic.elapsed)).font(.callout.weight(.semibold).monospacedDigit())
+          .foregroundStyle(Color.recordingInk)
+        Canvas { context, size in
+          let count = max(1, Int(size.width / 5))
+          let samples = mic.levels.suffix(count)
+          var bars = Path()
+          for (index, value) in samples.enumerated() {
+            let height = max(3, size.height * min(1, value * 1.8))
+            let x = size.width - CGFloat(samples.count - index) * 5
+            bars.addRoundedRect(
+              in: CGRect(x: x, y: (size.height - height) / 2, width: 3, height: height),
+              cornerSize: CGSize(width: 1.5, height: 1.5))
+          }
+          context.fill(bars, with: .color(.recordingWave))
+        }.frame(height: 32).accessibilityHidden(true)
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(localCopy(active ? "Recording…" : "Voice message"))
+      .accessibilityValue(recordingTime(mic.elapsed))
+      .padding(.horizontal, 14).frame(minHeight: 48)
+      .background(ChatPalette.input, in: Capsule())
+    }
+  }
+}
+
 struct AttachmentPanel: View {
   private struct Selection: Identifiable {
     enum Source {
@@ -176,10 +362,8 @@ struct AttachmentPanel: View {
   @State private var file: AttachmentFile?
   @State private var issue: String?
   @State private var sending = false
-  @State private var recording = false
-  @State private var microphone = VoiceCapture()
   @State private var preview = RecordingPlayer()
-  @State private var sourcesVisible = false
+  @State private var metadata: AudioPreview?
   @State private var sourceHeight: CGFloat = 216
   let request: Hub.UploadRequest
 
@@ -192,21 +376,16 @@ struct AttachmentPanel: View {
   }
   private var detents: Set<PresentationDetent> {
     if type.isAccessibilitySize { return [.large] }
-    if file != nil || recording || issue != nil || type > .xLarge { return [.medium, .large] }
+    if file != nil || issue != nil || type > .xLarge { return [.medium, .large] }
     return [.height(sourceHeight), .large]
   }
   private var active: Bool { h.attachment?.id == request.id && h.uploadTarget == request.target }
-  private var calling: Bool { h.call != nil || h.incoming != nil }
-  private var canSend: Bool { active && !h.busy && (!recording || !calling) }
-  private var problem: String? {
-    if recording && calling { return localCopy("Finish the call before recording.") }
-    return issue ?? microphone.issue
-  }
+  private var canSend: Bool { active && !h.busy }
   private var reveal: Animation? {
     reduced || phase != .active ? nil : .timingCurve(0.19, 0.85, 0.25, 1, duration: 0.238)
   }
 
-  var body: some View {
+  private var sheet: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: CoronaStyle.gap) {
@@ -217,19 +396,11 @@ struct AttachmentPanel: View {
               if UTType(filenameExtension: file.url.pathExtension)?.conforms(to: .audio) == true
                 || ["m4a", "aac", "ogg", "oga", "opus", "weba", "flac"].contains(file.url.pathExtension.lowercased())
               {
-                VStack(spacing: CoronaStyle.gap) {
-                  AudioAttachment(file: file, sending: sending, audio: preview)
-                  if file.voice && !sending {
-                    Button(localCopy("Record again"), systemImage: "arrow.counterclockwise") { reset(toRecorder: true) }
-                      .disabled(calling || !active).accessibilityIdentifier("voice.again")
-                    discardRecording
-                  }
-                }.transition(AttachmentEntry(distance: 18))
+                AudioAttachment(file: file, sending: sending, audio: preview)
+                  .transition(AttachmentEntry(distance: 18))
               } else {
                 AttachmentPreview(file: file, sending: sending).transition(AttachmentEntry(distance: 18))
               }
-            } else if recording {
-              recorder.transition(AttachmentEntry(distance: 9))
             } else if selection != nil {
               ProgressView(localCopy("Loading…")).frame(maxWidth: .infinity, minHeight: 94)
             } else {
@@ -237,7 +408,7 @@ struct AttachmentPanel: View {
             }
           }
           .animation(reveal, value: file?.url)
-          if let issue = problem {
+          if let issue {
             Text(issue).font(.subheadline).foregroundStyle(Color.bloom).fixedSize(horizontal: false, vertical: true)
           }
         }
@@ -246,7 +417,7 @@ struct AttachmentPanel: View {
         .onGeometryChange(for: CGFloat.self) {
           $0.size.height.rounded(.up)
         } action: { height in
-          if file == nil && !recording && selection == nil && issue == nil {
+          if file == nil && selection == nil && issue == nil {
             sourceHeight = min(340, max(210, height + 58))
           }
         }
@@ -254,7 +425,7 @@ struct AttachmentPanel: View {
       .background(Color.coal)
       .navigationTitle(localCopy(request.fromChat ? "Attach file" : "Upload")).navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        if (file != nil || recording) && !sending {
+        if file != nil && !sending {
           ToolbarItem(placement: .topBarLeading) {
             Button(localCopy("Back"), systemImage: "chevron.left") {
               reset()
@@ -277,7 +448,8 @@ struct AttachmentPanel: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
             } else {
               Primary(localCopy(request.fromChat ? "Send" : "Upload"), system: "arrow.up") {
-                guard canSend, !sending else { return }
+                guard canSend, !sending, let file else { return }
+                metadata = preview.previewMetadata(for: file)
                 preview.stop()
                 issue = nil
                 sending = true
@@ -292,6 +464,36 @@ struct AttachmentPanel: View {
       }
     }
     .presentationDetents(detents).presentationDragIndicator(.visible)
+    .interactiveDismissDisabled(sending)
+  }
+
+  var body: some View {
+    Group {
+      if request.fromChat {
+        VStack(spacing: 4) {
+          if let issue {
+            Text(issue).font(.subheadline).foregroundStyle(Color.bloom)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          if selection == nil {
+            sources
+          } else {
+            ProgressView().frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget)
+              .accessibilityLabel(localCopy("Loading…"))
+          }
+        }
+        .sheet(
+          isPresented: Binding(
+            get: { file != nil && active },
+            set: { if !$0 && !sending { reset() } }
+          )
+        ) {
+          sheet.overlay(alignment: .top) { CallBanner() }
+        }
+      } else {
+        sheet
+      }
+    }
     .onChange(of: item) { _, value in
       if let value {
         item = nil
@@ -320,7 +522,7 @@ struct AttachmentPanel: View {
       guard sending, let file, active else { return }
       defer { sending = false }
       do {
-        try await h.upload(file, for: request)
+        try await h.upload(file, for: request, preview: metadata)
       } catch {
         guard active, !Task.isCancelled else { return }
         if (error as? URLError)?.code == .userAuthenticationRequired {
@@ -338,81 +540,17 @@ struct AttachmentPanel: View {
         }
       }
     }
-    .onChange(of: problem) {
-      if let problem { AccessibilityNotification.Announcement(problem).post() }
+    .onChange(of: issue) {
+      if let issue { AccessibilityNotification.Announcement(issue).post() }
     }
-    .onChange(of: microphone.prepared?.url) {
-      guard let result = microphone.prepared else { return }
-      microphone.prepared = nil
-      if active && recording && !calling && phase == .active { file = result }
-    }
-    .onChange(of: !active || calling) { _, stop in
-      if stop { microphone.cancel() }
-      if !active { file = nil }
-    }
-    .onChange(of: phase == .active && microphone.state == .authorized) { _, ready in
-      if ready { microphone.begin(for: request, in: h) }
-    }
-    .onChange(of: phase) { _, phase in
-      if phase == .background || (phase != .active && [.starting, .recording].contains(microphone.state)) {
-        microphone.cancel()
-      }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
-      if microphone.state != .idle && microphone.state != .finishing,
-        event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
-      {
-        microphone.cancel("Recording failed. Try again.")
-      }
-    }
-    .onDisappear {
-      microphone.cancel()
-      preview.stop()
-    }
+    .onDisappear { preview.stop() }
   }
 
-  private func reset(toRecorder: Bool = false) {
+  private func reset() {
     preview.stop()
-    microphone.cancel()
-    recording = toRecorder
+    metadata = nil
     issue = nil
     file = nil
-  }
-
-  private func startRecording() {
-    guard recording, request.fromChat, active, !sending, !calling, phase == .active else { return }
-    preview.stop()
-    file = nil
-    issue = nil
-    microphone.start(for: request, in: h)
-  }
-
-  private var discardRecording: some View {
-    Button(localCopy("Discard recording"), systemImage: "trash", role: .destructive) { reset() }
-      .buttonStyle(TouchFeedback(rays: false)).foregroundStyle(Color.bloom)
-      .accessibilityIdentifier("voice.discard")
-  }
-
-  private var recorder: some View {
-    VStack(spacing: CoronaStyle.gap) {
-      switch microphone.state {
-      case .idle:
-        Text(localCopy("Record voice message")).font(.headline)
-        Primary(localCopy("Start recording"), system: "mic.fill") { startRecording() }
-          .disabled(calling || !active).accessibilityIdentifier("voice.start")
-      case .requesting, .authorized, .starting, .finishing:
-        ProgressView(localCopy("Loading…")).frame(minHeight: 52)
-      case .recording:
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-          Label(localCopy("Recording…") + " " + recordingTime(microphone.elapsed), systemImage: "record.circle")
-            .font(.headline.monospacedDigit()).foregroundStyle(Color.bloom)
-        }
-        Primary(localCopy("Stop recording"), system: "stop.fill") { microphone.stop() }
-          .accessibilityIdentifier("voice.stop")
-        discardRecording
-      }
-    }
-    .frame(maxWidth: .infinity)
   }
 
   private var sources: some View {
@@ -426,11 +564,6 @@ struct AttachmentPanel: View {
     .padding(6)
     .background(Color(red: 26 / 255, green: 30 / 255, blue: 39 / 255), in: RoundedRectangle(cornerRadius: 18))
     .buttonStyle(TouchFeedback()).disabled(!active)
-    .scaleEffect(sourcesVisible || reduced ? 1 : 0.93)
-    .offset(y: sourcesVisible || reduced ? 0 : 9)
-    .opacity(sourcesVisible || reduced ? 1 : 0.28)
-    .animation(reveal, value: sourcesVisible)
-    .onAppear { sourcesVisible = true }
   }
 
   @ViewBuilder private func choices(tiled: Bool) -> some View {
@@ -441,16 +574,6 @@ struct AttachmentPanel: View {
       files = true
     } label: {
       source("Files", icon: "folder", color: .fern, tiled: tiled)
-    }
-    if request.fromChat {
-      Button {
-        guard active && selection == nil && file == nil else { return }
-        issue = nil
-        recording = true
-      } label: {
-        source("Voice message", icon: "mic", color: .bloom, tiled: tiled)
-      }
-      .accessibilityIdentifier("attachment.voice")
     }
     if hasCamera {
       Button {
@@ -463,14 +586,16 @@ struct AttachmentPanel: View {
 
   private func source(_ title: String, icon: String, color: Color, tiled: Bool) -> some View {
     HStack(spacing: tiled ? 5 : 12) {
-      Image(systemName: icon).font(.body).foregroundStyle(color).accessibilityHidden(true)
-      Text(localCopy(title)).font(.subheadline.weight(.semibold))
+      Image(systemName: icon).font(.body).foregroundStyle(request.fromChat ? Color.lagoon : color)
+        .accessibilityHidden(true)
+      Text(localCopy(tiled && title == "Photos and videos" ? "Photos" : title)).font(.subheadline.weight(.semibold))
         .foregroundStyle(Color.coronaPearl).minimumScaleFactor(tiled ? 0.82 : 1)
         .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, tiled ? 0 : 10)
     .frame(maxWidth: .infinity, minHeight: 46, alignment: tiled ? .center : .leading)
     .contentShape(Rectangle())
+    .accessibilityLabel(localCopy(title))
   }
 
   private func choose(_ source: Selection.Source) {
@@ -997,6 +1122,8 @@ struct MessageComposer: View {
   @Environment(\.scenePhase) private var phase
   @Environment(\.verticalSizeClass) private var height
   @Environment(\.dynamicTypeSize) private var type
+  @State private var microphone = VoiceCapture()
+  @State private var micAllowedAt = ContinuousClock.now
   @Bindable var draft: MessageDraft
   var focus: FocusState<Bool>.Binding
 
@@ -1030,7 +1157,15 @@ struct MessageComposer: View {
             .frame(maxWidth: .infinity, minHeight: CoronaStyle.minimumTarget).contentShape(Rectangle())
         }
         .accessibilityHint(localCopy("Members and settings"))
+      } else if let request = h.attachment, request.recording {
+        VoiceInput(microphone: microphone, request: request) { closeRecording(request) }
+          .id(request.id)
       } else {
+        if let request = fileChoices {
+          AttachmentPanel(request: request)
+            .id(request.id)
+            .transition(reduceMotion ? .identity : .offset(y: 8).combined(with: .opacity))
+        }
         if let warning {
           Text(warning).font(.footnote.weight(.medium)).foregroundStyle(Color.bloom)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, CoronaStyle.gap)
@@ -1038,7 +1173,8 @@ struct MessageComposer: View {
         entry.disabled(h.current == nil)
       }
     }
-    .frame(maxWidth: 720).padding(.horizontal, 16).padding(.vertical, compact ? 4 : CoronaStyle.compact)
+    .animation(reduceMotion ? nil : glide, value: fileChoices?.id)
+    .frame(maxWidth: 720).padding(.horizontal, 14).padding(.vertical, compact ? 4 : CoronaStyle.compact)
     .frame(maxWidth: .infinity).background(Color.coal)
     .onChange(of: warning) {
       if let warning, h.chatVisible { AccessibilityNotification.Announcement(warning).post() }
@@ -1053,60 +1189,91 @@ struct MessageComposer: View {
     }
   }
 
+  private var fileChoices: Hub.UploadRequest? {
+    guard let request = h.attachment, request.fromChat, !request.recording else { return nil }
+    return request
+  }
+
+  private func closeRecording(_ request: Hub.UploadRequest) {
+    microphone.cancel()
+    if h.attachment?.id == request.id { h.attachment = nil }
+  }
+
+  private func startVoice() {
+    guard phase == .active, !draft.sending, !draft.checking, draft.input.isEmpty, draft.reply == nil,
+      draft.editing == nil, !h.busy, ContinuousClock.now >= micAllowedAt
+    else { return }
+    if fileChoices != nil { h.attachment = nil }
+    guard h.call == nil && h.incoming == nil else {
+      h.error = localCopy("Finish the call before recording.")
+      return
+    }
+    h.chooseMicrophone()
+    guard let request = h.attachment, request.recording else { return }
+    focus.wrappedValue = false
+    microphone.start(for: request, in: h)
+  }
+
   private var entry: some View {
     let value = draft.input.trimmingCharacters(in: .whitespacesAndNewlines)
-    let showAction = editing || !value.isEmpty || busy
+    let submit = editing || !draft.input.isEmpty || busy || draft.reply != nil || draft.sending
     let blocked =
       busy || value.isEmpty || value.unicodeScalars.count > 8000 || !h.canSend
       || (editing ? draft.editing?.blocked == true || value == draft.editing?.post.text : draft.replyUnavailable)
     let layout = compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-    return layout {
-      if let edit = draft.editing {
-        editPreview(edit)
-          .frame(maxWidth: compact ? 184 : .infinity)
-          .transition(.identity)
-      } else if let reply = draft.reply {
-        replyPreview(reply)
-          .frame(maxWidth: compact ? (type.isAccessibilitySize ? 220 : 184) : .infinity)
-          .id(reply.id)
-          .transition(ReplyReveal(compact: compact))
-      }
-      HStack(alignment: .bottom, spacing: 4) {
-        if compact { hideKeyboard }
-        if !editing {
-          Button(action: h.chooseAttachment) {
-            Image(systemName: "plus").font(.title3.weight(.medium))
-              .rotationEffect(.degrees(!reduceMotion && h.attachment?.fromChat == true ? 45 : 0))
-              .animation(reduceMotion ? nil : .easeOut(duration: CoronaStyle.response), value: h.attachment?.id)
-              .frame(width: CoronaStyle.minimumTarget, height: CoronaStyle.minimumTarget)
+    return HStack(alignment: .bottom, spacing: 8) {
+      layout {
+        if let edit = draft.editing {
+          editPreview(edit)
+            .frame(maxWidth: compact ? 184 : .infinity)
+            .transition(.identity)
+        } else if let reply = draft.reply {
+          replyPreview(reply)
+            .frame(maxWidth: compact ? (type.isAccessibilitySize ? 220 : 184) : .infinity)
+            .id(reply.id)
+            .transition(ReplyReveal(compact: compact))
+        }
+        HStack(alignment: .bottom, spacing: 2) {
+          if !editing {
+            Button {
+              if fileChoices != nil { h.attachment = nil } else { h.chooseAttachment() }
+            } label: {
+              Image(systemName: "plus").font(.title3.weight(.medium))
+                .rotationEffect(.degrees(fileChoices != nil ? 45 : 0))
+                .animation(reduceMotion ? nil : .easeOut(duration: CoronaStyle.response), value: fileChoices != nil)
+                .frame(width: CoronaStyle.minimumTarget, height: CoronaStyle.minimumTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TouchFeedback(rays: false)).foregroundStyle(Color.lagoon)
+            .disabled(h.busy || !h.canSend)
+            .accessibilityLabel(localCopy(fileChoices == nil ? "Attach file" : "Cancel"))
+            .accessibilityIdentifier("composer.attach")
           }
-          .buttonStyle(TouchFeedback()).foregroundStyle(Color.lagoon)
-          .disabled(h.busy || !h.canSend).accessibilityLabel(localCopy("Attach file"))
+          TextField(
+            localCopy("Message"), text: $draft.input,
+            prompt: Text(localCopy("Message")).foregroundStyle(Color.quiet), axis: .vertical
+          )
+          .accessibilityLabel(localCopy(editing ? "Edit message" : "Message"))
+          .textFieldStyle(.plain).tint(Color.lagoon).font(.body).foregroundStyle(Color.coronaPearl)
+          .lineLimit(1...lines).focused(focus)
+          .padding(.leading, editing ? CoronaStyle.gap : 0)
+          .padding(.trailing, focus.wrappedValue ? 0 : 10)
+          .padding(.vertical, CoronaStyle.compact).frame(minHeight: CoronaStyle.minimumTarget)
+          .disabled(draft.editing?.saving == true)
+          if focus.wrappedValue { hideKeyboard }
         }
-        TextField(
-          localCopy("Message"), text: $draft.input,
-          prompt: Text(localCopy("Message")).foregroundStyle(Color.quiet), axis: .vertical
-        )
-        .accessibilityLabel(localCopy(editing ? "Edit message" : "Message"))
-        .textFieldStyle(.plain).tint(Color.lagoon).font(.body).foregroundStyle(Color.coronaPearl)
-        .lineLimit(1...lines).focused(focus)
-        .padding(.leading, editing && !compact ? CoronaStyle.gap : 0)
-        .padding(.vertical, CoronaStyle.compact).frame(minHeight: CoronaStyle.minimumTarget)
-        .disabled(draft.editing?.saving == true)
-        if showAction && focus.wrappedValue && !compact {
-          hideKeyboard
-        }
-        if showAction || (focus.wrappedValue && !compact) {
-          trailingAction(submit: showAction, blocked: blocked)
-        }
+        .padding(.horizontal, 3)
       }
-      .padding(.horizontal, 4)
-      .padding(.trailing, focus.wrappedValue || showAction ? 0 : CoronaStyle.gap)
+      .padding(.vertical, 2)
+      .background(ChatPalette.input, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+      .modifier(EditBounce(trigger: draft.editing?.id, enabled: motion && editing))
+      .animation(motion ? glide : nil, value: draft.reply?.id)
+
+      trailingAction(submit: submit, blocked: blocked)
     }
-    .padding(.vertical, compact ? 0 : 5)
-    .background(ChatPalette.input, in: RoundedRectangle(cornerRadius: compact ? 22 : 27, style: .continuous))
-    .modifier(EditBounce(trigger: draft.editing?.id, enabled: motion && editing))
-    .animation(motion ? glide : nil, value: draft.reply?.id)
+    .onChange(of: draft.input) {
+      if fileChoices != nil { h.attachment = nil }
+    }
   }
 
   private func editPreview(_ edit: MessageDraft.Edit) -> some View {
@@ -1129,42 +1296,37 @@ struct MessageComposer: View {
   }
 
   private func trailingAction(submit: Bool, blocked: Bool) -> some View {
-    let label = !submit ? "Hide keyboard" : editing ? "Save" : retrying ? "Retry" : "Send message"
+    let title = !submit ? "Start recording" : editing ? "Save" : retrying ? "Retry" : "Send message"
     return Button {
       if !submit {
-        focus.wrappedValue = false
-      } else if editing {
-        draft.saveEdit(in: h)
+        startVoice()
       } else {
-        draft.send(in: h)
+        if fileChoices != nil { h.attachment = nil }
+        micAllowedAt = .now.advanced(by: .milliseconds(420))
+        if editing { draft.saveEdit(in: h) } else { draft.send(in: h) }
       }
     } label: {
       ZStack {
-        if submit {
-          Group {
-            if busy && phase == .active {
-              ProgressView().tint(ChatPalette.ink)
-            } else if retrying {
-              Text(localCopy("Retry")).font(.subheadline.weight(.semibold)).padding(.horizontal, CoronaStyle.gap)
-            } else {
-              Image(systemName: editing ? "checkmark" : "arrow.up").font(.body.bold())
-            }
-          }
-          .frame(minWidth: 38, minHeight: 38)
-          .foregroundStyle(ChatPalette.ink)
-          .background(blocked ? Color.quiet : ChatPalette.sent, in: Capsule())
-          .transition(ArrowReveal())
+        Circle().fill(submit && !blocked ? ChatPalette.sent : ChatPalette.input)
+        if busy {
+          ProgressView().tint(Color.recordingInk)
+        } else if submit {
+          Image(systemName: editing ? "checkmark" : retrying ? "arrow.clockwise" : "arrow.up")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(blocked ? Color.quiet : ChatPalette.ink)
+            .transition(ArrowReveal())
         } else {
-          Image(systemName: "keyboard.chevron.compact.down").foregroundStyle(Color.quiet).transition(.opacity)
+          Image(systemName: "mic").font(.title3.weight(.medium)).foregroundStyle(ChatPalette.sent)
+            .transition(.opacity.combined(with: .scale(scale: 0.88)))
         }
       }
-      .animation(motion ? glide : nil, value: submit)
-      .frame(minWidth: CoronaStyle.minimumTarget, minHeight: CoronaStyle.minimumTarget)
-      .contentShape(Rectangle())
+      .frame(width: 48, height: 48).contentShape(Circle())
+      .animation(motion ? .easeOut(duration: 0.14) : nil, value: submit)
     }
-    .buttonStyle(TouchFeedback(rays: submit))
-    .accessibilityLabel(localCopy(label))
-    .disabled(submit && blocked)
+    .buttonStyle(TouchFeedback(rays: false))
+    .accessibilityLabel(localCopy(title))
+    .accessibilityIdentifier(submit ? "composer.submit" : "voice.start")
+    .disabled(submit ? blocked : h.busy || !h.canSend)
   }
 
   private var hideKeyboard: some View {

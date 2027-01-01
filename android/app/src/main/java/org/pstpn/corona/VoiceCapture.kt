@@ -9,7 +9,9 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +21,9 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -29,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
 
 internal const val voiceLimitMillis = 600_000
+private const val meterInterval = 125L
 private const val noMicrophone = "Microphone unavailable. Check access and try again."
 private const val busyMicrophone = "Finish the call before recording."
 private const val emptyVoice = "No sound recorded. Try again."
@@ -110,17 +115,42 @@ internal fun voiceTakeIssue(peak: Int, durationUs: Long, channels: Int, aac: Boo
     else -> null
 }
 
-private fun verifyTake(file: File, peak: Int): String? {
-    if (peak <= 0 || file.length() == 0L) return emptyVoice
+// The recorder already samples the peak since the previous tick. Keep those
+// intervals so even an immediate Send has a real, bounded envelope while the
+// review player is still preparing its more detailed waveform.
+internal class VoiceMeter {
+    private val levels = IntArray((voiceLimitMillis / meterInterval).toInt() + 2)
+    private var count = 0
+    var peak = 0
+        private set
+
+    fun sample(amplitude: Int) {
+        if (count == levels.size) return
+        levels[count++] = amplitude.coerceAtLeast(0)
+        peak = maxOf(peak, amplitude)
+    }
+
+    fun preview(durationUs: Long): AudioPreview? {
+        if (durationUs !in 1..voiceLimitMillis * 1000L || peak <= 0) return null
+        val duration = ((durationUs + 500) / 1000).toInt().coerceAtLeast(1)
+        val normalized = FloatArray(count) { levels[it].toFloat() / peak }
+        return AudioPreview.measured(duration, normalized)
+    }
+}
+
+private fun verifyTake(file: File, meter: VoiceMeter): Pair<String?, AudioPreview?> {
+    if (meter.peak <= 0 || file.length() == 0L) return emptyVoice to null
     val reader = MediaExtractor()
     try {
         file.inputStream().use { reader.setDataSource(it.fd) }
-        if (reader.trackCount != 1) return captureFailed
+        if (reader.trackCount != 1) return captureFailed to null
         val format = reader.getTrackFormat(0)
-        return voiceTakeIssue(
-            peak, format.getLong(MediaFormat.KEY_DURATION), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
+        val duration = format.getLong(MediaFormat.KEY_DURATION)
+        val issue = voiceTakeIssue(
+            meter.peak, duration, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
             format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC, file.length(),
         )
+        return issue to if (issue == null) meter.preview(duration) else null
     } finally {
         reader.release()
     }
@@ -196,23 +226,24 @@ private suspend fun captureVoice(
         input.start()
         if (!state.started(owner, ::release)) return@coroutineScope
         val start = SystemClock.elapsedRealtime()
-        var peak = input.maxAmplitude
+        val meter = VoiceMeter()
+        input.maxAmplitude.takeIf { it > 0 }?.let(meter::sample)
         val ticker = launch {
             while (state.current === owner && state.phase == VoicePhase.Recording) {
-                delay(125)
+                delay(meterInterval)
                 if (state.current !== owner || state.phase != VoicePhase.Recording) break
                 if (!allowed() || manager.mode != AudioManager.MODE_NORMAL) {
                     state.reset(busyMicrophone)
                     break
                 }
-                peak = maxOf(peak, runCatching { input.maxAmplitude }.getOrDefault(0))
+                meter.sample(runCatching { input.maxAmplitude }.getOrDefault(0))
                 state.update(owner, SystemClock.elapsedRealtime() - start)
             }
         }
         val automatic = owner.stop.await()
         ticker.cancel()
         if (state.current !== owner) return@coroutineScope
-        peak = maxOf(peak, runCatching { input.maxAmplitude }.getOrDefault(0))
+        meter.sample(runCatching { input.maxAmplitude }.getOrDefault(0))
         owner.disconnect = null
         val stopped = withContext(NonCancellable + Dispatchers.IO) {
             try {
@@ -223,17 +254,17 @@ private suspend fun captureVoice(
         }
         ensureActive()
         if (!stopped) {
-            if (state.current === owner) state.reset(if (peak == 0) emptyVoice else captureFailed)
+            if (state.current === owner) state.reset(if (meter.peak == 0) emptyVoice else captureFailed)
             return@coroutineScope
         }
         val take = requireNotNull(file)
-        val issue = withContext(Dispatchers.IO) { verifyTake(take, peak) }
+        val (issue, audio) = withContext(Dispatchers.IO) { verifyTake(take, meter) }
         if (state.current !== owner) return@coroutineScope
         if (issue != null || !allowed()) {
             state.reset(issue ?: captureFailed)
             return@coroutineScope
         }
-        val preview = withContext(Dispatchers.IO) { store.recorded(take) }
+        val preview = withContext(Dispatchers.IO) { store.recorded(take, audio) }
         if (state.current === owner && allowed()) handedOff = review(preview)
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -255,6 +286,7 @@ internal fun VoiceCapturePane(
     choice: AttachmentChoice,
     store: AttachmentStore,
     state: VoiceCaptureState,
+    guard: ComposerGuard,
     dismiss: () -> Unit,
     review: (AttachmentPreview) -> Boolean,
 ) {
@@ -291,7 +323,7 @@ internal fun VoiceCapturePane(
     }
 
     fun start() {
-        if (!allowed() || permissionOwner != null) return
+        if (!allowed() || permissionOwner != null || guard.blocked) return
         media.stopPlayback()
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val attempt = state.request(granted) ?: return
@@ -305,56 +337,83 @@ internal fun VoiceCapturePane(
             }
         }
     }
+    // Only the explicit composer tap may arm a take. Recomposition,
+    // returning from a call and a late permission result cannot replay it.
+    LaunchedEffect(choice) {
+        if (choice.takeVoiceStart()) start()
+    }
     val running = state.phase == VoicePhase.Recording
     val waiting = !running && (state.phase != VoicePhase.Idle || permissionOwner != null)
-    Column(
-        Modifier.fillMaxWidth().semantics { paneTitle = localCopy("Record voice message") },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val ready = !waiting && !calling && hub.foreground && (running || !guard.blocked)
+    val time by remember(state) { derivedStateOf { voiceTime(state.elapsed) } }
+    Column(Modifier.fillMaxWidth().semantics { paneTitle = localCopy("Record voice message") }) {
+        val message = if (calling) busyMicrophone else state.problem
+        if (message != null)
+            Text(
+                localCopy(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = Rose, style = MaterialTheme.typography.bodySmall,
+            )
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VoiceMicrophone(if (running) Rose else Sky)
-            Text(
-                localCopy(if (running) "Recording…" else "Voice message"), color = Snow,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            if (running) Text(
-                voiceTime(state.elapsed),
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                color = Rose,
-            )
+            DiscardVoice(dismiss)
+            Row(
+                Modifier.weight(1f)
+                    .heightIn(min = CoronaStyle.minimumTarget)
+                    .background(InputSurface, RoundedCornerShape(24.dp))
+                    .padding(horizontal = CoronaStyle.gap),
+                horizontalArrangement = Arrangement.spacedBy(CoronaStyle.compact),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (running) Spacer(Modifier.size(8.dp).background(Rose, CircleShape))
+                Text(
+                    localCopy(if (running) "Recording…" else "Voice message"),
+                    Modifier.weight(1f),
+                    color = Snow,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (running) Text(
+                    time, color = Rose, maxLines = 1,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+            key(running, ready) {
+                val label = when {
+                    running -> "Stop recording"
+                    waiting -> "Loading…"
+                    else -> "Start recording"
+                }
+                ComposerButton(
+                    label, ready,
+                    onClick = {
+                        if (running) state.current?.let { state.finish(it) } else start()
+                    },
+                    surface = if (running) Rose else SentSurface,
+                ) { tint ->
+                    when {
+                        waiting -> CircularProgressIndicator(Modifier.size(20.dp), color = tint, strokeWidth = 2.dp)
+                        running -> Spacer(Modifier.size(16.dp).background(tint, RoundedCornerShape(4.dp)))
+                        else -> VoiceMicrophone(tint)
+                    }
+                }
+            }
         }
-        if (running) LinearProgressIndicator(
-            progress = { state.elapsed.toFloat() / voiceLimitMillis }, modifier = Modifier.fillMaxWidth(), color = Rose,
+    }
+}
+
+@Composable
+internal fun DiscardVoice(discard: () -> Unit) {
+    IconButton(onClick = discard, modifier = Modifier.size(CoronaStyle.minimumTarget)) {
+        Icon(
+            painterResource(R.drawable.message_delete),
+            localCopy("Discard recording"),
+            Modifier.size(22.dp),
+            tint = Quiet,
         )
-        val message = if (calling) busyMicrophone else state.problem
-        if (message != null) Text(
-            localCopy(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Rose,
-        )
-        Button(
-            enabled = !waiting && !calling && hub.foreground,
-            onClick = {
-                if (running) state.current?.let { state.finish(it) } else start()
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(CoronaStyle.radius),
-        ) {
-            if (waiting) CircularProgressIndicator(
-                Modifier.size(20.dp).semantics { contentDescription = localCopy("Loading…") },
-                color = Quiet, strokeWidth = 2.dp,
-            )
-            else Text(localCopy(if (running) "Stop recording" else "Start recording"))
-        }
-        TextButton(
-            onClick = { state.reset(); dismiss() },
-            modifier = Modifier.heightIn(min = CoronaStyle.minimumTarget),
-        ) {
-            Text(localCopy(if (state.current == null) "Cancel" else "Discard recording"))
-        }
     }
 }
 

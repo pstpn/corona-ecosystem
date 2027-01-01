@@ -123,7 +123,7 @@ final class VoiceCaptureFile: Sendable {
     try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
   }
 
-  func checked() async throws -> AttachmentFile {
+  func checked(levels: [CGFloat] = []) async throws -> AttachmentFile {
     try Task.checkCancellation()
     let silent = AppIssue("No sound recorded. Try again.")
     let audio = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -142,7 +142,7 @@ final class VoiceCaptureFile: Sendable {
       var peak: Float = 0
       vDSP_maxmgv(channel, 1, &peak, vDSP_Length(buffer.frameLength))
       if peak.isFinite, peak > 0.001 {
-        return try AttachmentFile(source: url, voice: true)
+        return try AttachmentFile(source: url, voice: true, preview: AudioPreview(duration: duration, levels: levels))
       }
     }
     throw silent
@@ -324,6 +324,13 @@ actor SpokenAudioSession {
     if current == 0 { return toggle(0) }
     if loading == 0 { return stop() }
     load(0, autoplay: autoplay) { RecordingSource(file) }
+  }
+
+  // Sending never waits for a second decode of a large file.
+  func previewMetadata(for file: AttachmentFile) -> AudioPreview? {
+    guard current == 0, source?.url == file.url, let player else { return file.preview }
+    if levels.isEmpty, let hint = file.preview { return hint }
+    return AudioPreview(duration: player.duration, levels: levels)
   }
 
   private func load(_ id: Int, autoplay: Bool, fetch: @escaping @MainActor () async throws -> RecordingSource) {
@@ -670,8 +677,11 @@ private struct RecordingWaveform: View {
           .init(color: layout.played, location: position), .init(color: layout.wave, location: position),
         ]), startPoint: .zero, endPoint: CGPoint(x: width, y: 0))
       if bars.isEmpty {
-        let line = CGRect(x: 0, y: height / 2 - 1.5, width: width, height: 3)
-        context.fill(Path(roundedRect: line, cornerRadius: 1.5), with: fill)
+        // Legacy recordings have no envelope until the first play.
+        var line = Path()
+        line.move(to: CGPoint(x: 1, y: height / 2))
+        line.addLine(to: CGPoint(x: width - 1, y: height / 2))
+        context.stroke(line, with: fill, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [1, 5]))
       } else {
         context.fill(bars, with: fill)
       }
@@ -858,6 +868,8 @@ struct RecordingControl<Actions: View, Accessory: View>: View {
   let audio: RecordingPlayer
   let id: Int
   let name, details: String
+  let sizeLabel: String
+  let preview: AudioPreview?
   let action: () -> Void
   @ViewBuilder let actions: Actions
   @ViewBuilder let accessory: Accessory
@@ -888,7 +900,7 @@ struct RecordingControl<Actions: View, Accessory: View>: View {
       Divider()
       actions
     } label: {
-      Text(duration ?? "–:––")
+      Text(duration ?? sizeLabel)
         .font((layout.isFile ? Font.subheadline : .callout).weight(.semibold).monospacedDigit())
         .lineLimit(1).minimumScaleFactor(0.5)
         .frame(width: min(84, max(layout.isFile ? 52 : 48, timeWidth)), height: 48)
@@ -911,10 +923,11 @@ struct RecordingControl<Actions: View, Accessory: View>: View {
   var body: some View {
     let player = audio.current == id ? audio.player : nil
     let running = player != nil && audio.running
+    let fallback = measured ?? preview.map { RecordingMeasurement(duration: $0.duration, levels: $0.levels) }
     let current = player.map {
-      RecordingMeasurement(duration: $0.duration, levels: audio.levels.isEmpty ? measured?.levels ?? [] : audio.levels)
+      RecordingMeasurement(duration: $0.duration, levels: audio.levels.isEmpty ? fallback?.levels ?? [] : audio.levels)
     }
-    let measurement = current ?? measured
+    let measurement = current ?? fallback
     let duration = measurement.map { recordingTime(max(1, $0.duration.rounded())) }
     let track = RecordingTrack(player: player, running: running, levels: measurement?.levels ?? [], action: action)
       .disabled(busy)
@@ -977,7 +990,8 @@ struct AudioAttachment: View {
     let details = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
     RecordingCard(name: file.name, voice: file.voice) {
       RecordingControl(
-        audio: audio, id: 0, name: file.name, details: details, action: { audio.preview(file, autoplay: true) }
+        audio: audio, id: 0, name: file.name, details: details, sizeLabel: details, preview: file.preview,
+        action: { audio.preview(file, autoplay: true) }
       ) {
         ShareLink(item: file.url) { Label(localCopy("Share"), systemImage: "square.and.arrow.up") }
       } accessory: {

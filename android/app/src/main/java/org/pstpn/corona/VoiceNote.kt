@@ -79,6 +79,7 @@ internal fun VoiceNote(
     Column(modifier.fillMaxWidth().then(movement)) {
         RecordingRow(
             file.id, file.name, file.optLong("size"), notes.audio, track,
+            preview = remember(file) { AudioPreview.read(file) },
             style = style, motion = motion,
             menuActions = { close -> RecordingOptions(hub, file, close, notes, post) },
         ) {
@@ -161,6 +162,7 @@ internal fun RecordingRow(
     audio: RecordingPlayer,
     track: RecordingTrack?,
     modifier: Modifier = Modifier,
+    preview: AudioPreview? = null,
     style: RecordingStyle = RecordingStyle.File,
     motion: Boolean = true,
     enabled: Boolean = true,
@@ -168,15 +170,17 @@ internal fun RecordingRow(
     menuActions: @Composable (close: () -> Unit) -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val feedback = rememberPlaybackFeedback(source, track?.playing == true, enabled && motion && track?.failed != true)
+    val playable = enabled && audio.playbackAllowed
+    val feedback = rememberPlaybackFeedback(source, track?.playing == true, playable && motion && track?.failed != true)
     val prepared = track?.takeIf { it.ready && it.duration > 0 }
     // Retain just the measurements while another row owns playback. The
     // authorized audio bytes and the player never outlive their session.
     var measured by remember(audio, source, bytes) { mutableStateOf<RecordingMeasurement?>(null) }
-    val duration = prepared?.duration ?: measured?.duration
-    val peaks = prepared?.peaks ?: measured?.peaks
-    if (prepared != null) SideEffect(prepared, peaks) {
-        measured = RecordingMeasurement(prepared.duration, peaks)
+    val duration = prepared?.duration ?: measured?.duration ?: preview?.durationMs
+    val peaks = prepared?.peaks ?: measured?.takeIf { it.duration == duration }?.peaks
+        ?: preview?.takeIf { it.durationMs == duration }?.peaks
+    if (prepared != null) SideEffect(prepared, prepared.peaks) {
+        measured = RecordingMeasurement(prepared.duration, prepared.peaks)
     }
     val slider = prepared?.let { active ->
         remember(active) { SliderState(active.position.toFloat(), 0, 0f..active.duration.toFloat()) }
@@ -188,13 +192,14 @@ internal fun RecordingRow(
     @Composable
     fun Timeline(area: Modifier) {
         if (prepared == null || slider == null) RecordingPlaceholder(peaks, style, area)
-        else RecordingPosition(prepared, slider, audio, peaks, style, enabled, feedback.motion, area) { scrub = it }
+        else RecordingPosition(prepared, slider, audio, peaks, style, playable, feedback.motion, area) { scrub = it }
     }
 
     @Composable
     fun Play() {
         Box(
-            (if (file) Modifier.size(49.dp).background(Color(0xFF152838), CircleShape) else Modifier.size(48.dp))
+            Modifier.graphicsLayer { alpha = if (playable) 1f else .38f }
+                .then(if (file) Modifier.size(49.dp).background(Color(0xFF152838), CircleShape) else Modifier.size(48.dp))
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
@@ -211,7 +216,7 @@ internal fun RecordingRow(
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
-        val press = if (enabled) Modifier.playbackPress(feedback) else Modifier
+        val press = if (playable) Modifier.playbackPress(feedback) else Modifier
         if (file) {
             val time = with(density) { 15.sp.toDp() * 3.45f }.coerceIn(52.dp, 86.dp)
             val stacked = stackRecordingTitle(maxWidth.value, time.value, trailing != null, density.fontScale)
@@ -292,7 +297,11 @@ private fun RecordingTimeButton(
     menu: MutableState<Boolean>,
     actions: @Composable (close: () -> Unit) -> Unit,
 ) {
-    val total = recordingDurationLabel(duration)
+    val context = LocalContext.current
+    val total = if (duration != null && duration > 0) recordingDurationLabel(duration)
+        else remember(context, name, bytes) {
+            recordingFormat(name) ?: Formatter.formatShortFileSize(context, bytes)
+        }
     val label = if (scrub != null && slider != null && duration != null) {
         val elapsed by remember(slider, duration) {
             derivedStateOf { recordingPositionLabel(slider.value.toInt(), duration) }
@@ -309,7 +318,8 @@ private fun RecordingTimeButton(
                 .clip(RoundedCornerShape(CoronaStyle.radiusSmall))
                 .clickable(enabled = enabled, role = Role.Button) { menu.value = true }
                 .semantics {
-                    contentDescription = if (duration != null) "$options · $name · $total" else "$options · $name"
+                    contentDescription = if (style == RecordingStyle.Voice) "$options · $total"
+                        else "$options · $name · $total"
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -341,9 +351,9 @@ private fun RecordingTimeButton(
             shape = RoundedCornerShape(CoronaStyle.radius),
             containerColor = Panel,
         ) {
-            val context = LocalContext.current
             Column(Modifier.widthIn(min = 180.dp, max = 288.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                if (name.isNotBlank()) Text(name, color = Snow, style = MaterialTheme.typography.titleSmall)
+                if (style == RecordingStyle.File && name.isNotBlank())
+                    Text(name, color = Snow, style = MaterialTheme.typography.titleSmall)
                 Text(
                     remember(bytes, context) { Formatter.formatShortFileSize(context, bytes) },
                     color = Quiet,
