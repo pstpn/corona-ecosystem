@@ -74,6 +74,14 @@ function openVoiceRecorder(destination) {
   );
   const events = new AbortController();
   const options = { signal: events.signal };
+  // The recorder replaces the input at its exact position. Reserve any
+  // extra height for review or an error before it can cover a message.
+  const field = $('.composer');
+  const fit = new ResizeObserver(() => {
+    if (field?.isConnected && modal.open && !events.signal.aborted)
+      field.style.setProperty('--recorder-height', modal.offsetHeight + 'px');
+  });
+  fit.observe(modal);
   const clock = $('.record-clock', modal);
   const elapsed = $('span', clock);
   const plot = $('canvas', clock);
@@ -293,6 +301,8 @@ function openVoiceRecorder(destination) {
   );
   window.addEventListener('pagehide', closeModal, options);
   disposeDialog = () => {
+    fit.disconnect();
+    field?.style.removeProperty('--recorder-height');
     events.abort();
     delete modal.dataset.recorder;
     clearTimeout(enableSend);

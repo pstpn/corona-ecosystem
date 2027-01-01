@@ -68,6 +68,20 @@ const mode = (page, name) =>
 const stopped = (page) =>
   page.waitForFunction(() => window.testMic.tracks.every((t) => t.readyState === 'ended'));
 
+async function assertRecorderFits(page, recording) {
+  await page.waitForFunction(() => {
+    const dock = document.querySelector('#modal.voice-recorder[open]');
+    if (!dock || dock.getAnimations().some((a) => a.playState === 'running')) return false;
+    return (
+      dock.getBoundingClientRect().top + 1 >= document.querySelector('#log').getBoundingClientRect().bottom
+    );
+  });
+  if (recording) {
+    const h = await page.locator('#modal.voice-recorder').evaluate((el) => el.offsetHeight);
+    assert(h >= 48 && h <= 52, 'active recorder should fit the single input row, got ' + h);
+  }
+}
+
 async function openRecorder(page, kind = 'allow') {
   await mode(page, kind);
   const mic = page.locator('.composer [data-action=record-voice]');
@@ -98,8 +112,10 @@ async function recorderFailures(page) {
   await cleanup(page);
   await openRecorder(page, 'silent');
   await page.locator('.record-clock span').filter({ hasText: '0:01' }).waitFor();
+  await assertRecorderFits(page, true);
   await action(page, 'stop').click();
   await status.filter({ hasText: /звук|sound/i }).waitFor();
+  await assertRecorderFits(page, false);
   await stopped(page);
   await mode(page, 'allow');
   await action(page, 'start').click();
@@ -223,6 +239,7 @@ async function checkVoiceRecording(page, full = false) {
   await action(page, 'stop').click();
   const preview = page.locator('.voice-recorder[open] .recording-player:not(.audio-file)');
   await preview.locator('.voice-line.sampled').waitFor();
+  await assertRecorderFits(page, false);
   await stopped(page);
   assert(await page.evaluate(() => window.testMic.requests.every((r) => r.audio && r.video === false)));
   await cleanup(page);

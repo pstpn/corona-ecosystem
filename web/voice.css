@@ -477,7 +477,8 @@ dialog.recording-actions::backdrop {
   font-size: 0.9375rem;
   color: var(--ui-alert);
 }
-#modal.voice-recorder:is([data-recorder='recording'], [data-recorder='pending']) .record-status {
+#modal.voice-recorder:is([data-recorder='recording'], [data-recorder='pending']) .record-status,
+#modal.voice-recorder .record-destination:has([data-record='again'][hidden]) {
   position: absolute;
   width: 1px;
   height: 1px;
