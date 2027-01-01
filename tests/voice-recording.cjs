@@ -186,7 +186,7 @@ async function checkMicrophoneShortcut(page) {
   await mic.evaluate((button) => {
     if (!Number.isFinite(button.form.voiceAfter)) throw Error('Send did not guard the mic');
     const original = button.form.voiceAfter;
-    button.form.voiceAfter = performance.now() + 1;
+    button.form.voiceAfter = performance.now() + 420;
     button.click();
     button.form.voiceAfter = original;
   });

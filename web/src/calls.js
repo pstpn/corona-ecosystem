@@ -264,7 +264,11 @@ function displayCalls() {
     );
   }
   const badge = $('[data-nav="calls"]');
-  if (badge) badge.classList.toggle('on-air', show.length > 0);
+  if (badge)
+    badge.classList.toggle(
+      'on-air',
+      show.some((room) => !currentCall(room) && room.peers.some((p) => p.user !== S.user.id))
+    );
   if (!bar) return;
   const call = show.find(
     (a) => !a.incoming && !ignoreCalls.has(a.id) && !a.peers.some((p) => p.user === S.user.id)

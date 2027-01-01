@@ -25,7 +25,8 @@ function updateEditButton(form) {
 function startMessageEdit(id) {
   const form = $('.composer');
   const message = messageForAction(id);
-  if (!form || pendingNavigation || form.dataset.busy || outgoing.get(form.dataset.room)?.sending) return;
+  if (!form || pendingNavigation || form.dataset.busy || outgoing.get(form.dataset.room)?.pending.length)
+    return;
   if (!message) return notify(tr('Message was removed.'));
   if (!mayEditMessage(message)) return;
   const previous = edits.get(form);

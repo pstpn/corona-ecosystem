@@ -67,11 +67,11 @@ function updateSendButton() {
   const blocked =
     pendingNavigation?.panel ||
     form.dataset.busy ||
-    outgoing.get(form.dataset.room)?.sending ||
     S.reply?.state ||
     S.space.paused ||
     form.dataset.room !== draftKey();
-  $('.send-btn', form).disabled = !!blocked || !form.elements.text.value.trim();
+  const text = form.elements.text.value.trim();
+  $('.send-btn', form).disabled = !!blocked || !text || alreadySending(form, text);
   form.toggleAttribute('data-mic', !blocked && !form.elements.text.value && !S.reply);
 }
 
@@ -112,6 +112,7 @@ function showReply() {
 }
 
 function setReply(message) {
+  if (message) releaseDeliveryDraft($('.composer'));
   S.reply = message;
   rememberDraft();
   showReply();

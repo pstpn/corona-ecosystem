@@ -807,7 +807,7 @@ const forms = {
     if (!current()) return;
     await go('chat', S.sid, id);
   },
-  message: (_, f) => (editingMessage(f) ? saveMessageEdit(f) : sendMessage(f)),
+  message: (_, f) => saveMessageEdit(f),
   'search-chat': async (data) => {
     S.query = data.query.trim();
     await loadMessages();
@@ -882,6 +882,8 @@ document.addEventListener('submit', async (e) => {
   if (!f.dataset.form) return;
   e.preventDefault();
   if (f.dataset.busy || pendingNavigation?.panel?.contains(f)) return;
+  // Only edits reserve the field. Each new post owns a separate snapshot.
+  if (f.dataset.form === 'message' && !editingMessage(f)) return sendMessage(f).catch(report);
   const feedback = $('.feedback', f);
   if (feedback) feedback.textContent = '';
   const btn = $('button:not([type=button])', f);

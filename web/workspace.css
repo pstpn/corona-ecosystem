@@ -921,9 +921,6 @@ textarea {
   .chat-layout .message-tools .fast-reply {
     display: none;
   }
-  #panel .chat-layout .composer {
-    padding-block: 5px;
-  }
   .group-actions .btn {
     padding-inline: 13px;
   }

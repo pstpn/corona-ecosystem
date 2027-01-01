@@ -4,15 +4,11 @@
 // keeps the screen edge, vertical scrolling, text selection and pinch zoom.
 function bindReplySwipe(log, signal) {
   const threshold = 46;
-  const direction = getComputedStyle(log).direction === 'rtl' ? -1 : 1;
-  let drag, settling;
+  let drag, settling, tap;
   const on = (type, handler) => log.addEventListener(type, handler, { signal });
   const amount = (distance) => Math.min(1, distance / threshold);
-  const pose = (distance) =>
-    'translateX(' +
-    distance * direction +
-    'px)' +
-    (reducedChatMotion.matches ? '' : ' rotate(' + direction * amount(distance) * 3 + 'deg)');
+  const pose = ({ distance, direction, limit }) =>
+    'translateX(' + direction * Math.min(distance, limit) + 'px)';
 
   function cancelHold() {
     if (!drag) return;
@@ -42,7 +38,14 @@ function bindReplySwipe(log, signal) {
     window.addEventListener('click', consume, true);
     signal.addEventListener('abort', cleanup, { once: true });
   }
+  function clearTap() {
+    if (!tap) return;
+    clearTimeout(tap.timer);
+    tap.row.removeAttribute('data-press');
+    tap = null;
+  }
   function stop() {
+    clearTap();
     cancelHold();
     settling?.cancel();
     settling = null;
@@ -57,8 +60,21 @@ function bindReplySwipe(log, signal) {
   document.addEventListener('visibilitychange', stop, { signal });
   reducedChatMotion.addEventListener('change', stop, { signal });
   window.addEventListener('blur', stop, { signal });
-  on('scroll', cancelHold);
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!log.contains(event.target)) clearTap();
+    },
+    { signal, capture: true }
+  );
+  on('scroll', () => {
+    clearTap();
+    if (drag) drag.words = null;
+    cancelHold();
+  });
   on('pointerdown', (event) => {
+    const previousTap = tap;
+    clearTap();
     if (!event.isPrimary) {
       stop();
       return;
@@ -70,29 +86,34 @@ function bindReplySwipe(log, signal) {
       pendingNavigation?.panel ||
       event.clientX < 24 ||
       event.clientX > innerWidth - 24 ||
+      editingMessage($('.composer')) ||
       event.target.closest('button:not(.voice-play),a,input,textarea,.voice-seek,.attachment-film') ||
       !getSelection()?.isCollapsed
     )
       return;
     const previous = $('.swipe-reply', row);
-    const shown = previous ? Math.abs(new DOMMatrixReadOnly(getComputedStyle(row).transform).m41) : 0;
+    const position = previous ? new DOMMatrixReadOnly(getComputedStyle(row).transform).m41 : 0;
+    const shown = Math.abs(position);
     // Undo resistance before a second finger-down takes over the return.
     const origin =
       shown <= threshold ? shown : threshold + 20 * Math.atanh(Math.min(0.999, (shown - threshold) / 13));
     stop();
     drag = {
       row,
+      words: event.target.closest('.words'),
+      previousTap,
       x: event.clientX,
       y: event.clientY,
       id: event.pointerId,
       distance: origin,
       origin,
+      direction: Math.sign(position),
       at: event.timeStamp,
       last: event.clientX,
       speed: 0,
     };
     if (origin) return track(origin);
-    drag.press = setTimeout(() => row.setAttribute('data-press', ''), 140);
+    drag.press = setTimeout(() => row.setAttribute('data-press', ''), 72);
     drag.menu = setTimeout(() => {
       stop();
       if (
@@ -112,8 +133,17 @@ function bindReplySwipe(log, signal) {
 
   function track(distance) {
     if (!drag.hint) {
+      // Measure once at direction lock. An outward pull on a right-aligned
+      // message uses the available gutter without clipping its last word.
+      const bounds = drag.row.getBoundingClientRect();
+      const viewport = log.getBoundingClientRect();
+      const right = drag.direction > 0;
+      const gap = right ? viewport.right - bounds.right : bounds.left - viewport.left;
+      drag.limit = reducedChatMotion.matches ? 0 : Math.max(0, Math.min(54, gap - 3));
       const hint = document.createElement('span');
       hint.className = 'swipe-reply';
+      hint.style.insetInlineStart = 'auto';
+      hint.style[right ? 'left' : 'right'] = '-42px';
       hint.setAttribute('aria-hidden', 'true');
       hint.innerHTML = icon('reply', 19);
       drag.row.append(hint);
@@ -121,20 +151,23 @@ function bindReplySwipe(log, signal) {
     }
     const excess = Math.max(0, distance - threshold);
     drag.distance = Math.min(threshold, distance) + 13 * Math.tanh(excess / 20);
-    drag.row.style.transform = pose(drag.distance);
+    drag.row.style.transform = pose(drag);
     drag.hint.style.opacity = String(amount(drag.distance));
     drag.hint.style.scale = String(reducedChatMotion.matches ? 1 : 0.75 + 0.25 * amount(drag.distance));
+    if (!reducedChatMotion.matches)
+      drag.hint.style.rotate = (amount(drag.distance) - 1) * 60 * drag.direction + 'deg';
     drag.hint.classList.toggle('ready', drag.distance >= threshold);
   }
 
   on('pointermove', (event) => {
     if (drag?.id !== event.pointerId) return;
-    const dx = (event.clientX - drag.x) * direction;
+    const delta = event.clientX - drag.x;
     if (!drag.hint) {
       const dy = Math.abs(event.clientY - drag.y);
-      if (Math.hypot(dx, dy) < 8) return;
+      if (Math.hypot(delta, dy) < 8) return;
       cancelHold();
-      if (S.space.paused || dx <= dy * 1.6 || !getSelection()?.isCollapsed) return stop();
+      if (S.space.paused || Math.abs(delta) <= dy * 1.6 || !getSelection()?.isCollapsed) return stop();
+      drag.direction = Math.sign(delta);
       try {
         log.setPointerCapture(event.pointerId);
       } catch {
@@ -142,10 +175,10 @@ function bindReplySwipe(log, signal) {
       }
     }
     const elapsed = event.timeStamp - drag.at;
-    if (elapsed > 0) drag.speed = (direction * (event.clientX - drag.last)) / elapsed;
+    if (elapsed > 0) drag.speed = (drag.direction * (event.clientX - drag.last)) / elapsed;
     drag.at = event.timeStamp;
     drag.last = event.clientX;
-    track(Math.max(0, drag.origin + dx));
+    track(Math.max(0, drag.origin + drag.direction * delta));
   });
   function release(event) {
     if (
@@ -155,7 +188,47 @@ function bindReplySwipe(log, signal) {
     )
       return;
     cancelHold();
-    const { row, distance, hint } = drag;
+    const { row, distance, hint, words, previousTap } = drag;
+    // Only two short touch taps on the same text. Mouse selection, links,
+    // swipe reversal, a long press, and a cancelled touch never react.
+    if (
+      !hint &&
+      words?.isConnected &&
+      event.type === 'pointerup' &&
+      event.timeStamp - drag.at <= 260 &&
+      Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8 &&
+      getSelection()?.isCollapsed &&
+      !S.space.paused &&
+      !editingMessage($('.composer'))
+    ) {
+      consumeHoldClick();
+      if (
+        previousTap?.words === words &&
+        event.timeStamp - previousTap.at <= 360 &&
+        Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 24
+      ) {
+        quickHeart(Number(row.dataset.msg));
+      } else {
+        // The text responds immediately. Only opening the modal must wait
+        // for the next pointer-down, or it would intercept the second tap.
+        row.setAttribute('data-press', '');
+        const timer = setTimeout(() => {
+          clearTap();
+          if (
+            words.isConnected &&
+            !pendingNavigation &&
+            !modal.open &&
+            !liveWindow?.open &&
+            !document.hidden &&
+            getSelection()?.isCollapsed &&
+            !editingMessage($('.composer'))
+          )
+            options(Number(row.dataset.msg), $('[data-action=message-options]', row));
+        }, 220);
+        tap = { words, row, timer, at: event.timeStamp, x: event.clientX, y: event.clientY };
+      }
+    }
+    const shown = pose(drag);
     const speed = event.timeStamp - drag.at < 50 ? drag.speed : 0;
     drag = null;
     if (!hint || !row.isConnected || !row.dataset.msg) return;
@@ -163,11 +236,12 @@ function bindReplySwipe(log, signal) {
       event.type === 'pointerup' &&
       !modal.open &&
       !pendingNavigation?.panel &&
+      !editingMessage($('.composer')) &&
       !S.space.paused &&
       speed > -0.72 &&
       distance >= threshold;
     if (sheetMotion.moves() && distance > 0) {
-      settling = row.animate([{ transform: pose(distance) }, { transform: 'none' }], {
+      settling = row.animate([{ transform: shown }, { transform: 'none' }], {
         duration: 212,
         easing: sheetMotion.ease,
       });

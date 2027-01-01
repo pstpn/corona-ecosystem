@@ -109,10 +109,22 @@ async function refreshReaction(id) {
 }
 
 function toggleReaction(id, button) {
+  setReaction(id, button.dataset.emoji, button.getAttribute('aria-pressed') !== 'true');
+}
+
+function quickHeart(id) {
+  const item = messageForAction(id);
+  if (!item || modal.open || liveWindow?.open || document.hidden) return;
+  const { emoji } = reactionIcons.find((symbol) => symbol.id === 'heart');
+  const mine =
+    reactionWrites.get(reactionKey(id, emoji))?.selected ??
+    item.reactions.some((entry) => entry.user === S.user.id && entry.emoji === emoji);
+  setReaction(id, emoji, !mine);
+}
+
+function setReaction(id, emoji, selected) {
   const item = messageForAction(id);
   if (!item || pendingNavigation || S.space.paused || S.app !== 'chat') return;
-  const emoji = button.dataset.emoji;
-  const selected = button.getAttribute('aria-pressed') !== 'true';
   const key = reactionKey(id, emoji);
   const pending = reactionWrites.get(key);
   const state = pending || { controller: new AbortController() };
